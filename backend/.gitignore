@@ -1,0 +1,15 @@
+target/
+*.log
+*.tmp
+
+.idea/
+*.iml
+.vscode/
+
+.env
+.env.*
+!.env.example
+
+.DS_Store
+*.bak.*
+*.bak.*

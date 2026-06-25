@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>灵雀 GEO｜网页登录</title>
+  <style>
+    :root{--ink:#073b36;--teal:#29a78f;--gold:#d9ab4e;--line:#e7ebe7;--muted:#6d7f7b}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:"Noto Sans SC",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(circle at 70% 20%,#e6f8f1 0,rgba(230,248,241,0) 34%),#f7f8f4;color:var(--ink)}
+    .page{min-height:100vh;display:grid;grid-template-columns:1.05fr .95fr}.left{padding:52px 72px;display:flex;flex-direction:column;justify-content:space-between}
+    .brand{display:flex;align-items:center;gap:14px;font-weight:900;font-size:22px}.brand img{width:72px;height:72px;border-radius:18px;object-fit:contain;background:#fff;box-shadow:0 10px 30px rgba(7,59,54,.08)}.brand small{display:block;color:var(--muted);font-size:12px;font-weight:600;margin-top:3px}
+    h1{font-size:58px;line-height:1.18;letter-spacing:-3px;margin:70px 0 18px}.highlight{color:var(--teal);position:relative}.highlight:after{content:"";position:absolute;left:0;right:0;bottom:4px;height:8px;background:var(--gold);opacity:.45;z-index:-1}
+    .lead{font-size:18px;line-height:1.9;color:#617773;max-width:680px}.chips{display:flex;gap:16px;flex-wrap:wrap;margin-top:34px}.chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:10px 16px;color:#48645f;font-weight:650}
+    .right{display:grid;place-items:center;padding:52px}.card{width:min(520px,100%);background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:28px;padding:34px;box-shadow:0 30px 80px rgba(7,59,54,.12);backdrop-filter:blur(8px)}
+    .card h2{font-size:28px;margin:0 0 8px}.card p{color:var(--muted);line-height:1.7;margin:0 0 24px}.field{display:flex;flex-direction:column;gap:8px;margin:14px 0}.field span{font-size:13px;font-weight:800}input,select{border:1px solid var(--line);border-radius:13px;padding:14px 15px;font:inherit;outline:none;background:#fff}input:focus,select:focus{border-color:var(--teal);box-shadow:0 0 0 4px rgba(41,167,143,.11)}
+    .remember{display:flex;align-items:center;gap:10px;color:#526b66;font-size:13px;margin:16px 0}.remember input{width:auto}.btn{width:100%;border:0;border-radius:14px;padding:15px 18px;background:var(--ink);color:#fff;font-weight:900;font-size:16px;cursor:pointer}.btn:hover{background:#11524c;transform:translateY(-1px)}
+    .accounts{margin-top:18px;padding:14px;border-radius:14px;background:#f0f8f5;color:#436760;font-size:13px;line-height:1.75}.accounts b{color:var(--ink)}.footer{font-size:12px;color:#83938f}.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#073b36;color:#fff;padding:12px 18px;border-radius:999px;box-shadow:0 12px 36px rgba(0,0,0,.18);display:none}
+    @media(max-width:900px){.page{grid-template-columns:1fr}.left{padding:30px}.right{padding:30px}h1{font-size:42px;margin-top:45px}}
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="left">
+      <div class="brand">
+        <img src="/lingque-official-logo-v4.png" alt="灵雀数据" />
+        <div>灵雀 GEO<small>让品牌成为 AI 的答案</small></div>
+      </div>
+      <div>
+        <h1>网页登录<br/>进入 <span class="highlight">灵雀 GEO 工作台</span></h1>
+        <p class="lead">选择管理员、客户、代理、媒体运营或财务角色，输入演示账号密码后即可进入测试工作台。勾选“记住账号密码”后，下次切换角色会自动填充。</p>
+        <div class="chips"><span class="chip">多角色登录</span><span class="chip">记住账号密码</span><span class="chip">测试环境</span></div>
+      </div>
+      <div class="footer">© 杭州灵雀数据智能科技有限公司 · GEO SaaS 测试登录页</div>
+    </section>
+    <section class="right">
+      <form class="card" id="loginForm">
+        <h2>账号登录</h2>
+        <p>请先启动本包里的 START_WEB_LOGIN.bat，再通过本页登录进入工作台。</p>
+        <label class="field"><span>登录角色</span><select id="role"></select></label>
+        <label class="field"><span>账号</span><input id="account" autocomplete="username" /></label>
+        <label class="field"><span>密码</span><input id="password" autocomplete="current-password" /></label>
+        <label class="remember"><input id="remember" type="checkbox" checked /> 记住该角色账号密码</label>
+        <button class="btn" type="submit">登录并进入工作台</button>
+        <div class="accounts">
+          <b>默认账号：</b><br/>
+          测试账号：test@lingquegeo.com / LQtest@2026<br/>
+          管理员：admin@lingquegeo.com / LQadmin@2026<br/>
+          客户：client@lingquegeo.com / LQclient@2026<br/>
+          代理：agent@lingquegeo.com / LQagent@2026<br/>
+          媒体：media@lingquegeo.com / LQmedia@2026<br/>
+          财务：finance@lingquegeo.com / LQfinance@2026
+        </div>
+      </form>
+    </section>
+  </main>
+  <div class="toast" id="toast">登录成功，即将进入工作台</div>
+  <script>
+    const roleAccounts={
+      "测试体验账号":{account:"test@lingquegeo.com",password:"LQtest@2026",role:"client",label:"测试体验",sub:"客户体验账号"},
+      "平台管理员":{account:"admin@lingquegeo.com",password:"LQadmin@2026",role:"platform-admin",label:"灵雀管理员",sub:"平台管理员"},
+      "客户企业管理员":{account:"client@lingquegeo.com",password:"LQclient@2026",role:"client",label:"客户管理员",sub:"客户企业管理员"},
+      "代理端账号":{account:"agent@lingquegeo.com",password:"LQagent@2026",role:"agent",label:"代理管理员",sub:"代理端账号"},
+      "媒体运营":{account:"media@lingquegeo.com",password:"LQmedia@2026",role:"media-operator",label:"媒体运营",sub:"媒体运营"},
+      "财务人员":{account:"finance@lingquegeo.com",password:"LQfinance@2026",role:"finance",label:"财务人员",sub:"财务人员"}
+    };
+    const role=document.getElementById("role"),account=document.getElementById("account"),password=document.getElementById("password"),remember=document.getElementById("remember");
+    Object.keys(roleAccounts).forEach(name=>role.add(new Option(name,name)));
+    function saved(){try{return JSON.parse(localStorage.getItem("lingque.saved.login")||"{}")}catch(e){return {}}}
+    function fill(){const s=saved()[role.value]||roleAccounts[role.value];account.value=s.account;password.value=s.password}
+    role.addEventListener("change",fill);fill();
+    document.getElementById("loginForm").addEventListener("submit",e=>{
+      e.preventDefault();
+      const base=roleAccounts[role.value],info={...base,account:account.value,password:password.value};
+      localStorage.setItem("lingque.portal.role",info.role);
+      localStorage.setItem("lingque.current.account",JSON.stringify(info));
+      if(remember.checked){const all=saved();all[role.value]=info;localStorage.setItem("lingque.saved.login",JSON.stringify(all));}
+      document.getElementById("toast").style.display="block";
+      setTimeout(()=>{location.href="/workspace/dashboard/"},650);
+    });
+  </script>
+</body>
+</html>
