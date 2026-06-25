@@ -12,11 +12,11 @@
     return label+'<input value="'+(field.value||"")+'"/></label>';
   }
   var roleAccounts={
-    "平台管理员":{account:"admin@lingquegeo.com",password:"LQadmin@2026",role:"platform-admin",label:"灵雀管理员",sub:"平台管理员"},
-    "客户企业管理员":{account:"client@lingquegeo.com",password:"LQclient@2026",role:"client",label:"客户管理员",sub:"客户企业管理员"},
-    "代理端账号":{account:"agent@lingquegeo.com",password:"LQagent@2026",role:"agent",label:"代理管理员",sub:"代理端账号"},
-    "媒体运营":{account:"media@lingquegeo.com",password:"LQmedia@2026",role:"media-operator",label:"媒体运营",sub:"媒体运营"},
-    "财务人员":{account:"finance@lingquegeo.com",password:"LQfinance@2026",role:"finance",label:"财务人员",sub:"财务人员"}
+    "平台管理员":{account:"",role:"platform-admin",label:"灵雀管理员",sub:"平台管理员"},
+    "客户企业管理员":{account:"",role:"client",label:"客户管理员",sub:"客户企业管理员"},
+    "代理端账号":{account:"",role:"agent",label:"代理管理员",sub:"代理端账号"},
+    "媒体运营":{account:"",role:"media-operator",label:"媒体运营",sub:"媒体运营"},
+    "财务人员":{account:"",role:"finance",label:"财务人员",sub:"财务人员"}
   };
   function savedLogin(){
     try{return JSON.parse(localStorage.getItem("lingque.saved.login")||"{}");}catch(e){return {};}
@@ -61,7 +61,7 @@
         var saved=savedLogin()[roleName];
         var info=saved||roleAccounts[roleName]||roleAccounts["客户企业管理员"];
         if(accountInput) accountInput.value=info.account||"";
-        if(passwordInput) passwordInput.value=info.password||"";
+        if(passwordInput) passwordInput.value="";
       }
       if(roleSelect){
         fill(roleSelect.value);
@@ -77,10 +77,10 @@
         var inputs=modal.querySelectorAll("input");
         var roleName=roleSelect?roleSelect.value:"平台管理员";
         var base=roleAccounts[roleName]||roleAccounts["客户企业管理员"];
-        var info=Object.assign({},base,{account:inputs[0]?inputs[0].value:base.account,password:inputs[1]?inputs[1].value:base.password});
+        var info=Object.assign({},base,{account:inputs[0]?inputs[0].value:base.account});
         if(modal.querySelector("[data-lq-remember]")?.checked){
           var saved=savedLogin();
-          saved[roleName]={account:info.account,password:info.password,role:info.role,label:info.label,sub:info.sub};
+          saved[roleName]={account:info.account,role:info.role,label:info.label,sub:info.sub};
           try{localStorage.setItem("lingque.saved.login",JSON.stringify(saved));}catch(e){}
         }
         applyRoleToPage(info);
@@ -93,15 +93,15 @@
   function trialLoginAction(){
     return {
       title:"免费体验工作台登录",
-      desc:"可直接使用系统生成的测试账号进入体验环境，数据为演示数据，不影响正式客户数据。",
+      desc:"请输入管理员分配的测试账号进入体验环境，数据为演示数据，不影响正式客户数据。",
       fields:[
-        {label:"体验账号",value:"test@lingquegeo.com"},
-        {label:"体验密码",value:"LQtest@2026"},
+        {label:"体验账号",value:"请联系管理员获取"},
+        {label:"体验密码",value:""},
         {label:"体验角色",type:"select",options:["客户体验账号","内容运营体验","媒体投放体验"]},
         {label:"说明",type:"textarea",value:"点击“使用测试账号登录”后进入灵雀 GEO 工作台，可体验内容、媒体、发布、监测等模块。"}
       ],
       primary:"使用测试账号登录",
-      done:"测试账号登录成功，即将进入工作台。",
+      done:"测试登录成功，即将进入工作台。",
       redirect:"/workspace/dashboard/"
     };
   }
@@ -114,9 +114,9 @@
       fields:[
         {label:"登录角色",type:"select",options:["平台管理员","客户企业管理员","代理端账号","媒体运营","财务人员"]},
         {label:"账号",value:first.account},
-        {label:"密码",value:first.password},
-        {label:"记住该角色账号密码",type:"checkbox",checked:true},
-        {label:"角色账号示例",type:"textarea",value:"管理员：admin@lingquegeo.com / LQadmin@2026\n客户：client@lingquegeo.com / LQclient@2026\n代理：agent@lingquegeo.com / LQagent@2026\n媒体：media@lingquegeo.com / LQmedia@2026\n财务：finance@lingquegeo.com / LQfinance@2026"}
+        {label:"密码",value:""},
+        {label:"记住该角色账号",type:"checkbox",checked:true},
+        {label:"角色账号说明",type:"textarea",value:"前端不再内置角色账号密码。请联系管理员获取测试账号；正式版本将通过 Java 后端认证。"}
       ],
       primary:"登录并进入工作台",
       done:"登录成功，即将进入工作台。",

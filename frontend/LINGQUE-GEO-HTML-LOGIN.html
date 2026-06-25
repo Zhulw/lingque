@@ -27,8 +27,8 @@
       </div>
       <div>
         <h1>网页登录<br/>进入 <span class="highlight">灵雀 GEO 工作台</span></h1>
-        <p class="lead">选择管理员、客户、代理、媒体运营或财务角色，输入演示账号密码后即可进入测试工作台。勾选“记住账号密码”后，下次切换角色会自动填充。</p>
-        <div class="chips"><span class="chip">多角色登录</span><span class="chip">记住账号密码</span><span class="chip">测试环境</span></div>
+        <p class="lead">选择管理员、客户、代理、媒体运营或财务角色，输入测试账号后即可进入原型工作台。正式版本将接入后端认证、权限控制和租户隔离。</p>
+        <div class="chips"><span class="chip">多角色登录</span><span class="chip">角色模拟</span><span class="chip">测试环境</span></div>
       </div>
       <div class="footer">© 杭州灵雀数据智能科技有限公司 · GEO SaaS 测试登录页</div>
     </section>
@@ -38,17 +38,12 @@
         <p>请先启动本包里的 START_WEB_LOGIN.bat，再通过本页登录进入工作台。</p>
         <label class="field"><span>登录角色</span><select id="role"></select></label>
         <label class="field"><span>账号</span><input id="account" autocomplete="username" /></label>
-        <label class="field"><span>密码</span><input id="password" autocomplete="current-password" /></label>
-        <label class="remember"><input id="remember" type="checkbox" checked /> 记住该角色账号密码</label>
+        <label class="field"><span>密码</span><input id="password" type="password" autocomplete="current-password" /></label>
+        <label class="remember"><input id="remember" type="checkbox" checked /> 记住该角色账号</label>
         <button class="btn" type="submit">登录并进入工作台</button>
         <div class="accounts">
-          <b>默认账号：</b><br/>
-          测试账号：test@lingquegeo.com / LQtest@2026<br/>
-          管理员：admin@lingquegeo.com / LQadmin@2026<br/>
-          客户：client@lingquegeo.com / LQclient@2026<br/>
-          代理：agent@lingquegeo.com / LQagent@2026<br/>
-          媒体：media@lingquegeo.com / LQmedia@2026<br/>
-          财务：finance@lingquegeo.com / LQfinance@2026
+          <b>测试账号说明：</b><br/>
+          前端不再内置账号密码。请联系管理员获取测试账号；正式版本将通过 Java 后端完成认证。
         </div>
       </form>
     </section>
@@ -56,24 +51,24 @@
   <div class="toast" id="toast">登录成功，即将进入工作台</div>
   <script>
     const roleAccounts={
-      "测试体验账号":{account:"test@lingquegeo.com",password:"LQtest@2026",role:"client",label:"测试体验",sub:"客户体验账号"},
-      "平台管理员":{account:"admin@lingquegeo.com",password:"LQadmin@2026",role:"platform-admin",label:"灵雀管理员",sub:"平台管理员"},
-      "客户企业管理员":{account:"client@lingquegeo.com",password:"LQclient@2026",role:"client",label:"客户管理员",sub:"客户企业管理员"},
-      "代理端账号":{account:"agent@lingquegeo.com",password:"LQagent@2026",role:"agent",label:"代理管理员",sub:"代理端账号"},
-      "媒体运营":{account:"media@lingquegeo.com",password:"LQmedia@2026",role:"media-operator",label:"媒体运营",sub:"媒体运营"},
-      "财务人员":{account:"finance@lingquegeo.com",password:"LQfinance@2026",role:"finance",label:"财务人员",sub:"财务人员"}
+      "测试体验账号":{account:"",role:"client",label:"测试体验",sub:"客户体验账号"},
+      "平台管理员":{account:"",role:"platform-admin",label:"灵雀管理员",sub:"平台管理员"},
+      "客户企业管理员":{account:"",role:"client",label:"客户管理员",sub:"客户企业管理员"},
+      "代理端账号":{account:"",role:"agent",label:"代理管理员",sub:"代理端账号"},
+      "媒体运营":{account:"",role:"media-operator",label:"媒体运营",sub:"媒体运营"},
+      "财务人员":{account:"",role:"finance",label:"财务人员",sub:"财务人员"}
     };
     const role=document.getElementById("role"),account=document.getElementById("account"),password=document.getElementById("password"),remember=document.getElementById("remember");
     Object.keys(roleAccounts).forEach(name=>role.add(new Option(name,name)));
     function saved(){try{return JSON.parse(localStorage.getItem("lingque.saved.login")||"{}")}catch(e){return {}}}
-    function fill(){const s=saved()[role.value]||roleAccounts[role.value];account.value=s.account;password.value=s.password}
+    function fill(){const s=saved()[role.value]||roleAccounts[role.value];account.value=s.account||"";password.value=""}
     role.addEventListener("change",fill);fill();
     document.getElementById("loginForm").addEventListener("submit",e=>{
       e.preventDefault();
-      const base=roleAccounts[role.value],info={...base,account:account.value,password:password.value};
+      const base=roleAccounts[role.value],info={...base,account:account.value};
       localStorage.setItem("lingque.portal.role",info.role);
       localStorage.setItem("lingque.current.account",JSON.stringify(info));
-      if(remember.checked){const all=saved();all[role.value]=info;localStorage.setItem("lingque.saved.login",JSON.stringify(all));}
+      if(remember.checked){const all=saved();all[role.value]={account:info.account,role:info.role,label:info.label,sub:info.sub};localStorage.setItem("lingque.saved.login",JSON.stringify(all));}
       document.getElementById("toast").style.display="block";
       setTimeout(()=>{location.href="/workspace/dashboard/"},650);
     });

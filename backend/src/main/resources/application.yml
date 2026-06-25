@@ -10,7 +10,7 @@ spring:
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:5432}/${POSTGRES_DB:lingque_geo}
     username: ${POSTGRES_USER:lingque}
-    password: ${POSTGRES_PASSWORD:LingqueGeo@2026}
+    password: ${POSTGRES_PASSWORD:}
     driver-class-name: org.postgresql.Driver
 
   flyway:
