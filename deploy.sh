@@ -55,9 +55,9 @@ git pull
 echo ""
 echo "==> Step 4: Build and restart backend container"
 echo "==> Clean old backend containers if exists"
-docker ps -a --format '{{.ID}} {{.Names}}' | awk '/lingque-backend/ {print $1}' | xargs -r docker rm -f
+docker ps -a --format '{{.ID}} {{.Names}} {{.Image}}' | awk '/lingque-backend|lingque_backend/ {print $1}' | xargs -r docker rm -f
 
-docker-compose up -d --build --force-recreate
+docker-compose up -d --build --force-recreate --remove-orphans
 
 echo ""
 echo "==> Step 5: Show containers"
