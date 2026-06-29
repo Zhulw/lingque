@@ -44,6 +44,9 @@ management:
 lingque:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://47.97.188.106}
+  jwt:
+    secret: ${LINGQUE_JWT_SECRET:my-secret-key-for-lingque-geo-platform-at-least-256-bits-long}
+    expiration: ${LINGQUE_JWT_EXPIRATION:86400000}
   storage:
     type: local
     local-root: ${LINGQUE_UPLOAD_DIR:/opt/lingque/uploads}

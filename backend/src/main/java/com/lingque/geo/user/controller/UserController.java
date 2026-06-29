@@ -1,0 +1,54 @@
+package com.lingque.geo.user.controller;
+
+import com.lingque.geo.common.api.ApiResponse;
+import com.lingque.geo.common.page.PageResponse;
+import com.lingque.geo.user.dto.UserCreateRequest;
+import com.lingque.geo.user.dto.UserResponse;
+import com.lingque.geo.user.dto.UserUpdateRequest;
+import com.lingque.geo.user.service.SysUserService;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/users")
+public class UserController {
+
+  private final SysUserService userService;
+
+  public UserController(SysUserService userService) {
+    this.userService = userService;
+  }
+
+  @PostMapping
+  public ApiResponse<UserResponse> create(@Valid @RequestBody UserCreateRequest request) {
+    return ApiResponse.ok(userService.create(request));
+  }
+
+  @GetMapping("/{id}")
+  public ApiResponse<UserResponse> getById(@PathVariable String id) {
+    return ApiResponse.ok(userService.getById(id));
+  }
+
+  @GetMapping
+  public ApiResponse<PageResponse<UserResponse>> page(
+      @RequestParam(defaultValue = "1") long pageNo,
+      @RequestParam(defaultValue = "10") long pageSize,
+      @RequestParam(required = false) String keyword
+  ) {
+    return ApiResponse.ok(userService.page(pageNo, pageSize, keyword));
+  }
+
+  @PutMapping("/{id}")
+  public ApiResponse<UserResponse> update(
+      @PathVariable String id,
+      @Valid @RequestBody UserUpdateRequest request
+  ) {
+    return ApiResponse.ok(userService.update(id, request));
+  }
+
+  @DeleteMapping("/{id}")
+  public ApiResponse<Void> delete(@PathVariable String id) {
+    userService.delete(id);
+    return ApiResponse.ok();
+  }
+}

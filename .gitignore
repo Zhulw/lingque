@@ -3,6 +3,9 @@
 *.iml
 .vscode/
 
+# Local Maven tool
+apache-maven-3.9.9/
+
 # Java / Maven
 backend/target/
 backend/app.jar

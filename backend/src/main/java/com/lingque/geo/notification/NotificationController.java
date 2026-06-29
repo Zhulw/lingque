@@ -1,0 +1,98 @@
+package com.lingque.geo.notification;
+
+import com.lingque.geo.common.api.ApiResponse;
+import com.lingque.geo.common.page.PageResponse;
+import com.lingque.geo.notification.dto.*;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/notifications")
+public class NotificationController {
+
+    private final NotificationService notificationService;
+
+    public NotificationController(NotificationService notificationService) {
+        this.notificationService = notificationService;
+    }
+
+    /**
+     * 创建通知
+     */
+    @PostMapping
+    public ApiResponse<NotificationResponse> create(@Valid @RequestBody NotificationCreateRequest request) {
+        return ApiResponse.ok(notificationService.create(request));
+    }
+
+    /**
+     * 批量创建通知
+     */
+    @PostMapping("/batch")
+    public ApiResponse<List<NotificationResponse>> createBatch(@Valid @RequestBody List<NotificationCreateRequest> requests) {
+        return ApiResponse.ok(notificationService.createBatch(requests));
+    }
+
+    /**
+     * 获取用户的通知列表
+     */
+    @GetMapping
+    public ApiResponse<PageResponse<NotificationResponse>> getUserNotifications(
+            @RequestParam(required = false) Long userId,
+            @RequestParam(defaultValue = "1") long pageNo,
+            @RequestParam(defaultValue = "10") long pageSize,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) Boolean isRead
+    ) {
+        // 如果未指定userId，使用当前登录用户的ID
+        if (userId == null) {
+            userId = com.lingque.geo.auth.UserContext.getUserId();
+        }
+
+        return ApiResponse.ok(notificationService.getUserNotifications(userId, pageNo, pageSize, type, isRead));
+    }
+
+    /**
+     * 标记通知为已读
+     */
+    @PostMapping("/{id}/read")
+    public ApiResponse<NotificationResponse> markAsRead(@PathVariable String id) {
+        return ApiResponse.ok(notificationService.markAsRead(id));
+    }
+
+    /**
+     * 批量标记所有通知为已读
+     */
+    @PostMapping("/read-all")
+    public ApiResponse<Void> markAllAsRead(@RequestParam(required = false) Long userId) {
+        // 如果未指定userId，使用当前登录用户的ID
+        if (userId == null) {
+            userId = com.lingque.geo.auth.UserContext.getUserId();
+        }
+
+        notificationService.markAllAsRead(userId);
+        return ApiResponse.ok();
+    }
+
+    /**
+     * 获取未读通知数量
+     */
+    @GetMapping("/unread-count")
+    public ApiResponse<Long> getUnreadCount(@RequestParam(required = false) Long userId) {
+        // 如果未指定userId，使用当前登录用户的ID
+        if (userId == null) {
+            userId = com.lingque.geo.auth.UserContext.getUserId();
+        }
+
+        return ApiResponse.ok(notificationService.getUnreadCount(userId));
+    }
+
+    /**
+     * 删除通知
+     */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable String id) {
+        notificationService.delete(id);
+        return ApiResponse.ok();
+    }
+}

@@ -1,0 +1,9 @@
+package com.lingque.geo.wallet.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.lingque.geo.wallet.entity.WalletEntity;
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface WalletMapper extends BaseMapper<WalletEntity> {
+}
