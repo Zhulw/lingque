@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.article.mapper.ArticleMapper;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.brand.dto.BrandProfileResponse;
 import com.lingque.geo.brand.service.BrandProfileService;
 import com.lingque.geo.common.exception.BizException;
@@ -51,6 +51,7 @@ public class ContentGenerationService {
     private final ArticleMapper articleMapper;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final TenantGuard tenantGuard;
 
     public ContentGenerationService(
             AiProviderFactory aiProviderFactory,
@@ -61,7 +62,8 @@ public class ContentGenerationService {
             BrandProfileService brandProfileService,
             ArticleMapper articleMapper,
             JdbcTemplate jdbcTemplate,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            TenantGuard tenantGuard
     ) {
         this.aiProviderFactory = aiProviderFactory;
         this.generationRecordMapper = generationRecordMapper;
@@ -72,15 +74,16 @@ public class ContentGenerationService {
         this.articleMapper = articleMapper;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
+        this.tenantGuard = tenantGuard;
     }
 
     public ContentGenerationResponse generate(ContentGenerationRequest request) {
-        PreparedGeneration prepared = prepareGeneration(request, UserContext.getTenantId(), UserContext.getUserId());
+        PreparedGeneration prepared = prepareGeneration(request, tenantGuard.requireTenantId(), tenantGuard.requireUserId());
         return finishGeneration(prepared);
     }
 
     public ContentGenerationTaskResponse startAsync(ContentGenerationRequest request) {
-        PreparedGeneration prepared = prepareGeneration(request, UserContext.getTenantId(), UserContext.getUserId());
+        PreparedGeneration prepared = prepareGeneration(request, tenantGuard.requireTenantId(), tenantGuard.requireUserId());
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -99,15 +102,17 @@ public class ContentGenerationService {
     }
 
     public ContentGenerationTaskResponse getGeneration(String id) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         Long recordId = parseRequiredLong(id, "生成记录ID格式不正确");
 
-        AiGenerationRecordEntity record = generationRecordMapper.selectById(recordId);
-        if (record == null || record.getDeleted() != null && record.getDeleted() == 1) {
+        AiGenerationRecordEntity record = generationRecordMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiGenerationRecordEntity>()
+                        .eq(AiGenerationRecordEntity::getId, recordId)
+                        .eq(AiGenerationRecordEntity::getTenantId, tenantId)
+                        .eq(AiGenerationRecordEntity::getDeleted, 0)
+        );
+        if (record == null) {
             throw new BizException("生成记录不存在");
-        }
-        if (tenantId != null && !tenantId.equals(record.getTenantId())) {
-            throw new BizException("无权访问该生成记录");
         }
 
         String status = normalize(record.getStatus(), "running");
@@ -147,7 +152,7 @@ public class ContentGenerationService {
         Long brandProfileId = parseNullableLong(request.brandProfileId(), "品牌ID格式不正确");
 
         BrandProfileResponse brand = loadBrand(brandProfileId);
-        Map<String, Object> visibilityRisk = loadVisibilityRisk(sourceType, sourceId);
+        Map<String, Object> visibilityRisk = loadVisibilityRisk(tenantId, sourceType, sourceId);
         List<String> keywords = normalizeList(request.targetKeywords());
 
         List<Map<String, Object>> brandKnowledgeItems = loadBrandKnowledgeItems(tenantId);
@@ -202,7 +207,12 @@ public class ContentGenerationService {
     }
 
     private ContentGenerationResponse finishGeneration(PreparedGeneration prepared) {
-        AiGenerationRecordEntity record = generationRecordMapper.selectById(prepared.recordId());
+        AiGenerationRecordEntity record = generationRecordMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiGenerationRecordEntity>()
+                        .eq(AiGenerationRecordEntity::getId, prepared.recordId())
+                        .eq(AiGenerationRecordEntity::getTenantId, prepared.tenantId())
+                        .eq(AiGenerationRecordEntity::getDeleted, 0)
+        );
         if (record == null) {
             throw new BizException("生成记录不存在");
         }
@@ -322,7 +332,7 @@ public class ContentGenerationService {
     }
 
     public List<ContentArticleListItem> listArticles(String keyword, String sourceType, String reviewStatus) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
 
         StringBuilder sql = new StringBuilder("""
                 SELECT
@@ -344,10 +354,8 @@ public class ContentGenerationService {
 
         List<Object> params = new ArrayList<>();
 
-        if (tenantId != null) {
-            sql.append(" AND tenant_id = ?");
-            params.add(tenantId);
-        }
+        sql.append(" AND tenant_id = ?");
+        params.add(tenantId);
 
         if (StringUtils.hasText(keyword)) {
             sql.append(" AND title ILIKE ?");
@@ -383,7 +391,7 @@ public class ContentGenerationService {
     }
 
     public ContentArticleDetailResponse getArticle(String id) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         Long articleId = parseRequiredLong(id, "文章ID格式不正确");
 
         StringBuilder sql = new StringBuilder("""
@@ -411,10 +419,8 @@ public class ContentGenerationService {
         List<Object> params = new ArrayList<>();
         params.add(articleId);
 
-        if (tenantId != null) {
-            sql.append(" AND tenant_id = ?");
-            params.add(tenantId);
-        }
+        sql.append(" AND tenant_id = ?");
+        params.add(tenantId);
 
         List<ContentArticleDetailResponse> rows = jdbcTemplate.query(
                 sql.toString(),
@@ -446,7 +452,7 @@ public class ContentGenerationService {
     }
 
     public ContentArticleDetailResponse updateArticle(String id, ContentArticleUpdateRequest request) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         Long articleId = parseRequiredLong(id, "文章ID格式不正确");
 
         ContentArticleDetailResponse oldArticle = getArticle(id);
@@ -489,10 +495,8 @@ public class ContentGenerationService {
         params.add(keywordsText);
         params.add(articleId);
 
-        if (tenantId != null) {
-            sql.append(" AND tenant_id = ?");
-            params.add(tenantId);
-        }
+        sql.append(" AND tenant_id = ?");
+        params.add(tenantId);
 
         int updated = jdbcTemplate.update(sql.toString(), params.toArray());
         if (updated <= 0) {
@@ -503,8 +507,8 @@ public class ContentGenerationService {
     }
 
     public SiteArticlePublishResponse publishSiteArticle(String id) {
-        Long tenantId = UserContext.getTenantId();
-        Long userId = UserContext.getUserId();
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         Long articleId = parseRequiredLong(id, "文章ID格式不正确");
 
         String publicPath = "/article/" + articleId;
@@ -520,10 +524,8 @@ public class ContentGenerationService {
             List<Object> checkParams = new ArrayList<>();
             checkParams.add(articleId);
 
-            if (tenantId != null) {
-                checkSql.append(" AND tenant_id = ?");
-                checkParams.add(tenantId);
-            }
+            checkSql.append(" AND tenant_id = ?");
+            checkParams.add(tenantId);
 
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(checkSql.toString(), checkParams.toArray());
             if (rows.isEmpty()) {
@@ -548,10 +550,8 @@ public class ContentGenerationService {
             List<Object> updateParams = new ArrayList<>();
             updateParams.add(articleId);
 
-            if (tenantId != null) {
-                updateSql.append(" AND tenant_id = ?");
-                updateParams.add(tenantId);
-            }
+            updateSql.append(" AND tenant_id = ?");
+            updateParams.add(tenantId);
 
             int updated = jdbcTemplate.update(updateSql.toString(), updateParams.toArray());
             if (updated <= 0) {
@@ -611,7 +611,7 @@ public class ContentGenerationService {
             Long userId
     ) {
         if (tenantId == null) {
-            return;
+            throw new BizException("未获取到租户信息，无法保存发布记录");
         }
 
         jdbcTemplate.update("""
@@ -648,7 +648,7 @@ public class ContentGenerationService {
     }
 
     public List<ArticlePublishRecordResponse> listPublishRecords(String channel, String status, String keyword) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
 
         StringBuilder sql = new StringBuilder("""
                 SELECT
@@ -664,16 +664,14 @@ public class ContentGenerationService {
                     r.published_at,
                     r.created_at
                 FROM article_publish_record r
-                LEFT JOIN article a ON a.id = r.article_id
+                LEFT JOIN article a ON a.id = r.article_id AND a.tenant_id = r.tenant_id
                 WHERE r.deleted = 0
                 """);
 
         List<Object> params = new ArrayList<>();
 
-        if (tenantId != null) {
-            sql.append(" AND r.tenant_id = ?");
-            params.add(tenantId);
-        }
+        sql.append(" AND r.tenant_id = ?");
+        params.add(tenantId);
 
         if (StringUtils.hasText(channel)) {
             sql.append(" AND r.channel = ?");
@@ -749,16 +747,18 @@ public class ContentGenerationService {
     }
 
     public GeneratedArticleSaveResponse saveAsArticle(GeneratedArticleSaveRequest request) {
-        Long tenantId = UserContext.getTenantId();
-        Long userId = UserContext.getUserId();
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         Long recordId = parseRequiredLong(request.generationRecordId(), "生成记录ID格式不正确");
 
-        AiGenerationRecordEntity record = generationRecordMapper.selectById(recordId);
-        if (record == null || record.getDeleted() != null && record.getDeleted() == 1) {
+        AiGenerationRecordEntity record = generationRecordMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiGenerationRecordEntity>()
+                        .eq(AiGenerationRecordEntity::getId, recordId)
+                        .eq(AiGenerationRecordEntity::getTenantId, tenantId)
+                        .eq(AiGenerationRecordEntity::getDeleted, 0)
+        );
+        if (record == null) {
             throw new BizException("生成记录不存在");
-        }
-        if (tenantId != null && !tenantId.equals(record.getTenantId())) {
-            throw new BizException("无权访问该生成记录");
         }
         if (!"success".equalsIgnoreCase(record.getStatus())) {
             throw new BizException("生成记录未成功，不能保存为文章");
@@ -912,7 +912,7 @@ public class ContentGenerationService {
         }
     }
 
-    private Map<String, Object> loadVisibilityRisk(String sourceType, Long sourceId) {
+    private Map<String, Object> loadVisibilityRisk(Long tenantId, String sourceType, Long sourceId) {
         if (sourceId == null) {
             return Map.of();
         }
@@ -921,7 +921,11 @@ public class ContentGenerationService {
             return Map.of();
         }
 
-        VisibilityResponse response = visibilityResponseMapper.selectById(sourceId);
+        VisibilityResponse response = visibilityResponseMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityResponse>()
+                        .eq(VisibilityResponse::getId, sourceId)
+                        .eq(VisibilityResponse::getTenantId, tenantId)
+        );
         if (response == null) {
             return Map.of();
         }

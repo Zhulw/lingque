@@ -5,12 +5,12 @@ export interface UserInfo {
   id: number
   tenantId: number
   username: string
-  email: string
-  phone: string
-  realName: string
+  email: string | null
+  phone: string | null
+  realName: string | null
   role: string
   status: string
-  lastLoginAt: string
+  lastLoginAt: string | null
   createdAt: string
 }
 
@@ -26,34 +26,15 @@ export interface LoginResponse {
   user: UserInfo
 }
 
-// 用户注册请求
-export interface RegisterRequest {
-  username: string
-  password: string
-  email?: string
-  phone?: string
-  realName?: string
-  tenantId?: number
-  role?: string
-}
-
 // 登录
 export async function login(data: LoginRequest): Promise<LoginResponse> {
   const response = await request.post<ApiResponse<LoginResponse>>('/auth/login', data)
   const result = response.data.data
-  // 存储 token 和用户信息
   setToken(result.token)
   setUserInfo(result.user)
   return result
 }
 
-// 注册
-export async function register(data: RegisterRequest): Promise<UserInfo> {
-  const response = await request.post<ApiResponse<UserInfo>>('/auth/register', data)
-  return response.data.data
-}
-
 export default {
-  login,
-  register
+  login
 }

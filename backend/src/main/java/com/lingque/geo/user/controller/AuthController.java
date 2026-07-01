@@ -2,7 +2,8 @@ package com.lingque.geo.user.controller;
 
 import com.lingque.geo.auth.JwtService;
 import com.lingque.geo.common.api.ApiResponse;
-import com.lingque.geo.user.dto.*;
+import com.lingque.geo.user.dto.LoginRequest;
+import com.lingque.geo.user.dto.LoginResponse;
 import com.lingque.geo.user.service.SysUserService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -29,10 +30,5 @@ public class AuthController {
         response.user().role()
     );
     return ApiResponse.ok(new LoginResponse(token, response.user()));
-  }
-
-  @PostMapping("/register")
-  public ApiResponse<UserResponse> register(@Valid @RequestBody UserCreateRequest request) {
-    return ApiResponse.ok(userService.create(request));
   }
 }

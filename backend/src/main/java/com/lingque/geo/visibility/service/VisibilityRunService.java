@@ -2,6 +2,7 @@ package com.lingque.geo.visibility.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.visibility.dto.VisibilityRunCreateRequest;
 import com.lingque.geo.visibility.dto.VisibilityRunResponse;
 import com.lingque.geo.visibility.entity.VisibilityCompetitor;
@@ -24,14 +25,13 @@ import java.util.Set;
 @Service
 public class VisibilityRunService {
 
-    private static final Long DEFAULT_TENANT_ID = 1L;
-
     private final VisibilityRunMapper runMapper;
     private final VisibilityPromptMapper promptMapper;
     private final VisibilityJobMapper jobMapper;
     private final VisibilityCompetitorMapper competitorMapper;
     private final VisibilityJsonUtils jsonUtils;
     private final VisibilityJobRunner jobRunner;
+    private final TenantGuard tenantGuard;
 
     public VisibilityRunService(
             VisibilityRunMapper runMapper,
@@ -39,7 +39,8 @@ public class VisibilityRunService {
             VisibilityJobMapper jobMapper,
             VisibilityCompetitorMapper competitorMapper,
             VisibilityJsonUtils jsonUtils,
-            VisibilityJobRunner jobRunner
+            VisibilityJobRunner jobRunner,
+            TenantGuard tenantGuard
     ) {
         this.runMapper = runMapper;
         this.promptMapper = promptMapper;
@@ -47,11 +48,12 @@ public class VisibilityRunService {
         this.competitorMapper = competitorMapper;
         this.jsonUtils = jsonUtils;
         this.jobRunner = jobRunner;
+        this.tenantGuard = tenantGuard;
     }
 
     @Transactional
     public VisibilityRunResponse createRun(VisibilityRunCreateRequest request) {
-        Long tenantId = DEFAULT_TENANT_ID;
+        Long tenantId = tenantGuard.requireTenantId();
 
         List<String> providers = cleanList(request.providers());
         List<String> prompts = cleanList(request.prompts());
@@ -125,10 +127,7 @@ public class VisibilityRunService {
     }
 
     public VisibilityRunResponse startRun(Long id) {
-        VisibilityRun run = runMapper.selectById(id);
-        if (run == null || run.getDeleted() != null && run.getDeleted() != 0) {
-            throw new IllegalArgumentException("检测任务不存在");
-        }
+        VisibilityRun run = loadRunForCurrentTenant(id);
 
         if ("running".equals(run.getStatus())) {
             return toResponse(run);
@@ -152,8 +151,11 @@ public class VisibilityRunService {
     }
 
     public Page<VisibilityRunResponse> pageRuns(int pageNo, int pageSize, String status) {
+        Long tenantId = tenantGuard.requireTenantId();
+
         LambdaQueryWrapper<VisibilityRun> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(VisibilityRun::getTenantId, DEFAULT_TENANT_ID);
+        wrapper.eq(VisibilityRun::getTenantId, tenantId);
+        wrapper.eq(VisibilityRun::getDeleted, 0);
 
         if (status != null && !status.isBlank()) {
             wrapper.eq(VisibilityRun::getStatus, status.trim());
@@ -173,12 +175,23 @@ public class VisibilityRunService {
     }
 
     public VisibilityRunResponse getRun(Long id) {
-        VisibilityRun run = runMapper.selectById(id);
-        if (run == null || run.getDeleted() != null && run.getDeleted() != 0) {
+        VisibilityRun run = loadRunForCurrentTenant(id);
+        return toResponse(run);
+    }
+
+    private VisibilityRun loadRunForCurrentTenant(Long id) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        VisibilityRun run = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
+                .eq(VisibilityRun::getId, id)
+                .eq(VisibilityRun::getTenantId, tenantId)
+                .eq(VisibilityRun::getDeleted, 0));
+
+        if (run == null) {
             throw new IllegalArgumentException("检测任务不存在");
         }
 
-        return toResponse(run);
+        return run;
     }
 
     private void saveCompetitors(Long tenantId, List<String> competitors, LocalDateTime now) {

@@ -20,7 +20,6 @@ public class MediaController {
 
   @GetMapping
   public ApiResponse<List<MediaOutlet>> list(
-      @RequestHeader(value = "x-tenant-id", required = false) String tenantId,
       @RequestParam(value = "category", required = false) MediaCategory category,
       @RequestParam(value = "q", required = false) String q
   ) {

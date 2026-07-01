@@ -1,6 +1,20 @@
 import axios, { type AxiosInstance, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 
 const TOKEN_KEY = 'lingque_token'
+const USER_KEY = 'lingque_user'
+
+const AUTH_STORAGE_KEYS = [
+  TOKEN_KEY,
+  USER_KEY,
+  'token',
+  'user',
+  'auth',
+  'auth_token',
+  'access_token',
+  'lingque_auth',
+  'lingque_user_info',
+  'pinia-auth'
+]
 
 // API 响应结构
 export interface ApiResponse<T = unknown> {
@@ -17,6 +31,19 @@ export interface PageResponse<T = unknown> {
   records: T[]
 }
 
+function canUseStorage() {
+  return typeof window !== 'undefined' && !!window.localStorage
+}
+
+export const clearAuthStorage = () => {
+  if (!canUseStorage()) return
+
+  AUTH_STORAGE_KEYS.forEach((key) => {
+    localStorage.removeItem(key)
+    sessionStorage.removeItem(key)
+  })
+}
+
 // 创建 axios 实例
 const request: AxiosInstance = axios.create({
   baseURL: '/api/v1',
@@ -29,7 +56,7 @@ const request: AxiosInstance = axios.create({
 // 请求拦截器 - 自动携带 Token
 request.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = localStorage.getItem(TOKEN_KEY)
+    const token = getToken()
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
@@ -40,12 +67,22 @@ request.interceptors.request.use(
   }
 )
 
-// 响应拦截器 - 处理错误和 Token 过期
+function isPublicRequest(url?: string) {
+  return !!url && url.includes('/public/')
+}
+
+function redirectToLogin() {
+  if (typeof window === 'undefined') return
+  if (window.location.pathname !== '/login') {
+    window.location.replace('/login')
+  }
+}
+
+// 响应拦截器 - 处理错误和 Token 失效
 request.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => {
     const { data } = response
     if (data.code !== 0) {
-      // 业务错误
       return Promise.reject(new Error(data.message || '请求失败'))
     }
     return response
@@ -54,13 +91,13 @@ request.interceptors.response.use(
     if (error.response) {
       const status = error.response.status
       const data = error.response.data as ApiResponse | undefined
-      if (status === 401) {
-        // Token 过期或无效，清除本地存储并跳转到登录页
-        localStorage.removeItem(TOKEN_KEY)
-        localStorage.removeItem('lingque_user')
-        window.location.href = '/login'
+      const requestUrl = error.config?.url as string | undefined
+
+      if ((status === 401 || status === 403) && !isPublicRequest(requestUrl)) {
+        clearAuthStorage()
+        redirectToLogin()
       }
-      // 提取后端返回的业务错误消息
+
       if (data && data.message) {
         return Promise.reject(new Error(data.message))
       }
@@ -75,17 +112,19 @@ export const setToken = (token: string) => {
 }
 
 export const getToken = (): string | null => {
+  if (!canUseStorage()) return null
   return localStorage.getItem(TOKEN_KEY)
 }
 
 export const removeToken = () => {
-  localStorage.removeItem(TOKEN_KEY)
-  localStorage.removeItem('lingque_user')
+  clearAuthStorage()
 }
 
 // 获取用户信息
 export const getUserInfo = (): unknown => {
-  const userStr = localStorage.getItem('lingque_user')
+  if (!canUseStorage()) return null
+
+  const userStr = localStorage.getItem(USER_KEY)
   if (userStr) {
     try {
       return JSON.parse(userStr)
@@ -97,7 +136,7 @@ export const getUserInfo = (): unknown => {
 }
 
 export const setUserInfo = (user: unknown) => {
-  localStorage.setItem('lingque_user', JSON.stringify(user))
+  localStorage.setItem(USER_KEY, JSON.stringify(user))
 }
 
 export default request

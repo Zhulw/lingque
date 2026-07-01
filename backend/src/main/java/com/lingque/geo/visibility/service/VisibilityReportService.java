@@ -1,6 +1,7 @@
 package com.lingque.geo.visibility.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.visibility.dto.VisibilityRunReportResponse;
 import com.lingque.geo.visibility.entity.VisibilityApiUsage;
 import com.lingque.geo.visibility.entity.VisibilityCompetitorMention;
@@ -23,39 +24,51 @@ public class VisibilityReportService {
     private final VisibilityResponseMapper responseMapper;
     private final VisibilityCompetitorMentionMapper competitorMentionMapper;
     private final VisibilityApiUsageMapper apiUsageMapper;
+    private final TenantGuard tenantGuard;
 
     public VisibilityReportService(
             VisibilityRunMapper runMapper,
             VisibilityResponseMapper responseMapper,
             VisibilityCompetitorMentionMapper competitorMentionMapper,
-            VisibilityApiUsageMapper apiUsageMapper
+            VisibilityApiUsageMapper apiUsageMapper,
+            TenantGuard tenantGuard
     ) {
         this.runMapper = runMapper;
         this.responseMapper = responseMapper;
         this.competitorMentionMapper = competitorMentionMapper;
         this.apiUsageMapper = apiUsageMapper;
+        this.tenantGuard = tenantGuard;
     }
 
     public VisibilityRunReportResponse getReport(Long runId) {
-        VisibilityRun run = runMapper.selectById(runId);
-        if (run == null || run.getDeleted() != null && run.getDeleted() != 0) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        VisibilityRun run = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
+                .eq(VisibilityRun::getId, runId)
+                .eq(VisibilityRun::getTenantId, tenantId)
+                .eq(VisibilityRun::getDeleted, 0));
+
+        if (run == null) {
             throw new IllegalArgumentException("检测任务不存在");
         }
 
         List<VisibilityResponse> responses = responseMapper.selectList(
                 new LambdaQueryWrapper<VisibilityResponse>()
+                        .eq(VisibilityResponse::getTenantId, tenantId)
                         .eq(VisibilityResponse::getRunId, runId)
                         .orderByAsc(VisibilityResponse::getId)
         );
 
         List<VisibilityCompetitorMention> competitorMentions = competitorMentionMapper.selectList(
                 new LambdaQueryWrapper<VisibilityCompetitorMention>()
+                        .eq(VisibilityCompetitorMention::getTenantId, tenantId)
                         .eq(VisibilityCompetitorMention::getRunId, runId)
                         .orderByAsc(VisibilityCompetitorMention::getId)
         );
 
         List<VisibilityApiUsage> apiUsages = apiUsageMapper.selectList(
                 new LambdaQueryWrapper<VisibilityApiUsage>()
+                        .eq(VisibilityApiUsage::getTenantId, tenantId)
                         .eq(VisibilityApiUsage::getRunId, runId)
                         .orderByAsc(VisibilityApiUsage::getId)
         );

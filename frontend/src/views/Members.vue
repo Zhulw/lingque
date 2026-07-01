@@ -95,11 +95,8 @@
         <div class="dialog-field">
           <label>角色 *</label>
           <select v-model="form.role" class="filter-select" style="width:100%">
-            <option value="platform-admin">平台管理员</option>
-            <option value="client">客户企业管理员</option>
-            <option value="agent">代理端账号</option>
-            <option value="media-operator">媒体运营</option>
-            <option value="finance">财务人员</option>
+            <option value="TENANT_MEMBER">普通成员</option>
+            <option value="TENANT_ADMIN">租户管理员</option>
           </select>
         </div>
         <div v-if="editingUser" class="dialog-field">
@@ -130,7 +127,7 @@ const editingUser = ref<User | null>(null)
 const saving = ref(false)
 
 const form = ref<UserCreateRequest & UserUpdateRequest>({
-  username: '', password: '', realName: '', email: '', phone: '', role: 'client', status: 'ACTIVE'
+  username: '', password: '', realName: '', email: '', phone: '', role: 'TENANT_MEMBER', status: 'ACTIVE'
 })
 
 onMounted(async () => {
@@ -151,16 +148,20 @@ async function loadUsers() {
 
 function openCreateDialog() {
   editingUser.value = null
-  form.value = { username: '', password: '', realName: '', email: '', phone: '', role: 'client', status: 'ACTIVE' }
+  form.value = { username: '', password: '', realName: '', email: '', phone: '', role: 'TENANT_MEMBER', status: 'ACTIVE' }
   showDialog.value = true
 }
 
 function openEditDialog(user: User) {
   editingUser.value = user
   form.value = {
-    username: user.username, password: '',
-    realName: user.realName, email: user.email, phone: user.phone,
-    role: user.role, status: user.status
+    username: user.username,
+    password: '',
+    realName: user.realName || '',
+    email: user.email || '',
+    phone: user.phone || '',
+    role: normalizeRole(user.role),
+    status: normalizeStatus(user.status)
   }
   showDialog.value = true
 }
@@ -181,8 +182,10 @@ async function handleSave() {
     showDialog.value = false
     await loadUsers()
   } catch (error: unknown) {
-    const err = error as Error
-    console.error('保存失败:', err.message)
+    const err = error as { response?: { data?: { message?: string } }, message?: string }
+    const message = err.response?.data?.message || err.message || '保存失败'
+    alert(message)
+    console.error('保存失败:', message)
   } finally {
     saving.value = false
   }
@@ -200,7 +203,7 @@ async function handleDelete(user: User) {
   }
 }
 
-function formatDate(date: string) {
+function formatDate(date: string | null | undefined) {
   if (!date) return '-'
   return date.replace('T', ' ').slice(0, 16)
 }
@@ -208,6 +211,16 @@ function formatDate(date: string) {
 function getRoleLabel(role: string) {
   return roleLabels[role] || role
 }
+
+function normalizeRole(role: string): 'TENANT_ADMIN' | 'TENANT_MEMBER' {
+  return role === 'TENANT_ADMIN' ? 'TENANT_ADMIN' : 'TENANT_MEMBER'
+}
+
+function normalizeStatus(status: string): 'ACTIVE' | 'DISABLED' | 'INACTIVE' {
+  if (status === 'DISABLED' || status === 'INACTIVE') return status
+  return 'ACTIVE'
+}
+
 </script>
 
 <style scoped>

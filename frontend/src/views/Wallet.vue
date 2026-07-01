@@ -7,27 +7,8 @@
         <p>管理账户余额、充值、提现和交易记录。</p>
       </div>
       <div class="page-actions">
-        <button class="btn btn-primary" @click="showRechargeDialog = true">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="8" cy="8" r="6"></circle>
-            <path d="M18.09 10.37A6 6 0 1 1 10.34 18"></path>
-            <path d="M7 6h1v4"></path>
-          </svg>
-          充值余额
-        </button>
-        <button class="btn btn-soft" @click="showWithdrawDialog = true">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2v20"></path>
-            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-          </svg>
-          提现
-        </button>
-        <button class="btn btn-soft" @click="showTransferDialog = true">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12h14"></path>
-            <path d="M12 5l7 7-7 7"></path>
-          </svg>
-          转账
+        <button class="btn btn-soft" type="button" @click="showRechargeDialog = true">
+          充值暂未开放
         </button>
       </div>
     </div>
@@ -96,10 +77,13 @@
         <div class="page-actions">
           <select v-model="filterType" class="filter-select">
             <option value="">全部类型</option>
-            <option value="recharge">充值</option>
-            <option value="withdraw">提现</option>
-            <option value="transfer">转账</option>
-            <option value="consume">消费</option>
+            <option value="RECHARGE">充值</option>
+            <option value="WITHDRAW">提现</option>
+            <option value="TRANSFER_OUT">转出</option>
+            <option value="TRANSFER_IN">转入</option>
+            <option value="CONSUME">消费</option>
+            <option value="FREEZE">冻结</option>
+            <option value="UNFREEZE">解冻</option>
           </select>
         </div>
       </div>
@@ -135,78 +119,25 @@
       <div v-if="!loading && transactions.length === 0" class="empty">暂无交易记录</div>
     </section>
 
-    <!-- 充值对话框 -->
+    <!-- 充值提示 -->
     <div v-if="showRechargeDialog" class="dialog-overlay" @click.self="showRechargeDialog = false">
       <div class="dialog">
-        <h3>充值余额</h3>
-        <div class="dialog-field">
-          <label>充值金额</label>
-          <input type="number" v-model="rechargeAmount" placeholder="请输入充值金额" />
-        </div>
-        <div class="dialog-field">
-          <label>备注</label>
-          <input v-model="rechargeRemark" placeholder="备注（可选）" />
-        </div>
+        <h3>充值暂未开放</h3>
+        <p class="dialog-tip">
+          当前客户侧直接充值接口已关闭。后续接入支付订单、支付回调和风控审核后，再开放线上充值。
+        </p>
         <div class="dialog-actions">
-          <button class="btn btn-soft" @click="showRechargeDialog = false">取消</button>
-          <button class="btn btn-primary" @click="handleRecharge" :disabled="rechargeLoading">
-            {{ rechargeLoading ? '处理中...' : '确认充值' }}
-          </button>
+          <button class="btn btn-primary" @click="showRechargeDialog = false">我知道了</button>
         </div>
       </div>
     </div>
 
-    <!-- 提现对话框 -->
-    <div v-if="showWithdrawDialog" class="dialog-overlay" @click.self="showWithdrawDialog = false">
-      <div class="dialog">
-        <h3>提现</h3>
-        <div class="dialog-field">
-          <label>提现金额</label>
-          <input type="number" v-model="withdrawAmount" placeholder="请输入提现金额" />
-        </div>
-        <div class="dialog-field">
-          <label>备注</label>
-          <input v-model="withdrawRemark" placeholder="备注（可选）" />
-        </div>
-        <div class="dialog-actions">
-          <button class="btn btn-soft" @click="showWithdrawDialog = false">取消</button>
-          <button class="btn btn-primary" @click="handleWithdraw" :disabled="withdrawLoading">
-            {{ withdrawLoading ? '处理中...' : '确认提现' }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 转账对话框 -->
-    <div v-if="showTransferDialog" class="dialog-overlay" @click.self="showTransferDialog = false">
-      <div class="dialog">
-        <h3>转账</h3>
-        <div class="dialog-field">
-          <label>目标用户ID</label>
-          <input type="number" v-model="transferTargetId" placeholder="请输入目标用户ID" />
-        </div>
-        <div class="dialog-field">
-          <label>转账金额</label>
-          <input type="number" v-model="transferAmount" placeholder="请输入转账金额" />
-        </div>
-        <div class="dialog-field">
-          <label>备注</label>
-          <input v-model="transferRemark" placeholder="备注（可选）" />
-        </div>
-        <div class="dialog-actions">
-          <button class="btn btn-soft" @click="showTransferDialog = false">取消</button>
-          <button class="btn btn-primary" @click="handleTransfer" :disabled="transferLoading">
-            {{ transferLoading ? '处理中...' : '确认转账' }}
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
-import { getWallet, getTransactions, recharge, withdraw, transfer, type WalletInfo, type Transaction } from '@/api/wallet'
+import { getWallet, getTransactions, type WalletInfo, type Transaction } from '@/api/wallet'
 
 const wallet = ref<WalletInfo | null>(null)
 const transactions = ref<Transaction[]>([])
@@ -214,20 +145,7 @@ const loading = ref(true)
 const filterType = ref('')
 
 const showRechargeDialog = ref(false)
-const rechargeAmount = ref(0)
-const rechargeRemark = ref('')
-const rechargeLoading = ref(false)
 
-const showWithdrawDialog = ref(false)
-const withdrawAmount = ref(0)
-const withdrawRemark = ref('')
-const withdrawLoading = ref(false)
-
-const showTransferDialog = ref(false)
-const transferTargetId = ref(0)
-const transferAmount = ref(0)
-const transferRemark = ref('')
-const transferLoading = ref(false)
 
 onMounted(async () => {
   await loadWallet()
@@ -241,19 +159,9 @@ watch(filterType, async () => {
 async function loadWallet() {
   try {
     wallet.value = await getWallet()
-  } catch {
-    // 使用默认数据
-    wallet.value = {
-      id: 1,
-      tenantId: 1,
-      balance: 12680,
-      frozenBalance: 0,
-      totalIncome: 50000,
-      totalExpense: 37320,
-      currency: 'CNY',
-      createdAt: '2026-01-01',
-      updatedAt: '2026-06-27'
-    }
+  } catch (error) {
+    console.error('钱包加载失败:', error)
+    wallet.value = null
   }
 }
 
@@ -266,75 +174,16 @@ async function loadTransactions() {
       type: filterType.value || undefined
     })
     transactions.value = result.records
-  } catch {
-    // 使用默认数据
-    transactions.value = [
-      { id: 1001, tenantId: 1, walletId: 1, type: 'RECHARGE', amount: 10000, balanceBefore: 12680, balanceAfter: 22680, description: '账户充值', relatedType: 'PAYMENT', relatedId: 0, status: 'COMPLETED', createdBy: 1, createdAt: '2026-06-27T10:30:00Z' },
-      { id: 1002, tenantId: 1, walletId: 1, type: 'CONSUME', amount: -5000, balanceBefore: 22680, balanceAfter: 17680, description: '媒体投放费用', relatedType: 'CONSUME', relatedId: 0, status: 'COMPLETED', createdBy: 1, createdAt: '2026-06-26T14:20:00Z' },
-      { id: 1003, tenantId: 1, walletId: 1, type: 'RECHARGE', amount: 5000, balanceBefore: 17680, balanceAfter: 22680, description: '账户充值', relatedType: 'PAYMENT', relatedId: 0, status: 'COMPLETED', createdBy: 1, createdAt: '2026-06-25T09:00:00Z' }
-    ]
+  } catch (error) {
+    console.error('交易记录加载失败:', error)
+    transactions.value = []
   } finally {
     loading.value = false
   }
 }
 
-async function handleRecharge() {
-  if (rechargeAmount.value <= 0) {
-    return
-  }
-  rechargeLoading.value = true
-  try {
-    await recharge({ amount: rechargeAmount.value, description: rechargeRemark.value })
-    showRechargeDialog.value = false
-    await loadWallet()
-    await loadTransactions()
-  } catch (error: unknown) {
-    const err = error as Error
-    console.error('充值失败:', err.message)
-  } finally {
-    rechargeLoading.value = false
-  }
-}
-
 function formatAmount(amount: number) {
   return amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
-async function handleWithdraw() {
-  if (withdrawAmount.value <= 0) return
-  withdrawLoading.value = true
-  try {
-    await withdraw({ amount: withdrawAmount.value, remark: withdrawRemark.value })
-    showWithdrawDialog.value = false
-    withdrawAmount.value = 0
-    withdrawRemark.value = ''
-    await loadWallet()
-    await loadTransactions()
-  } catch (error: unknown) {
-    const err = error as Error
-    console.error('提现失败:', err.message)
-  } finally {
-    withdrawLoading.value = false
-  }
-}
-
-async function handleTransfer() {
-  if (transferAmount.value <= 0 || !transferTargetId.value) return
-  transferLoading.value = true
-  try {
-    await transfer({ toUserId: transferTargetId.value, amount: transferAmount.value, remark: transferRemark.value })
-    showTransferDialog.value = false
-    transferTargetId.value = 0
-    transferAmount.value = 0
-    transferRemark.value = ''
-    await loadWallet()
-    await loadTransactions()
-  } catch (error: unknown) {
-    const err = error as Error
-    console.error('转账失败:', err.message)
-  } finally {
-    transferLoading.value = false
-  }
 }
 
 function formatDate(date: string) {

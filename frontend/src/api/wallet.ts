@@ -24,41 +24,10 @@ export interface Transaction {
   balanceAfter: number
   description: string
   relatedType: string
-  relatedId: number
+  relatedId: number | null
   status: string
   createdBy: number
   createdAt: string
-}
-
-// 充值请求
-export interface RechargeRequest {
-  amount: number
-  description?: string
-}
-
-// 提现请求
-export interface WithdrawRequest {
-  amount: number
-  remark?: string
-}
-
-// 转账请求
-export interface TransferRequest {
-  toUserId: number
-  amount: number
-  remark?: string
-}
-
-// 冻结请求
-export interface FreezeRequest {
-  amount: number
-  remark?: string
-}
-
-// 解冻请求
-export interface UnfreezeRequest {
-  amount: number
-  remark?: string
 }
 
 // 获取钱包信息
@@ -91,43 +60,8 @@ export async function getTransactionById(id: string): Promise<Transaction> {
   return response.data.data
 }
 
-// 充值
-export async function recharge(data: RechargeRequest): Promise<Transaction> {
-  const response = await request.post<ApiResponse<Transaction>>('/wallet/recharge', data)
-  return response.data.data
-}
-
-// 提现
-export async function withdraw(data: WithdrawRequest): Promise<Transaction> {
-  const response = await request.post<ApiResponse<Transaction>>('/wallet/withdraw', data)
-  return response.data.data
-}
-
-// 转账
-export async function transfer(data: TransferRequest): Promise<Transaction> {
-  const response = await request.post<ApiResponse<Transaction>>('/wallet/transfer', data)
-  return response.data.data
-}
-
-// 冻结余额
-export async function freeze(data: FreezeRequest): Promise<Transaction> {
-  const response = await request.post<ApiResponse<Transaction>>('/wallet/freeze', data)
-  return response.data.data
-}
-
-// 解冻余额
-export async function unfreeze(data: UnfreezeRequest): Promise<Transaction> {
-  const response = await request.post<ApiResponse<Transaction>>('/wallet/unfreeze', data)
-  return response.data.data
-}
-
 export default {
   getWallet,
   getTransactions,
-  getTransactionById,
-  recharge,
-  withdraw,
-  transfer,
-  freeze,
-  unfreeze
+  getTransactionById
 }

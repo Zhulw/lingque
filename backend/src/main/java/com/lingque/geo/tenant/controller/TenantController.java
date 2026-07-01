@@ -1,40 +1,49 @@
 package com.lingque.geo.tenant.controller;
 
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
+import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.tenant.dto.TenantCreateRequest;
 import com.lingque.geo.tenant.dto.TenantResponse;
 import com.lingque.geo.tenant.dto.TenantUpdateRequest;
 import com.lingque.geo.tenant.service.TenantService;
 import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/tenants")
 public class TenantController {
 
   private final TenantService tenantService;
+  private final TenantGuard tenantGuard;
 
-  public TenantController(TenantService tenantService) {
+  public TenantController(TenantService tenantService, TenantGuard tenantGuard) {
     this.tenantService = tenantService;
+    this.tenantGuard = tenantGuard;
   }
 
-  @PostMapping
-  public ApiResponse<TenantResponse> create(@Valid @RequestBody TenantCreateRequest request) {
-    return ApiResponse.ok(tenantService.create(request));
+  @GetMapping("/current")
+  public ApiResponse<TenantResponse> current() {
+    Long tenantId = tenantGuard.requireTenantId();
+    return ApiResponse.ok(tenantService.getById(String.valueOf(tenantId)));
   }
 
   @GetMapping("/{id}")
   public ApiResponse<TenantResponse> getById(@PathVariable String id) {
+    Long currentTenantId = tenantGuard.requireTenantId();
+    Long requestedTenantId = parseTenantId(id);
+
+    if (!currentTenantId.equals(requestedTenantId)) {
+      throw new BizException("无权访问该企业");
+    }
+
     return ApiResponse.ok(tenantService.getById(id));
+  }
+
+  @PostMapping
+  public ApiResponse<TenantResponse> create(@Valid @RequestBody TenantCreateRequest request) {
+    throw new BizException("企业创建仅限平台后台操作");
   }
 
   @GetMapping
@@ -43,7 +52,7 @@ public class TenantController {
       @RequestParam(defaultValue = "10") long pageSize,
       @RequestParam(required = false) String keyword
   ) {
-    return ApiResponse.ok(tenantService.page(pageNo, pageSize, keyword));
+    throw new BizException("企业列表仅限平台后台查看");
   }
 
   @PutMapping("/{id}")
@@ -51,12 +60,19 @@ public class TenantController {
       @PathVariable String id,
       @Valid @RequestBody TenantUpdateRequest request
   ) {
-    return ApiResponse.ok(tenantService.update(id, request));
+    throw new BizException("企业修改仅限平台后台操作");
   }
 
   @DeleteMapping("/{id}")
   public ApiResponse<Void> delete(@PathVariable String id) {
-    tenantService.delete(id);
-    return ApiResponse.ok();
+    throw new BizException("企业删除仅限平台后台操作");
+  }
+
+  private Long parseTenantId(String id) {
+    try {
+      return Long.valueOf(id);
+    } catch (NumberFormatException ex) {
+      throw new BizException("企业ID格式不正确");
+    }
   }
 }

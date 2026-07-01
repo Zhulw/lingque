@@ -3,7 +3,7 @@ package com.lingque.geo.keyword.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.keyword.dto.*;
@@ -15,13 +15,20 @@ import org.springframework.util.StringUtils;
 @Service
 public class KeywordService extends ServiceImpl<KeywordMapper, KeywordEntity> {
 
+    private final TenantGuard tenantGuard;
+
+    public KeywordService(TenantGuard tenantGuard) {
+        this.tenantGuard = tenantGuard;
+    }
+
     public KeywordResponse create(KeywordCreateRequest request) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
 
         LambdaQueryWrapper<KeywordEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(KeywordEntity::getTenantId, tenantId)
                 .eq(KeywordEntity::getWord, request.word())
                 .eq(KeywordEntity::getDeleted, 0);
+
         if (count(wrapper) > 0) {
             throw new BizException("关键词已存在");
         }
@@ -41,34 +48,15 @@ public class KeywordService extends ServiceImpl<KeywordMapper, KeywordEntity> {
     }
 
     public KeywordResponse getById(String id) {
-        Long keywordId;
-        try {
-            keywordId = Long.valueOf(id);
-        } catch (NumberFormatException e) {
-            throw new BizException("关键词ID格式不正确");
-        }
-
-        KeywordEntity entity = getById(keywordId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("关键词不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权访问该关键词");
-        }
-
-        return KeywordResponse.from(entity);
+        return KeywordResponse.from(loadForCurrentTenant(id));
     }
 
     public PageResponse<KeywordResponse> page(long pageNo, long pageSize, String category, String status, String keyword) {
-        LambdaQueryWrapper<KeywordEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(KeywordEntity::getDeleted, 0);
+        Long tenantId = tenantGuard.requireTenantId();
 
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null) {
-            wrapper.eq(KeywordEntity::getTenantId, currentTenantId);
-        }
+        LambdaQueryWrapper<KeywordEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(KeywordEntity::getTenantId, tenantId);
+        wrapper.eq(KeywordEntity::getDeleted, 0);
 
         if (StringUtils.hasText(category)) {
             wrapper.eq(KeywordEntity::getCategory, category);
@@ -91,74 +79,67 @@ public class KeywordService extends ServiceImpl<KeywordMapper, KeywordEntity> {
                 .map(KeywordResponse::from)
                 .toList();
 
-        return PageResponse.of(
-                resultPage.getCurrent(),
-                resultPage.getSize(),
-                resultPage.getTotal(),
-                records
-        );
+        return PageResponse.of(resultPage.getCurrent(), resultPage.getSize(), resultPage.getTotal(), records);
     }
 
     public KeywordResponse update(String id, KeywordUpdateRequest request) {
-        Long keywordId;
-        try {
-            keywordId = Long.valueOf(id);
-        } catch (NumberFormatException e) {
-            throw new BizException("关键词ID格式不正确");
-        }
-
-        KeywordEntity entity = getById(keywordId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("关键词不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权修改该关键词");
-        }
+        Long tenantId = tenantGuard.requireTenantId();
+        KeywordEntity entity = loadForCurrentTenant(id);
 
         if (StringUtils.hasText(request.word())) {
-            entity.word = request.word();
+            String newWord = request.word().trim();
+            if (!newWord.equals(entity.word)) {
+                Long duplicateCount = count(new LambdaQueryWrapper<KeywordEntity>()
+                        .eq(KeywordEntity::getTenantId, tenantId)
+                        .eq(KeywordEntity::getWord, newWord)
+                        .eq(KeywordEntity::getDeleted, 0)
+                        .ne(KeywordEntity::getId, entity.id));
+
+                if (duplicateCount != null && duplicateCount > 0) {
+                    throw new BizException("关键词已存在");
+                }
+
+                entity.word = newWord;
+            }
         }
-        if (StringUtils.hasText(request.category())) {
-            entity.category = request.category();
-        }
-        if (StringUtils.hasText(request.status())) {
-            entity.status = request.status();
-        }
-        if (request.searchVolume() != null) {
-            entity.searchVolume = request.searchVolume();
-        }
-        if (request.competition() != null) {
-            entity.competition = request.competition();
-        }
-        if (request.trend() != null) {
-            entity.trend = request.trend();
-        }
+
+        if (StringUtils.hasText(request.category())) entity.category = request.category();
+        if (StringUtils.hasText(request.status())) entity.status = request.status();
+        if (request.searchVolume() != null) entity.searchVolume = request.searchVolume();
+        if (request.competition() != null) entity.competition = request.competition();
+        if (request.trend() != null) entity.trend = request.trend();
 
         updateById(entity);
         return KeywordResponse.from(entity);
     }
 
     public void delete(String id) {
-        Long keywordId;
-        try {
-            keywordId = Long.valueOf(id);
-        } catch (NumberFormatException e) {
-            throw new BizException("关键词ID格式不正确");
-        }
+        KeywordEntity entity = loadForCurrentTenant(id);
+        entity.deleted = 1;
+        updateById(entity);
+    }
 
-        KeywordEntity entity = getById(keywordId);
-        if (entity == null || entity.deleted == 1) {
+    private KeywordEntity loadForCurrentTenant(String id) {
+        Long keywordId = parseId(id);
+        Long tenantId = tenantGuard.requireTenantId();
+
+        KeywordEntity entity = getOne(new LambdaQueryWrapper<KeywordEntity>()
+                .eq(KeywordEntity::getId, keywordId)
+                .eq(KeywordEntity::getTenantId, tenantId)
+                .eq(KeywordEntity::getDeleted, 0));
+
+        if (entity == null) {
             throw new BizException("关键词不存在");
         }
 
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权删除该关键词");
-        }
+        return entity;
+    }
 
-        entity.deleted = 1;
-        updateById(entity);
+    private Long parseId(String id) {
+        try {
+            return Long.valueOf(id);
+        } catch (NumberFormatException e) {
+            throw new BizException("关键词ID格式不正确");
+        }
     }
 }

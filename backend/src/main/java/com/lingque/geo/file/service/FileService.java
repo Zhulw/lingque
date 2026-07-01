@@ -3,7 +3,7 @@ package com.lingque.geo.file.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.file.dto.FileResponse;
@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.Normalizer;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -23,26 +25,40 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity> {
 
+  private static final long MAX_FILE_SIZE_BYTES = 20L * 1024 * 1024;
+
+  private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+      "jpg", "jpeg", "png", "webp", "gif",
+      "pdf", "txt", "md", "csv",
+      "doc", "docx", "xls", "xlsx", "ppt", "pptx"
+  );
+
   @Value("${lingque.storage.local-root}")
   private String localRoot;
 
+  private final TenantGuard tenantGuard;
+
+  public FileService(TenantGuard tenantGuard) {
+    this.tenantGuard = tenantGuard;
+  }
+
   public FileResponse upload(MultipartFile file) {
-    Long tenantId = UserContext.getTenantId();
-    Long userId = UserContext.getUserId();
+    Long tenantId = tenantGuard.requireTenantId();
+    Long userId = tenantGuard.requireUserId();
 
-    String originalFilename = file.getOriginalFilename();
-    String extension = "";
-    if (originalFilename != null && originalFilename.contains(".")) {
-      extension = originalFilename.substring(originalFilename.lastIndexOf("."));
-    }
-    String fileName = UUID.randomUUID().toString() + extension;
+    validateFile(file);
 
+    String originalFilename = cleanOriginalFilename(file.getOriginalFilename());
     String fileType = getFileExtension(originalFilename);
+    String fileName = UUID.randomUUID() + "." + fileType;
 
-    Path storagePath = Paths.get(localRoot, String.valueOf(tenantId));
+    Path tenantRoot = Paths.get(localRoot, String.valueOf(tenantId)).normalize();
     try {
-      Files.createDirectories(storagePath);
-      Path filePath = storagePath.resolve(fileName);
+      Files.createDirectories(tenantRoot);
+
+      Path filePath = tenantRoot.resolve(fileName).normalize();
+      assertPathInTenantRoot(filePath, tenantRoot);
+
       Files.write(filePath, file.getBytes());
 
       FileRecordEntity entity = new FileRecordEntity();
@@ -50,7 +66,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
       entity.fileName = fileName;
       entity.originalName = originalFilename;
       entity.filePath = filePath.toString();
-      entity.fileUrl = "/api/v1/files/download/" + fileName;
+      entity.fileUrl = null;
       entity.fileSize = file.getSize();
       entity.fileType = fileType;
       entity.mimeType = file.getContentType();
@@ -59,6 +75,10 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
       entity.deleted = 0;
 
       save(entity);
+
+      entity.fileUrl = "/api/v1/files/" + entity.id + "/download";
+      updateById(entity);
+
       return FileResponse.from(entity);
     } catch (IOException e) {
       throw new BizException("文件上传失败: " + e.getMessage());
@@ -66,52 +86,47 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   public FileResponse getById(String id) {
-    Long fileId;
-    try {
-      fileId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("文件ID格式不正确");
-    }
-
-    FileRecordEntity entity = getById(fileId);
-    if (entity == null || entity.deleted == 1) {
-      throw new BizException("文件不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权访问该文件");
-    }
-
-    return FileResponse.from(entity);
+    return FileResponse.from(loadForCurrentTenant(id));
   }
 
-  public Path getFilePath(String fileName) {
-    Long tenantId = UserContext.getTenantId();
-    LambdaQueryWrapper<FileRecordEntity> wrapper = new LambdaQueryWrapper<>();
-    wrapper.eq(FileRecordEntity::getFileName, fileName);
-    wrapper.eq(FileRecordEntity::getTenantId, tenantId);
-    wrapper.eq(FileRecordEntity::getDeleted, 0);
+  public DownloadFile getDownloadFileById(String id) {
+    FileRecordEntity entity = loadForCurrentTenant(id);
+    return buildDownloadFile(entity);
+  }
 
-    FileRecordEntity entity = getOne(wrapper);
+  public DownloadFile getDownloadFileByFileName(String fileName) {
+    Long tenantId = tenantGuard.requireTenantId();
+
+    if (!StringUtils.hasText(fileName)) {
+      throw new BizException("文件名不能为空");
+    }
+
+    String cleanedFileName = fileName.trim();
+    if (cleanedFileName.contains("/") || cleanedFileName.contains("\\") || cleanedFileName.contains("..")) {
+      throw new BizException("文件名不合法");
+    }
+
+    FileRecordEntity entity = getOne(new LambdaQueryWrapper<FileRecordEntity>()
+        .eq(FileRecordEntity::getTenantId, tenantId)
+        .eq(FileRecordEntity::getFileName, cleanedFileName)
+        .eq(FileRecordEntity::getDeleted, 0));
+
     if (entity == null) {
       throw new BizException("文件不存在");
     }
 
-    return Paths.get(entity.filePath);
+    return buildDownloadFile(entity);
   }
 
   public PageResponse<FileResponse> page(long pageNo, long pageSize, String fileType) {
+    Long tenantId = tenantGuard.requireTenantId();
+
     LambdaQueryWrapper<FileRecordEntity> wrapper = new LambdaQueryWrapper<>();
+    wrapper.eq(FileRecordEntity::getTenantId, tenantId);
     wrapper.eq(FileRecordEntity::getDeleted, 0);
 
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null) {
-      wrapper.eq(FileRecordEntity::getTenantId, currentTenantId);
-    }
-
     if (StringUtils.hasText(fileType)) {
-      wrapper.eq(FileRecordEntity::getFileType, fileType);
+      wrapper.eq(FileRecordEntity::getFileType, fileType.trim().toLowerCase());
     }
 
     wrapper.orderByDesc(FileRecordEntity::getCreatedAt);
@@ -132,37 +147,124 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   public void delete(String id) {
-    Long fileId;
-    try {
-      fileId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("文件ID格式不正确");
-    }
-
-    FileRecordEntity entity = getById(fileId);
-    if (entity == null || entity.deleted == 1) {
-      throw new BizException("文件不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权删除该文件");
-    }
+    FileRecordEntity entity = loadForCurrentTenant(id);
 
     try {
-      Files.deleteIfExists(Paths.get(entity.filePath));
-    } catch (IOException e) {
-      // 忽略删除文件的错误
+      Files.deleteIfExists(Paths.get(entity.filePath).normalize());
+    } catch (IOException ignored) {
+      // 文件删除失败不影响数据库逻辑删除，后续可通过清理任务处理孤儿文件。
     }
 
     entity.deleted = 1;
     updateById(entity);
   }
 
+  private FileRecordEntity loadForCurrentTenant(String id) {
+    Long fileId = parseRequiredLong(id);
+    Long tenantId = tenantGuard.requireTenantId();
+
+    FileRecordEntity entity = getOne(new LambdaQueryWrapper<FileRecordEntity>()
+        .eq(FileRecordEntity::getId, fileId)
+        .eq(FileRecordEntity::getTenantId, tenantId)
+        .eq(FileRecordEntity::getDeleted, 0));
+
+    if (entity == null) {
+      throw new BizException("文件不存在");
+    }
+
+    return entity;
+  }
+
+  private DownloadFile buildDownloadFile(FileRecordEntity entity) {
+    Long tenantId = tenantGuard.requireTenantId();
+
+    Path tenantRoot = Paths.get(localRoot, String.valueOf(tenantId)).normalize();
+    Path filePath = Paths.get(entity.filePath).normalize();
+
+    assertPathInTenantRoot(filePath, tenantRoot);
+
+    if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
+      throw new BizException("文件不存在");
+    }
+
+    return new DownloadFile(
+        filePath,
+        entity.fileName,
+        entity.originalName,
+        entity.mimeType
+    );
+  }
+
+  private void validateFile(MultipartFile file) {
+    if (file == null || file.isEmpty()) {
+      throw new BizException("上传文件不能为空");
+    }
+
+    if (file.getSize() <= 0) {
+      throw new BizException("文件大小不合法");
+    }
+
+    if (file.getSize() > MAX_FILE_SIZE_BYTES) {
+      throw new BizException("文件不能超过20MB");
+    }
+
+    String originalFilename = cleanOriginalFilename(file.getOriginalFilename());
+    String extension = getFileExtension(originalFilename);
+
+    if (!StringUtils.hasText(extension)) {
+      throw new BizException("文件类型不能为空");
+    }
+
+    if (!ALLOWED_EXTENSIONS.contains(extension)) {
+      throw new BizException("暂不支持该文件类型");
+    }
+  }
+
+  private void assertPathInTenantRoot(Path filePath, Path tenantRoot) {
+    if (!filePath.normalize().startsWith(tenantRoot.normalize())) {
+      throw new BizException("文件路径不合法");
+    }
+  }
+
+  private Long parseRequiredLong(String id) {
+    try {
+      return Long.valueOf(id);
+    } catch (NumberFormatException e) {
+      throw new BizException("文件ID格式不正确");
+    }
+  }
+
+  private String cleanOriginalFilename(String originalFilename) {
+    if (!StringUtils.hasText(originalFilename)) {
+      return "unnamed";
+    }
+
+    String normalized = Normalizer.normalize(originalFilename.trim(), Normalizer.Form.NFKC);
+    normalized = normalized.replace("\\", "_").replace("/", "_");
+
+    if (normalized.contains("..")) {
+      normalized = normalized.replace("..", "_");
+    }
+
+    if (normalized.length() > 180) {
+      normalized = normalized.substring(normalized.length() - 180);
+    }
+
+    return normalized;
+  }
+
   private String getFileExtension(String filename) {
-    if (filename == null || !filename.contains(".")) {
+    if (!StringUtils.hasText(filename) || !filename.contains(".")) {
       return "";
     }
     return filename.substring(filename.lastIndexOf(".") + 1).toLowerCase();
+  }
+
+  public record DownloadFile(
+      Path path,
+      String fileName,
+      String originalName,
+      String mimeType
+  ) {
   }
 }

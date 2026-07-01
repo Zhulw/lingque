@@ -7,6 +7,7 @@ import com.lingque.geo.user.dto.UserResponse;
 import com.lingque.geo.user.dto.UserUpdateRequest;
 import com.lingque.geo.user.service.SysUserService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -20,6 +21,7 @@ public class UserController {
   }
 
   @PostMapping
+  @PreAuthorize("hasRole('TENANT_ADMIN')")
   public ApiResponse<UserResponse> create(@Valid @RequestBody UserCreateRequest request) {
     return ApiResponse.ok(userService.create(request));
   }
@@ -39,6 +41,7 @@ public class UserController {
   }
 
   @PutMapping("/{id}")
+  @PreAuthorize("hasRole('TENANT_ADMIN')")
   public ApiResponse<UserResponse> update(
       @PathVariable String id,
       @Valid @RequestBody UserUpdateRequest request
@@ -47,6 +50,7 @@ public class UserController {
   }
 
   @DeleteMapping("/{id}")
+  @PreAuthorize("hasRole('TENANT_ADMIN')")
   public ApiResponse<Void> delete(@PathVariable String id) {
     userService.delete(id);
     return ApiResponse.ok();

@@ -1,7 +1,25 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { getToken } from '@/api/request'
+import { getToken, getUserInfo } from '@/api/request'
 
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    name: 'Landing',
+    component: () => import('@/views/Landing.vue'),
+    meta: { requiresAuth: false, title: '灵雀 GEO' }
+  },
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/Login.vue'),
+    meta: { requiresAuth: false, title: '账号登录' }
+  },
+  {
+    path: '/article/:id',  
+    name: 'PublicArticle',
+    component: () => import('@/views/PublicArticle.vue'),
+    meta: { requiresAuth: false, title: '文章详情' }
+  },
   {
     path: '/workspace/recheck/:runId',
     name: 'RecheckReport',
@@ -9,19 +27,7 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: '文章回测报告' }
   },
   {
-    path: '/article/:id',
-    name: 'PublicArticle',
-    component: () => import('@/views/PublicArticle.vue'),
-    meta: { requiresAuth: false, title: '文章详情' }
-  },
-  {
-    path: '/login',
-    name: 'Login',
-    component: () => import('@/views/Login.vue'),
-    meta: { requiresAuth: false }
-  },
-  {
-    path: '/',
+    path: '/workspace',
     component: () => import('@/layouts/MainLayout.vue'),
     meta: { requiresAuth: true },
     children: [
@@ -30,128 +36,119 @@ const routes: RouteRecordRaw[] = [
         redirect: '/workspace/dashboard'
       },
       {
-        path: '/workspace',
-        redirect: '/workspace/dashboard'
-      },
-      {
-        path: '/workspace/dashboard',
+        path: 'dashboard',
         alias: '/dashboard',
         name: 'Dashboard',
         component: () => import('@/views/Dashboard.vue'),
-        meta: { title: '全局驾驶舱' }
+        meta: { title: 'GEO 驾驶舱' }
       },
-
       {
-        path: '/workspace/monitoring',
+        path: 'monitoring',
         alias: '/monitoring',
         name: 'MonitoringDashboard',
         component: () => import('@/views/monitoring/MonitoringDashboard.vue'),
         meta: { title: 'AI 可见度' }
       },
       {
-        path: '/workspace/monitoring/runs',
+        path: 'monitoring/runs',
         alias: '/monitoring/runs',
         name: 'MonitoringRuns',
         component: () => import('@/views/monitoring/MonitoringRuns.vue'),
         meta: { title: '检测任务' }
       },
       {
-        path: '/workspace/monitoring/runs/:id',
+        path: 'monitoring/runs/:id',
         alias: '/monitoring/runs/:id',
         name: 'MonitoringRunDetail',
         component: () => import('@/views/monitoring/MonitoringRunDetail.vue'),
         meta: { title: '检测报告' }
       },
-
       {
-        path: '/workspace/optimizer',
+        path: 'optimizer',
         alias: '/optimizer',
         name: 'Optimizer',
         component: () => import('@/views/Placeholder.vue'),
-        meta: { title: '自动优化引擎' }
+        meta: { title: '优化建议' }
       },
       {
-        path: '/workspace/crawler',
+        path: 'crawler',
         alias: '/crawler',
         name: 'Crawler',
         component: () => import('@/views/Placeholder.vue'),
         meta: { title: 'AI 收录抓取' }
       },
       {
-        path: '/workspace/eeat',
+        path: 'eeat',
         alias: '/eeat',
         name: 'Eeat',
         component: () => import('@/views/Placeholder.vue'),
-        meta: { title: 'E-E-A-T 评分' }
+        meta: { title: '内容可信度评估' }
       },
-
       {
-        path: '/workspace/brand',
+        path: 'brand',
         alias: '/brand',
         name: 'Brand',
         component: () => import('@/views/Brand.vue'),
         meta: { title: '品牌知识库' }
       },
       {
-        path: '/workspace/keywords',
+        path: 'keywords',
         alias: '/keywords',
         name: 'Keywords',
         component: () => import('@/views/Keywords.vue'),
         meta: { title: '关键词与问题' }
       },
       {
-        path: '/workspace/articles',
+        path: 'articles',
         alias: '/articles',
         name: 'Articles',
         component: () => import('@/views/Articles.vue'),
         meta: { title: '内容工坊' }
       },
-
       {
-        path: '/workspace/media',
+        path: 'media',
         alias: '/media',
         name: 'Media',
         component: () => import('@/views/Media.vue'),
         meta: { title: '媒体资源库' }
       },
       {
-        path: '/workspace/publish',
+        path: 'publish',
         alias: '/publish',
         name: 'Publish',
         component: () => import('@/views/Publish.vue'),
         meta: { title: '发布文章' }
       },
       {
-        path: '/workspace/automations',
+        path: 'automations',
         alias: '/automations',
         name: 'Automations',
         component: () => import('@/views/Automations.vue'),
         meta: { title: '自动发布' }
       },
       {
-        path: '/workspace/records',
+        path: 'records',
         alias: '/records',
         name: 'Records',
         component: () => import('@/views/Records.vue'),
         meta: { title: '发布记录' }
       },
-
       {
-        path: '/workspace/wallet',
+        path: 'wallet',
         alias: '/wallet',
         name: 'Wallet',
         component: () => import('@/views/Wallet.vue'),
-        meta: { title: '余额与订单' }
+        meta: { title: '套餐与额度' }
       },
       {
-        path: '/workspace/site',
+        path: 'site',
         alias: '/site',
         name: 'Site',
         component: () => import('@/views/Site.vue'),
         meta: { title: '品牌知识站' }
       },
       {
-        path: '/workspace/members',
+        path: 'members',
         alias: '/members',
         name: 'Members',
         component: () => import('@/views/Members.vue'),
@@ -161,7 +158,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/workspace/dashboard'
+    redirect: '/'
   }
 ]
 
@@ -172,15 +169,25 @@ const router = createRouter({
 
 router.beforeEach((to, _from, next) => {
   const token = getToken()
-  const requiresAuth = to.meta.requiresAuth !== false
+  const user = getUserInfo()
+  const hasLoginState = !!token && !!user
 
-  if (requiresAuth && !token) {
-    next('/login')
-  } else if (to.path === '/login' && token) {
-    next('/workspace/dashboard')
-  } else {
-    next()
+  const requiresAuth =
+    to.matched.some((record) => record.meta.requiresAuth === true) ||
+    to.path.startsWith('/workspace') ||
+    to.path === '/dashboard'
+
+  if (requiresAuth && !hasLoginState) {
+    next({
+      path: '/login',
+      query: {
+        redirect: to.fullPath
+      }
+    })
+    return
   }
+
+  next()
 })
 
 export default router

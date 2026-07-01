@@ -33,7 +33,11 @@
             :to="item.path"
             :class="{ active: isActive(item.path) }"
           >
-            <span class="nav-icon">{{ item.icon }}</span>
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path v-for="path in getIconPaths(item.icon)" :key="path" :d="path"></path>
+              </svg>
+            </span>
             <span>{{ item.name }}</span>
             <em v-if="item.badge" class="nav-badge">{{ item.badge }}</em>
           </router-link>
@@ -198,10 +202,23 @@ import {
   type Notification
 } from '@/api/notification'
 
+type IconKey =
+  | 'dashboard'
+  | 'visibility'
+  | 'recheck'
+  | 'advice'
+  | 'brand'
+  | 'keywords'
+  | 'content'
+  | 'publish'
+  | 'records'
+  | 'members'
+  | 'wallet'
+
 interface NavItem {
   name: string
   path: string
-  icon: string
+  icon: IconKey
   badge?: string
 }
 
@@ -222,40 +239,108 @@ function toggleSidebarCollapsed() {
   localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed.value ? '1' : '0')
 }
 
+const iconPaths: Record<IconKey, string[]> = {
+  dashboard: [
+    'M4 13h6V4H4v9Z',
+    'M14 20h6V4h-6v16Z',
+    'M4 20h6v-4H4v4Z'
+  ],
+  visibility: [
+    'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z',
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'
+  ],
+  recheck: [
+    'M20 7v5h-5',
+    'M4 17v-5h5',
+    'M18.5 9A7 7 0 0 0 6.1 6.4',
+    'M5.5 15A7 7 0 0 0 17.9 17.6'
+  ],
+  advice: [
+    'M9 18h6',
+    'M10 22h4',
+    'M8.5 14.5A6 6 0 1 1 15.5 14.5c-.9.7-1.5 1.8-1.5 3h-4c0-1.2-.6-2.3-1.5-3Z'
+  ],
+  brand: [
+    'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z',
+    'M8 4v16',
+    'M11 8h5',
+    'M11 12h4'
+  ],
+  keywords: [
+    'M20 10 14 4H6a2 2 0 0 0-2 2v8l6 6 10-10Z',
+    'M8.5 8.5h.01',
+    'M13 13l-3 3'
+  ],
+  content: [
+    'M7 3h7l5 5v13H7V3Z',
+    'M14 3v6h5',
+    'M10 13h6',
+    'M10 17h4'
+  ],
+  publish: [
+    'M4 12 20 4l-7 16-2-7-7-1Z',
+    'M11 13l9-9'
+  ],
+  records: [
+    'M5 5h14',
+    'M5 12h14',
+    'M5 19h14',
+    'M3 5h.01',
+    'M3 12h.01',
+    'M3 19h.01'
+  ],
+  members: [
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
+    'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    'M22 21v-2a4 4 0 0 0-3-3.87',
+    'M16 3.13a4 4 0 0 1 0 7.75'
+  ],
+  wallet: [
+    'M4 7h16v12H4V7Z',
+    'M4 10h16',
+    'M15 15h3'
+  ]
+}
+
+function getIconPaths(icon: IconKey) {
+  return iconPaths[icon] || iconPaths.dashboard
+}
+
 const navGroups: NavGroup[] = [
   {
-    label: '增长洞察',
+    label: '工作台',
     items: [
-      { name: '全局驾驶舱', path: '/workspace/dashboard', icon: '◉' },
-      { name: 'AI 可见度', path: '/workspace/monitoring', icon: '▣' },
-      { name: '自动优化引擎', path: '/workspace/optimizer', icon: '✦' },
-      { name: 'AI 收录抓取', path: '/workspace/crawler', icon: '⌁' },
-      { name: 'E-E-A-T 评分', path: '/workspace/eeat', icon: '≋' }
+      { name: 'GEO 驾驶舱', path: '/workspace/dashboard', icon: 'dashboard' }
+    ]
+  },
+  {
+    label: '诊断增长',
+    items: [
+      { name: 'AI 可见度', path: '/workspace/monitoring', icon: 'visibility' },
+      { name: '回测诊断', path: '/workspace/records', icon: 'recheck', badge: '2' },
+      { name: '优化建议', path: '/workspace/optimizer', icon: 'advice' }
     ]
   },
   {
     label: '内容资产',
     items: [
-      { name: '品牌知识库', path: '/workspace/brand', icon: '▥' },
-      { name: '关键词与问题', path: '/workspace/keywords', icon: '⚿' },
-      { name: '内容工坊', path: '/workspace/articles', icon: '▤' }
+      { name: '品牌知识库', path: '/workspace/brand', icon: 'brand' },
+      { name: '关键词与问题', path: '/workspace/keywords', icon: 'keywords' },
+      { name: '内容工坊', path: '/workspace/articles', icon: 'content' }
     ]
   },
   {
-    label: '全域传播',
+    label: '发布闭环',
     items: [
-      { name: '媒体资源库', path: '/workspace/media', icon: '◌' },
-      { name: '发布文章', path: '/workspace/publish', icon: '✎' },
-      { name: '自动发布', path: '/workspace/automations', icon: '⌘' },
-      { name: '发布记录', path: '/workspace/records', icon: '▧', badge: '12' }
+      { name: '发布文章', path: '/workspace/publish', icon: 'publish' },
+      { name: '发布记录', path: '/workspace/records', icon: 'records', badge: '12' }
     ]
   },
   {
-    label: '企业管理',
+    label: '系统管理',
     items: [
-      { name: '余额与订单', path: '/workspace/wallet', icon: '▭' },
-      { name: '品牌知识站', path: '/workspace/site', icon: '◎' },
-      { name: '成员权限', path: '/workspace/members', icon: '♙' }
+      { name: '成员权限', path: '/workspace/members', icon: 'members' },
+      { name: '套餐与额度', path: '/workspace/wallet', icon: 'wallet' }
     ]
   }
 ]
@@ -318,7 +403,7 @@ function toggleUserMenu() {
 function handleLogout() {
   authStore.logout()
   showUserMenu.value = false
-  router.push('/login')
+  router.replace('/login')
 }
 
 function handleSearch() {
@@ -785,6 +870,438 @@ function formatDate(date: string) {
   .app-main {
     margin-left: 76px;
   }
+}
+
+/* ===== Lingque SaaS navigation polish ===== */
+.sidebar {
+  padding: 18px 12px;
+  background:
+    radial-gradient(circle at 24px 24px, rgba(45, 212, 191, 0.16), transparent 34%),
+    linear-gradient(180deg, #063f39 0%, #052f2c 52%, #041f1f 100%);
+  color: rgba(236, 253, 245, 0.9);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: 56px;
+  padding: 0 8px;
+}
+
+.sidebar-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+}
+
+.project-switch {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 18px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.075);
+  color: #ecfdf5;
+  cursor: pointer;
+  text-align: left;
+}
+
+.project-switch:hover {
+  background: rgba(255, 255, 255, 0.105);
+}
+
+.project-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.project-switch small {
+  display: block;
+  color: rgba(209, 250, 229, 0.72);
+  font-size: 11px;
+}
+
+.project-switch b {
+  display: block;
+  margin-top: 2px;
+  color: #ffffff;
+  font-size: 14px;
+}
+
+.sidebar nav {
+  max-height: calc(100vh - 250px);
+  overflow-y: auto;
+  padding: 0 4px 10px;
+}
+
+.sidebar nav::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(153, 246, 228, 0.28);
+}
+
+.nav-group {
+  margin: 0 0 20px;
+}
+
+.nav-group label {
+  display: block;
+  margin: 0 0 8px;
+  padding: 0 10px;
+  color: rgba(204, 251, 241, 0.54);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.nav-group a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  margin: 4px 0;
+  padding: 0 12px;
+  border-radius: 15px;
+  color: rgba(236, 253, 245, 0.76);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.nav-group a:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.nav-group a.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
+  box-shadow: 0 12px 26px rgba(20, 184, 166, 0.22);
+}
+
+.nav-group a.active::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  width: 3px;
+  height: 22px;
+  border-radius: 999px;
+  background: #99f6e4;
+}
+
+.nav-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #c6f7ec;
+  opacity: 1;
+}
+
+.nav-icon svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-group a.active .nav-icon {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.nav-badge {
+  margin-left: auto;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f4c85d;
+  color: #083632;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 20px;
+  text-align: center;
+}
+
+.sidebar-usage {
+  width: 100%;
+  margin-top: auto;
+  padding: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.075);
+  color: #ecfdf5;
+}
+
+.sidebar-usage div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sidebar-usage span,
+.sidebar-usage small {
+  color: rgba(209, 250, 229, 0.72);
+}
+
+.sidebar-usage b {
+  color: #ffffff;
+}
+
+.sidebar-usage i {
+  display: block;
+  height: 6px;
+  margin: 10px 0 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.sidebar-usage i span {
+  display: block;
+  width: 68%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5eead4, #f4c85d);
+}
+
+.sidebar-user {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.075);
+  color: #ffffff;
+}
+
+.sidebar-user .avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: #ecfdf5;
+  color: #075e55;
+  font-weight: 900;
+}
+
+.sidebar-user b {
+  color: #ffffff;
+}
+
+.sidebar-user small {
+  color: rgba(209, 250, 229, 0.68);
+}
+
+.topbar {
+  height: 72px;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(248, 250, 252, 0.86);
+}
+
+.global-search {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.04);
+}
+
+.global-search input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.global-search kbd {
+  padding: 3px 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #94a3b8;
+  background: #f8fafc;
+  font-size: 12px;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.top-actions > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 13px;
+  color: #475569;
+  background: transparent;
+  cursor: pointer;
+}
+
+.top-actions > button:hover {
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #14b8a6;
+  box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.12);
+}
+
+.page-wrap {
+  padding: 28px 34px 46px;
+}
+
+.sidebar.collapsed {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.sidebar.collapsed .project-switch,
+.sidebar.collapsed .sidebar-user {
+  padding: 10px;
+}
+
+.sidebar.collapsed .nav-group {
+  margin-bottom: 14px;
+}
+
+.sidebar.collapsed .nav-group a {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.collapsed .nav-icon {
+  width: 38px;
+  height: 38px;
+}
+
+@media (max-width: 900px) {
+  .page-wrap {
+    padding: 22px 20px 38px;
+  }
+
+  .topbar {
+    padding: 0 20px;
+  }
+}
+
+
+/* ===== refine sidebar collapse button ===== */
+.sidebar-toggle,
+.collapse-toggle,
+.sidebar-collapse,
+.collapse-btn,
+.toggle-sidebar {
+  position: absolute !important;
+  right: -12px !important;
+  top: 92px !important;
+  z-index: 30 !important;
+
+  width: 28px !important;
+  height: 44px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+
+  display: grid !important;
+  place-items: center !important;
+
+  border-radius: 0 14px 14px 0 !important;
+  border: 1px solid rgba(15, 118, 110, 0.16) !important;
+  border-left: 0 !important;
+
+  background: rgba(255, 255, 255, 0.72) !important;
+  color: #0f766e !important;
+  box-shadow: 8px 10px 28px rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(14px) !important;
+
+  font-size: 0 !important;
+  cursor: pointer !important;
+  transition:
+    transform 0.18s ease,
+    background 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease !important;
+}
+
+.sidebar-toggle::before,
+.collapse-toggle::before,
+.sidebar-collapse::before,
+.collapse-btn::before,
+.toggle-sidebar::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.sidebar-toggle:hover,
+.collapse-toggle:hover,
+.sidebar-collapse:hover,
+.collapse-btn:hover,
+.toggle-sidebar:hover {
+  background: rgba(240, 253, 250, 0.96) !important;
+  color: #0f766e !important;
+  box-shadow: 10px 14px 34px rgba(15, 118, 110, 0.18) !important;
+  transform: translateX(2px) !important;
+}
+
+.sidebar.collapsed .sidebar-toggle,
+.sidebar.collapsed .collapse-toggle,
+.sidebar.collapsed .sidebar-collapse,
+.sidebar.collapsed .collapse-btn,
+.sidebar.collapsed .toggle-sidebar {
+  right: -12px !important;
+  border-radius: 0 14px 14px 0 !important;
+}
+
+.sidebar.collapsed .sidebar-toggle::before,
+.sidebar.collapsed .collapse-toggle::before,
+.sidebar.collapsed .sidebar-collapse::before,
+.sidebar.collapsed .collapse-btn::before,
+.sidebar.collapsed .toggle-sidebar::before {
+  transform: rotate(-135deg);
 }
 
 </style>

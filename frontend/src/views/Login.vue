@@ -1,57 +1,81 @@
 <template>
-  <div class="login-page">
-    <section class="login-left">
-      <div class="login-brand">
-        <img src="/lingque-official-logo-v4.png" alt="灵雀数据" />
-        <div>灵雀 GEO<small>让品牌成为 AI 的答案</small></div>
+  <main class="login-page">
+    <RouterLink class="brand" to="/">
+      <img src="/lingque-official-logo-v4.png" alt="灵雀 GEO" />
+      <span>灵雀 GEO</span>
+    </RouterLink>
+
+    <section class="login-wrap">
+      <div class="intro">
+        <div class="eyebrow">LINGQUE GEO WORKSPACE</div>
+        <h1>登录工作台</h1>
+        <p>
+          管理品牌知识库、AI 可见度诊断、内容生产、发布与回测闭环。
+        </p>
       </div>
-      <div class="login-content">
-        <h1>网页登录<br/>进入 <span class="highlight">灵雀 GEO 工作台</span></h1>
-        <p class="login-lead">输入账号密码后即可进入工作台，正式版本将接入后端认证、权限控制和租户隔离。</p>
-        <div class="login-chips">
-          <span class="chip">多角色登录</span>
-          <span class="chip">角色模拟</span>
-          <span class="chip">测试环境</span>
-        </div>
-      </div>
-      <div class="login-footer">© 杭州灵雀数据智能科技有限公司 · GEO SaaS 测试登录页</div>
-    </section>
-    <section class="login-right">
+
       <form class="login-card" @submit.prevent="handleLogin">
-        <h2>账号登录</h2>
-        <p>请输入账号密码登录进入工作台</p>
+        <div class="card-header">
+          <h2>账号登录</h2>
+          <p>请输入账号密码进入灵雀 GEO 工作台</p>
+        </div>
+
         <div class="login-field">
-          <span>账号</span>
-          <input v-model="form.username" placeholder="请输入账号" autocomplete="username" />
+          <label>账号</label>
+          <input
+            v-model="form.username"
+            placeholder="请输入账号"
+            autocomplete="username"
+          />
         </div>
+
         <div class="login-field">
-          <span>密码</span>
-          <input v-model="form.password" type="password" placeholder="请输入密码" autocomplete="current-password" />
+          <label>密码</label>
+          <input
+            v-model="form.password"
+            type="password"
+            placeholder="请输入密码"
+            autocomplete="current-password"
+          />
         </div>
-        <div class="login-remember">
-          <input type="checkbox" v-model="remember" />
-          <span>记住账号</span>
+
+        <div class="form-row">
+          <label class="remember">
+            <input type="checkbox" v-model="remember" />
+            <span>记住账号</span>
+          </label>
+          <span class="account-tip">企业账号由管理员统一分配</span>
         </div>
+
         <button class="login-btn" type="submit" :disabled="loading">
           {{ loading ? '登录中...' : '登录并进入工作台' }}
         </button>
+
         <div v-if="errorMsg" class="login-error">{{ errorMsg }}</div>
-        <div class="login-accounts">
-          <b>测试账号说明：</b><br/>
-          请联系管理员获取测试账号；正式版本将通过 Java 后端完成认证。
+
+        <div class="login-note">
+          如需开通、停用或重置账号，请联系企业管理员。
         </div>
       </form>
     </section>
-    <div v-if="showToast" class="login-toast">登录成功，即将进入工作台</div>
-  </div>
+
+    <footer class="login-footer">
+      © 杭州灵雀数字智能科技有限公司
+    </footer>
+
+    <div v-if="showToast" class="login-toast">
+      登录成功，即将进入工作台
+    </div>
+  </main>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 
 const form = ref({
@@ -64,10 +88,20 @@ const errorMsg = ref('')
 const remember = ref(true)
 const showToast = ref(false)
 
-// 从 localStorage 加载记住的账号
 const savedUsername = localStorage.getItem('lingque_saved_username')
 if (savedUsername) {
   form.value.username = savedUsername
+}
+
+function getRedirectPath() {
+  const redirect = route.query.redirect
+  const target = Array.isArray(redirect) ? redirect[0] : redirect
+
+  if (target && (target.startsWith('/workspace') || target.startsWith('/dashboard'))) {
+    return target
+  }
+
+  return '/workspace/dashboard'
 }
 
 async function handleLogin() {
@@ -85,7 +119,6 @@ async function handleLogin() {
       password: form.value.password
     })
 
-    // 记住账号
     if (remember.value) {
       localStorage.setItem('lingque_saved_username', form.value.username)
     } else {
@@ -94,8 +127,8 @@ async function handleLogin() {
 
     showToast.value = true
     setTimeout(() => {
-      router.push('/dashboard')
-    }, 650)
+      router.replace(getRedirectPath())
+    }, 400)
   } catch (error: unknown) {
     const err = error as Error
     errorMsg.value = err.message || '登录失败，请检查账号密码'
@@ -108,170 +141,163 @@ async function handleLogin() {
 <style scoped>
 .login-page {
   min-height: 100vh;
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  font-family: "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: radial-gradient(circle at 70% 20%, #e6f8f1 0, rgba(230, 248, 241, 0) 34%), #f7f8f4;
-  color: #073b36;
-}
-
-.login-left {
-  padding: 52px 72px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-weight: 900;
-  font-size: 22px;
-}
-
-.login-brand img {
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
-  object-fit: contain;
-  background: #fff;
-  box-shadow: 0 10px 30px rgba(7, 59, 54, 0.08);
-}
-
-.login-brand small {
-  display: block;
-  color: #6d7f7b;
-  font-size: 12px;
-  font-weight: 600;
-  margin-top: 3px;
-}
-
-.login-content h1 {
-  font-size: 58px;
-  line-height: 1.18;
-  letter-spacing: -3px;
-  margin: 70px 0 18px;
-}
-
-.highlight {
-  color: #29a78f;
   position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(41, 167, 143, 0.12), transparent 32%),
+    radial-gradient(circle at 82% 24%, rgba(216, 168, 67, 0.10), transparent 28%),
+    #fbfaf6;
+  color: #073b36;
+  font-family: "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-.highlight::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 4px;
-  height: 8px;
-  background: #d9ab4e;
-  opacity: 0.45;
-  z-index: -1;
-}
-
-.login-lead {
+.brand {
+  position: fixed;
+  left: 44px;
+  top: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #073b36;
+  text-decoration: none;
   font-size: 18px;
-  line-height: 1.9;
-  color: #617773;
-  max-width: 680px;
+  font-weight: 950;
 }
 
-.login-chips {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-top: 34px;
-}
-
-.chip {
+.brand img {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+  border-radius: 14px;
   background: #fff;
-  border: 1px solid #e7ebe7;
-  border-radius: 999px;
-  padding: 10px 16px;
-  color: #48645f;
+  box-shadow: 0 12px 28px rgba(7, 59, 54, 0.08);
+}
+
+.login-wrap {
+  width: min(920px, calc(100% - 48px));
+  display: grid;
+  grid-template-columns: 1fr 420px;
+  align-items: center;
+  gap: 68px;
+}
+
+.intro {
+  max-width: 520px;
+}
+
+.eyebrow {
+  margin-bottom: 18px;
+  color: #18a895;
+  font-size: 12px;
+  font-weight: 950;
+  letter-spacing: 0.16em;
+}
+
+.intro h1 {
+  margin: 0 0 18px;
+  color: #073b36;
+  font-size: clamp(42px, 5vw, 64px);
+  line-height: 1.08;
+  letter-spacing: -0.06em;
+}
+
+.intro p {
+  margin: 0;
+  color: #617773;
+  font-size: 18px;
+  line-height: 1.8;
   font-weight: 650;
 }
 
-.login-footer {
-  font-size: 12px;
-  color: #83938f;
-}
-
-.login-right {
-  display: grid;
-  place-items: center;
-  padding: 52px;
-}
-
 .login-card {
-  width: min(520px, 100%);
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid #e7ebe7;
-  border-radius: 28px;
   padding: 34px;
+  border: 1px solid rgba(7, 59, 54, 0.08);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 30px 80px rgba(7, 59, 54, 0.12);
-  backdrop-filter: blur(8px);
 }
 
-.login-card h2 {
-  font-size: 28px;
+.card-header h2 {
   margin: 0 0 8px;
+  color: #073b36;
+  font-size: 30px;
+  letter-spacing: -0.04em;
 }
 
-.login-card p {
+.card-header p {
+  margin: 0 0 26px;
   color: #6d7f7b;
   line-height: 1.7;
-  margin: 0 0 24px;
+  font-weight: 600;
 }
 
 .login-field {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 14px 0;
+  margin: 15px 0;
 }
 
-.login-field span {
+.login-field label {
+  color: #073b36;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 900;
 }
 
 .login-field input {
-  border: 1px solid #e7ebe7;
-  border-radius: 13px;
-  padding: 14px 15px;
+  height: 50px;
+  padding: 0 15px;
+  border: 1px solid #e2e8e5;
+  border-radius: 14px;
+  background: #fff;
+  color: #073b36;
   font: inherit;
   outline: none;
-  background: #fff;
+  transition: all 0.18s ease;
 }
 
 .login-field input:focus {
   border-color: #29a78f;
-  box-shadow: 0 0 0 4px rgba(41, 167, 143, 0.11);
+  box-shadow: 0 0 0 4px rgba(41, 167, 143, 0.12);
 }
 
-.login-remember {
+.form-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 16px 0;
+}
+
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   color: #526b66;
   font-size: 13px;
-  margin: 16px 0;
+  font-weight: 750;
+}
+
+.account-tip {
+  color: #8a9b97;
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .login-btn {
   width: 100%;
+  height: 52px;
   border: 0;
-  border-radius: 14px;
-  padding: 15px 18px;
+  border-radius: 15px;
   background: #073b36;
   color: #fff;
-  font-weight: 900;
   font-size: 16px;
+  font-weight: 950;
   cursor: pointer;
-  transition: all 0.2s;
+  box-shadow: 0 16px 34px rgba(7, 59, 54, 0.16);
+  transition: all 0.18s ease;
 }
 
 .login-btn:hover:not(:disabled) {
@@ -280,32 +306,36 @@ async function handleLogin() {
 }
 
 .login-btn:disabled {
-  opacity: 0.7;
+  opacity: 0.72;
   cursor: not-allowed;
 }
 
 .login-error {
-  margin-top: 12px;
-  padding: 10px;
-  background: #fef2f2;
+  margin-top: 14px;
+  padding: 11px 12px;
   border: 1px solid #fecaca;
-  border-radius: 8px;
+  border-radius: 12px;
+  background: #fef2f2;
   color: #dc2626;
   font-size: 13px;
 }
 
-.login-accounts {
-  margin-top: 18px;
-  padding: 14px;
+.login-note {
+  margin-top: 16px;
+  padding: 13px 14px;
   border-radius: 14px;
-  background: #f0f8f5;
-  color: #436760;
+  background: #f2f8f5;
+  color: #526b66;
   font-size: 13px;
-  line-height: 1.75;
+  line-height: 1.7;
 }
 
-.login-accounts b {
-  color: #073b36;
+.login-footer {
+  position: fixed;
+  left: 44px;
+  bottom: 30px;
+  color: #83938f;
+  font-size: 12px;
 }
 
 .login-toast {
@@ -313,12 +343,12 @@ async function handleLogin() {
   left: 50%;
   bottom: 28px;
   transform: translateX(-50%);
-  background: #073b36;
-  color: #fff;
   padding: 12px 18px;
   border-radius: 999px;
+  background: #073b36;
+  color: #fff;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
-  animation: fadeIn 0.3s ease;
+  animation: fadeIn 0.25s ease;
 }
 
 @keyframes fadeIn {
@@ -326,6 +356,7 @@ async function handleLogin() {
     opacity: 0;
     transform: translateX(-50%) translateY(10px);
   }
+
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
@@ -333,18 +364,47 @@ async function handleLogin() {
 }
 
 @media (max-width: 900px) {
-  .login-page {
+  .login-wrap {
     grid-template-columns: 1fr;
+    max-width: 480px;
+    gap: 34px;
+    padding: 110px 0 80px;
   }
-  .login-left {
-    padding: 30px;
+
+  .intro {
+    text-align: center;
   }
-  .login-right {
-    padding: 30px;
+
+  .brand {
+    left: 26px;
+    top: 24px;
   }
-  .login-content h1 {
-    font-size: 42px;
-    margin-top: 45px;
+
+  .login-footer {
+    left: 26px;
+  }
+}
+
+@media (max-width: 560px) {
+  .login-wrap {
+    width: min(100% - 32px, 460px);
+  }
+
+  .login-card {
+    padding: 28px;
+  }
+
+  .intro h1 {
+    font-size: 38px;
+  }
+
+  .intro p {
+    font-size: 15px;
+  }
+
+  .form-row {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>

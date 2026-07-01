@@ -4,11 +4,10 @@ import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.file.dto.FileResponse;
 import com.lingque.geo.file.service.FileService;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import org.springframework.core.io.ByteArrayResource;
+import java.nio.charset.StandardCharsets;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,20 +34,16 @@ public class FileController {
     return ApiResponse.ok(fileService.getById(id));
   }
 
-  @GetMapping("/download/{fileName}")
-  public ResponseEntity<Resource> download(@PathVariable String fileName) {
-    Path filePath = fileService.getFilePath(fileName);
-    try {
-      byte[] data = Files.readAllBytes(filePath);
-      ByteArrayResource resource = new ByteArrayResource(data);
+  @GetMapping("/{id}/download")
+  public ResponseEntity<Resource> downloadById(@PathVariable String id) {
+    FileService.DownloadFile file = fileService.getDownloadFileById(id);
+    return buildDownloadResponse(file);
+  }
 
-      return ResponseEntity.ok()
-          .contentType(MediaType.APPLICATION_OCTET_STREAM)
-          .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")
-          .body(resource);
-    } catch (IOException e) {
-      return ResponseEntity.notFound().build();
-    }
+  @GetMapping("/download/{fileName}")
+  public ResponseEntity<Resource> downloadByFileName(@PathVariable String fileName) {
+    FileService.DownloadFile file = fileService.getDownloadFileByFileName(fileName);
+    return buildDownloadResponse(file);
   }
 
   @GetMapping
@@ -64,5 +59,26 @@ public class FileController {
   public ApiResponse<Void> delete(@PathVariable String id) {
     fileService.delete(id);
     return ApiResponse.ok();
+  }
+
+  private ResponseEntity<Resource> buildDownloadResponse(FileService.DownloadFile file) {
+    Resource resource = new FileSystemResource(file.path());
+
+    String downloadName = file.originalName() != null && !file.originalName().isBlank()
+        ? file.originalName()
+        : file.fileName();
+
+    MediaType mediaType = file.mimeType() != null && !file.mimeType().isBlank()
+        ? MediaType.parseMediaType(file.mimeType())
+        : MediaType.APPLICATION_OCTET_STREAM;
+
+    ContentDisposition disposition = ContentDisposition.attachment()
+        .filename(downloadName, StandardCharsets.UTF_8)
+        .build();
+
+    return ResponseEntity.ok()
+        .contentType(mediaType)
+        .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+        .body(resource);
   }
 }

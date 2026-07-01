@@ -4,31 +4,30 @@ export interface User {
   id: number
   tenantId: number
   username: string
-  email: string
-  phone: string
-  realName: string
+  email: string | null
+  phone: string | null
+  realName: string | null
   role: string
   status: string
-  lastLoginAt: string
+  lastLoginAt: string | null
   createdAt: string
 }
 
 export interface UserCreateRequest {
-  tenantId?: number
   username: string
   email?: string
   phone?: string
   password: string
   realName?: string
-  role: string
+  role: 'TENANT_ADMIN' | 'TENANT_MEMBER'
 }
 
 export interface UserUpdateRequest {
   email?: string
   phone?: string
   realName?: string
-  role?: string
-  status?: string
+  role?: 'TENANT_ADMIN' | 'TENANT_MEMBER'
+  status?: 'ACTIVE' | 'DISABLED' | 'INACTIVE'
 }
 
 export async function getUsers(params?: {
@@ -66,11 +65,8 @@ export async function deleteUser(id: number): Promise<void> {
 }
 
 export const roleLabels: Record<string, string> = {
-  'platform-admin': '平台管理员',
-  'client': '客户企业管理员',
-  'agent': '代理端账号',
-  'media-operator': '媒体运营',
-  'finance': '财务人员'
+  TENANT_ADMIN: '租户管理员',
+  TENANT_MEMBER: '普通成员'
 }
 
 export default {

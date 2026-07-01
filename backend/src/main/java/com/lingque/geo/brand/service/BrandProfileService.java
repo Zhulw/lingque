@@ -3,7 +3,7 @@ package com.lingque.geo.brand.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.brand.dto.*;
 import com.lingque.geo.brand.entity.BrandProfileEntity;
 import com.lingque.geo.brand.mapper.BrandProfileMapper;
@@ -16,8 +16,14 @@ import org.springframework.util.StringUtils;
 @Service
 public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandProfileEntity> {
 
+  private final TenantGuard tenantGuard;
+
+  public BrandProfileService(TenantGuard tenantGuard) {
+    this.tenantGuard = tenantGuard;
+  }
+
   public BrandProfileResponse create(BrandProfileCreateRequest request) {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
 
     BrandProfileEntity entity = new BrandProfileEntity();
     entity.tenantId = tenantId;
@@ -39,60 +45,38 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
   }
 
   public BrandProfileResponse getById(String id) {
-    Long brandId;
-    try {
-      brandId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("品牌ID格式不正确");
-    }
-
-    BrandProfileEntity entity = getById(brandId);
-    if (entity == null || entity.deleted == 1) {
-      throw new BizException("品牌不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权访问该品牌");
-    }
-
-    return BrandProfileResponse.from(entity);
+    return BrandProfileResponse.from(loadForCurrentTenant(id));
   }
 
   public BrandProfileResponse getCurrentTenantBrand() {
-    Long tenantId = UserContext.getTenantId();
-    if (tenantId == null) {
-      throw new BizException("未获取到租户信息");
-    }
+    Long tenantId = tenantGuard.requireTenantId();
 
-    LambdaQueryWrapper<BrandProfileEntity> wrapper = new LambdaQueryWrapper<>();
-    wrapper.eq(BrandProfileEntity::getTenantId, tenantId);
-    wrapper.eq(BrandProfileEntity::getDeleted, 0);
-    wrapper.orderByDesc(BrandProfileEntity::getCreatedAt);
-    wrapper.last("LIMIT 1");
+    BrandProfileEntity entity = getOne(new LambdaQueryWrapper<BrandProfileEntity>()
+        .eq(BrandProfileEntity::getTenantId, tenantId)
+        .eq(BrandProfileEntity::getDeleted, 0)
+        .orderByDesc(BrandProfileEntity::getCreatedAt)
+        .last("LIMIT 1"));
 
-    BrandProfileEntity entity = getOne(wrapper);
     if (entity == null) {
-      throw new BizException("当前租户未设置品牌画像");
+      throw new BizException("当前客户未设置品牌画像");
     }
 
     return BrandProfileResponse.from(entity);
   }
 
   public PageResponse<BrandProfileResponse> page(long pageNo, long pageSize, String keyword) {
+    Long tenantId = tenantGuard.requireTenantId();
+
     LambdaQueryWrapper<BrandProfileEntity> wrapper = new LambdaQueryWrapper<>();
+    wrapper.eq(BrandProfileEntity::getTenantId, tenantId);
     wrapper.eq(BrandProfileEntity::getDeleted, 0);
 
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null) {
-      wrapper.eq(BrandProfileEntity::getTenantId, currentTenantId);
-    }
-
     if (StringUtils.hasText(keyword)) {
+      String q = keyword.trim();
       wrapper.and(w -> w
-          .like(BrandProfileEntity::getBrandName, keyword)
+          .like(BrandProfileEntity::getBrandName, q)
           .or()
-          .like(BrandProfileEntity::getCompanyName, keyword)
+          .like(BrandProfileEntity::getCompanyName, q)
       );
     }
 
@@ -105,89 +89,55 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
         .map(BrandProfileResponse::from)
         .toList();
 
-    return PageResponse.of(
-        resultPage.getCurrent(),
-        resultPage.getSize(),
-        resultPage.getTotal(),
-        records
-    );
+    return PageResponse.of(resultPage.getCurrent(), resultPage.getSize(), resultPage.getTotal(), records);
   }
 
   public BrandProfileResponse update(String id, BrandProfileUpdateRequest request) {
-    Long brandId;
-    try {
-      brandId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("品牌ID格式不正确");
-    }
+    BrandProfileEntity entity = loadForCurrentTenant(id);
 
-    BrandProfileEntity entity = getById(brandId);
-    if (entity == null || entity.deleted == 1) {
-      throw new BizException("品牌不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权修改该品牌");
-    }
-
-    if (StringUtils.hasText(request.brandName())) {
-      entity.brandName = request.brandName();
-    }
-    if (StringUtils.hasText(request.companyName())) {
-      entity.companyName = request.companyName();
-    }
-    if (StringUtils.hasText(request.website())) {
-      entity.website = request.website();
-    }
-    if (StringUtils.hasText(request.industry())) {
-      entity.industry = request.industry();
-    }
-    if (StringUtils.hasText(request.mainProducts())) {
-      entity.mainProducts = request.mainProducts();
-    }
-    if (StringUtils.hasText(request.targetCustomers())) {
-      entity.targetCustomers = request.targetCustomers();
-    }
-    if (StringUtils.hasText(request.coreAdvantages())) {
-      entity.coreAdvantages = request.coreAdvantages();
-    }
-    if (StringUtils.hasText(request.competitors())) {
-      entity.competitors = request.competitors();
-    }
-    if (StringUtils.hasText(request.brandTone())) {
-      entity.brandTone = request.brandTone();
-    }
-    if (StringUtils.hasText(request.forbiddenWords())) {
-      entity.forbiddenWords = request.forbiddenWords();
-    }
-    if (StringUtils.hasText(request.status())) {
-      entity.status = request.status();
-    }
+    if (StringUtils.hasText(request.brandName())) entity.brandName = request.brandName();
+    if (StringUtils.hasText(request.companyName())) entity.companyName = request.companyName();
+    if (StringUtils.hasText(request.website())) entity.website = request.website();
+    if (StringUtils.hasText(request.industry())) entity.industry = request.industry();
+    if (StringUtils.hasText(request.mainProducts())) entity.mainProducts = request.mainProducts();
+    if (StringUtils.hasText(request.targetCustomers())) entity.targetCustomers = request.targetCustomers();
+    if (StringUtils.hasText(request.coreAdvantages())) entity.coreAdvantages = request.coreAdvantages();
+    if (StringUtils.hasText(request.competitors())) entity.competitors = request.competitors();
+    if (StringUtils.hasText(request.brandTone())) entity.brandTone = request.brandTone();
+    if (StringUtils.hasText(request.forbiddenWords())) entity.forbiddenWords = request.forbiddenWords();
+    if (StringUtils.hasText(request.status())) entity.status = request.status();
 
     updateById(entity);
     return BrandProfileResponse.from(entity);
   }
 
   public void delete(String id) {
-    Long brandId;
-    try {
-      brandId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("品牌ID格式不正确");
-    }
+    BrandProfileEntity entity = loadForCurrentTenant(id);
+    entity.deleted = 1;
+    updateById(entity);
+  }
 
-    BrandProfileEntity entity = getById(brandId);
-    if (entity == null || entity.deleted == 1) {
+  private BrandProfileEntity loadForCurrentTenant(String id) {
+    Long brandId = parseId(id);
+    Long tenantId = tenantGuard.requireTenantId();
+
+    BrandProfileEntity entity = getOne(new LambdaQueryWrapper<BrandProfileEntity>()
+        .eq(BrandProfileEntity::getId, brandId)
+        .eq(BrandProfileEntity::getTenantId, tenantId)
+        .eq(BrandProfileEntity::getDeleted, 0));
+
+    if (entity == null) {
       throw new BizException("品牌不存在");
     }
 
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权删除该品牌");
-    }
+    return entity;
+  }
 
-    entity.deleted = 1;
-    updateById(entity);
+  private Long parseId(String id) {
+    try {
+      return Long.valueOf(id);
+    } catch (NumberFormatException e) {
+      throw new BizException("品牌ID格式不正确");
+    }
   }
 }

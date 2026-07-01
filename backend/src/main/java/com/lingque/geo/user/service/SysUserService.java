@@ -3,7 +3,7 @@ package com.lingque.geo.user.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.user.dto.*;
@@ -19,14 +19,17 @@ import org.springframework.util.StringUtils;
 public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
 
   private final PasswordEncoder passwordEncoder;
+  private final TenantGuard tenantGuard;
 
-  public SysUserService(PasswordEncoder passwordEncoder) {
+  public SysUserService(PasswordEncoder passwordEncoder, TenantGuard tenantGuard) {
     this.passwordEncoder = passwordEncoder;
+    this.tenantGuard = tenantGuard;
   }
 
   public LoginResponse login(LoginRequest request) {
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SysUserEntity::getUsername, request.username());
+    wrapper.eq(SysUserEntity::getDeleted, 0);
     SysUserEntity user = getOne(wrapper);
 
     if (user == null) {
@@ -51,20 +54,23 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
   }
 
   public UserResponse create(UserCreateRequest request) {
+    Long tenantId = tenantGuard.requireTenantId();
+
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SysUserEntity::getUsername, request.username());
+    wrapper.eq(SysUserEntity::getDeleted, 0);
     if (count(wrapper) > 0) {
       throw new BizException("用户名已存在");
     }
 
     SysUserEntity entity = new SysUserEntity();
-    entity.tenantId = request.tenantId();
+    entity.tenantId = tenantId;
     entity.username = request.username();
     entity.email = request.email();
     entity.phone = request.phone();
     entity.passwordHash = passwordEncoder.encode(request.password());
     entity.realName = request.realName();
-    entity.role = request.role();
+    entity.role = normalizeTenantRole(request.role());
     entity.status = "ACTIVE";
     entity.deleted = 0;
 
@@ -73,34 +79,16 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
   }
 
   public UserResponse getById(String id) {
-    Long userId;
-    try {
-      userId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("用户ID格式不正确");
-    }
-
-    SysUserEntity entity = getById(userId);
-    if (entity == null || entity.deleted == 1) {
-      throw new BizException("用户不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权访问该用户");
-    }
-
+    SysUserEntity entity = loadForCurrentTenant(id);
     return UserResponse.from(entity);
   }
 
   public PageResponse<UserResponse> page(long pageNo, long pageSize, String keyword) {
+    Long tenantId = tenantGuard.requireTenantId();
+
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SysUserEntity::getDeleted, 0);
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null) {
-      wrapper.eq(SysUserEntity::getTenantId, currentTenantId);
-    }
+    wrapper.eq(SysUserEntity::getTenantId, tenantId);
 
     if (StringUtils.hasText(keyword)) {
       wrapper.and(w -> w
@@ -130,22 +118,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
   }
 
   public UserResponse update(String id, UserUpdateRequest request) {
-    Long userId;
-    try {
-      userId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("用户ID格式不正确");
-    }
-
-    SysUserEntity entity = getById(userId);
-    if (entity == null || entity.deleted == 1) {
-      throw new BizException("用户不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权修改该用户");
-    }
+    SysUserEntity entity = loadForCurrentTenant(id);
 
     if (StringUtils.hasText(request.email())) {
       entity.email = request.email();
@@ -157,10 +130,10 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
       entity.realName = request.realName();
     }
     if (StringUtils.hasText(request.role())) {
-      entity.role = request.role();
+      entity.role = normalizeTenantRole(request.role());
     }
     if (StringUtils.hasText(request.status())) {
-      entity.status = request.status().toUpperCase();
+      entity.status = normalizeStatus(request.status());
     }
 
     updateById(entity);
@@ -168,21 +141,11 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
   }
 
   public void delete(String id) {
-    Long userId;
-    try {
-      userId = Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("用户ID格式不正确");
-    }
+    Long currentUserId = tenantGuard.requireUserId();
+    SysUserEntity entity = loadForCurrentTenant(id);
 
-    SysUserEntity entity = getById(userId);
-    if (entity == null || entity.deleted == 1) {
-      throw new BizException("用户不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权删除该用户");
+    if (currentUserId.equals(entity.id)) {
+      throw new BizException("不能删除当前登录用户");
     }
 
     entity.deleted = 1;
@@ -194,5 +157,62 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     wrapper.eq(SysUserEntity::getUsername, username);
     wrapper.eq(SysUserEntity::getDeleted, 0);
     return getOne(wrapper);
+  }
+
+  private SysUserEntity loadForCurrentTenant(String id) {
+    Long userId = parseUserId(id);
+    Long tenantId = tenantGuard.requireTenantId();
+
+    LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
+    wrapper.eq(SysUserEntity::getId, userId);
+    wrapper.eq(SysUserEntity::getTenantId, tenantId);
+    wrapper.eq(SysUserEntity::getDeleted, 0);
+
+    SysUserEntity entity = getOne(wrapper);
+    if (entity == null) {
+      throw new BizException("用户不存在或无权访问");
+    }
+
+    return entity;
+  }
+
+  private Long parseUserId(String id) {
+    try {
+      return Long.valueOf(id);
+    } catch (NumberFormatException e) {
+      throw new BizException("用户ID格式不正确");
+    }
+  }
+
+  private String normalizeTenantRole(String role) {
+    if (!StringUtils.hasText(role)) {
+      return "TENANT_MEMBER";
+    }
+
+    String value = role.trim().toUpperCase();
+
+    if ("CLIENT".equals(value) || "MEMBER".equals(value) || "TENANT_MEMBER".equals(value)) {
+      return "TENANT_MEMBER";
+    }
+
+    if ("ADMIN".equals(value) || "TENANT_ADMIN".equals(value)) {
+      return "TENANT_ADMIN";
+    }
+
+    throw new BizException("不允许创建或修改为该角色");
+  }
+
+  private String normalizeStatus(String status) {
+    String value = status.trim().toUpperCase();
+
+    if ("ACTIVE".equals(value)) {
+      return "ACTIVE";
+    }
+
+    if ("DISABLED".equals(value) || "INACTIVE".equals(value)) {
+      return "DISABLED";
+    }
+
+    throw new BizException("用户状态不合法");
   }
 }
