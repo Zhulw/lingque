@@ -1,235 +1,689 @@
 <template>
-  <div>
-    <div class="page-head">
+  <div class="brand-page">
+    <section class="hero-card">
       <div>
-        <span>BRAND KNOWLEDGE</span>
+        <div class="eyebrow">BRAND KNOWLEDGE</div>
         <h1>品牌知识库</h1>
-        <p>管理品牌知识资产，建立可信信源体系。</p>
+        <p>沉淀企业事实、产品服务、客户案例、资质背书和 FAQ，作为 AI 创文、可见度诊断和官网知识站的可信信源。</p>
       </div>
-      <div class="page-actions">
-        <button class="btn btn-primary" @click="openCreateDialog">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12h14"></path><path d="M12 5v14"></path>
-          </svg>
-          新建品牌
-        </button>
+      <div class="hero-actions">
+        <button class="secondary-btn" type="button">上传资料</button>
+        <button class="primary-btn" type="button" @click="openCreateDialog">新增知识项</button>
       </div>
-    </div>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h3>品牌列表</h3>
-          <p>所有品牌知识资产</p>
-        </div>
-        <div class="page-actions">
-          <input v-model="searchKeyword" placeholder="搜索品牌..." class="search-input" @keyup.enter="loadBrands" />
-        </div>
-      </div>
-      <div class="responsive-table">
-        <table>
-          <thead>
-            <tr>
-              <th>品牌名称</th>
-              <th>公司名称</th>
-              <th>行业</th>
-              <th>官网</th>
-              <th>状态</th>
-              <th>更新时间</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="brand in brands" :key="brand.id">
-              <td><b>{{ brand.brandName }}</b></td>
-              <td>{{ brand.companyName || '-' }}</td>
-              <td>{{ brand.industry || '-' }}</td>
-              <td>{{ brand.website || '-' }}</td>
-              <td><span :class="['badge', brand.status === 'active' ? 'success' : 'neutral']">{{ getStatusLabel(brand.status) }}</span></td>
-              <td>{{ formatDate(brand.updatedAt) }}</td>
-              <td class="row-actions">
-                <button @click="openEditDialog(brand)" title="编辑">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path><path d="m15 5 4 4"></path>
-                  </svg>
-                </button>
-                <button @click="handleDelete(brand)" title="删除">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
-                  </svg>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div v-if="loading" class="loading">加载中...</div>
-      <div v-if="!loading && brands.length === 0" class="empty">暂无品牌数据</div>
     </section>
 
-    <div v-if="showDialog" class="dialog-overlay" @click.self="showDialog = false">
-      <div class="dialog dialog-large">
-        <h3>{{ editingBrand ? '编辑品牌' : '新建品牌' }}</h3>
-        <div class="dialog-field">
-          <label>品牌名称 *</label>
-          <input v-model="form.brandName" placeholder="请输入品牌名称" />
+    <section class="overview-grid">
+      <div class="completeness-card">
+        <div>
+          <span>知识完整度</span>
+          <strong>{{ summary.completeness }}%</strong>
         </div>
-        <div class="dialog-field">
-          <label>公司名称</label>
-          <input v-model="form.companyName" placeholder="请输入公司名称" />
+        <div class="progress">
+          <i :style="{ width: `${summary.completeness}%` }"></i>
         </div>
-        <div class="dialog-field">
-          <label>行业</label>
-          <input v-model="form.industry" placeholder="如：科技/消费/医疗" />
-        </div>
-        <div class="dialog-field">
-          <label>官网</label>
-          <input v-model="form.website" placeholder="https://" />
-        </div>
-        <div class="dialog-field">
-          <label>主营产品</label>
-          <input v-model="form.mainProducts" placeholder="请输入主营产品" />
-        </div>
-        <div class="dialog-field">
-          <label>目标客户</label>
-          <input v-model="form.targetCustomers" placeholder="请输入目标客户" />
-        </div>
-        <div class="dialog-field">
-          <label>核心优势</label>
-          <textarea v-model="form.coreAdvantages" rows="3" placeholder="请输入核心优势"></textarea>
-        </div>
-        <div class="dialog-field">
-          <label>竞争对手</label>
-          <input v-model="form.competitors" placeholder="请输入竞争对手" />
-        </div>
-        <div class="dialog-field">
-          <label>品牌调性</label>
-          <input v-model="form.brandTone" placeholder="如：专业/亲和/高端" />
-        </div>
-        <div class="dialog-actions">
-          <button class="btn btn-soft" @click="showDialog = false">取消</button>
-          <button class="btn btn-primary" @click="handleSave" :disabled="saving">{{ saving ? '保存中...' : '保存' }}</button>
-        </div>
+        <p>{{ completenessText }}</p>
       </div>
+
+      <button
+        v-for="item in categoryCards"
+        :key="item.value"
+        type="button"
+        class="category-card"
+        :class="{ active: filters.category === item.value }"
+        @click="toggleCategory(item.value)"
+      >
+        <span>{{ item.label }}</span>
+        <strong>{{ item.count }}</strong>
+        <small>{{ item.desc }}</small>
+      </button>
+    </section>
+
+    <section class="knowledge-card">
+      <div class="card-head">
+        <div>
+          <h2>品牌事实库</h2>
+          <p>用于约束 AI 输出的事实信息。建议优先完善企业、产品、优势、FAQ 四类内容。</p>
+        </div>
+        <button class="ghost-btn" type="button" @click="loadAll">刷新</button>
+      </div>
+
+      <div class="filters">
+        <input v-model="filters.keyword" placeholder="搜索标题或内容" @keyup.enter="loadItems" />
+        <select v-model="filters.category" @change="loadItems">
+          <option value="">全部分类</option>
+          <option v-for="item in categoryOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+        </select>
+        <select v-model="filters.status" @change="loadItems">
+          <option value="">全部状态</option>
+          <option value="active">启用</option>
+          <option value="inactive">停用</option>
+        </select>
+        <button class="secondary-btn" type="button" @click="loadItems">查询</button>
+      </div>
+
+      <div v-if="loading" class="empty">加载中...</div>
+
+      <div v-else-if="items.length === 0" class="empty">
+        暂无品牌知识项。点击“新增知识项”，先补充企业介绍、产品服务和 FAQ。
+      </div>
+
+      <div v-else class="item-grid">
+        <article v-for="item in items" :key="item.id" class="knowledge-item">
+          <div class="item-top">
+            <span class="pill">{{ categoryLabel(item.category) }}</span>
+            <span class="pill soft">{{ statusLabel(item.status) }}</span>
+          </div>
+          <h3>{{ item.title }}</h3>
+          <p>{{ item.content }}</p>
+          <div class="item-meta">
+            <span>{{ item.sourceName || sourceLabel(item.sourceType) }}</span>
+            <span>可信度 {{ item.confidenceScore ?? 80 }}</span>
+          </div>
+          <div class="item-actions">
+            <button class="link-btn" type="button" @click="openEditDialog(item)">编辑</button>
+            <button class="link-btn danger" type="button" @click="handleDelete(item)">删除</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <div v-if="showDialog" class="dialog-mask" @click.self="closeDialog">
+      <section class="dialog">
+        <div class="dialog-head">
+          <div>
+            <div class="eyebrow">{{ editingItem ? 'EDIT KNOWLEDGE' : 'NEW KNOWLEDGE' }}</div>
+            <h2>{{ editingItem ? '编辑知识项' : '新增知识项' }}</h2>
+          </div>
+          <button class="ghost-btn" type="button" @click="closeDialog">关闭</button>
+        </div>
+
+        <div class="form-grid">
+          <label>
+            <span>知识分类</span>
+            <select v-model="form.category">
+              <option v-for="item in categoryOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+            </select>
+          </label>
+
+          <label>
+            <span>状态</span>
+            <select v-model="form.status">
+              <option value="active">启用</option>
+              <option value="inactive">停用</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="full-field">
+          <span>标题</span>
+          <input v-model="form.title" placeholder="例如：灵雀 GEO 平台适合哪些企业？" />
+        </label>
+
+        <label class="full-field">
+          <span>知识内容</span>
+          <textarea v-model="form.content" rows="8" placeholder="请输入可被 AI 引用的事实内容，尽量准确、具体、可验证。" />
+        </label>
+
+        <div class="form-grid">
+          <label>
+            <span>来源类型</span>
+            <select v-model="form.sourceType">
+              <option value="manual">人工录入</option>
+              <option value="brand_profile">品牌画像</option>
+              <option value="upload">资料上传</option>
+              <option value="website">官网抓取</option>
+            </select>
+          </label>
+
+          <label>
+            <span>来源名称</span>
+            <input v-model="form.sourceName" placeholder="例如：人工录入 / 官网 / 产品手册" />
+          </label>
+
+          <label>
+            <span>可信度评分</span>
+            <input v-model.number="form.confidenceScore" type="number" min="0" max="100" />
+          </label>
+
+          <label>
+            <span>排序</span>
+            <input v-model.number="form.sortOrder" type="number" />
+          </label>
+        </div>
+
+        <div class="dialog-actions">
+          <button class="secondary-btn" type="button" @click="closeDialog">取消</button>
+          <button class="primary-btn" type="button" :disabled="saving" @click="handleSave">
+            {{ saving ? '保存中...' : '保存知识项' }}
+          </button>
+          <span v-if="errorText" class="error-text">{{ errorText }}</span>
+        </div>
+      </section>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { getBrands, createBrand, updateBrand, deleteBrand, type BrandProfile, type BrandCreateRequest } from '@/api/brand'
+import { computed, onMounted, reactive, ref } from 'vue'
+import {
+  createBrandKnowledgeItem,
+  deleteBrandKnowledgeItem,
+  getBrandKnowledgeItems,
+  getBrandKnowledgeSummary,
+  updateBrandKnowledgeItem,
+  type BrandKnowledgeItem,
+  type BrandKnowledgeItemRequest,
+  type BrandKnowledgeSummary
+} from '@/api/knowledge'
 
-const brands = ref<BrandProfile[]>([])
-const loading = ref(true)
-const searchKeyword = ref('')
-const showDialog = ref(false)
-const editingBrand = ref<BrandProfile | null>(null)
+const categoryOptions = [
+  { value: 'company', label: '企业与品牌', desc: '公司、品牌、官网、行业定位' },
+  { value: 'product', label: '产品与服务', desc: '产品线、服务能力、解决方案' },
+  { value: 'case', label: '客户案例', desc: '客户故事、交付成果、应用场景' },
+  { value: 'proof', label: '资质与证明', desc: '荣誉、资质、数据、背书' },
+  { value: 'faq', label: 'FAQ', desc: '高频问答、售前疑问' },
+  { value: 'term', label: '术语', desc: '行业术语、品牌定义' }
+]
+
+const emptySummary: BrandKnowledgeSummary = {
+  total: '0',
+  companyCount: '0',
+  productCount: '0',
+  caseCount: '0',
+  proofCount: '0',
+  faqCount: '0',
+  termCount: '0',
+  completeness: 0,
+  categoryCounts: {}
+}
+
+const summary = ref<BrandKnowledgeSummary>({ ...emptySummary })
+const items = ref<BrandKnowledgeItem[]>([])
+const loading = ref(false)
 const saving = ref(false)
+const showDialog = ref(false)
+const editingItem = ref<BrandKnowledgeItem | null>(null)
+const errorText = ref('')
 
-const form = ref<BrandCreateRequest>({
-  brandName: '',
-  companyName: '',
-  website: '',
-  industry: '',
-  mainProducts: '',
-  targetCustomers: '',
-  coreAdvantages: '',
-  competitors: '',
-  brandTone: '',
-  forbiddenWords: ''
+const filters = reactive({
+  keyword: '',
+  category: '',
+  status: ''
 })
 
-onMounted(async () => {
-  await loadBrands()
+const form = reactive<BrandKnowledgeItemRequest>({
+  category: 'company',
+  title: '',
+  content: '',
+  sourceType: 'manual',
+  sourceName: '人工录入',
+  confidenceScore: 80,
+  status: 'active',
+  sortOrder: 0
 })
 
-async function loadBrands() {
+const categoryCards = computed(() => [
+  { ...categoryOptions[0], count: summary.value.companyCount },
+  { ...categoryOptions[1], count: summary.value.productCount },
+  { ...categoryOptions[2], count: summary.value.caseCount },
+  { ...categoryOptions[3], count: summary.value.proofCount },
+  { ...categoryOptions[4], count: summary.value.faqCount },
+  { ...categoryOptions[5], count: summary.value.termCount }
+])
+
+const completenessText = computed(() => {
+  if (summary.value.completeness >= 80) return '知识库较完整，可支撑 AI 创文和诊断。'
+  if (summary.value.completeness >= 50) return '知识库已具备基础能力，建议补充 FAQ、案例和资质。'
+  return '知识库仍偏薄弱，建议先补充企业、产品和优势信息。'
+})
+
+onMounted(() => {
+  loadAll()
+})
+
+async function loadAll() {
+  await Promise.all([loadSummary(), loadItems()])
+}
+
+async function loadSummary() {
+  try {
+    summary.value = await getBrandKnowledgeSummary()
+  } catch {
+    summary.value = { ...emptySummary }
+  }
+}
+
+async function loadItems() {
   loading.value = true
   try {
-    const result = await getBrands({ pageNo: 1, pageSize: 50, keyword: searchKeyword.value || undefined })
-    brands.value = result.records
+    items.value = await getBrandKnowledgeItems({
+      keyword: filters.keyword || undefined,
+      category: filters.category || undefined,
+      status: filters.status || undefined
+    })
   } catch {
-    brands.value = []
+    items.value = []
   } finally {
     loading.value = false
   }
 }
 
+function toggleCategory(category: string) {
+  filters.category = filters.category === category ? '' : category
+  loadItems()
+}
+
 function openCreateDialog() {
-  editingBrand.value = null
-  form.value = { brandName: '', companyName: '', website: '', industry: '', mainProducts: '', targetCustomers: '', coreAdvantages: '', competitors: '', brandTone: '', forbiddenWords: '' }
+  editingItem.value = null
+  errorText.value = ''
+  Object.assign(form, {
+    category: filters.category || 'company',
+    title: '',
+    content: '',
+    sourceType: 'manual',
+    sourceName: '人工录入',
+    confidenceScore: 80,
+    status: 'active',
+    sortOrder: 0
+  })
   showDialog.value = true
 }
 
-function openEditDialog(brand: BrandProfile) {
-  editingBrand.value = brand
-  form.value = {
-    brandName: brand.brandName,
-    companyName: brand.companyName,
-    website: brand.website,
-    industry: brand.industry,
-    mainProducts: brand.mainProducts,
-    targetCustomers: brand.targetCustomers,
-    coreAdvantages: brand.coreAdvantages,
-    competitors: brand.competitors,
-    brandTone: brand.brandTone,
-    forbiddenWords: brand.forbiddenWords
-  }
+function openEditDialog(item: BrandKnowledgeItem) {
+  editingItem.value = item
+  errorText.value = ''
+  Object.assign(form, {
+    brandProfileId: item.brandProfileId,
+    category: item.category,
+    title: item.title,
+    content: item.content,
+    sourceType: item.sourceType || 'manual',
+    sourceName: item.sourceName || '',
+    confidenceScore: Number(item.confidenceScore ?? 80),
+    status: item.status || 'active',
+    sortOrder: item.sortOrder || 0
+  })
   showDialog.value = true
+}
+
+function closeDialog() {
+  showDialog.value = false
+  errorText.value = ''
 }
 
 async function handleSave() {
-  if (!form.value.brandName) return
+  if (!form.title.trim() || !form.content.trim()) {
+    errorText.value = '标题和内容不能为空'
+    return
+  }
+
   saving.value = true
+  errorText.value = ''
+
   try {
-    if (editingBrand.value) {
-      await updateBrand(editingBrand.value.id, form.value)
+    if (editingItem.value) {
+      await updateBrandKnowledgeItem(editingItem.value.id, { ...form })
     } else {
-      await createBrand(form.value)
+      await createBrandKnowledgeItem({ ...form })
     }
     showDialog.value = false
-    await loadBrands()
-  } catch (error: unknown) {
-    const err = error as Error
-    console.error('保存失败:', err.message)
+    await loadAll()
+  } catch (error: any) {
+    errorText.value = error?.message || '保存失败'
   } finally {
     saving.value = false
   }
 }
 
-async function handleDelete(brand: BrandProfile) {
-  if (confirm(`确定要删除品牌「${brand.brandName}」吗？`)) {
-    try {
-      await deleteBrand(brand.id)
-      await loadBrands()
-    } catch (error: unknown) {
-      const err = error as Error
-      console.error('删除失败:', err.message)
-    }
+async function handleDelete(item: BrandKnowledgeItem) {
+  if (!confirm(`确定删除知识项「${item.title}」吗？`)) return
+  await deleteBrandKnowledgeItem(item.id)
+  await loadAll()
+}
+
+function categoryLabel(value: string) {
+  return categoryOptions.find(item => item.value === value)?.label || value
+}
+
+function sourceLabel(value: string) {
+  const map: Record<string, string> = {
+    manual: '人工录入',
+    brand_profile: '品牌画像',
+    upload: '资料上传',
+    website: '官网抓取'
   }
+  return map[value] || value
 }
 
-function formatDate(date: string) {
-  if (!date) return '-'
-  return date.replace('T', ' ').slice(0, 10)
-}
-
-function getStatusLabel(status: string) {
-  const map: Record<string, string> = { active: '启用', inactive: '停用' }
-  return map[status] || status
+function statusLabel(value: string) {
+  return value === 'active' ? '启用' : '停用'
 }
 </script>
 
 <style scoped>
-.search-input { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; width: 200px; }
-.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
-.dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(7, 59, 54, 0.2); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-.dialog { background: #fff; border-radius: 16px; padding: 24px; width: 400px; max-width: 90vw; }
-.dialog-large { width: 640px; max-height: 85vh; overflow-y: auto; }
-.dialog h3 { margin: 0 0 16px; font-size: 18px; }
-.dialog-field { margin-bottom: 14px; }
-.dialog-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #073b36; }
-.dialog-field input, .dialog-field textarea { width: 100%; border: 1px solid #e7ebe7; border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; font-family: inherit; }
-.dialog-field input:focus, .dialog-field textarea:focus { border-color: #29a78f; }
-.dialog-actions { display: flex; gap: 12px; justify-content: flex-end; }
+.brand-page {
+  min-height: 100%;
+  padding: 24px 32px 40px;
+  background: #f6f7fb;
+  color: #0f172a;
+  box-sizing: border-box;
+}
+
+.hero-card,
+.knowledge-card,
+.completeness-card,
+.category-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+}
+
+.hero-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px;
+}
+
+.eyebrow {
+  margin-bottom: 8px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #64748b;
+  font-weight: 800;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.hero-card p,
+.card-head p,
+.completeness-card p {
+  margin-top: 10px;
+  color: #64748b;
+  line-height: 1.7;
+}
+
+.hero-actions,
+.dialog-actions,
+.item-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.primary-btn,
+.secondary-btn,
+.ghost-btn,
+.link-btn {
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.primary-btn {
+  padding: 12px 18px;
+  background: #111827;
+  color: #ffffff;
+}
+
+.secondary-btn {
+  padding: 12px 18px;
+  background: #eef2ff;
+  color: #1f2937;
+}
+
+.ghost-btn {
+  padding: 10px 14px;
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.link-btn {
+  background: transparent;
+  color: #2563eb;
+}
+
+.link-btn.danger {
+  color: #dc2626;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, 1fr);
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.completeness-card,
+.category-card {
+  padding: 20px;
+}
+
+.completeness-card span,
+.category-card span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.completeness-card strong,
+.category-card strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 28px;
+}
+
+.progress {
+  height: 8px;
+  margin-top: 16px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #0f766e;
+}
+
+.category-card {
+  text-align: left;
+}
+
+.category-card.active {
+  border-color: #0f766e;
+  background: #ecfdf5;
+}
+
+.category-card small {
+  display: block;
+  margin-top: 8px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.knowledge-card {
+  padding: 24px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.4fr) 180px 160px auto;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font: inherit;
+  background: #ffffff;
+  color: #111827;
+}
+
+textarea {
+  resize: vertical;
+  line-height: 1.75;
+}
+
+.empty {
+  padding: 36px;
+  text-align: center;
+  color: #64748b;
+}
+
+.item-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.knowledge-item {
+  padding: 18px;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  background: #f9fafb;
+}
+
+.item-top,
+.item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pill.soft {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.knowledge-item h3 {
+  margin-top: 14px;
+  font-size: 18px;
+}
+
+.knowledge-item p {
+  margin-top: 10px;
+  color: #334155;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.item-meta {
+  margin-top: 14px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.item-actions {
+  margin-top: 14px;
+}
+
+.dialog-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(4px);
+}
+
+.dialog {
+  width: min(720px, 88vw);
+  height: 100vh;
+  overflow: auto;
+  background: #ffffff;
+  padding: 26px;
+  box-sizing: border-box;
+  box-shadow: -24px 0 60px rgba(15, 23, 42, 0.22);
+}
+
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 18px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.full-field {
+  display: block;
+  margin-top: 16px;
+}
+
+label span {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.dialog-actions {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.error-text {
+  color: #dc2626;
+  font-weight: 800;
+}
+
+@media (max-width: 1100px) {
+  .overview-grid,
+  .item-grid,
+  .filters,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-card,
+  .card-head {
+    flex-direction: column;
+  }
+}
 </style>

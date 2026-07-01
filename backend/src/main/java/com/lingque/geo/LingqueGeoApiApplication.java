@@ -10,7 +10,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableConfigurationProperties(MeijieheziProperties.class)
 @EnableScheduling
 public class LingqueGeoApiApplication {
-  public static void main(String[] args) {
-    SpringApplication.run(LingqueGeoApiApplication.class, args);
-  }
+
+    public static void main(String[] args) {
+        SpringApplication.run(LingqueGeoApiApplication.class, args);
+    }
 }

@@ -1,6 +1,10 @@
-target/
-.idea/
-*.iml
+target
+.git
+.gitignore
+.idea
+.vscode
 *.log
-logs/
-app.jar
+*.tmp
+.DS_Store
+node_modules
+dist

@@ -1,0 +1,292 @@
+import request from './request'
+
+export interface ContentQuality {
+  brandConsistencyScore: number
+  keywordCoverageScore: number
+  structureScore: number
+  geoRelevanceScore: number
+  riskScore: number
+  overallScore: number
+  issues: string[]
+  suggestions: string[]
+}
+
+export interface ContentGenerationRequest {
+  provider: string
+  scene: string
+  contentType: string
+  sourceType: string
+  manualTopic: string
+  prompt: string
+  targetKeywords: string[]
+  targetAudience: string
+  options: {
+    length: string
+    tone: string
+    structure?: string
+    includeSummary: boolean
+    includeFaq: boolean
+    includeCta: boolean
+    avoidCompetitorAttack: boolean
+  }
+}
+
+export interface ContentGenerationResponse {
+  recordId: string
+  provider: string
+  model: string
+  scene: string
+  contentType: string
+  title: string
+  summary: string
+  content: string
+  keywords: string[]
+  tags: string[]
+  faq: Array<{
+    question: string
+    answer: string
+  }>
+  cta: string
+  quality: ContentQuality
+  tokensUsed: string
+  durationMs: string
+  knowledgeUsage?: {
+    knowledgeEnhanced: boolean
+    brandKnowledgeCount: number
+    keywordQuestionCount: number
+    totalCount: number
+  }
+}
+
+export interface ContentGenerationTaskResponse {
+  recordId: string
+  status: string
+  message: string
+  result: ContentGenerationResponse | null
+}
+
+export interface GeneratedArticleSaveRequest {
+  generationRecordId: string
+  title?: string
+  summary?: string
+  content?: string
+  contentType?: string
+  keywords?: string[]
+  tags?: string[]
+  status: string
+}
+
+export interface GeneratedArticleSaveResponse {
+  articleId: string
+  generationRecordId: string
+  status: string
+}
+
+export interface ArticleListItem {
+  id: string
+  title: string
+  status: string
+  sourceType?: string
+  generationRecordId?: string
+  reviewStatus?: string
+  publishStatus?: string
+  visibilityRecheckStatus?: string
+  qualityScore?: number
+  createdAt?: string
+  tags?: string[]
+  keywords?: string[]
+}
+
+export interface ContentArticleDetail {
+  id: string
+  title: string
+  summary: string
+  content: string
+  status: string
+  sourceType?: string
+  generationRecordId?: string
+  reviewStatus?: string
+  publishStatus?: string
+  visibilityRecheckStatus?: string
+  qualityScore?: number
+  createdAt?: string
+  updatedAt?: string
+  tags: string[]
+  keywords: string[]
+}
+
+export interface ContentArticleUpdateRequest {
+  title: string
+  summary?: string
+  content: string
+  tags: string[]
+  keywords: string[]
+  status: string
+}
+
+function unwrap<T>(response: any): T {
+  return response?.data?.data ?? response?.data ?? response
+}
+
+export async function generateContent(data: ContentGenerationRequest): Promise<ContentGenerationResponse> {
+  const response = await request.post('/content/generations', data, { timeout: 120000 })
+  return unwrap<ContentGenerationResponse>(response)
+}
+
+export async function startContentGeneration(data: ContentGenerationRequest): Promise<ContentGenerationTaskResponse> {
+  const response = await request.post('/content/generations/async', data)
+  return unwrap<ContentGenerationTaskResponse>(response)
+}
+
+export async function getContentGenerationTask(recordId: string): Promise<ContentGenerationTaskResponse> {
+  const response = await request.get(`/content/generations/${recordId}`)
+  return unwrap<ContentGenerationTaskResponse>(response)
+}
+
+export async function saveGeneratedArticle(data: GeneratedArticleSaveRequest): Promise<GeneratedArticleSaveResponse> {
+  const response = await request.post('/content/articles/from-generation', data)
+  return unwrap<GeneratedArticleSaveResponse>(response)
+}
+
+export async function getArticleList(params?: Record<string, any>): Promise<any> {
+  const response = await request.get('/content/articles', { params })
+  return unwrap<any>(response)
+}
+
+export async function getContentArticle(id: string): Promise<ContentArticleDetail> {
+  const response = await request.get(`/content/articles/${id}`)
+  return unwrap<ContentArticleDetail>(response)
+}
+
+export async function updateContentArticle(
+  id: string,
+  data: ContentArticleUpdateRequest
+): Promise<ContentArticleDetail> {
+  const response = await request.put(`/content/articles/${id}`, data)
+  return unwrap<ContentArticleDetail>(response)
+}
+
+export interface SiteArticlePublishResponse {
+  articleId: string
+  publishStatus: string
+  publicPath: string
+  publicUrl: string
+}
+
+export interface PublicArticleResponse {
+  id: string
+  title: string
+  summary: string
+  content: string
+  contentType?: string
+  sourceType?: string
+  qualityScore?: number
+  createdAt?: string
+  updatedAt?: string
+  tags: string[]
+  keywords: string[]
+}
+
+export async function publishSiteArticle(id: string): Promise<SiteArticlePublishResponse> {
+  const response = await request.post(`/content/articles/${id}/publish-site`)
+  return unwrap<SiteArticlePublishResponse>(response)
+}
+
+export async function getPublicArticle(id: string): Promise<PublicArticleResponse> {
+  const response = await request.get(`/public/articles/${id}`)
+  return unwrap<PublicArticleResponse>(response)
+}
+
+export interface ArticlePublishRecord {
+  id: string
+  articleId: string
+  articleTitle: string
+  channel: string
+  channelName: string
+  publishStatus: string
+  publicPath?: string
+  publicUrl?: string
+  errorMessage?: string
+  publishedAt?: string
+  createdAt?: string
+}
+
+export async function getPublishRecords(params?: {
+  channel?: string
+  status?: string
+  keyword?: string
+}): Promise<ArticlePublishRecord[]> {
+  const response = await request.get('/content/publish-records', { params })
+  return unwrap<ArticlePublishRecord[]>(response)
+}
+
+export interface ArticleRecheckRunRequest {
+  publishRecordId?: string
+  questionSource?: string
+  clusterName?: string
+  priorityMax?: number
+  questionLimit?: number
+  providers?: string[]
+  manualQuestions?: string[]
+}
+
+export interface ArticleRecheckRun {
+  runId: string
+  articleId: string
+  publishRecordId?: string
+  runName: string
+  status: string
+  providerScope: string
+  questionCount: number
+  overallScore?: number
+  brandMentionRate?: number
+  brandAccuracyScore?: number
+  questionCoverageScore?: number
+  geoCitationScore?: number
+  riskScore?: number
+  startedAt?: string
+  finishedAt?: string
+  errorMessage?: string
+  createdAt?: string
+}
+
+export interface ArticleRecheckResult {
+  id: string
+  runId: string
+  articleId: string
+  questionId?: string
+  questionText: string
+  provider: string
+  model?: string
+  answer: string
+  brandMentioned: boolean
+  brandRecommended: boolean
+  brandAccuracyScore?: number
+  keywordHits: string[]
+  topicHits: string[]
+  riskFlags: string[]
+  score?: number
+  summary?: string
+  suggestion?: string
+  durationMs?: string | number
+  createdAt?: string
+}
+
+export async function startArticleRecheck(
+  articleId: string,
+  data: ArticleRecheckRunRequest
+): Promise<ArticleRecheckRun> {
+  const response = await request.post(`/recheck/articles/${articleId}/runs`, data)
+  return unwrap<ArticleRecheckRun>(response)
+}
+
+export async function getArticleRecheckRun(runId: string): Promise<ArticleRecheckRun> {
+  const response = await request.get(`/recheck/runs/${runId}`)
+  return unwrap<ArticleRecheckRun>(response)
+}
+
+export async function getArticleRecheckResults(runId: string): Promise<ArticleRecheckResult[]> {
+  const response = await request.get(`/recheck/runs/${runId}/results`)
+  return unwrap<ArticleRecheckResult[]>(response)
+}
+

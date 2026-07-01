@@ -1,171 +1,339 @@
 <template>
-  <div>
-    <div class="page-head">
+  <div class="publish-page">
+    <section class="hero-card">
       <div>
-        <span>PUBLISH CONTENT</span>
+        <div class="eyebrow">SITE PUBLISH</div>
         <h1>发布文章</h1>
-        <p>选择媒体渠道发布内容</p>
+        <p>将内容工坊中的文章发布为公开站内文章页，形成可访问、可引用、可回测的 GEO 内容资产。</p>
       </div>
-      <div class="page-actions">
-        <button class="btn btn-primary" @click="showCreateDialog = true">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12h14"></path><path d="M12 5v14"></path>
-          </svg>
-          创建发布任务
-        </button>
-      </div>
-    </div>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h3>发布任务</h3>
-          <p>所有待发布和已发布的任务</p>
-        </div>
-        <div class="page-actions">
-          <select v-model="filterStatus" class="filter-select" @change="loadTasks">
-            <option value="">全部状态</option>
-            <option value="PENDING">待发布</option>
-            <option value="PUBLISHED">已发布</option>
-            <option value="FAILED">发布失败</option>
-            <option value="COMPLETED">已完成</option>
-          </select>
-        </div>
-      </div>
-      <div class="responsive-table">
-        <table>
-          <thead>
-            <tr>
-              <th>任务标题</th>
-              <th>文章ID</th>
-              <th>媒体ID</th>
-              <th>价格</th>
-              <th>状态</th>
-              <th>发布链接</th>
-              <th>创建时间</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="task in tasks" :key="task.id">
-              <td><b>{{ task.title || '-' }}</b></td>
-              <td>{{ task.articleId || '-' }}</td>
-              <td>{{ task.mediaOutletId || '-' }}</td>
-              <td>{{ task.price != null ? '¥' + task.price : '-' }}</td>
-              <td><span :class="['badge', getStatusClass(task.status)]">{{ getStatusLabel(task.status) }}</span></td>
-              <td>
-                <a v-if="task.publishUrl" :href="task.publishUrl" target="_blank" style="color:#29a78f">查看链接</a>
-                <span v-else>-</span>
-              </td>
-              <td>{{ formatDate(task.createdAt) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div v-if="loading" class="loading">加载中...</div>
-      <div v-if="!loading && tasks.length === 0" class="empty">暂无发布任务</div>
+      <button class="secondary-btn" type="button" @click="loadArticles">刷新文章</button>
     </section>
 
-    <div v-if="showCreateDialog" class="dialog-overlay" @click.self="showCreateDialog = false">
-      <div class="dialog dialog-large">
-        <h3>创建发布任务</h3>
-        <div class="dialog-field">
-          <label>任务标题</label>
-          <input v-model="form.title" placeholder="请输入任务标题" />
-        </div>
-        <div class="dialog-field">
-          <label>文章ID</label>
-          <input type="number" v-model="form.articleId" placeholder="关联文章ID" />
-        </div>
-        <div class="dialog-field">
-          <label>媒体ID</label>
-          <input type="number" v-model="form.mediaOutletId" placeholder="关联媒体ID" />
-        </div>
-        <div class="dialog-field">
-          <label>价格</label>
-          <input type="number" v-model="form.price" placeholder="发布价格" />
-        </div>
-        <div class="dialog-field">
-          <label>内容</label>
-          <textarea v-model="form.content" rows="4" placeholder="发布内容（可选）"></textarea>
-        </div>
-        <div class="dialog-actions">
-          <button class="btn btn-soft" @click="showCreateDialog = false">取消</button>
-          <button class="btn btn-primary" @click="handleCreate" :disabled="creating">{{ creating ? '创建中...' : '创建任务' }}</button>
+    <section class="publish-card">
+      <div class="card-head">
+        <div>
+          <h2>待发布文章</h2>
+          <p>优先发布知识增强生成、质量评分较高、已人工检查过的文章。</p>
         </div>
       </div>
-    </div>
+
+      <div class="filters">
+        <input v-model="keyword" placeholder="搜索文章标题" @keyup.enter="loadArticles" />
+        <button class="secondary-btn" type="button" @click="loadArticles">查询</button>
+      </div>
+
+      <div v-if="loading" class="empty">加载中...</div>
+      <div v-else-if="articles.length === 0" class="empty">暂无文章。请先在内容工坊生成并保存文章草稿。</div>
+
+      <div v-else class="article-list">
+        <article v-for="item in articles" :key="item.id" class="article-item">
+          <div>
+            <div class="item-top">
+              <span>{{ sourceLabel(item.sourceType) }}</span>
+              <span>{{ publishLabel(item.publishStatus) }}</span>
+              <span>评分 {{ item.qualityScore ?? '-' }}</span>
+            </div>
+            <h3>{{ item.title }}</h3>
+            <div class="tags">
+              <span v-for="tag in item.tags" :key="tag">{{ tag }}</span>
+            </div>
+          </div>
+
+          <div class="actions">
+            <a
+              v-if="item.publishStatus === 'published'"
+              class="secondary-btn"
+              :href="`/article/${item.id}`"
+              target="_blank"
+            >
+              查看公开页
+            </a>
+            <button
+              class="primary-btn"
+              type="button"
+              :disabled="publishingId === item.id || item.publishStatus === 'published'"
+              @click="publishArticle(item)"
+            >
+              {{ item.publishStatus === 'published' ? '已发布' : publishingId === item.id ? '发布中...' : '发布到站内' }}
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <p v-if="message" class="success-text">{{ message }}</p>
+      <p v-if="errorText" class="error-text">{{ errorText }}</p>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { getPublishingTasks, createPublishingTask, type PublishingTask, type PublishingTaskCreateRequest } from '@/api/publishing'
+import { onMounted, ref } from 'vue'
+import {
+  getArticleList,
+  publishSiteArticle,
+  type ArticleListItem
+} from '@/api/content'
 
-const tasks = ref<PublishingTask[]>([])
-const loading = ref(true)
-const filterStatus = ref('')
-const showCreateDialog = ref(false)
-const creating = ref(false)
+const articles = ref<ArticleListItem[]>([])
+const keyword = ref('')
+const loading = ref(false)
+const publishingId = ref('')
+const message = ref('')
+const errorText = ref('')
 
-const form = ref<PublishingTaskCreateRequest>({ title: '', articleId: undefined, mediaOutletId: undefined, price: undefined, content: '' })
-
-onMounted(async () => {
-  await loadTasks()
+onMounted(() => {
+  loadArticles()
 })
 
-async function loadTasks() {
+async function loadArticles() {
   loading.value = true
+  message.value = ''
+  errorText.value = ''
+
   try {
-    const result = await getPublishingTasks({ pageNo: 1, pageSize: 50, status: filterStatus.value || undefined })
-    tasks.value = result.records
-  } catch {
-    tasks.value = []
+    const data = await getArticleList({
+      keyword: keyword.value || undefined
+    })
+    articles.value = Array.isArray(data)
+      ? normalizeArticles(data)
+      : normalizeArticles(data?.records || data?.items || [])
+  } catch (error: any) {
+    errorText.value = error?.message || '文章加载失败'
+    articles.value = []
   } finally {
     loading.value = false
   }
 }
 
-async function handleCreate() {
-  creating.value = true
+async function publishArticle(item: ArticleListItem) {
+  publishingId.value = item.id
+  message.value = ''
+  errorText.value = ''
+
   try {
-    await createPublishingTask(form.value)
-    showCreateDialog.value = false
-    form.value = { title: '', articleId: undefined, mediaOutletId: undefined, price: undefined, content: '' }
-    await loadTasks()
-  } catch (error: unknown) {
-    const err = error as Error
-    console.error('创建失败:', err.message)
+    const result = await publishSiteArticle(item.id)
+    item.publishStatus = result.publishStatus
+    item.status = 'PUBLISHED'
+    message.value = `发布成功：${result.publicPath}`
+  } catch (error: any) {
+    errorText.value = error?.message || '发布失败'
   } finally {
-    creating.value = false
+    publishingId.value = ''
   }
 }
 
-function formatDate(date: string) {
-  if (!date) return '-'
-  return date.replace('T', ' ').slice(0, 16)
+function normalizeArticles(list: any[]): ArticleListItem[] {
+  return list.map(item => ({
+    id: String(item.id),
+    title: item.title || '未命名文章',
+    status: item.status || 'DRAFT',
+    sourceType: item.sourceType || item.source_type || '',
+    generationRecordId: item.generationRecordId || item.generation_record_id,
+    reviewStatus: item.reviewStatus || item.review_status,
+    publishStatus: item.publishStatus || item.publish_status || 'unpublished',
+    visibilityRecheckStatus: item.visibilityRecheckStatus || item.visibility_recheck_status,
+    qualityScore: Number(item.qualityScore ?? item.quality_score ?? 0) || undefined,
+    createdAt: item.createdAt || item.created_at || '',
+    tags: item.tags || [],
+    keywords: item.keywords || []
+  }))
 }
 
-function getStatusClass(status: string) {
-  const map: Record<string, string> = { PENDING: 'gold', PUBLISHED: 'success', FAILED: 'danger', COMPLETED: 'success' }
-  return map[status] || 'neutral'
+function sourceLabel(value?: string) {
+  const map: Record<string, string> = {
+    AI_GENERATION: 'AI 知识增强生成',
+    MANUAL: '手动文章',
+    UPLOAD: '上传文章'
+  }
+  return map[value || ''] || value || '-'
 }
 
-function getStatusLabel(status: string) {
-  const map: Record<string, string> = { PENDING: '待发布', PUBLISHED: '已发布', FAILED: '发布失败', COMPLETED: '已完成' }
-  return map[status] || status
+function publishLabel(value?: string) {
+  return value === 'published' ? '已发布' : '未发布'
 }
 </script>
 
 <style scoped>
-.filter-select { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; }
-.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
-.dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(7, 59, 54, 0.2); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-.dialog { background: #fff; border-radius: 16px; padding: 24px; width: 400px; max-width: 90vw; }
-.dialog-large { width: 560px; }
-.dialog h3 { margin: 0 0 16px; font-size: 18px; }
-.dialog-field { margin-bottom: 14px; }
-.dialog-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #073b36; }
-.dialog-field input, .dialog-field textarea { width: 100%; border: 1px solid #e7ebe7; border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; font-family: inherit; }
-.dialog-field input:focus, .dialog-field textarea:focus { border-color: #29a78f; }
-.dialog-actions { display: flex; gap: 12px; justify-content: flex-end; }
+.publish-page {
+  min-height: 100%;
+  padding: 24px 32px 40px;
+  background: #f6f7fb;
+  box-sizing: border-box;
+  color: #0f172a;
+}
+
+.hero-card,
+.publish-card,
+.article-item {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+}
+
+.hero-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px;
+}
+
+.eyebrow {
+  margin-bottom: 8px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #64748b;
+  font-weight: 900;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 32px;
+}
+
+.hero-card p,
+.card-head p {
+  margin-top: 10px;
+  color: #64748b;
+  line-height: 1.7;
+}
+
+.publish-card {
+  margin-top: 18px;
+  padding: 24px;
+}
+
+.card-head {
+  margin-bottom: 18px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font: inherit;
+}
+
+.primary-btn,
+.secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.primary-btn {
+  padding: 12px 18px;
+  background: #111827;
+  color: #ffffff;
+}
+
+.primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.secondary-btn {
+  padding: 12px 18px;
+  background: #eef2ff;
+  color: #1f2937;
+}
+
+.article-list {
+  display: grid;
+  gap: 14px;
+}
+
+.article-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px;
+}
+
+.item-top,
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.item-top span,
+.tags span {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.article-item h3 {
+  margin-top: 12px;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.tags {
+  margin-top: 12px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.empty {
+  padding: 36px;
+  text-align: center;
+  color: #64748b;
+}
+
+.success-text {
+  margin-top: 16px;
+  color: #047857;
+  font-weight: 900;
+}
+
+.error-text {
+  margin-top: 16px;
+  color: #dc2626;
+  font-weight: 900;
+}
+
+@media (max-width: 900px) {
+  .hero-card,
+  .article-item {
+    flex-direction: column;
+  }
+
+  .filters {
+    grid-template-columns: 1fr;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}
 </style>

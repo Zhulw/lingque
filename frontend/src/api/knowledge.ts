@@ -1,0 +1,150 @@
+import request from './request'
+
+function unwrap<T>(response: any): T {
+  return response?.data?.data ?? response?.data ?? response
+}
+
+export interface BrandKnowledgeSummary {
+  total: string
+  companyCount: string
+  productCount: string
+  caseCount: string
+  proofCount: string
+  faqCount: string
+  termCount: string
+  completeness: number
+  categoryCounts: Record<string, string>
+}
+
+export interface BrandKnowledgeItem {
+  id: string
+  tenantId: string
+  brandProfileId?: string
+  category: string
+  title: string
+  content: string
+  sourceType: string
+  sourceName?: string
+  confidenceScore?: number
+  status: string
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface BrandKnowledgeItemRequest {
+  brandProfileId?: string
+  category: string
+  title: string
+  content: string
+  sourceType: string
+  sourceName?: string
+  confidenceScore?: number
+  status: string
+  sortOrder?: number
+}
+
+export async function getBrandKnowledgeSummary(): Promise<BrandKnowledgeSummary> {
+  const response = await request.get('/knowledge/brand/summary')
+  return unwrap<BrandKnowledgeSummary>(response)
+}
+
+export async function getBrandKnowledgeItems(params?: {
+  category?: string
+  keyword?: string
+  status?: string
+}): Promise<BrandKnowledgeItem[]> {
+  const response = await request.get('/knowledge/brand/items', { params })
+  return unwrap<BrandKnowledgeItem[]>(response)
+}
+
+export async function createBrandKnowledgeItem(data: BrandKnowledgeItemRequest): Promise<BrandKnowledgeItem> {
+  const response = await request.post('/knowledge/brand/items', data)
+  return unwrap<BrandKnowledgeItem>(response)
+}
+
+export async function updateBrandKnowledgeItem(id: string, data: BrandKnowledgeItemRequest): Promise<BrandKnowledgeItem> {
+  const response = await request.put(`/knowledge/brand/items/${id}`, data)
+  return unwrap<BrandKnowledgeItem>(response)
+}
+
+export async function deleteBrandKnowledgeItem(id: string): Promise<void> {
+  const response = await request.delete(`/knowledge/brand/items/${id}`)
+  return unwrap<void>(response)
+}
+
+export interface KeywordQuestionSummary {
+  total: string
+  coreCount: string
+  longTailCount: string
+  questionCount: string
+  clusterCount: string
+  typeCounts: Record<string, string>
+  topClusters: string[]
+}
+
+export interface KeywordQuestionItem {
+  id: string
+  tenantId: string
+  itemType: string
+  keywordType?: string
+  text: string
+  normalizedText?: string
+  intent?: string
+  clusterName?: string
+  scenario?: string
+  priority: number
+  searchVolume?: string
+  competition?: number
+  trend?: number
+  status: string
+  sourceType: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface KeywordQuestionItemRequest {
+  itemType: string
+  keywordType?: string
+  text: string
+  normalizedText?: string
+  intent?: string
+  clusterName?: string
+  scenario?: string
+  priority: number
+  searchVolume?: number
+  competition?: number
+  trend?: number
+  status: string
+  sourceType: string
+}
+
+export async function getKeywordQuestionSummary(): Promise<KeywordQuestionSummary> {
+  const response = await request.get('/knowledge/keywords/summary')
+  return unwrap<KeywordQuestionSummary>(response)
+}
+
+export async function getKeywordQuestionItems(params?: {
+  itemType?: string
+  keywordType?: string
+  keyword?: string
+  status?: string
+}): Promise<KeywordQuestionItem[]> {
+  const response = await request.get('/knowledge/keywords/items', { params })
+  return unwrap<KeywordQuestionItem[]>(response)
+}
+
+export async function createKeywordQuestionItem(data: KeywordQuestionItemRequest): Promise<KeywordQuestionItem> {
+  const response = await request.post('/knowledge/keywords/items', data)
+  return unwrap<KeywordQuestionItem>(response)
+}
+
+export async function updateKeywordQuestionItem(id: string, data: KeywordQuestionItemRequest): Promise<KeywordQuestionItem> {
+  const response = await request.put(`/knowledge/keywords/items/${id}`, data)
+  return unwrap<KeywordQuestionItem>(response)
+}
+
+export async function deleteKeywordQuestionItem(id: string): Promise<void> {
+  const response = await request.delete(`/knowledge/keywords/items/${id}`)
+  return unwrap<void>(response)
+}

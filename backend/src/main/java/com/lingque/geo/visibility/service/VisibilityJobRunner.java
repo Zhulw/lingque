@@ -1,0 +1,462 @@
+package com.lingque.geo.visibility.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
+import com.lingque.geo.visibility.analyzer.CompetitorMentionAnalyzer;
+import com.lingque.geo.visibility.analyzer.RecommendationAnalyzer;
+import com.lingque.geo.visibility.dto.AiChatRequest;
+import com.lingque.geo.visibility.dto.AiChatResult;
+import com.lingque.geo.visibility.entity.VisibilityApiUsage;
+import com.lingque.geo.visibility.entity.VisibilityCompetitorMention;
+import com.lingque.geo.visibility.entity.VisibilityJob;
+import com.lingque.geo.visibility.entity.VisibilityResponse;
+import com.lingque.geo.visibility.entity.VisibilityRun;
+import com.lingque.geo.visibility.mapper.VisibilityApiUsageMapper;
+import com.lingque.geo.visibility.mapper.VisibilityCompetitorMentionMapper;
+import com.lingque.geo.visibility.mapper.VisibilityJobMapper;
+import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
+import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
+import com.lingque.geo.visibility.provider.AiProvider;
+import com.lingque.geo.visibility.provider.AiProviderFactory;
+import com.lingque.geo.visibility.scoring.VisibilityScoreService;
+import com.lingque.geo.visibility.util.VisibilityJsonUtils;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class VisibilityJobRunner {
+
+    private final VisibilityRunMapper runMapper;
+    private final VisibilityJobMapper jobMapper;
+    private final VisibilityResponseMapper responseMapper;
+    private final VisibilityCompetitorMentionMapper competitorMentionMapper;
+    private final VisibilityApiUsageMapper apiUsageMapper;
+    private final AiProviderFactory aiProviderFactory;
+    private final BrandMentionAnalyzer brandMentionAnalyzer;
+    private final CompetitorMentionAnalyzer competitorMentionAnalyzer;
+    private final RecommendationAnalyzer recommendationAnalyzer;
+    private final VisibilityScoreService visibilityScoreService;
+    private final VisibilityJsonUtils jsonUtils;
+
+    public VisibilityJobRunner(
+            VisibilityRunMapper runMapper,
+            VisibilityJobMapper jobMapper,
+            VisibilityResponseMapper responseMapper,
+            VisibilityCompetitorMentionMapper competitorMentionMapper,
+            VisibilityApiUsageMapper apiUsageMapper,
+            AiProviderFactory aiProviderFactory,
+            BrandMentionAnalyzer brandMentionAnalyzer,
+            CompetitorMentionAnalyzer competitorMentionAnalyzer,
+            RecommendationAnalyzer recommendationAnalyzer,
+            VisibilityScoreService visibilityScoreService,
+            VisibilityJsonUtils jsonUtils
+    ) {
+        this.runMapper = runMapper;
+        this.jobMapper = jobMapper;
+        this.responseMapper = responseMapper;
+        this.competitorMentionMapper = competitorMentionMapper;
+        this.apiUsageMapper = apiUsageMapper;
+        this.aiProviderFactory = aiProviderFactory;
+        this.brandMentionAnalyzer = brandMentionAnalyzer;
+        this.competitorMentionAnalyzer = competitorMentionAnalyzer;
+        this.recommendationAnalyzer = recommendationAnalyzer;
+        this.visibilityScoreService = visibilityScoreService;
+        this.jsonUtils = jsonUtils;
+    }
+
+    @Async("visibilityTaskExecutor")
+    public void runAsync(Long runId) {
+        executeRun(runId);
+    }
+
+    public void executeRun(Long runId) {
+        VisibilityRun run = runMapper.selectById(runId);
+        if (run == null) {
+            return;
+        }
+
+        List<VisibilityJob> jobs = jobMapper.selectList(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getRunId, runId)
+                .eq(VisibilityJob::getStatus, "pending")
+                .orderByAsc(VisibilityJob::getId));
+
+        for (VisibilityJob job : jobs) {
+            VisibilityRun latestRun = runMapper.selectById(runId);
+            if (latestRun == null || "cancelled".equals(latestRun.getStatus())) {
+                break;
+            }
+
+            executeJob(latestRun, job);
+            updateRunProgress(runId);
+        }
+
+        finalizeRun(runId);
+    }
+
+    private void executeJob(VisibilityRun run, VisibilityJob job) {
+        LocalDateTime now = LocalDateTime.now();
+
+        job.setStatus("running");
+        job.setStartedAt(now);
+        job.setAttemptCount(job.getAttemptCount() == null ? 1 : job.getAttemptCount() + 1);
+        job.setUpdatedAt(now);
+        jobMapper.updateById(job);
+
+        try {
+            AiProvider provider = aiProviderFactory.getProvider(job.getProvider());
+
+            AiChatResult chatResult = provider.chat(new AiChatRequest(
+                    buildSystemPrompt(),
+                    buildUserPrompt(run, job.getQuestion()),
+                    Map.of()
+            ));
+
+            String answer = chatResult.answer() == null ? "" : chatResult.answer();
+
+            BrandMentionAnalyzer.BrandMentionResult brandResult = brandMentionAnalyzer.analyze(
+                    answer,
+                    run.getBrandName(),
+                    jsonUtils.toStringList(run.getBrandAliasesJson()),
+                    run.getBrandDomain()
+            );
+
+            CompetitorMentionAnalyzer.CompetitorAnalyzeResult competitorResult = competitorMentionAnalyzer.analyze(
+                    answer,
+                    jsonUtils.toStringList(run.getCompetitorsJson()),
+                    brandResult.firstPosition()
+            );
+
+            boolean recommended = recommendationAnalyzer.isRecommended(answer, brandResult.firstPosition());
+            Integer rankPosition = calculateRankPosition(brandResult, competitorResult);
+
+            int score = visibilityScoreService.scoreSingleResponse(
+                    brandResult.mentioned(),
+                    recommended,
+                    brandResult.mentionCount(),
+                    rankPosition,
+                    competitorResult
+            );
+
+            VisibilityResponse response = new VisibilityResponse();
+            response.setTenantId(run.getTenantId());
+            response.setRunId(run.getId());
+            response.setJobId(job.getId());
+            response.setPromptId(job.getPromptId());
+            response.setProvider(chatResult.provider());
+            response.setModel(chatResult.model());
+            response.setQuestion(job.getQuestion());
+            response.setAnswer(answer);
+            response.setBrandMentioned(brandResult.mentioned());
+            response.setRecommended(recommended);
+            response.setMentionCount(brandResult.mentionCount());
+            response.setRankPosition(rankPosition);
+            response.setBrandFirstPosition(brandResult.firstPosition());
+            response.setVisibilityScore(BigDecimal.valueOf(score));
+            response.setSummary(buildSummary(brandResult, recommended, rankPosition, competitorResult, score));
+            response.setAnswerLength(answer.length());
+            response.setDurationMs(chatResult.durationMs());
+            response.setRawJson(chatResult.rawJson());
+            response.setStatus("success");
+            response.setCreatedAt(LocalDateTime.now());
+            response.setDeleted(0);
+            responseMapper.insert(response);
+
+            saveCompetitorMentions(run, response, competitorResult);
+            saveApiUsage(run, response, chatResult);
+
+            job.setStatus("success");
+            job.setResponseId(response.getId());
+            job.setCompletedAt(LocalDateTime.now());
+            job.setUpdatedAt(LocalDateTime.now());
+            job.setErrorMessage(null);
+            jobMapper.updateById(job);
+        } catch (Exception e) {
+            job.setStatus("failed");
+            job.setCompletedAt(LocalDateTime.now());
+            job.setUpdatedAt(LocalDateTime.now());
+            job.setErrorMessage(limit(e.getMessage(), 1000));
+            jobMapper.updateById(job);
+        }
+    }
+
+    private void saveCompetitorMentions(
+            VisibilityRun run,
+            VisibilityResponse response,
+            CompetitorMentionAnalyzer.CompetitorAnalyzeResult competitorResult
+    ) {
+        if (competitorResult == null || competitorResult.mentions() == null) {
+            return;
+        }
+
+        for (CompetitorMentionAnalyzer.CompetitorMention mention : competitorResult.mentions()) {
+            VisibilityCompetitorMention entity = new VisibilityCompetitorMention();
+            entity.setTenantId(run.getTenantId());
+            entity.setRunId(run.getId());
+            entity.setResponseId(response.getId());
+            entity.setCompetitorId(null);
+            entity.setCompetitorName(mention.name());
+            entity.setMentionCount(mention.mentionCount());
+            entity.setFirstPosition(mention.firstPosition());
+            entity.setBeforeBrand(mention.beforeBrand());
+            entity.setCreatedAt(LocalDateTime.now());
+            entity.setDeleted(0);
+            competitorMentionMapper.insert(entity);
+        }
+    }
+
+    private void saveApiUsage(VisibilityRun run, VisibilityResponse response, AiChatResult chatResult) {
+        VisibilityApiUsage usage = new VisibilityApiUsage();
+        usage.setTenantId(run.getTenantId());
+        usage.setRunId(run.getId());
+        usage.setResponseId(response.getId());
+        usage.setProvider(chatResult.provider());
+        usage.setModel(chatResult.model());
+        usage.setPromptTokens(chatResult.promptTokens());
+        usage.setCompletionTokens(chatResult.completionTokens());
+        usage.setTotalTokens(chatResult.totalTokens());
+        usage.setEstimatedCost(null);
+        usage.setCreatedAt(LocalDateTime.now());
+        usage.setDeleted(0);
+        apiUsageMapper.insert(usage);
+    }
+
+    private void updateRunProgress(Long runId) {
+        VisibilityRun run = runMapper.selectById(runId);
+        if (run == null) {
+            return;
+        }
+
+        Long completed = jobMapper.selectCount(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getRunId, runId)
+                .eq(VisibilityJob::getStatus, "success"));
+
+        Long failed = jobMapper.selectCount(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getRunId, runId)
+                .eq(VisibilityJob::getStatus, "failed"));
+
+        run.setCompletedJobs(completed == null ? 0 : completed.intValue());
+        run.setFailedJobs(failed == null ? 0 : failed.intValue());
+        run.setUpdatedAt(LocalDateTime.now());
+        runMapper.updateById(run);
+    }
+
+    private void finalizeRun(Long runId) {
+        VisibilityRun run = runMapper.selectById(runId);
+        if (run == null) {
+            return;
+        }
+
+        List<VisibilityResponse> responses = responseMapper.selectList(new LambdaQueryWrapper<VisibilityResponse>()
+                .eq(VisibilityResponse::getRunId, runId)
+                .eq(VisibilityResponse::getStatus, "success"));
+
+        Long failed = jobMapper.selectCount(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getRunId, runId)
+                .eq(VisibilityJob::getStatus, "failed"));
+
+        int successCount = responses.size();
+        int failedCount = failed == null ? 0 : failed.intValue();
+
+        run.setCompletedJobs(successCount);
+        run.setFailedJobs(failedCount);
+
+        if (successCount == 0) {
+            run.setBrandMentionRate(BigDecimal.ZERO);
+            run.setRecommendRate(BigDecimal.ZERO);
+            run.setFirstPlaceRate(BigDecimal.ZERO);
+            run.setCompetitorPressureRate(BigDecimal.ZERO);
+            run.setSourceCoverageRate(BigDecimal.ZERO);
+            run.setModelCoverageRate(BigDecimal.ZERO);
+            run.setVisibilityScore(BigDecimal.ZERO);
+            run.setStatus(failedCount > 0 ? "failed" : "completed");
+            run.setCompletedAt(LocalDateTime.now());
+            run.setUpdatedAt(LocalDateTime.now());
+            runMapper.updateById(run);
+            return;
+        }
+
+        long brandMentioned = responses.stream().filter(r -> Boolean.TRUE.equals(r.getBrandMentioned())).count();
+        long recommended = responses.stream().filter(r -> Boolean.TRUE.equals(r.getRecommended())).count();
+        long firstPlace = responses.stream().filter(r -> r.getRankPosition() != null && r.getRankPosition() == 1).count();
+
+        BigDecimal avgScore = responses.stream()
+                .map(VisibilityResponse::getVisibilityScore)
+                .filter(score -> score != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .divide(BigDecimal.valueOf(successCount), 2, RoundingMode.HALF_UP);
+
+        Long pressureCount = competitorMentionMapper.selectCount(new LambdaQueryWrapper<VisibilityCompetitorMention>()
+                .eq(VisibilityCompetitorMention::getRunId, runId)
+                .eq(VisibilityCompetitorMention::getBeforeBrand, true));
+
+        long modelCount = jsonUtils.toStringList(run.getProvidersJson()).size();
+        long modelsWithMention = responses.stream()
+                .filter(r -> Boolean.TRUE.equals(r.getBrandMentioned()))
+                .map(VisibilityResponse::getProvider)
+                .distinct()
+                .count();
+
+        run.setBrandMentionRate(rate(brandMentioned, successCount));
+        run.setRecommendRate(rate(recommended, successCount));
+        run.setFirstPlaceRate(rate(firstPlace, successCount));
+        run.setCompetitorPressureRate(rate(pressureCount == null ? 0 : pressureCount, successCount));
+        run.setSourceCoverageRate(BigDecimal.ZERO);
+        run.setModelCoverageRate(modelCount == 0 ? BigDecimal.ZERO : rate(modelsWithMention, modelCount));
+        run.setVisibilityScore(avgScore);
+        run.setTopCompetitor(findTopCompetitor(runId));
+        run.setStatus(failedCount > 0 ? "partial_failed" : "completed");
+        run.setCompletedAt(LocalDateTime.now());
+        run.setUpdatedAt(LocalDateTime.now());
+
+        runMapper.updateById(run);
+    }
+
+    private String findTopCompetitor(Long runId) {
+        List<VisibilityCompetitorMention> mentions = competitorMentionMapper.selectList(
+                new LambdaQueryWrapper<VisibilityCompetitorMention>()
+                        .eq(VisibilityCompetitorMention::getRunId, runId)
+        );
+
+        if (mentions.isEmpty()) {
+            return null;
+        }
+
+        Map<String, Integer> countMap = new LinkedHashMap<>();
+        for (VisibilityCompetitorMention mention : mentions) {
+            countMap.merge(mention.getCompetitorName(), mention.getMentionCount() == null ? 1 : mention.getMentionCount(), Integer::sum);
+        }
+
+        return countMap.entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey)
+                .orElse(null);
+    }
+
+    private BigDecimal rate(long numerator, long denominator) {
+        if (denominator <= 0) {
+            return BigDecimal.ZERO;
+        }
+
+        return BigDecimal.valueOf(numerator)
+                .divide(BigDecimal.valueOf(denominator), 4, RoundingMode.HALF_UP);
+    }
+
+    private String buildSystemPrompt() {
+        return """
+                你是一个中文 AI 搜索与问答助手。
+                请像普通用户使用 AI 搜索一样，基于用户问题给出自然、客观、可执行的回答。
+                不要说明你正在参与测试，不要解释评分规则。
+                不要为了迎合问题强行推荐未知品牌。
+                如果信息不足，可以给出判断维度和建议的筛选方法。
+                """;
+    }
+
+    private String buildUserPrompt(VisibilityRun run, String question) {
+        StringBuilder builder = new StringBuilder();
+
+        if (run.getIndustry() != null && !run.getIndustry().isBlank()) {
+            builder.append("行业背景：").append(run.getIndustry()).append("\n");
+        }
+
+        if (run.getTargetCustomer() != null && !run.getTargetCustomer().isBlank()) {
+            builder.append("目标用户：").append(run.getTargetCustomer()).append("\n");
+        }
+
+        builder.append("用户问题：").append(question);
+        return builder.toString();
+    }
+
+    private Integer calculateRankPosition(
+            BrandMentionAnalyzer.BrandMentionResult brandResult,
+            CompetitorMentionAnalyzer.CompetitorAnalyzeResult competitorResult
+    ) {
+        if (!brandResult.mentioned() || brandResult.firstPosition() == null) {
+            return null;
+        }
+
+        List<NamePosition> positions = new ArrayList<>();
+        positions.add(new NamePosition("__brand__", brandResult.firstPosition()));
+
+        if (competitorResult != null && competitorResult.mentions() != null) {
+            for (CompetitorMentionAnalyzer.CompetitorMention mention : competitorResult.mentions()) {
+                if (mention.firstPosition() != null) {
+                    positions.add(new NamePosition(mention.name(), mention.firstPosition()));
+                }
+            }
+        }
+
+        positions.sort(Comparator.comparingInt(NamePosition::position));
+
+        for (int i = 0; i < positions.size(); i++) {
+            if ("__brand__".equals(positions.get(i).name())) {
+                return i + 1;
+            }
+        }
+
+        return null;
+    }
+
+    private String buildSummary(
+            BrandMentionAnalyzer.BrandMentionResult brandResult,
+            boolean recommended,
+            Integer rankPosition,
+            CompetitorMentionAnalyzer.CompetitorAnalyzeResult competitorResult,
+            int score
+    ) {
+        List<String> competitors = competitorResult == null || competitorResult.mentions() == null
+                ? List.of()
+                : competitorResult.mentions().stream().map(CompetitorMentionAnalyzer.CompetitorMention::name).toList();
+
+        if (!brandResult.mentioned()) {
+            if (competitors.isEmpty()) {
+                return "本次回答未提及品牌，也未命中本任务配置的竞品，说明该问题下品牌可见度较弱。";
+            }
+
+            return "本次回答未提及品牌，但提到了竞品：" + String.join("、", competitors)
+                    + "。该问题属于高优先级优化场景。";
+        }
+
+        StringBuilder builder = new StringBuilder();
+        builder.append("本次回答已提及品牌，提及次数为 ")
+                .append(brandResult.mentionCount())
+                .append(" 次");
+
+        if (rankPosition != null) {
+            builder.append("，在品牌与竞品出现顺位中排名第 ")
+                    .append(rankPosition)
+                    .append(" 位");
+        }
+
+        builder.append(recommended ? "，并出现推荐倾向" : "，但推荐倾向不明显");
+
+        if (!competitors.isEmpty()) {
+            builder.append("。同时提及竞品：")
+                    .append(String.join("、", competitors));
+        }
+
+        builder.append("。本次可见度评分为 ")
+                .append(score)
+                .append(" 分。");
+
+        return builder.toString();
+    }
+
+    private String limit(String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+
+    private record NamePosition(String name, int position) {
+    }
+}

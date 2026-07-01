@@ -14,6 +14,35 @@ export interface MonitoringRecord {
   createdAt: string
 }
 
+export interface VisibilityTestRequest {
+  brandName: string
+  industry?: string
+  question: string
+  competitors?: string[]
+}
+
+export interface VisibilityTestResult {
+  brandName: string
+  industry: string
+  question: string
+  provider: string
+  model: string
+  answer: string
+  mentioned: boolean
+  recommended: boolean
+  mentionCount: number
+  rankPosition: number | null
+  competitorsMentioned: string[]
+  visibilityScore: number
+  summary: string
+  testedAt: string
+}
+
+export async function testVisibility(data: VisibilityTestRequest): Promise<VisibilityTestResult> {
+  const response = await request.post<ApiResponse<VisibilityTestResult>>('/visibility/test', data)
+  return response.data.data
+}
+
 export async function getMonitoringSummary(): Promise<Record<string, unknown>> {
   const response = await request.get<ApiResponse<Record<string, unknown>>>('/monitoring/summary')
   return response.data.data
@@ -45,6 +74,7 @@ export async function createMonitoringRecord(data: Partial<MonitoringRecord>): P
 }
 
 export default {
+  testVisibility,
   getMonitoringSummary,
   getMonitoringRecords,
   getMonitoringRecordById,

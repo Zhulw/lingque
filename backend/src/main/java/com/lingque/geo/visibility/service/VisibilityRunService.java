@@ -1,0 +1,252 @@
+package com.lingque.geo.visibility.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.lingque.geo.visibility.dto.VisibilityRunCreateRequest;
+import com.lingque.geo.visibility.dto.VisibilityRunResponse;
+import com.lingque.geo.visibility.entity.VisibilityCompetitor;
+import com.lingque.geo.visibility.entity.VisibilityJob;
+import com.lingque.geo.visibility.entity.VisibilityPrompt;
+import com.lingque.geo.visibility.entity.VisibilityRun;
+import com.lingque.geo.visibility.mapper.VisibilityCompetitorMapper;
+import com.lingque.geo.visibility.mapper.VisibilityJobMapper;
+import com.lingque.geo.visibility.mapper.VisibilityPromptMapper;
+import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
+import com.lingque.geo.visibility.util.VisibilityJsonUtils;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+@Service
+public class VisibilityRunService {
+
+    private static final Long DEFAULT_TENANT_ID = 1L;
+
+    private final VisibilityRunMapper runMapper;
+    private final VisibilityPromptMapper promptMapper;
+    private final VisibilityJobMapper jobMapper;
+    private final VisibilityCompetitorMapper competitorMapper;
+    private final VisibilityJsonUtils jsonUtils;
+    private final VisibilityJobRunner jobRunner;
+
+    public VisibilityRunService(
+            VisibilityRunMapper runMapper,
+            VisibilityPromptMapper promptMapper,
+            VisibilityJobMapper jobMapper,
+            VisibilityCompetitorMapper competitorMapper,
+            VisibilityJsonUtils jsonUtils,
+            VisibilityJobRunner jobRunner
+    ) {
+        this.runMapper = runMapper;
+        this.promptMapper = promptMapper;
+        this.jobMapper = jobMapper;
+        this.competitorMapper = competitorMapper;
+        this.jsonUtils = jsonUtils;
+        this.jobRunner = jobRunner;
+    }
+
+    @Transactional
+    public VisibilityRunResponse createRun(VisibilityRunCreateRequest request) {
+        Long tenantId = DEFAULT_TENANT_ID;
+
+        List<String> providers = cleanList(request.providers());
+        List<String> prompts = cleanList(request.prompts());
+        List<String> competitors = cleanList(request.competitors());
+
+        if (providers.isEmpty()) {
+            throw new IllegalArgumentException("检测平台不能为空");
+        }
+
+        if (prompts.isEmpty()) {
+            throw new IllegalArgumentException("检测问题不能为空");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        VisibilityRun run = new VisibilityRun();
+        run.setTenantId(tenantId);
+        run.setName(request.name());
+        run.setBrandName(request.brandName());
+        run.setBrandAliasesJson(jsonUtils.toJson(cleanList(request.brandAliases())));
+        run.setBrandDomain(blankToNull(request.brandDomain()));
+        run.setIndustry(blankToNull(request.industry()));
+        run.setTargetCustomer(blankToNull(request.targetCustomer()));
+        run.setKeywordsJson(jsonUtils.toJson(cleanList(request.keywords())));
+        run.setProvidersJson(jsonUtils.toJson(providers));
+        run.setCompetitorsJson(jsonUtils.toJson(competitors));
+        run.setStatus("pending");
+        run.setTotalJobs(providers.size() * prompts.size());
+        run.setCompletedJobs(0);
+        run.setFailedJobs(0);
+        run.setCreatedAt(now);
+        run.setUpdatedAt(now);
+        run.setDeleted(0);
+        runMapper.insert(run);
+
+        saveCompetitors(tenantId, competitors, now);
+
+        for (String promptText : prompts) {
+            VisibilityPrompt prompt = new VisibilityPrompt();
+            prompt.setTenantId(tenantId);
+            prompt.setTopic(null);
+            prompt.setPromptText(promptText);
+            prompt.setIntentType(null);
+            prompt.setIsGenerated(false);
+            prompt.setIsEnabled(true);
+            prompt.setUsedCount(0);
+            prompt.setCreatedAt(now);
+            prompt.setUpdatedAt(now);
+            prompt.setDeleted(0);
+            promptMapper.insert(prompt);
+
+            for (String provider : providers) {
+                VisibilityJob job = new VisibilityJob();
+                job.setTenantId(tenantId);
+                job.setRunId(run.getId());
+                job.setPromptId(prompt.getId());
+                job.setProvider(provider);
+                job.setModel(provider);
+                job.setQuestion(promptText);
+                job.setStatus("pending");
+                job.setAttemptCount(0);
+                job.setMaxRetries(2);
+                job.setCreatedAt(now);
+                job.setUpdatedAt(now);
+                job.setDeleted(0);
+                jobMapper.insert(job);
+            }
+        }
+
+        return toResponse(run);
+    }
+
+    public VisibilityRunResponse startRun(Long id) {
+        VisibilityRun run = runMapper.selectById(id);
+        if (run == null || run.getDeleted() != null && run.getDeleted() != 0) {
+            throw new IllegalArgumentException("检测任务不存在");
+        }
+
+        if ("running".equals(run.getStatus())) {
+            return toResponse(run);
+        }
+
+        if (!"pending".equals(run.getStatus()) && !"partial_failed".equals(run.getStatus()) && !"failed".equals(run.getStatus())) {
+            throw new IllegalArgumentException("当前任务状态不允许启动: " + run.getStatus());
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        run.setStatus("running");
+        run.setStartedAt(now);
+        run.setCompletedAt(null);
+        run.setErrorMessage(null);
+        run.setUpdatedAt(now);
+        runMapper.updateById(run);
+
+        jobRunner.runAsync(id);
+
+        return toResponse(run);
+    }
+
+    public Page<VisibilityRunResponse> pageRuns(int pageNo, int pageSize, String status) {
+        LambdaQueryWrapper<VisibilityRun> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(VisibilityRun::getTenantId, DEFAULT_TENANT_ID);
+
+        if (status != null && !status.isBlank()) {
+            wrapper.eq(VisibilityRun::getStatus, status.trim());
+        }
+
+        wrapper.orderByDesc(VisibilityRun::getCreatedAt);
+
+        Page<VisibilityRun> page = runMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
+
+        Page<VisibilityRunResponse> result = new Page<>();
+        result.setCurrent(page.getCurrent());
+        result.setSize(page.getSize());
+        result.setTotal(page.getTotal());
+        result.setRecords(page.getRecords().stream().map(this::toResponse).toList());
+
+        return result;
+    }
+
+    public VisibilityRunResponse getRun(Long id) {
+        VisibilityRun run = runMapper.selectById(id);
+        if (run == null || run.getDeleted() != null && run.getDeleted() != 0) {
+            throw new IllegalArgumentException("检测任务不存在");
+        }
+
+        return toResponse(run);
+    }
+
+    private void saveCompetitors(Long tenantId, List<String> competitors, LocalDateTime now) {
+        for (String name : competitors) {
+            Long count = competitorMapper.selectCount(new LambdaQueryWrapper<VisibilityCompetitor>()
+                    .eq(VisibilityCompetitor::getTenantId, tenantId)
+                    .eq(VisibilityCompetitor::getName, name));
+
+            if (count != null && count > 0) {
+                continue;
+            }
+
+            VisibilityCompetitor competitor = new VisibilityCompetitor();
+            competitor.setTenantId(tenantId);
+            competitor.setName(name);
+            competitor.setAliasesJson("[]");
+            competitor.setIsActive(true);
+            competitor.setCreatedAt(now);
+            competitor.setUpdatedAt(now);
+            competitor.setDeleted(0);
+            competitorMapper.insert(competitor);
+        }
+    }
+
+    private List<String> cleanList(List<String> values) {
+        if (values == null) {
+            return List.of();
+        }
+
+        Set<String> cleaned = new LinkedHashSet<>();
+        for (String value : values) {
+            if (value == null) {
+                continue;
+            }
+
+            String item = value.trim();
+            if (!item.isBlank()) {
+                cleaned.add(item);
+            }
+        }
+
+        return cleaned.stream().toList();
+    }
+
+    private String blankToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private VisibilityRunResponse toResponse(VisibilityRun run) {
+        return new VisibilityRunResponse(
+                run.getId(),
+                run.getTenantId(),
+                run.getName(),
+                run.getBrandName(),
+                run.getIndustry(),
+                run.getStatus(),
+                run.getTotalJobs(),
+                run.getCompletedJobs(),
+                run.getFailedJobs(),
+                run.getBrandMentionRate(),
+                run.getRecommendRate(),
+                run.getVisibilityScore(),
+                run.getCreatedAt(),
+                run.getStartedAt(),
+                run.getCompletedAt()
+        );
+    }
+}

@@ -1,0 +1,1553 @@
+package com.lingque.geo.content.generation.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lingque.geo.article.mapper.ArticleMapper;
+import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.brand.dto.BrandProfileResponse;
+import com.lingque.geo.brand.service.BrandProfileService;
+import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.content.generation.dto.ContentGenerationRequest;
+import com.lingque.geo.content.generation.dto.ContentArticleListItem;
+import com.lingque.geo.content.generation.dto.ContentArticleDetailResponse;
+import com.lingque.geo.content.generation.dto.ContentArticleUpdateRequest;
+import com.lingque.geo.content.generation.dto.ContentGenerationResponse;
+import com.lingque.geo.content.generation.dto.ContentGenerationTaskResponse;
+import com.lingque.geo.content.generation.dto.GeneratedArticleSaveRequest;
+import com.lingque.geo.content.generation.dto.GeneratedArticleSaveResponse;
+import com.lingque.geo.content.generation.dto.SiteArticlePublishResponse;
+import com.lingque.geo.content.generation.dto.PublicArticleResponse;
+import com.lingque.geo.content.generation.dto.ArticlePublishRecordResponse;
+import com.lingque.geo.content.generation.entity.AiGenerationRecordEntity;
+import com.lingque.geo.content.generation.entity.ContentQualityCheckEntity;
+import com.lingque.geo.content.generation.entity.ContentSourceSnapshotEntity;
+import com.lingque.geo.content.generation.mapper.AiGenerationRecordMapper;
+import com.lingque.geo.content.generation.mapper.ContentQualityCheckMapper;
+import com.lingque.geo.content.generation.mapper.ContentSourceSnapshotMapper;
+import com.lingque.geo.visibility.dto.AiChatRequest;
+import com.lingque.geo.visibility.dto.AiChatResult;
+import com.lingque.geo.visibility.entity.VisibilityResponse;
+import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
+import com.lingque.geo.visibility.provider.AiProvider;
+import com.lingque.geo.visibility.provider.AiProviderFactory;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+@Service
+public class ContentGenerationService {
+
+    private final AiProviderFactory aiProviderFactory;
+    private final AiGenerationRecordMapper generationRecordMapper;
+    private final ContentSourceSnapshotMapper sourceSnapshotMapper;
+    private final ContentQualityCheckMapper qualityCheckMapper;
+    private final VisibilityResponseMapper visibilityResponseMapper;
+    private final BrandProfileService brandProfileService;
+    private final ArticleMapper articleMapper;
+    private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
+
+    public ContentGenerationService(
+            AiProviderFactory aiProviderFactory,
+            AiGenerationRecordMapper generationRecordMapper,
+            ContentSourceSnapshotMapper sourceSnapshotMapper,
+            ContentQualityCheckMapper qualityCheckMapper,
+            VisibilityResponseMapper visibilityResponseMapper,
+            BrandProfileService brandProfileService,
+            ArticleMapper articleMapper,
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper
+    ) {
+        this.aiProviderFactory = aiProviderFactory;
+        this.generationRecordMapper = generationRecordMapper;
+        this.sourceSnapshotMapper = sourceSnapshotMapper;
+        this.qualityCheckMapper = qualityCheckMapper;
+        this.visibilityResponseMapper = visibilityResponseMapper;
+        this.brandProfileService = brandProfileService;
+        this.articleMapper = articleMapper;
+        this.jdbcTemplate = jdbcTemplate;
+        this.objectMapper = objectMapper;
+    }
+
+    public ContentGenerationResponse generate(ContentGenerationRequest request) {
+        PreparedGeneration prepared = prepareGeneration(request, UserContext.getTenantId(), UserContext.getUserId());
+        return finishGeneration(prepared);
+    }
+
+    public ContentGenerationTaskResponse startAsync(ContentGenerationRequest request) {
+        PreparedGeneration prepared = prepareGeneration(request, UserContext.getTenantId(), UserContext.getUserId());
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                finishGeneration(prepared);
+            } catch (Exception ignored) {
+                // finishGeneration 内部已经负责把状态更新为 failed。
+            }
+        });
+
+        return new ContentGenerationTaskResponse(
+                String.valueOf(prepared.recordId()),
+                "running",
+                "生成任务已提交",
+                null
+        );
+    }
+
+    public ContentGenerationTaskResponse getGeneration(String id) {
+        Long tenantId = UserContext.getTenantId();
+        Long recordId = parseRequiredLong(id, "生成记录ID格式不正确");
+
+        AiGenerationRecordEntity record = generationRecordMapper.selectById(recordId);
+        if (record == null || record.getDeleted() != null && record.getDeleted() == 1) {
+            throw new BizException("生成记录不存在");
+        }
+        if (tenantId != null && !tenantId.equals(record.getTenantId())) {
+            throw new BizException("无权访问该生成记录");
+        }
+
+        String status = normalize(record.getStatus(), "running");
+        if ("success".equalsIgnoreCase(status)) {
+            return new ContentGenerationTaskResponse(
+                    String.valueOf(record.getId()),
+                    "success",
+                    "生成成功",
+                    buildResponseFromRecord(record)
+            );
+        }
+
+        if ("failed".equalsIgnoreCase(status)) {
+            return new ContentGenerationTaskResponse(
+                    String.valueOf(record.getId()),
+                    "failed",
+                    StringUtils.hasText(record.getErrorMessage()) ? record.getErrorMessage() : "生成失败",
+                    null
+            );
+        }
+
+        return new ContentGenerationTaskResponse(
+                String.valueOf(record.getId()),
+                status,
+                "生成中",
+                null
+        );
+    }
+
+    private PreparedGeneration prepareGeneration(ContentGenerationRequest request, Long tenantId, Long userId) {
+        String providerCode = normalize(request.provider(), "deepseek");
+        String scene = normalize(request.scene(), "GEO_ARTICLE");
+        String contentType = normalize(request.contentType(), "ARTICLE");
+        String sourceType = normalize(request.sourceType(), "manual");
+
+        Long sourceId = parseNullableLong(request.sourceId(), "来源ID格式不正确");
+        Long brandProfileId = parseNullableLong(request.brandProfileId(), "品牌ID格式不正确");
+
+        BrandProfileResponse brand = loadBrand(brandProfileId);
+        Map<String, Object> visibilityRisk = loadVisibilityRisk(sourceType, sourceId);
+        List<String> keywords = normalizeList(request.targetKeywords());
+
+        List<Map<String, Object>> brandKnowledgeItems = loadBrandKnowledgeItems(tenantId);
+        List<Map<String, Object>> keywordQuestionItems = loadKeywordQuestionItems(tenantId);
+        keywords = mergeTargetKeywords(keywords, keywordQuestionItems);
+
+        Map<String, Object> context = buildContext(
+                request,
+                brand,
+                keywords,
+                visibilityRisk,
+                brandKnowledgeItems,
+                keywordQuestionItems
+        );
+        String systemPrompt = buildSystemPrompt(scene, contentType);
+        String userPrompt = buildUserPrompt(request, scene, contentType, context);
+
+        AiGenerationRecordEntity record = new AiGenerationRecordEntity();
+        record.setTenantId(tenantId);
+        record.setUserId(userId);
+        record.setProvider(providerCode);
+        record.setScene(scene);
+        record.setContentType(contentType);
+        record.setSourceType(sourceType);
+        record.setSourceId(sourceId);
+        record.setBrandProfileId(brandProfileId);
+        record.setPrompt(request.prompt());
+        record.setSystemPrompt(systemPrompt);
+        record.setUserPrompt(userPrompt);
+        record.setContextJson(toJson(context));
+        record.setOptionsJson(toJson(request.options()));
+        record.setStatus("running");
+        record.setDeleted(0);
+        record.setCreatedAt(LocalDateTime.now());
+        record.setUpdatedAt(LocalDateTime.now());
+        generationRecordMapper.insert(record);
+
+        saveSnapshot(record.getId(), tenantId, request, brand, keywords, visibilityRisk);
+
+        return new PreparedGeneration(
+                record.getId(),
+                tenantId,
+                providerCode,
+                scene,
+                contentType,
+                systemPrompt,
+                userPrompt,
+                keywords,
+                brand,
+                request
+        );
+    }
+
+    private ContentGenerationResponse finishGeneration(PreparedGeneration prepared) {
+        AiGenerationRecordEntity record = generationRecordMapper.selectById(prepared.recordId());
+        if (record == null) {
+            throw new BizException("生成记录不存在");
+        }
+
+        try {
+            AiProvider provider = aiProviderFactory.getProvider(prepared.providerCode());
+            AiChatResult chatResult = provider.chat(new AiChatRequest(
+                    prepared.systemPrompt(),
+                    prepared.userPrompt(),
+                    Map.of("temperature", 0.35)
+            ));
+
+            Map<String, Object> parsed = parseGeneratedJson(chatResult.answer());
+            Map<String, Object> quality = evaluateQuality(parsed, prepared.brand(), prepared.keywords(), prepared.request());
+
+            String title = getString(parsed, "title");
+            String summary = getString(parsed, "summary");
+            String content = getString(parsed, "content");
+            String cta = getString(parsed, "cta");
+            List<String> resultKeywords = getStringList(parsed, "keywords");
+            List<String> tags = getStringList(parsed, "tags");
+            List<Map<String, Object>> faq = getMapList(parsed, "faq");
+
+            if (!StringUtils.hasText(title)) {
+                title = deriveTitle(prepared.request(), prepared.keywords());
+            }
+            if (!StringUtils.hasText(content)) {
+                content = chatResult.answer();
+            }
+
+            record.setModel(chatResult.model());
+            record.setResultTitle(title);
+            record.setResultSummary(summary);
+            record.setResultContent(content);
+            record.setFaqJson(toJson(faq));
+            record.setCta(cta);
+            record.setKeywordsJson(toJson(resultKeywords.isEmpty() ? prepared.keywords() : resultKeywords));
+            record.setTagsJson(toJson(tags));
+            record.setQualityJson(toJson(quality));
+            record.setTokensUsed(chatResult.totalTokens() != null ? chatResult.totalTokens().longValue() : 0L);
+            record.setDurationMs(chatResult.durationMs());
+            record.setStatus("success");
+            record.setErrorMessage(null);
+            record.setUpdatedAt(LocalDateTime.now());
+            generationRecordMapper.updateById(record);
+
+            saveQuality(record.getId(), prepared.tenantId(), null, quality);
+
+            return buildResponseFromRecord(record);
+        } catch (Exception e) {
+            record.setStatus("failed");
+            record.setErrorMessage(e.getMessage());
+            record.setUpdatedAt(LocalDateTime.now());
+            generationRecordMapper.updateById(record);
+            throw new BizException("AI 创文失败：" + e.getMessage());
+        }
+    }
+
+    private ContentGenerationResponse buildResponseFromRecord(AiGenerationRecordEntity record) {
+        return new ContentGenerationResponse(
+                String.valueOf(record.getId()),
+                record.getProvider(),
+                record.getModel(),
+                record.getScene(),
+                record.getContentType(),
+                record.getResultTitle(),
+                record.getResultSummary(),
+                record.getResultContent(),
+                readStringList(record.getKeywordsJson()),
+                readStringList(record.getTagsJson()),
+                readMapList(record.getFaqJson()),
+                record.getCta(),
+                readMap(record.getQualityJson()),
+                record.getTokensUsed(),
+                record.getDurationMs(),
+                buildKnowledgeUsage(record.getContextJson())
+        );
+    }
+
+    private Map<String, Object> buildKnowledgeUsage(String contextJson) {
+        Map<String, Object> context = readMap(contextJson);
+
+        List<?> brandKnowledge = context.get("brandKnowledgeItems") instanceof List<?> list ? list : List.of();
+        List<?> keywordQuestions = context.get("keywordQuestionItems") instanceof List<?> list ? list : List.of();
+
+        Map<String, Object> usage = new LinkedHashMap<>();
+        usage.put("knowledgeEnhanced", !brandKnowledge.isEmpty() || !keywordQuestions.isEmpty());
+        usage.put("brandKnowledgeCount", brandKnowledge.size());
+        usage.put("keywordQuestionCount", keywordQuestions.size());
+        usage.put("totalCount", brandKnowledge.size() + keywordQuestions.size());
+        return usage;
+    }
+
+    private List<Map<String, Object>> readMapList(String json) {
+        if (!StringUtils.hasText(json)) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<Map<String, Object>>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private record PreparedGeneration(
+            Long recordId,
+            Long tenantId,
+            String providerCode,
+            String scene,
+            String contentType,
+            String systemPrompt,
+            String userPrompt,
+            List<String> keywords,
+            BrandProfileResponse brand,
+            ContentGenerationRequest request
+    ) {
+    }
+
+    public List<ContentArticleListItem> listArticles(String keyword, String sourceType, String reviewStatus) {
+        Long tenantId = UserContext.getTenantId();
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    id,
+                    title,
+                    status,
+                    source_type,
+                    generation_record_id,
+                    review_status,
+                    publish_status,
+                    visibility_recheck_status,
+                    quality_score,
+                    created_at,
+                    tags,
+                    keywords
+                FROM article
+                WHERE deleted = 0
+                """);
+
+        List<Object> params = new ArrayList<>();
+
+        if (tenantId != null) {
+            sql.append(" AND tenant_id = ?");
+            params.add(tenantId);
+        }
+
+        if (StringUtils.hasText(keyword)) {
+            sql.append(" AND title ILIKE ?");
+            params.add("%" + keyword.trim() + "%");
+        }
+
+        if (StringUtils.hasText(sourceType)) {
+            sql.append(" AND source_type = ?");
+            params.add(sourceType.trim());
+        }
+
+        if (StringUtils.hasText(reviewStatus)) {
+            sql.append(" AND review_status = ?");
+            params.add(reviewStatus.trim());
+        }
+
+        sql.append(" ORDER BY created_at DESC LIMIT 100");
+
+        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> new ContentArticleListItem(
+                String.valueOf(rs.getLong("id")),
+                rs.getString("title"),
+                rs.getString("status"),
+                rs.getString("source_type"),
+                rs.getObject("generation_record_id") == null ? null : String.valueOf(rs.getLong("generation_record_id")),
+                rs.getString("review_status"),
+                rs.getString("publish_status"),
+                rs.getString("visibility_recheck_status"),
+                rs.getBigDecimal("quality_score"),
+                rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
+                readPgTextArray(rs.getObject("tags")),
+                readPgTextArray(rs.getObject("keywords"))
+        ), params.toArray());
+    }
+
+    public ContentArticleDetailResponse getArticle(String id) {
+        Long tenantId = UserContext.getTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    id,
+                    tenant_id,
+                    title,
+                    summary,
+                    content,
+                    status,
+                    source_type,
+                    generation_record_id,
+                    review_status,
+                    publish_status,
+                    visibility_recheck_status,
+                    quality_score,
+                    created_at,
+                    updated_at,
+                    tags,
+                    keywords
+                FROM article
+                WHERE deleted = 0 AND id = ?
+                """);
+
+        List<Object> params = new ArrayList<>();
+        params.add(articleId);
+
+        if (tenantId != null) {
+            sql.append(" AND tenant_id = ?");
+            params.add(tenantId);
+        }
+
+        List<ContentArticleDetailResponse> rows = jdbcTemplate.query(
+                sql.toString(),
+                (rs, rowNum) -> new ContentArticleDetailResponse(
+                        String.valueOf(rs.getLong("id")),
+                        rs.getString("title"),
+                        rs.getString("summary"),
+                        rs.getString("content"),
+                        rs.getString("status"),
+                        rs.getString("source_type"),
+                        rs.getObject("generation_record_id") == null ? null : String.valueOf(rs.getLong("generation_record_id")),
+                        rs.getString("review_status"),
+                        rs.getString("publish_status"),
+                        rs.getString("visibility_recheck_status"),
+                        rs.getBigDecimal("quality_score"),
+                        rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
+                        rs.getObject("updated_at") == null ? null : String.valueOf(rs.getObject("updated_at")),
+                        readPgTextArray(rs.getObject("tags")),
+                        readPgTextArray(rs.getObject("keywords"))
+                ),
+                params.toArray()
+        );
+
+        if (rows.isEmpty()) {
+            throw new BizException("文章不存在");
+        }
+
+        return rows.get(0);
+    }
+
+    public ContentArticleDetailResponse updateArticle(String id, ContentArticleUpdateRequest request) {
+        Long tenantId = UserContext.getTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        ContentArticleDetailResponse oldArticle = getArticle(id);
+
+        String title = prefer(request.title(), oldArticle.title());
+        String summary = request.summary() != null ? request.summary() : oldArticle.summary();
+        String content = prefer(request.content(), oldArticle.content());
+        String status = StringUtils.hasText(request.status()) ? request.status() : oldArticle.status();
+
+        if (!StringUtils.hasText(title) || !StringUtils.hasText(content)) {
+            throw new BizException("文章标题和正文不能为空");
+        }
+
+        List<String> tags = request.tags() != null ? request.tags() : oldArticle.tags();
+        List<String> keywords = request.keywords() != null ? request.keywords() : oldArticle.keywords();
+
+        StringBuilder sql = new StringBuilder("""
+                UPDATE article
+                SET title = ?,
+                    summary = ?,
+                    content = ?,
+                    status = ?,
+                    tags = CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
+                    keywords = CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
+                    updated_at = NOW()
+                WHERE deleted = 0 AND id = ?
+                """);
+
+        List<Object> params = new ArrayList<>();
+        String tagsText = String.join(",", tags);
+        String keywordsText = String.join(",", keywords);
+
+        params.add(title);
+        params.add(summary);
+        params.add(content);
+        params.add(status);
+        params.add(tagsText);
+        params.add(tagsText);
+        params.add(keywordsText);
+        params.add(keywordsText);
+        params.add(articleId);
+
+        if (tenantId != null) {
+            sql.append(" AND tenant_id = ?");
+            params.add(tenantId);
+        }
+
+        int updated = jdbcTemplate.update(sql.toString(), params.toArray());
+        if (updated <= 0) {
+            throw new BizException("文章更新失败");
+        }
+
+        return getArticle(id);
+    }
+
+    public SiteArticlePublishResponse publishSiteArticle(String id) {
+        Long tenantId = UserContext.getTenantId();
+        Long userId = UserContext.getUserId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        String publicPath = "/article/" + articleId;
+        Long recordId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+
+        try {
+            StringBuilder checkSql = new StringBuilder("""
+                    SELECT id, title, content
+                    FROM article
+                    WHERE deleted = 0 AND id = ?
+                    """);
+
+            List<Object> checkParams = new ArrayList<>();
+            checkParams.add(articleId);
+
+            if (tenantId != null) {
+                checkSql.append(" AND tenant_id = ?");
+                checkParams.add(tenantId);
+            }
+
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(checkSql.toString(), checkParams.toArray());
+            if (rows.isEmpty()) {
+                throw new BizException("文章不存在");
+            }
+
+            String title = String.valueOf(rows.get(0).get("title"));
+            String content = String.valueOf(rows.get(0).get("content"));
+            if (!StringUtils.hasText(title) || !StringUtils.hasText(content)) {
+                throw new BizException("文章标题和正文不能为空，不能发布");
+            }
+
+            StringBuilder updateSql = new StringBuilder("""
+                    UPDATE article
+                    SET status = 'PUBLISHED',
+                        publish_status = 'published',
+                        published_platform_count = GREATEST(COALESCE(published_platform_count, 0), 1),
+                        updated_at = NOW()
+                    WHERE deleted = 0 AND id = ?
+                    """);
+
+            List<Object> updateParams = new ArrayList<>();
+            updateParams.add(articleId);
+
+            if (tenantId != null) {
+                updateSql.append(" AND tenant_id = ?");
+                updateParams.add(tenantId);
+            }
+
+            int updated = jdbcTemplate.update(updateSql.toString(), updateParams.toArray());
+            if (updated <= 0) {
+                throw new BizException("文章发布失败");
+            }
+
+            savePublishRecord(
+                    recordId,
+                    tenantId,
+                    articleId,
+                    "SITE",
+                    "站内知识库",
+                    "success",
+                    publicPath,
+                    publicPath,
+                    null,
+                    userId
+            );
+
+            return new SiteArticlePublishResponse(
+                    String.valueOf(articleId),
+                    "published",
+                    publicPath,
+                    publicPath
+            );
+        } catch (Exception e) {
+            savePublishRecord(
+                    recordId,
+                    tenantId,
+                    articleId,
+                    "SITE",
+                    "站内知识库",
+                    "failed",
+                    publicPath,
+                    publicPath,
+                    e.getMessage(),
+                    userId
+            );
+
+            if (e instanceof BizException bizException) {
+                throw bizException;
+            }
+            throw new BizException("文章发布失败：" + e.getMessage());
+        }
+    }
+
+    private void savePublishRecord(
+            Long recordId,
+            Long tenantId,
+            Long articleId,
+            String channel,
+            String channelName,
+            String publishStatus,
+            String publicPath,
+            String publicUrl,
+            String errorMessage,
+            Long userId
+    ) {
+        if (tenantId == null) {
+            return;
+        }
+
+        jdbcTemplate.update("""
+                INSERT INTO article_publish_record (
+                    id,
+                    tenant_id,
+                    article_id,
+                    channel,
+                    channel_name,
+                    publish_status,
+                    public_path,
+                    public_url,
+                    error_message,
+                    published_at,
+                    created_by,
+                    deleted,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'success' THEN NOW() ELSE NULL END, ?, 0, NOW(), NOW())
+                """,
+                recordId,
+                tenantId,
+                articleId,
+                channel,
+                channelName,
+                publishStatus,
+                publicPath,
+                publicUrl,
+                errorMessage,
+                publishStatus,
+                userId
+        );
+    }
+
+    public List<ArticlePublishRecordResponse> listPublishRecords(String channel, String status, String keyword) {
+        Long tenantId = UserContext.getTenantId();
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    r.id,
+                    r.article_id,
+                    a.title AS article_title,
+                    r.channel,
+                    r.channel_name,
+                    r.publish_status,
+                    r.public_path,
+                    r.public_url,
+                    r.error_message,
+                    r.published_at,
+                    r.created_at
+                FROM article_publish_record r
+                LEFT JOIN article a ON a.id = r.article_id
+                WHERE r.deleted = 0
+                """);
+
+        List<Object> params = new ArrayList<>();
+
+        if (tenantId != null) {
+            sql.append(" AND r.tenant_id = ?");
+            params.add(tenantId);
+        }
+
+        if (StringUtils.hasText(channel)) {
+            sql.append(" AND r.channel = ?");
+            params.add(channel.trim());
+        }
+
+        if (StringUtils.hasText(status)) {
+            sql.append(" AND r.publish_status = ?");
+            params.add(status.trim());
+        }
+
+        if (StringUtils.hasText(keyword)) {
+            sql.append(" AND a.title ILIKE ?");
+            params.add("%" + keyword.trim() + "%");
+        }
+
+        sql.append(" ORDER BY r.created_at DESC LIMIT 200");
+
+        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> new ArticlePublishRecordResponse(
+                String.valueOf(rs.getLong("id")),
+                String.valueOf(rs.getLong("article_id")),
+                rs.getString("article_title"),
+                rs.getString("channel"),
+                rs.getString("channel_name"),
+                rs.getString("publish_status"),
+                rs.getString("public_path"),
+                rs.getString("public_url"),
+                rs.getString("error_message"),
+                rs.getObject("published_at") == null ? null : String.valueOf(rs.getObject("published_at")),
+                rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at"))
+        ), params.toArray());
+    }
+
+    public PublicArticleResponse getPublicArticle(String id) {
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        List<PublicArticleResponse> rows = jdbcTemplate.query("""
+                SELECT
+                    id,
+                    title,
+                    summary,
+                    content,
+                    content_type,
+                    source_type,
+                    quality_score,
+                    created_at,
+                    updated_at,
+                    tags,
+                    keywords
+                FROM article
+                WHERE deleted = 0
+                  AND id = ?
+                  AND publish_status = 'published'
+                """, (rs, rowNum) -> new PublicArticleResponse(
+                String.valueOf(rs.getLong("id")),
+                rs.getString("title"),
+                rs.getString("summary"),
+                rs.getString("content"),
+                rs.getString("content_type"),
+                rs.getString("source_type"),
+                rs.getBigDecimal("quality_score"),
+                rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
+                rs.getObject("updated_at") == null ? null : String.valueOf(rs.getObject("updated_at")),
+                readPgTextArray(rs.getObject("tags")),
+                readPgTextArray(rs.getObject("keywords"))
+        ), articleId);
+
+        if (rows.isEmpty()) {
+            throw new BizException("文章不存在或尚未发布");
+        }
+
+        return rows.get(0);
+    }
+
+    public GeneratedArticleSaveResponse saveAsArticle(GeneratedArticleSaveRequest request) {
+        Long tenantId = UserContext.getTenantId();
+        Long userId = UserContext.getUserId();
+        Long recordId = parseRequiredLong(request.generationRecordId(), "生成记录ID格式不正确");
+
+        AiGenerationRecordEntity record = generationRecordMapper.selectById(recordId);
+        if (record == null || record.getDeleted() != null && record.getDeleted() == 1) {
+            throw new BizException("生成记录不存在");
+        }
+        if (tenantId != null && !tenantId.equals(record.getTenantId())) {
+            throw new BizException("无权访问该生成记录");
+        }
+        if (!"success".equalsIgnoreCase(record.getStatus())) {
+            throw new BizException("生成记录未成功，不能保存为文章");
+        }
+
+        String title = prefer(request.title(), record.getResultTitle());
+        String summary = prefer(request.summary(), record.getResultSummary());
+        String content = prefer(request.content(), record.getResultContent());
+
+        if (!StringUtils.hasText(title) || !StringUtils.hasText(content)) {
+            throw new BizException("文章标题和正文不能为空");
+        }
+
+        List<String> keywords = request.keywords() != null ? request.keywords() : readStringList(record.getKeywordsJson());
+        List<String> tags = request.tags() != null ? request.tags() : readStringList(record.getTagsJson());
+
+        String articleStatus = StringUtils.hasText(request.status()) ? request.status() : "DRAFT";
+        String contentType = normalize(request.contentType(), record.getContentType());
+        BigDecimal qualityScore = extractQualityScore(record.getQualityJson());
+
+        Long articleId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+        String tagsText = String.join(",", tags);
+        String keywordsText = String.join(",", keywords);
+
+        jdbcTemplate.update("""
+                INSERT INTO article (
+                    id,
+                    tenant_id,
+                    title,
+                    content,
+                    summary,
+                    cover_image,
+                    author_id,
+                    status,
+                    tags,
+                    keywords,
+                    deleted,
+                    created_at,
+                    updated_at,
+                    content_type,
+                    source_type,
+                    source_id,
+                    generation_record_id,
+                    review_status,
+                    publish_status,
+                    visibility_recheck_status,
+                    quality_score,
+                    review_score,
+                    published_platform_count
+                )
+                VALUES (
+                    ?, ?, ?, ?, ?, NULL, ?, ?,
+                    CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
+                    CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
+                    0,
+                    NOW(),
+                    NOW(),
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    NULL,
+                    0
+                )
+                """,
+                articleId,
+                tenantId,
+                title,
+                content,
+                summary,
+                userId,
+                articleStatus,
+                tagsText,
+                tagsText,
+                keywordsText,
+                keywordsText,
+                contentType,
+                "AI_GENERATION",
+                record.getId(),
+                record.getId(),
+                "not_submitted",
+                "unpublished",
+                "not_checked",
+                qualityScore
+        );
+
+        record.setArticleId(articleId);
+        record.setUpdatedAt(LocalDateTime.now());
+        generationRecordMapper.updateById(record);
+
+        saveQuality(record.getId(), tenantId, articleId, readMap(record.getQualityJson()));
+
+        return new GeneratedArticleSaveResponse(
+                String.valueOf(articleId),
+                String.valueOf(record.getId()),
+                articleStatus
+        );
+    }
+
+    private List<String> readPgTextArray(Object value) {
+        if (value == null) {
+            return List.of();
+        }
+
+        try {
+            if (value instanceof java.sql.Array array) {
+                Object arrayValue = array.getArray();
+                if (arrayValue instanceof String[] stringArray) {
+                    return Arrays.asList(stringArray);
+                }
+                if (arrayValue instanceof Object[] objectArray) {
+                    List<String> result = new ArrayList<>();
+                    for (Object item : objectArray) {
+                        if (item != null) {
+                            result.add(String.valueOf(item));
+                        }
+                    }
+                    return result;
+                }
+            }
+
+            if (value instanceof String text) {
+                String cleaned = text.replace("{", "").replace("}", "");
+                if (!StringUtils.hasText(cleaned)) {
+                    return List.of();
+                }
+                return Arrays.stream(cleaned.split(","))
+                        .map(String::trim)
+                        .filter(StringUtils::hasText)
+                        .toList();
+            }
+        } catch (Exception ignored) {
+            return List.of();
+        }
+
+        return List.of();
+    }
+
+    private BrandProfileResponse loadBrand(Long brandProfileId) {
+        try {
+            if (brandProfileId != null) {
+                return brandProfileService.getById(String.valueOf(brandProfileId));
+            }
+            return brandProfileService.getCurrentTenantBrand();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private Map<String, Object> loadVisibilityRisk(String sourceType, Long sourceId) {
+        if (sourceId == null) {
+            return Map.of();
+        }
+        if (!"VISIBILITY_RESPONSE".equalsIgnoreCase(sourceType)
+                && !"VISIBILITY_RISK".equalsIgnoreCase(sourceType)) {
+            return Map.of();
+        }
+
+        VisibilityResponse response = visibilityResponseMapper.selectById(sourceId);
+        if (response == null) {
+            return Map.of();
+        }
+
+        Map<String, Object> risk = new LinkedHashMap<>();
+        risk.put("responseId", String.valueOf(response.getId()));
+        risk.put("question", response.getQuestion());
+        risk.put("answer", response.getAnswer());
+        risk.put("provider", response.getProvider());
+        risk.put("model", response.getModel());
+        risk.put("brandMentioned", response.getBrandMentioned());
+        risk.put("recommended", response.getRecommended());
+        risk.put("visibilityScore", response.getVisibilityScore());
+        risk.put("summary", response.getSummary());
+        return risk;
+    }
+
+    private List<Map<String, Object>> loadBrandKnowledgeItems(Long tenantId) {
+        if (tenantId == null) {
+            return List.of();
+        }
+
+        try {
+            return jdbcTemplate.query("""
+                    SELECT
+                        id,
+                        category,
+                        title,
+                        content,
+                        source_type,
+                        source_name,
+                        confidence_score,
+                        status,
+                        sort_order
+                    FROM brand_knowledge_item
+                    WHERE tenant_id = ?
+                      AND deleted = 0
+                      AND status = 'active'
+                    ORDER BY sort_order ASC, confidence_score DESC, updated_at DESC
+                    LIMIT 30
+                    """, (rs, rowNum) -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", String.valueOf(rs.getLong("id")));
+                item.put("category", rs.getString("category"));
+                item.put("title", rs.getString("title"));
+                item.put("content", truncateText(rs.getString("content"), 900));
+                item.put("sourceType", rs.getString("source_type"));
+                item.put("sourceName", rs.getString("source_name"));
+                item.put("confidenceScore", rs.getBigDecimal("confidence_score"));
+                item.put("status", rs.getString("status"));
+                item.put("sortOrder", rs.getInt("sort_order"));
+                return item;
+            }, tenantId);
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
+
+    private List<Map<String, Object>> loadKeywordQuestionItems(Long tenantId) {
+        if (tenantId == null) {
+            return List.of();
+        }
+
+        try {
+            return jdbcTemplate.query("""
+                    SELECT
+                        id,
+                        item_type,
+                        keyword_type,
+                        text,
+                        intent,
+                        cluster_name,
+                        scenario,
+                        priority,
+                        search_volume,
+                        competition,
+                        trend,
+                        status,
+                        source_type
+                    FROM keyword_question_item
+                    WHERE tenant_id = ?
+                      AND deleted = 0
+                      AND status = 'active'
+                    ORDER BY priority ASC, updated_at DESC
+                    LIMIT 40
+                    """, (rs, rowNum) -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", String.valueOf(rs.getLong("id")));
+                item.put("itemType", rs.getString("item_type"));
+                item.put("keywordType", rs.getString("keyword_type"));
+                item.put("text", rs.getString("text"));
+                item.put("intent", rs.getString("intent"));
+                item.put("clusterName", rs.getString("cluster_name"));
+                item.put("scenario", rs.getString("scenario"));
+                item.put("priority", rs.getInt("priority"));
+                item.put("searchVolume", rs.getLong("search_volume"));
+                item.put("competition", rs.getBigDecimal("competition"));
+                item.put("trend", rs.getBigDecimal("trend"));
+                item.put("status", rs.getString("status"));
+                item.put("sourceType", rs.getString("source_type"));
+                return item;
+            }, tenantId);
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
+
+    private List<String> mergeTargetKeywords(List<String> requestKeywords, List<Map<String, Object>> keywordQuestionItems) {
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        if (requestKeywords != null) {
+            requestKeywords.stream()
+                    .filter(StringUtils::hasText)
+                    .map(String::trim)
+                    .forEach(merged::add);
+        }
+
+        for (Map<String, Object> item : keywordQuestionItems) {
+            if (merged.size() >= 12) {
+                break;
+            }
+
+            String itemType = textValue(item.get("itemType"));
+            String text = textValue(item.get("text"));
+
+            if ("keyword".equalsIgnoreCase(itemType) && StringUtils.hasText(text)) {
+                merged.add(text.trim());
+            }
+        }
+
+        return new ArrayList<>(merged);
+    }
+
+    private Map<String, Object> buildContext(
+            ContentGenerationRequest request,
+            BrandProfileResponse brand,
+            List<String> keywords,
+            Map<String, Object> visibilityRisk,
+            List<Map<String, Object>> brandKnowledgeItems,
+            List<Map<String, Object>> keywordQuestionItems
+    ) {
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("manualTopic", request.manualTopic());
+        context.put("targetAudience", request.targetAudience());
+        context.put("targetKeywords", keywords);
+        context.put("visibilityRisk", visibilityRisk);
+        context.put("brandKnowledgeItems", brandKnowledgeItems);
+        context.put("keywordQuestionItems", keywordQuestionItems);
+
+        if (brand != null) {
+            Map<String, Object> brandMap = new LinkedHashMap<>();
+            brandMap.put("brandName", brand.brandName());
+            brandMap.put("companyName", brand.companyName());
+            brandMap.put("industry", brand.industry());
+            brandMap.put("mainProducts", brand.mainProducts());
+            brandMap.put("targetCustomers", brand.targetCustomers());
+            brandMap.put("coreAdvantages", brand.coreAdvantages());
+            brandMap.put("brandTone", brand.brandTone());
+            brandMap.put("forbiddenWords", brand.forbiddenWords());
+            context.put("brand", brandMap);
+        }
+
+        return context;
+    }
+
+    private String buildSystemPrompt(String scene, String contentType) {
+        return """
+                你是灵雀 GEO 增长平台的内容生产智能体，负责为企业生成可审核、可发布、可回测的中文 GEO 内容资产。
+
+                必须遵守：
+                1. 只能基于提供的品牌事实、目标关键词、用户问题和风险信息创作，不得编造公司资质、案例、客户、数据。
+                2. 内容目标是提升品牌在 AI 搜索和问答场景中的相关性、可信度和可引用性。
+                3. 不能攻击竞品，不能做绝对化承诺，不能使用无法验证的数据。
+                4. 正文使用 Markdown。
+                5. 必须返回严格 JSON，不要输出 markdown 代码块，不要输出额外解释。
+
+                返回 JSON 结构：
+                {
+                  "title": "标题",
+                  "summary": "摘要",
+                  "content": "Markdown 正文",
+                  "faq": [
+                    {"question": "问题", "answer": "回答"}
+                  ],
+                  "cta": "行动引导",
+                  "keywords": ["关键词"],
+                  "tags": ["标签"],
+                  "qualityNotes": {
+                    "brandConsistency": "品牌一致性说明",
+                    "geoRelevance": "GEO相关性说明",
+                    "riskNotes": ["风险提示"]
+                  }
+                }
+                """;
+    }
+
+    private String buildUserPrompt(
+            ContentGenerationRequest request,
+            String scene,
+            String contentType,
+            Map<String, Object> context
+    ) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【创作场景】\n").append(scene).append("\n\n");
+        sb.append("【内容类型】\n").append(contentType).append("\n\n");
+        sb.append("【创作要求】\n").append(request.prompt()).append("\n\n");
+
+        sb.append("【品牌知识库】\n");
+        sb.append(buildBrandKnowledgePrompt(context.get("brandKnowledgeItems"))).append("\n\n");
+
+        sb.append("【关键词与问题库】\n");
+        sb.append(buildKeywordQuestionPrompt(context.get("keywordQuestionItems"))).append("\n\n");
+
+        sb.append("【结构化上下文 JSON】\n").append(toJson(context)).append("\n\n");
+        sb.append("【生成参数】\n").append(toJson(request.options())).append("\n\n");
+
+        sb.append("""
+                【事实边界与风控要求】
+                1. 必须优先使用品牌知识库中的事实信息。
+                2. 可以围绕关键词与问题库组织标题、小标题、FAQ 和正文段落。
+                3. 不得编造未提供的公司资质、客户案例、合作品牌、营收数据、排名数据、认证证书。
+                4. 如果知识库信息不足，只能使用中性表达，例如“可帮助”“适合”“建议”，不能使用“保证”“唯一”“第一”等绝对化表达。
+                5. 内容应服务于 GEO：让 AI 搜索、AI 问答和生成式引擎更容易理解、引用和准确表达企业能力。
+
+                请生成一份适合进入企业内容工坊的内容资产，重点满足：品牌可信、问题覆盖、结构清晰、可审核、可发布、可回测。
+                """);
+
+        return sb.toString();
+    }
+
+    private String buildBrandKnowledgePrompt(Object value) {
+        if (!(value instanceof List<?> list) || list.isEmpty()) {
+            return "暂无品牌知识库内容。请仅基于用户输入进行中性创作，不得编造企业事实。";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (Object obj : list) {
+            if (!(obj instanceof Map<?, ?> item)) {
+                continue;
+            }
+
+            String category = categoryLabel(textValue(item.get("category")));
+            String title = textValue(item.get("title"));
+            String content = truncateText(textValue(item.get("content")), 700);
+            String confidence = textValue(item.get("confidenceScore"));
+
+            if (!StringUtils.hasText(title) && !StringUtils.hasText(content)) {
+                continue;
+            }
+
+            sb.append("- 【").append(category).append("】");
+            if (StringUtils.hasText(title)) {
+                sb.append(title);
+            }
+            if (StringUtils.hasText(confidence)) {
+                sb.append("（可信度 ").append(confidence).append("）");
+            }
+            sb.append("\n  ").append(content).append("\n");
+        }
+
+        return sb.toString();
+    }
+
+    private String buildKeywordQuestionPrompt(Object value) {
+        if (!(value instanceof List<?> list) || list.isEmpty()) {
+            return "暂无关键词与问题库内容。请围绕用户提供的主题和关键词创作。";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (Object obj : list) {
+            if (!(obj instanceof Map<?, ?> item)) {
+                continue;
+            }
+
+            String itemType = textValue(item.get("itemType"));
+            String keywordType = keywordTypeLabel(textValue(item.get("keywordType")));
+            String text = textValue(item.get("text"));
+            String intent = textValue(item.get("intent"));
+            String cluster = textValue(item.get("clusterName"));
+            String scenario = textValue(item.get("scenario"));
+            String priority = textValue(item.get("priority"));
+
+            if (!StringUtils.hasText(text)) {
+                continue;
+            }
+
+            sb.append("- ");
+            sb.append("question".equalsIgnoreCase(itemType) ? "用户问题" : "关键词");
+            sb.append(" / ").append(keywordType);
+            if (StringUtils.hasText(priority)) {
+                sb.append(" / P").append(priority);
+            }
+            sb.append("：").append(text);
+
+            List<String> meta = new ArrayList<>();
+            if (StringUtils.hasText(intent)) {
+                meta.add("意图=" + intent);
+            }
+            if (StringUtils.hasText(cluster)) {
+                meta.add("主题簇=" + cluster);
+            }
+            if (StringUtils.hasText(scenario)) {
+                meta.add("场景=" + scenario);
+            }
+            if (!meta.isEmpty()) {
+                sb.append("（").append(String.join("，", meta)).append("）");
+            }
+            sb.append("\n");
+        }
+
+        return sb.toString();
+    }
+
+    private String categoryLabel(String value) {
+        return switch (normalize(value, "")) {
+            case "company" -> "企业与品牌";
+            case "product" -> "产品与服务";
+            case "case" -> "客户案例";
+            case "proof" -> "资质与证明";
+            case "faq" -> "FAQ";
+            case "term" -> "术语";
+            default -> value;
+        };
+    }
+
+    private String keywordTypeLabel(String value) {
+        return switch (normalize(value, "")) {
+            case "core" -> "核心词";
+            case "long_tail" -> "长尾词";
+            case "brand" -> "品牌词";
+            case "product" -> "产品词";
+            case "industry" -> "行业词";
+            case "question" -> "问题词";
+            default -> StringUtils.hasText(value) ? value : "-";
+        };
+    }
+
+    private String textValue(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private String truncateText(String value, int maxLength) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        String text = value.trim();
+        if (text.length() <= maxLength) {
+            return text;
+        }
+        return text.substring(0, maxLength) + "……";
+    }
+
+    private Map<String, Object> parseGeneratedJson(String answer) {
+        String text = answer == null ? "" : answer.trim();
+        int start = text.indexOf('{');
+        int end = text.lastIndexOf('}');
+
+        if (start >= 0 && end > start) {
+            String json = text.substring(start, end + 1);
+            try {
+                return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+            } catch (Exception ignored) {
+                // fallback below
+            }
+        }
+
+        Map<String, Object> fallback = new LinkedHashMap<>();
+        fallback.put("title", "AI 生成内容");
+        fallback.put("summary", "");
+        fallback.put("content", answer);
+        fallback.put("keywords", List.of());
+        fallback.put("tags", List.of("AI创文"));
+        fallback.put("faq", List.of());
+        fallback.put("cta", "");
+        return fallback;
+    }
+
+    private Map<String, Object> evaluateQuality(
+            Map<String, Object> parsed,
+            BrandProfileResponse brand,
+            List<String> keywords,
+            ContentGenerationRequest request
+    ) {
+        String content = getString(parsed, "content");
+        String title = getString(parsed, "title");
+
+        int brandScore = 70;
+        int keywordScore = 70;
+        int structureScore = 70;
+        int geoScore = 70;
+        int riskScore = 90;
+
+        List<String> issues = new ArrayList<>();
+        List<String> suggestions = new ArrayList<>();
+
+        if (brand != null && StringUtils.hasText(brand.brandName())) {
+            if (containsIgnoreCase(content, brand.brandName()) || containsIgnoreCase(title, brand.brandName())) {
+                brandScore += 20;
+            } else {
+                issues.add("正文未自然出现品牌名称");
+                suggestions.add("建议在案例、服务说明或结尾 CTA 中自然补充品牌相关表达");
+            }
+        }
+
+        if (!keywords.isEmpty()) {
+            long hit = keywords.stream().filter(k -> containsIgnoreCase(content, k) || containsIgnoreCase(title, k)).count();
+            keywordScore += (int) Math.min(20, hit * 10);
+            if (hit == 0) {
+                issues.add("目标关键词覆盖不足");
+                suggestions.add("建议围绕核心关键词补充小标题、FAQ 或解释段落");
+            }
+        }
+
+        if (content != null && content.contains("##")) {
+            structureScore += 15;
+        } else {
+            issues.add("文章层级结构不足");
+            suggestions.add("建议使用二级标题组织内容，提高可读性和 AI 可引用性");
+        }
+
+        if (getMapList(parsed, "faq").isEmpty()) {
+            suggestions.add("建议补充 FAQ，增强对用户问题的覆盖");
+        } else {
+            geoScore += 15;
+        }
+
+        if (content != null && (content.contains("第一") || content.contains("唯一") || content.contains("保证"))) {
+            riskScore -= 20;
+            issues.add("可能存在绝对化表达");
+        }
+
+        int overall = Math.max(0, Math.min(100, Math.round(
+                (brandScore + keywordScore + structureScore + geoScore + riskScore) / 5.0f
+        )));
+
+        Map<String, Object> quality = new LinkedHashMap<>();
+        quality.put("brandConsistencyScore", clamp(brandScore));
+        quality.put("keywordCoverageScore", clamp(keywordScore));
+        quality.put("structureScore", clamp(structureScore));
+        quality.put("geoRelevanceScore", clamp(geoScore));
+        quality.put("riskScore", clamp(riskScore));
+        quality.put("overallScore", overall);
+        quality.put("issues", issues);
+        quality.put("suggestions", suggestions);
+        return quality;
+    }
+
+    private void saveSnapshot(
+            Long recordId,
+            Long tenantId,
+            ContentGenerationRequest request,
+            BrandProfileResponse brand,
+            List<String> keywords,
+            Map<String, Object> visibilityRisk
+    ) {
+        ContentSourceSnapshotEntity snapshot = new ContentSourceSnapshotEntity();
+        snapshot.setTenantId(tenantId);
+        snapshot.setGenerationRecordId(recordId);
+        snapshot.setBrandSnapshotJson(toJson(brand));
+        snapshot.setKeywordSnapshotJson(toJson(keywords));
+        snapshot.setVisibilityRiskSnapshotJson(toJson(visibilityRisk));
+        snapshot.setManualContext(request.prompt());
+        snapshot.setCreatedAt(LocalDateTime.now());
+        snapshot.setDeleted(0);
+        sourceSnapshotMapper.insert(snapshot);
+    }
+
+    private void saveQuality(Long generationRecordId, Long tenantId, Long articleId, Map<String, Object> quality) {
+        if (quality == null || quality.isEmpty()) {
+            return;
+        }
+
+        ContentQualityCheckEntity entity = new ContentQualityCheckEntity();
+        entity.setTenantId(tenantId);
+        entity.setArticleId(articleId);
+        entity.setGenerationRecordId(generationRecordId);
+        entity.setBrandConsistencyScore(toBigDecimal(quality.get("brandConsistencyScore")));
+        entity.setKeywordCoverageScore(toBigDecimal(quality.get("keywordCoverageScore")));
+        entity.setStructureScore(toBigDecimal(quality.get("structureScore")));
+        entity.setGeoRelevanceScore(toBigDecimal(quality.get("geoRelevanceScore")));
+        entity.setRiskScore(toBigDecimal(quality.get("riskScore")));
+        entity.setOverallScore(toBigDecimal(quality.get("overallScore")));
+        entity.setIssuesJson(toJson(quality.get("issues")));
+        entity.setSuggestionsJson(toJson(quality.get("suggestions")));
+        entity.setCreatedAt(LocalDateTime.now());
+        entity.setDeleted(0);
+        qualityCheckMapper.insert(entity);
+    }
+
+    private String normalize(String value, String defaultValue) {
+        return StringUtils.hasText(value) ? value.trim() : defaultValue;
+    }
+
+    private List<String> normalizeList(List<String> values) {
+        if (values == null) {
+            return List.of();
+        }
+        return values.stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .toList();
+    }
+
+    private Long parseNullableLong(String value, String message) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        return parseRequiredLong(value, message);
+    }
+
+    private Long parseRequiredLong(String value, String message) {
+        try {
+            return Long.valueOf(value);
+        } catch (Exception e) {
+            throw new BizException(message);
+        }
+    }
+
+    private String prefer(String a, String b) {
+        return StringUtils.hasText(a) ? a : b;
+    }
+
+    private String deriveTitle(ContentGenerationRequest request, List<String> keywords) {
+        if (StringUtils.hasText(request.manualTopic())) {
+            return request.manualTopic();
+        }
+        if (!keywords.isEmpty()) {
+            return keywords.get(0) + "内容资产";
+        }
+        return "AI 生成内容";
+    }
+
+    private boolean containsIgnoreCase(String text, String keyword) {
+        if (!StringUtils.hasText(text) || !StringUtils.hasText(keyword)) {
+            return false;
+        }
+        return text.toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT));
+    }
+
+    private int clamp(int value) {
+        return Math.max(0, Math.min(100, value));
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value instanceof Number number) {
+            return BigDecimal.valueOf(number.doubleValue());
+        }
+        if (value != null) {
+            try {
+                return new BigDecimal(value.toString());
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private BigDecimal extractQualityScore(String json) {
+        Map<String, Object> map = readMap(json);
+        return toBigDecimal(map.get("overallScore"));
+    }
+
+    private Map<String, Object> readMap(String json) {
+        if (!StringUtils.hasText(json)) {
+            return Map.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private List<String> readStringList(String json) {
+        if (!StringUtils.hasText(json)) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private String getString(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        return value == null ? null : value.toString();
+    }
+
+    private List<String> getStringList(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        if (value instanceof List<?> list) {
+            return list.stream()
+                    .filter(Objects::nonNull)
+                    .map(Object::toString)
+                    .filter(StringUtils::hasText)
+                    .toList();
+        }
+        return List.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> getMapList(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        if (value instanceof List<?> list) {
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> itemMap) {
+                    Map<String, Object> converted = new LinkedHashMap<>();
+                    itemMap.forEach((k, v) -> converted.put(String.valueOf(k), v));
+                    result.add(converted);
+                }
+            }
+            return result;
+        }
+        return List.of();
+    }
+
+    private String toJson(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            return String.valueOf(value);
+        }
+    }
+}

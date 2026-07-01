@@ -1,0 +1,178 @@
+import request, { type ApiResponse } from './request'
+
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  size: number
+  current: number
+  pages?: number
+}
+
+export interface VisibilityRun {
+  id: string
+  tenantId: string
+  name: string
+  brandName: string
+  industry?: string
+  status: string
+  totalJobs: number
+  completedJobs: number
+  failedJobs: number
+  brandMentionRate?: number
+  recommendRate?: number
+  visibilityScore?: number
+  createdAt: string
+  startedAt?: string
+  completedAt?: string
+}
+
+export interface VisibilityRunCreateRequest {
+  name: string
+  brandName: string
+  brandAliases: string[]
+  brandDomain?: string
+  industry?: string
+  targetCustomer?: string
+  keywords: string[]
+  competitors: string[]
+  providers: string[]
+  prompts: string[]
+}
+
+export interface VisibilityRunReport {
+  overview: {
+    id: string
+    name: string
+    brandName: string
+    industry?: string
+    status: string
+    totalJobs: number
+    completedJobs: number
+    failedJobs: number
+    brandMentionRate?: number
+    recommendRate?: number
+    firstPlaceRate?: number
+    competitorPressureRate?: number
+    sourceCoverageRate?: number
+    modelCoverageRate?: number
+    visibilityScore?: number
+    topCompetitor?: string
+    createdAt: string
+    startedAt?: string
+    completedAt?: string
+  }
+  responses: VisibilityResponseItem[]
+  competitorMentions: CompetitorMentionItem[]
+  apiUsages: ApiUsageItem[]
+  riskQuestions: RiskQuestionItem[]
+  recommendations: RecommendationItem[]
+}
+
+export interface VisibilityResponseItem {
+  id: string
+  jobId: string
+  promptId: string
+  provider: string
+  model: string
+  question: string
+  answer: string
+  brandMentioned: boolean
+  recommended: boolean
+  mentionCount: number
+  rankPosition?: number
+  brandFirstPosition?: number
+  visibilityScore?: number
+  summary?: string
+  answerLength?: number
+  durationMs?: number
+  status: string
+  errorMessage?: string
+  createdAt: string
+}
+
+export interface CompetitorMentionItem {
+  id: string
+  responseId: string
+  competitorName: string
+  mentionCount: number
+  firstPosition?: number
+  beforeBrand: boolean
+  createdAt: string
+}
+
+export interface ApiUsageItem {
+  id: string
+  responseId: string
+  provider: string
+  model: string
+  promptTokens?: number
+  completionTokens?: number
+  totalTokens?: number
+  estimatedCost?: number
+  createdAt: string
+}
+
+export interface RiskQuestionItem {
+  responseId: string
+  question: string
+  provider: string
+  model: string
+  riskType: string
+  reason: string
+  visibilityScore?: number
+}
+
+export interface RecommendationItem {
+  type: string
+  severity: string
+  title: string
+  content: string
+}
+
+export const providerOptions = [
+  { code: 'deepseek', name: 'DeepSeek', enabled: true },
+  { code: 'doubao', name: '豆包', enabled: true },
+  { code: 'qwen', name: '通义千问', enabled: true },
+  { code: 'kimi', name: 'Kimi', enabled: false },
+  { code: 'baidu', name: '文心一言', enabled: false },
+  { code: 'hunyuan', name: '腾讯混元', enabled: false }
+]
+
+export function providerName(code: string) {
+  return providerOptions.find((item) => item.code === code)?.name || code
+}
+
+export async function getVisibilityRuns(params?: {
+  pageNo?: number
+  pageSize?: number
+  status?: string
+}): Promise<PageResult<VisibilityRun>> {
+  const response = await request.get<ApiResponse<PageResult<VisibilityRun>>>('/visibility/runs', {
+    params: {
+      pageNo: params?.pageNo || 1,
+      pageSize: params?.pageSize || 10,
+      status: params?.status || undefined
+    }
+  })
+  return response.data.data
+}
+
+export async function createVisibilityRun(data: VisibilityRunCreateRequest): Promise<VisibilityRun> {
+  const response = await request.post<ApiResponse<VisibilityRun>>('/visibility/runs', data)
+  return response.data.data
+}
+
+export async function startVisibilityRun(id: string): Promise<VisibilityRun> {
+  const response = await request.post<ApiResponse<VisibilityRun>>(`/visibility/runs/${id}/start`)
+  return response.data.data
+}
+
+export async function getVisibilityRun(id: string): Promise<VisibilityRun> {
+  const response = await request.get<ApiResponse<VisibilityRun>>(`/visibility/runs/${id}`)
+  return response.data.data
+}
+
+export async function getVisibilityRunReport(id: string): Promise<VisibilityRunReport> {
+  const response = await request.get<ApiResponse<VisibilityRunReport>>(`/visibility/runs/${id}/report`)
+  return response.data.data
+}
