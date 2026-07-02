@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -686,9 +687,11 @@ public class KnowledgeBaseService {
         Long tenantId = requireTenantId();
 
         StringBuilder sql = new StringBuilder("""
-                SELECT id, tenant_id, item_type, keyword_type, text, normalized_text,
-                       intent, cluster_name, scenario, priority, search_volume,
-                       competition, trend, status, source_type, created_at, updated_at
+                SELECT id, tenant_id, brand_profile_id, item_type, keyword_type, question_type,
+                       text, normalized_text, intent, cluster_name, scenario, priority, search_volume,
+                       competition, trend, status, source_type,
+                       use_for_generation, use_for_diagnosis, use_for_recheck, expect_brand_mention,
+                       source_template_id, remark, created_at, updated_at
                 FROM keyword_question_item
                 WHERE tenant_id = ? AND deleted = 0
                 """);
@@ -725,19 +728,26 @@ public class KnowledgeBaseService {
             throw new BizException("关键词或问题不能为空");
         }
 
+        Long brandProfileId = parseNullableLong(request.brandProfileId());
+        Long sourceTemplateId = parseNullableLong(request.sourceTemplateId());
         Long id = IdWorker.getId();
+
         jdbcTemplate.update("""
                 INSERT INTO keyword_question_item (
-                    id, tenant_id, item_type, keyword_type, text, normalized_text,
-                    intent, cluster_name, scenario, priority, search_volume, competition,
-                    trend, status, source_type, deleted, created_by, created_at, updated_at
+                    id, tenant_id, brand_profile_id, item_type, keyword_type, question_type,
+                    text, normalized_text, intent, cluster_name, scenario, priority,
+                    search_volume, competition, trend, status, source_type,
+                    use_for_generation, use_for_diagnosis, use_for_recheck, expect_brand_mention,
+                    source_template_id, remark, deleted, created_by, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NOW(), NOW())
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NOW(), NOW())
                 """,
                 id,
                 tenantId,
+                brandProfileId,
                 normalize(request.itemType(), "keyword"),
                 request.keywordType(),
+                request.questionType(),
                 request.text().trim(),
                 StringUtils.hasText(request.normalizedText()) ? request.normalizedText().trim().toLowerCase() : request.text().trim().toLowerCase(),
                 request.intent(),
@@ -749,6 +759,12 @@ public class KnowledgeBaseService {
                 request.trend(),
                 normalize(request.status(), "active"),
                 normalize(request.sourceType(), "manual"),
+                request.useForGeneration() != null ? request.useForGeneration() : true,
+                request.useForDiagnosis() != null ? request.useForDiagnosis() : true,
+                request.useForRecheck() != null ? request.useForRecheck() : true,
+                request.expectBrandMention() != null ? request.expectBrandMention() : false,
+                sourceTemplateId,
+                request.remark(),
                 userId
         );
 
@@ -758,11 +774,15 @@ public class KnowledgeBaseService {
     public KeywordQuestionItemResponse updateKeywordItem(String idText, KeywordQuestionItemRequest request) {
         Long tenantId = requireTenantId();
         Long id = parseRequiredLong(idText, "关键词问题ID格式不正确");
+        Long brandProfileId = parseNullableLong(request.brandProfileId());
+        Long sourceTemplateId = parseNullableLong(request.sourceTemplateId());
 
         jdbcTemplate.update("""
                 UPDATE keyword_question_item
-                SET item_type = ?,
+                SET brand_profile_id = ?,
+                    item_type = ?,
                     keyword_type = ?,
+                    question_type = ?,
                     text = ?,
                     normalized_text = ?,
                     intent = ?,
@@ -774,11 +794,19 @@ public class KnowledgeBaseService {
                     trend = ?,
                     status = ?,
                     source_type = ?,
+                    use_for_generation = ?,
+                    use_for_diagnosis = ?,
+                    use_for_recheck = ?,
+                    expect_brand_mention = ?,
+                    source_template_id = ?,
+                    remark = ?,
                     updated_at = NOW()
                 WHERE id = ? AND tenant_id = ? AND deleted = 0
                 """,
+                brandProfileId,
                 normalize(request.itemType(), "keyword"),
                 request.keywordType(),
+                request.questionType(),
                 required(request.text(), "关键词或问题不能为空"),
                 StringUtils.hasText(request.normalizedText()) ? request.normalizedText().trim().toLowerCase() : request.text().trim().toLowerCase(),
                 request.intent(),
@@ -790,6 +818,12 @@ public class KnowledgeBaseService {
                 request.trend(),
                 normalize(request.status(), "active"),
                 normalize(request.sourceType(), "manual"),
+                request.useForGeneration() != null ? request.useForGeneration() : true,
+                request.useForDiagnosis() != null ? request.useForDiagnosis() : true,
+                request.useForRecheck() != null ? request.useForRecheck() : true,
+                request.expectBrandMention() != null ? request.expectBrandMention() : false,
+                sourceTemplateId,
+                request.remark(),
                 id,
                 tenantId
         );
@@ -812,9 +846,11 @@ public class KnowledgeBaseService {
         Long id = parseRequiredLong(idText, "关键词问题ID格式不正确");
 
         List<KeywordQuestionItemResponse> rows = jdbcTemplate.query("""
-                SELECT id, tenant_id, item_type, keyword_type, text, normalized_text,
-                       intent, cluster_name, scenario, priority, search_volume,
-                       competition, trend, status, source_type, created_at, updated_at
+                SELECT id, tenant_id, brand_profile_id, item_type, keyword_type, question_type,
+                       text, normalized_text, intent, cluster_name, scenario, priority, search_volume,
+                       competition, trend, status, source_type,
+                       use_for_generation, use_for_diagnosis, use_for_recheck, expect_brand_mention,
+                       source_template_id, remark, created_at, updated_at
                 FROM keyword_question_item
                 WHERE id = ? AND tenant_id = ? AND deleted = 0
                 """, (rs, rowNum) -> mapKeywordItem(rs), id, tenantId);
@@ -829,8 +865,10 @@ public class KnowledgeBaseService {
         return new KeywordQuestionItemResponse(
                 String.valueOf(rs.getLong("id")),
                 String.valueOf(rs.getLong("tenant_id")),
+                objectId(rs, "brand_profile_id"),
                 rs.getString("item_type"),
                 rs.getString("keyword_type"),
+                rs.getString("question_type"),
                 rs.getString("text"),
                 rs.getString("normalized_text"),
                 rs.getString("intent"),
@@ -842,9 +880,538 @@ public class KnowledgeBaseService {
                 rs.getBigDecimal("trend"),
                 rs.getString("status"),
                 rs.getString("source_type"),
+                rs.getBoolean("use_for_generation"),
+                rs.getBoolean("use_for_diagnosis"),
+                rs.getBoolean("use_for_recheck"),
+                rs.getBoolean("expect_brand_mention"),
+                objectId(rs, "source_template_id"),
+                rs.getString("remark"),
                 String.valueOf(rs.getObject("created_at")),
                 String.valueOf(rs.getObject("updated_at"))
         );
+    }
+
+    public List<KeywordTemplateIndustryResponse> listKeywordTemplateIndustries() {
+        return jdbcTemplate.query("""
+                SELECT
+                    industry_code,
+                    industry_name,
+                    sub_industry_code,
+                    sub_industry_name,
+                    target_audience,
+                    COUNT(*) AS template_count
+                FROM keyword_question_template
+                WHERE status = 'active'
+                GROUP BY industry_code, industry_name, sub_industry_code, sub_industry_name, target_audience
+                ORDER BY industry_name ASC, sub_industry_name ASC, target_audience ASC
+                """, (rs, rowNum) -> new KeywordTemplateIndustryResponse(
+                rs.getString("industry_code"),
+                rs.getString("industry_name"),
+                rs.getString("sub_industry_code"),
+                rs.getString("sub_industry_name"),
+                rs.getString("target_audience"),
+                rs.getLong("template_count")
+        ));
+    }
+
+    public List<KeywordQuestionTemplateResponse> listKeywordTemplates(
+            String industryCode,
+            String subIndustryCode,
+            String targetAudience,
+            String itemType,
+            String keywordType,
+            String questionType,
+            String keyword
+    ) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    id,
+                    industry_code,
+                    industry_name,
+                    sub_industry_code,
+                    sub_industry_name,
+                    target_audience,
+                    item_type,
+                    text,
+                    keyword_type,
+                    question_type,
+                    intent,
+                    scenario,
+                    cluster_name,
+                    priority,
+                    use_for_generation,
+                    use_for_diagnosis,
+                    use_for_recheck,
+                    expect_brand_mention,
+                    status,
+                    sort_order,
+                    remark
+                FROM keyword_question_template
+                WHERE status = 'active'
+                """);
+
+        List<Object> params = new ArrayList<>();
+
+        if (StringUtils.hasText(industryCode)) {
+            sql.append(" AND industry_code = ?");
+            params.add(industryCode.trim());
+        }
+        if (StringUtils.hasText(subIndustryCode)) {
+            sql.append(" AND sub_industry_code = ?");
+            params.add(subIndustryCode.trim());
+        }
+        if (StringUtils.hasText(targetAudience)) {
+            sql.append(" AND target_audience = ?");
+            params.add(targetAudience.trim());
+        }
+        if (StringUtils.hasText(itemType)) {
+            sql.append(" AND item_type = ?");
+            params.add(itemType.trim());
+        }
+        if (StringUtils.hasText(keywordType)) {
+            sql.append(" AND keyword_type = ?");
+            params.add(keywordType.trim());
+        }
+        if (StringUtils.hasText(questionType)) {
+            sql.append(" AND question_type = ?");
+            params.add(questionType.trim());
+        }
+        if (StringUtils.hasText(keyword)) {
+            sql.append(" AND text ILIKE ?");
+            params.add("%" + keyword.trim() + "%");
+        }
+
+        sql.append(" ORDER BY industry_name ASC, sub_industry_name ASC, priority ASC, sort_order ASC LIMIT 500");
+
+        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> mapKeywordTemplate(rs), params.toArray());
+    }
+
+    private KeywordQuestionTemplateResponse mapKeywordTemplate(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new KeywordQuestionTemplateResponse(
+                String.valueOf(rs.getLong("id")),
+                rs.getString("industry_code"),
+                rs.getString("industry_name"),
+                rs.getString("sub_industry_code"),
+                rs.getString("sub_industry_name"),
+                rs.getString("target_audience"),
+                rs.getString("item_type"),
+                rs.getString("text"),
+                rs.getString("keyword_type"),
+                rs.getString("question_type"),
+                rs.getString("intent"),
+                rs.getString("scenario"),
+                rs.getString("cluster_name"),
+                rs.getInt("priority"),
+                rs.getBoolean("use_for_generation"),
+                rs.getBoolean("use_for_diagnosis"),
+                rs.getBoolean("use_for_recheck"),
+                rs.getBoolean("expect_brand_mention"),
+                rs.getString("status"),
+                rs.getInt("sort_order"),
+                rs.getString("remark")
+        );
+    }
+
+    public KeywordOnboardingStateResponse keywordOnboarding(String brandProfileIdText) {
+        Long tenantId = requireTenantId();
+        Long brandProfileId = parseNullableLong(brandProfileIdText);
+        ensureKeywordOnboardingState(tenantId, brandProfileId);
+        return getKeywordOnboardingState(tenantId, brandProfileId);
+    }
+
+public KeywordOnboardingStateResponse dismissKeywordOnboarding(String brandProfileIdText) {
+        Long tenantId = requireTenantId();
+        Long brandProfileId = parseNullableLong(brandProfileIdText);
+        ensureKeywordOnboardingState(tenantId, brandProfileId);
+
+        if (brandProfileId == null) {
+            jdbcTemplate.update("""
+                    UPDATE keyword_onboarding_state
+                    SET status = 'dismissed',
+                        dismissed_at = NOW(),
+                        updated_at = NOW()
+                    WHERE tenant_id = ?
+                      AND brand_profile_id IS NULL
+                    """, tenantId);
+        } else {
+            jdbcTemplate.update("""
+                    UPDATE keyword_onboarding_state
+                    SET status = 'dismissed',
+                        dismissed_at = NOW(),
+                        updated_at = NOW()
+                    WHERE tenant_id = ?
+                      AND brand_profile_id = ?
+                    """, tenantId, brandProfileId);
+        }
+
+        return getKeywordOnboardingState(tenantId, brandProfileId);
+    }
+
+
+
+    @Transactional
+    public KeywordTemplateImportResponse importKeywordTemplates(KeywordTemplateImportRequest request) {
+        Long tenantId = requireTenantId();
+        Long userId = UserContext.getUserId();
+        Long brandProfileId = parseNullableLong(request.brandProfileId());
+
+        if (request.templateIds() == null || request.templateIds().isEmpty()) {
+            throw new BizException("请选择要导入的行业模板");
+        }
+
+        List<Long> templateIds = request.templateIds().stream()
+                .map(id -> parseRequiredLong(id, "模板ID格式不正确"))
+                .distinct()
+                .toList();
+
+        String placeholders = String.join(",", Collections.nCopies(templateIds.size(), "?"));
+        List<Map<String, Object>> templates = jdbcTemplate.queryForList("""
+                SELECT *
+                FROM keyword_question_template
+                WHERE status = 'active'
+                  AND id IN (%s)
+                ORDER BY priority ASC, sort_order ASC
+                """.formatted(placeholders), templateIds.toArray());
+
+        if (templates.isEmpty()) {
+            throw new BizException("未找到可导入的行业模板");
+        }
+
+        int imported = 0;
+        int skipped = 0;
+
+        for (Map<String, Object> row : templates) {
+            String text = String.valueOf(row.get("text")).trim();
+            String itemType = String.valueOf(row.get("item_type")).trim();
+
+            Long duplicateCount = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM keyword_question_item
+                    WHERE tenant_id = ?
+                      AND deleted = 0
+                      AND lower(text) = lower(?)
+                    """, Long.class, tenantId, text);
+
+            if (duplicateCount != null && duplicateCount > 0) {
+                skipped++;
+                continue;
+            }
+
+            Long id = IdWorker.getId();
+            Boolean useForGeneration = request.useForGeneration() != null
+                    ? request.useForGeneration()
+                    : booleanValue(row.get("use_for_generation"), true);
+            Boolean useForDiagnosis = request.useForDiagnosis() != null
+                    ? request.useForDiagnosis()
+                    : booleanValue(row.get("use_for_diagnosis"), true);
+            Boolean useForRecheck = request.useForRecheck() != null
+                    ? request.useForRecheck()
+                    : booleanValue(row.get("use_for_recheck"), true);
+            Boolean expectBrandMention = request.expectBrandMention() != null
+                    ? request.expectBrandMention()
+                    : booleanValue(row.get("expect_brand_mention"), false);
+
+            jdbcTemplate.update("""
+                    INSERT INTO keyword_question_item (
+                        id,
+                        tenant_id,
+                        brand_profile_id,
+                        item_type,
+                        keyword_type,
+                        question_type,
+                        text,
+                        normalized_text,
+                        intent,
+                        cluster_name,
+                        scenario,
+                        priority,
+                        search_volume,
+                        competition,
+                        trend,
+                        status,
+                        source_type,
+                        use_for_generation,
+                        use_for_diagnosis,
+                        use_for_recheck,
+                        expect_brand_mention,
+                        source_template_id,
+                        imported_from_template_at,
+                        remark,
+                        deleted,
+                        created_by,
+                        created_at,
+                        updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, 'active', 'template',
+                            ?, ?, ?, ?, ?, NOW(), ?, 0, ?, NOW(), NOW())
+                    """,
+                    id,
+                    tenantId,
+                    brandProfileId,
+                    itemType,
+                    stringValue(row.get("keyword_type")),
+                    stringValue(row.get("question_type")),
+                    text,
+                    text.toLowerCase(),
+                    stringValue(row.get("intent")),
+                    stringValue(row.get("cluster_name")),
+                    stringValue(row.get("scenario")),
+                    intValue(row.get("priority"), 3),
+                    useForGeneration,
+                    useForDiagnosis,
+                    useForRecheck,
+                    expectBrandMention,
+                    ((Number) row.get("id")).longValue(),
+                    stringValue(row.get("remark")),
+                    userId
+            );
+
+            imported++;
+        }
+
+        completeKeywordOnboarding(
+                tenantId,
+                brandProfileId,
+                normalize(request.industryCode(), templates.get(0).get("industry_code") == null ? null : String.valueOf(templates.get(0).get("industry_code"))),
+                normalize(request.subIndustryCode(), templates.get(0).get("sub_industry_code") == null ? null : String.valueOf(templates.get(0).get("sub_industry_code"))),
+                normalize(request.targetAudience(), templates.get(0).get("target_audience") == null ? null : String.valueOf(templates.get(0).get("target_audience"))),
+                imported,
+                userId
+        );
+
+        return new KeywordTemplateImportResponse(
+                templateIds.size(),
+                imported,
+                skipped,
+                "completed"
+        );
+    }
+
+private void ensureKeywordOnboardingState(Long tenantId, Long brandProfileId) {
+        Long count;
+        if (brandProfileId == null) {
+            count = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM keyword_onboarding_state
+                    WHERE tenant_id = ?
+                      AND brand_profile_id IS NULL
+                    """, Long.class, tenantId);
+        } else {
+            count = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM keyword_onboarding_state
+                    WHERE tenant_id = ?
+                      AND brand_profile_id = ?
+                    """, Long.class, tenantId, brandProfileId);
+        }
+
+        if (count != null && count > 0) {
+            return;
+        }
+
+        jdbcTemplate.update("""
+                INSERT INTO keyword_onboarding_state (
+                    id,
+                    tenant_id,
+                    brand_profile_id,
+                    status,
+                    imported_count,
+                    created_by,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, 'pending', 0, ?, NOW(), NOW())
+                """, IdWorker.getId(), tenantId, brandProfileId, UserContext.getUserId());
+    }
+
+
+
+private void completeKeywordOnboarding(
+            Long tenantId,
+            Long brandProfileId,
+            String industryCode,
+            String subIndustryCode,
+            String targetAudience,
+            int importedCount,
+            Long userId
+    ) {
+        ensureKeywordOnboardingState(tenantId, brandProfileId);
+
+        if (brandProfileId == null) {
+            jdbcTemplate.update("""
+                    UPDATE keyword_onboarding_state
+                    SET status = 'completed',
+                        selected_industry_code = ?,
+                        selected_sub_industry_code = ?,
+                        selected_audience = ?,
+                        imported_count = COALESCE(imported_count, 0) + ?,
+                        completed_at = NOW(),
+                        updated_at = NOW(),
+                        created_by = COALESCE(created_by, ?)
+                    WHERE tenant_id = ?
+                      AND brand_profile_id IS NULL
+                    """,
+                    industryCode,
+                    subIndustryCode,
+                    targetAudience,
+                    importedCount,
+                    userId,
+                    tenantId
+            );
+        } else {
+            jdbcTemplate.update("""
+                    UPDATE keyword_onboarding_state
+                    SET status = 'completed',
+                        selected_industry_code = ?,
+                        selected_sub_industry_code = ?,
+                        selected_audience = ?,
+                        imported_count = COALESCE(imported_count, 0) + ?,
+                        completed_at = NOW(),
+                        updated_at = NOW(),
+                        created_by = COALESCE(created_by, ?)
+                    WHERE tenant_id = ?
+                      AND brand_profile_id = ?
+                    """,
+                    industryCode,
+                    subIndustryCode,
+                    targetAudience,
+                    importedCount,
+                    userId,
+                    tenantId,
+                    brandProfileId
+            );
+        }
+    }
+
+
+
+private KeywordOnboardingStateResponse getKeywordOnboardingState(Long tenantId, Long brandProfileId) {
+        List<KeywordOnboardingStateResponse> rows;
+
+        if (brandProfileId == null) {
+            rows = jdbcTemplate.query("""
+                    SELECT
+                        id,
+                        tenant_id,
+                        brand_profile_id,
+                        status,
+                        selected_industry_code,
+                        selected_sub_industry_code,
+                        selected_audience,
+                        imported_count,
+                        dismissed_at,
+                        completed_at,
+                        created_at,
+                        updated_at
+                    FROM keyword_onboarding_state
+                    WHERE tenant_id = ?
+                      AND brand_profile_id IS NULL
+                    LIMIT 1
+                    """, (rs, rowNum) -> mapKeywordOnboardingState(rs, tenantId, brandProfileId), tenantId);
+        } else {
+            rows = jdbcTemplate.query("""
+                    SELECT
+                        id,
+                        tenant_id,
+                        brand_profile_id,
+                        status,
+                        selected_industry_code,
+                        selected_sub_industry_code,
+                        selected_audience,
+                        imported_count,
+                        dismissed_at,
+                        completed_at,
+                        created_at,
+                        updated_at
+                    FROM keyword_onboarding_state
+                    WHERE tenant_id = ?
+                      AND brand_profile_id = ?
+                    LIMIT 1
+                    """, (rs, rowNum) -> mapKeywordOnboardingState(rs, tenantId, brandProfileId), tenantId, brandProfileId);
+        }
+
+        if (rows.isEmpty()) {
+            ensureKeywordOnboardingState(tenantId, brandProfileId);
+            return getKeywordOnboardingState(tenantId, brandProfileId);
+        }
+
+        return rows.get(0);
+    }
+
+    private KeywordOnboardingStateResponse mapKeywordOnboardingState(
+            java.sql.ResultSet rs,
+            Long tenantId,
+            Long brandProfileId
+    ) throws java.sql.SQLException {
+        long activeItemCount = activeKeywordItemCount(tenantId, brandProfileId);
+        String status = rs.getString("status");
+        boolean shouldShowGuide = "pending".equalsIgnoreCase(status) && activeItemCount == 0;
+
+        return new KeywordOnboardingStateResponse(
+                String.valueOf(rs.getLong("id")),
+                String.valueOf(rs.getLong("tenant_id")),
+                objectId(rs, "brand_profile_id"),
+                status,
+                rs.getString("selected_industry_code"),
+                rs.getString("selected_sub_industry_code"),
+                rs.getString("selected_audience"),
+                rs.getInt("imported_count"),
+                shouldShowGuide,
+                activeItemCount,
+                rs.getObject("dismissed_at") == null ? null : String.valueOf(rs.getObject("dismissed_at")),
+                rs.getObject("completed_at") == null ? null : String.valueOf(rs.getObject("completed_at")),
+                String.valueOf(rs.getObject("created_at")),
+                String.valueOf(rs.getObject("updated_at"))
+        );
+    }
+
+
+
+    private long activeKeywordItemCount(Long tenantId, Long brandProfileId) {
+        if (brandProfileId == null) {
+            Long count = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM keyword_question_item
+                    WHERE tenant_id = ? AND deleted = 0 AND status = 'active'
+                    """, Long.class, tenantId);
+            return count == null ? 0L : count;
+        }
+
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM keyword_question_item
+                WHERE tenant_id = ?
+                  AND deleted = 0
+                  AND status = 'active'
+                  AND (brand_profile_id = ? OR brand_profile_id IS NULL)
+                """, Long.class, tenantId, brandProfileId);
+        return count == null ? 0L : count;
+    }
+
+    private String objectId(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+        Object value = rs.getObject(column);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private String stringValue(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private int intValue(Object value, int fallback) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        return fallback;
+    }
+
+    private boolean booleanValue(Object value, boolean fallback) {
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        if (value instanceof String text) {
+            return Boolean.parseBoolean(text);
+        }
+        return fallback;
     }
 
     private Long requireTenantId() {

@@ -178,6 +178,76 @@ export interface KeywordQuestionItemRequest {
   sourceType: string
 }
 
+export interface KeywordTemplateIndustry {
+  industryCode: string
+  industryName: string
+  subIndustryCode: string
+  subIndustryName: string
+  targetAudience?: string | null
+  templateCount: number | string
+}
+
+export interface KeywordQuestionTemplate {
+  id: string
+  industryCode: string
+  industryName: string
+  subIndustryCode: string
+  subIndustryName: string
+  targetAudience?: string | null
+  itemType: string
+  text: string
+  keywordType?: string | null
+  questionType?: string | null
+  intent?: string | null
+  scenario?: string | null
+  clusterName?: string | null
+  priority?: number
+  useForGeneration: boolean
+  useForDiagnosis: boolean
+  useForRecheck: boolean
+  expectBrandMention: boolean
+  status: string
+  sortOrder?: number
+  remark?: string | null
+}
+
+export interface KeywordOnboardingState {
+  id: string
+  tenantId: string
+  brandProfileId?: string | null
+  status: 'pending' | 'dismissed' | 'completed' | string
+  selectedIndustryCode?: string | null
+  selectedSubIndustryCode?: string | null
+  selectedAudience?: string | null
+  importedCount: number
+  shouldShowGuide: boolean
+  activeItemCount: number | string
+  dismissedAt?: string | null
+  completedAt?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
+export interface KeywordTemplateImportRequest {
+  brandProfileId?: string | null
+  templateIds: string[]
+  industryCode?: string
+  subIndustryCode?: string
+  targetAudience?: string | null
+  useForGeneration?: boolean
+  useForDiagnosis?: boolean
+  useForRecheck?: boolean
+  expectBrandMention?: boolean
+}
+
+export interface KeywordTemplateImportResponse {
+  totalSelected: number
+  importedCount: number
+  skippedDuplicateCount: number
+  onboardingStatus: string
+}
+
+
 export async function getKeywordQuestionSummary(): Promise<KeywordQuestionSummary> {
   const response = await request.get('/knowledge/keywords/summary')
   return unwrap<KeywordQuestionSummary>(response)
@@ -332,3 +402,41 @@ export async function getKnowledgeContext(params?: {
   return unwrap<KnowledgeContext>(response)
 }
 
+
+
+export async function getKeywordTemplateIndustries(): Promise<KeywordTemplateIndustry[]> {
+  const response = await request.get('/knowledge/keyword-templates/industries')
+  return unwrap<KeywordTemplateIndustry[]>(response)
+}
+
+export async function getKeywordTemplates(params?: {
+  industryCode?: string
+  subIndustryCode?: string
+  targetAudience?: string
+  itemType?: string
+  keywordType?: string
+  questionType?: string
+  keyword?: string
+}): Promise<KeywordQuestionTemplate[]> {
+  const response = await request.get('/knowledge/keyword-templates', { params })
+  return unwrap<KeywordQuestionTemplate[]>(response)
+}
+
+export async function getKeywordOnboarding(brandProfileId?: string | null): Promise<KeywordOnboardingState> {
+  const response = await request.get('/knowledge/keywords/onboarding', {
+    params: brandProfileId ? { brandProfileId } : {}
+  })
+  return unwrap<KeywordOnboardingState>(response)
+}
+
+export async function dismissKeywordOnboarding(brandProfileId?: string | null): Promise<KeywordOnboardingState> {
+  const response = await request.post('/knowledge/keywords/onboarding/dismiss', null, {
+    params: brandProfileId ? { brandProfileId } : {}
+  })
+  return unwrap<KeywordOnboardingState>(response)
+}
+
+export async function importKeywordTemplates(data: KeywordTemplateImportRequest): Promise<KeywordTemplateImportResponse> {
+  const response = await request.post('/knowledge/keywords/import-from-templates', data)
+  return unwrap<KeywordTemplateImportResponse>(response)
+}

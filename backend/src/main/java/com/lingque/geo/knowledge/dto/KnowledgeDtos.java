@@ -134,8 +134,10 @@ public final class KnowledgeDtos {
     public record KeywordQuestionItemResponse(
             String id,
             String tenantId,
+            String brandProfileId,
             String itemType,
             String keywordType,
+            String questionType,
             String text,
             String normalizedText,
             String intent,
@@ -147,14 +149,22 @@ public final class KnowledgeDtos {
             BigDecimal trend,
             String status,
             String sourceType,
+            Boolean useForGeneration,
+            Boolean useForDiagnosis,
+            Boolean useForRecheck,
+            Boolean expectBrandMention,
+            String sourceTemplateId,
+            String remark,
             String createdAt,
             String updatedAt
     ) {
     }
 
     public record KeywordQuestionItemRequest(
+            String brandProfileId,
             String itemType,
             String keywordType,
+            String questionType,
             String text,
             String normalizedText,
             String intent,
@@ -165,7 +175,87 @@ public final class KnowledgeDtos {
             BigDecimal competition,
             BigDecimal trend,
             String status,
-            String sourceType
+            String sourceType,
+            Boolean useForGeneration,
+            Boolean useForDiagnosis,
+            Boolean useForRecheck,
+            Boolean expectBrandMention,
+            String sourceTemplateId,
+            String remark
+    ) {
+    }
+
+    public record KeywordTemplateIndustryResponse(
+            String industryCode,
+            String industryName,
+            String subIndustryCode,
+            String subIndustryName,
+            String targetAudience,
+            long templateCount
+    ) {
+    }
+
+    public record KeywordQuestionTemplateResponse(
+            String id,
+            String industryCode,
+            String industryName,
+            String subIndustryCode,
+            String subIndustryName,
+            String targetAudience,
+            String itemType,
+            String text,
+            String keywordType,
+            String questionType,
+            String intent,
+            String scenario,
+            String clusterName,
+            Integer priority,
+            Boolean useForGeneration,
+            Boolean useForDiagnosis,
+            Boolean useForRecheck,
+            Boolean expectBrandMention,
+            String status,
+            Integer sortOrder,
+            String remark
+    ) {
+    }
+
+    public record KeywordOnboardingStateResponse(
+            String id,
+            String tenantId,
+            String brandProfileId,
+            String status,
+            String selectedIndustryCode,
+            String selectedSubIndustryCode,
+            String selectedAudience,
+            Integer importedCount,
+            Boolean shouldShowGuide,
+            Long activeItemCount,
+            String dismissedAt,
+            String completedAt,
+            String createdAt,
+            String updatedAt
+    ) {
+    }
+
+    public record KeywordTemplateImportRequest(
+            String brandProfileId,
+            List<String> templateIds,
+            String industryCode,
+            String subIndustryCode,
+            String targetAudience,
+            Boolean useForGeneration,
+            Boolean useForDiagnosis,
+            Boolean useForRecheck,
+            Boolean expectBrandMention
+    ) {
+    }
+
+    public record KeywordTemplateImportResponse(
+            int totalSelected,
+            int importedCount,
+            int skippedDuplicateCount,
+            String onboardingStatus
     ) {
     }
 

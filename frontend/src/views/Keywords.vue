@@ -7,6 +7,7 @@
         <p>沉淀核心词、长尾词、用户问题和主题簇，为 AI 可见度诊断、内容生成和回测提供问题资产。</p>
       </div>
       <div class="hero-actions">
+        <button class="secondary-btn" type="button" @click="openTemplateGuide">从行业模板导入</button>
         <button class="secondary-btn" type="button">CSV 导入</button>
         <button class="secondary-btn" type="button">智能扩词</button>
         <button class="primary-btn" type="button" @click="openCreateDialog">新增问题 / 关键词</button>
@@ -70,68 +71,251 @@
         <button class="ghost-btn" type="button" @click="loadAll">刷新</button>
       </div>
 
-      <div class="filters">
-        <input v-model="filters.keyword" placeholder="搜索关键词、问题或主题簇" @keyup.enter="loadItems" />
+      <div v-if="showTemplatePanel" class="template-guide">
+        <div class="guide-hero">
+          <div>
+            <div class="eyebrow">INDUSTRY TEMPLATE</div>
+            <h2>构建你的第一批 GEO 关键词与问题资产</h2>
+            <p>
+              根据行业、业务场景和目标客户，从平台模板库中选择关键词、用户问题和诊断问题，
+              一键导入后即可用于内容生成、AI 可见度诊断和回测。
+            </p>
+          </div>
+          <div class="guide-hero-actions">
+            <button
+              v-if="items.length > 0"
+              class="ghost-btn"
+              type="button"
+              @click="closeTemplateGuide"
+            >
+              返回我的库
+            </button>
+            <button
+              v-else
+              class="ghost-btn"
+              type="button"
+              :disabled="onboardingSaving"
+              @click="handleDismissGuide"
+            >
+              稍后再说
+            </button>
+          </div>
+        </div>
 
-        <select v-model="filters.itemType" @change="loadItems">
-          <option value="">全部类型</option>
-          <option value="keyword">关键词</option>
-          <option value="question">用户问题</option>
-        </select>
+        <div class="guide-steps">
+          <span :class="{ active: selectedIndustryCode }">1 选择行业</span>
+          <span :class="{ active: selectedSubIndustryCode }">2 选择业务场景</span>
+          <span :class="{ active: selectedTargetAudience }">3 选择目标客户</span>
+          <span :class="{ active: selectedTemplateIds.length > 0 }">4 勾选推荐项</span>
+          <span :class="{ active: selectedTemplateIds.length > 0 }">5 导入我的库</span>
+        </div>
 
-        <select v-model="filters.keywordType" @change="loadItems">
-          <option value="">全部词类</option>
-          <option value="core">核心词</option>
-          <option value="long_tail">长尾词</option>
-          <option value="brand">品牌词</option>
-          <option value="product">产品词</option>
-          <option value="industry">行业词</option>
-          <option value="question">问题词</option>
-        </select>
+        <div v-if="templateError" class="guide-error">{{ templateError }}</div>
+        <div v-if="templateNotice" class="guide-notice">{{ templateNotice }}</div>
 
-        <select v-model="filters.status" @change="loadItems">
-          <option value="">全部状态</option>
-          <option value="active">启用</option>
-          <option value="inactive">停用</option>
-        </select>
+        <section class="guide-section">
+          <div class="section-head">
+            <h3>选择行业</h3>
+            <p>行业决定系统推荐的基础问题池。</p>
+          </div>
+          <div class="option-grid">
+            <button
+              v-for="industry in industryOptions"
+              :key="industry.industryCode"
+              type="button"
+              :class="{ selected: selectedIndustryCode === industry.industryCode }"
+              @click="selectIndustry(industry.industryCode)"
+            >
+              <strong>{{ industry.industryName }}</strong>
+              <span>{{ industry.subCount }} 个场景 · {{ industry.templateCount }} 条模板</span>
+            </button>
+          </div>
+        </section>
 
-        <button class="secondary-btn" type="button" @click="loadItems">查询</button>
+        <section v-if="selectedIndustryCode" class="guide-section">
+          <div class="section-head">
+            <h3>选择业务场景</h3>
+            <p>细分业务会影响关键词的业务边界和问题表达。</p>
+          </div>
+          <div class="option-grid compact">
+            <button
+              v-for="sub in subIndustryOptions"
+              :key="sub.subIndustryCode"
+              type="button"
+              :class="{ selected: selectedSubIndustryCode === sub.subIndustryCode }"
+              @click="selectSubIndustry(sub.subIndustryCode)"
+            >
+              <strong>{{ sub.subIndustryName }}</strong>
+              <span>{{ sub.templateCount }} 条模板</span>
+            </button>
+          </div>
+        </section>
+
+        <section v-if="selectedSubIndustryCode" class="guide-section">
+          <div class="section-head">
+            <h3>选择目标客户</h3>
+            <p>目标客户不同，问题会更偏向老板、行政、HR、采购或实际使用者。</p>
+          </div>
+          <div class="audience-list">
+            <button
+              v-for="audience in audienceOptions"
+              :key="audience"
+              type="button"
+              :class="{ selected: selectedTargetAudience === audience }"
+              @click="selectAudience(audience)"
+            >
+              {{ audience }}
+            </button>
+          </div>
+        </section>
+
+        <section v-if="selectedTargetAudience" class="guide-section">
+          <div class="section-head split">
+            <div>
+              <h3>选择推荐关键词与问题</h3>
+              <p>建议优先保留 P1 项和“可见度诊断问题”，后续可在我的库中继续编辑。</p>
+            </div>
+            <div class="template-tools">
+              <button class="ghost-btn" type="button" @click="selectAllTemplates">全选</button>
+              <button class="ghost-btn" type="button" @click="clearTemplateSelection">清空</button>
+            </div>
+          </div>
+
+          <div v-if="templateLoading" class="empty">正在加载行业模板...</div>
+
+          <div v-else-if="templates.length === 0" class="empty">
+            当前行业场景暂无模板，请更换目标客户或联系平台维护模板库。
+          </div>
+
+          <div v-else class="template-groups">
+            <div
+              v-for="group in groupedTemplates"
+              :key="group.key"
+              class="template-group"
+            >
+              <div class="template-group-title">
+                <strong>{{ group.title }}</strong>
+                <span>{{ group.items.length }} 条</span>
+              </div>
+
+              <label
+                v-for="tpl in group.items"
+                :key="tpl.id"
+                class="template-row"
+                :class="{ checked: selectedTemplateIds.includes(tpl.id) }"
+              >
+                <input
+                  type="checkbox"
+                  :checked="selectedTemplateIds.includes(tpl.id)"
+                  @change="toggleTemplate(tpl.id)"
+                />
+                <div>
+                  <h4>{{ tpl.text }}</h4>
+                  <p>
+                    {{ itemTypeLabel(tpl.itemType) }}
+                    · {{ keywordTypeLabel(tpl.keywordType || undefined) }}
+                    <template v-if="tpl.questionType"> · {{ questionTypeLabel(tpl.questionType) }}</template>
+                    · P{{ tpl.priority || 3 }}
+                  </p>
+                  <div class="usage-tags">
+                    <span v-if="tpl.useForGeneration">内容生成</span>
+                    <span v-if="tpl.useForDiagnosis">可见度诊断</span>
+                    <span v-if="tpl.useForRecheck">回测</span>
+                    <span v-if="tpl.expectBrandMention">期望品牌出现</span>
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="selectedTargetAudience" class="guide-confirm">
+          <div>
+            <strong>即将导入 {{ selectedTemplateIds.length }} 条资产</strong>
+            <p>
+              导入后会复制到当前租户的“我的关键词与问题库”，并自动跳过重复项。
+            </p>
+          </div>
+          <button
+            class="primary-btn"
+            type="button"
+            :disabled="importingTemplates || selectedTemplateIds.length === 0"
+            @click="handleImportTemplates"
+          >
+            {{ importingTemplates ? '导入中...' : `导入 ${selectedTemplateIds.length} 条到我的库` }}
+          </button>
+        </section>
       </div>
 
-      <div v-if="loading" class="empty">加载中...</div>
+      <template v-else>
+        <div class="filters">
+          <input v-model="filters.keyword" placeholder="搜索关键词、问题或主题簇" @keyup.enter="loadItems" />
 
-      <div v-else-if="items.length === 0" class="empty">
-        暂无关键词或问题。点击“新增问题 / 关键词”，先录入一批核心问题。
-      </div>
+          <select v-model="filters.itemType" @change="loadItems">
+            <option value="">全部类型</option>
+            <option value="keyword">关键词</option>
+            <option value="question">用户问题</option>
+          </select>
 
-      <div v-else class="item-grid">
-        <article v-for="item in items" :key="item.id" class="question-item">
-          <div class="item-top">
-            <span class="pill">{{ itemTypeLabel(item.itemType) }}</span>
-            <span class="pill soft">{{ keywordTypeLabel(item.keywordType) }}</span>
-            <span class="priority">P{{ item.priority }}</span>
+          <select v-model="filters.keywordType" @change="loadItems">
+            <option value="">全部词类</option>
+            <option value="core">核心词</option>
+            <option value="long_tail">长尾词</option>
+            <option value="brand">品牌词</option>
+            <option value="product">产品词</option>
+            <option value="industry">行业词</option>
+            <option value="question">问题词</option>
+          </select>
+
+          <select v-model="filters.status" @change="loadItems">
+            <option value="">全部状态</option>
+            <option value="active">启用</option>
+            <option value="inactive">停用</option>
+          </select>
+
+          <button class="secondary-btn" type="button" @click="loadItems">查询</button>
+        </div>
+
+        <div v-if="loading" class="empty">加载中...</div>
+
+        <div v-else-if="items.length === 0" class="empty empty-guide">
+          <h3>还没有关键词与问题资产</h3>
+          <p>从行业模板库快速构建第一批 GEO 问题资产，也可以手动新增。</p>
+          <div>
+            <button class="primary-btn" type="button" @click="openTemplateGuide">从行业模板开始</button>
+            <button class="secondary-btn" type="button" @click="openCreateDialog">手动新增</button>
           </div>
+        </div>
 
-          <h3>{{ item.text }}</h3>
+        <div v-else class="item-grid">
+          <article v-for="item in items" :key="item.id" class="question-item">
+            <div class="item-top">
+              <span class="pill">{{ itemTypeLabel(item.itemType) }}</span>
+              <span class="pill soft">{{ keywordTypeLabel(item.keywordType) }}</span>
+              <span class="priority">P{{ item.priority }}</span>
+            </div>
 
-          <div class="item-info">
-            <span>意图：{{ item.intent || '-' }}</span>
-            <span>主题簇：{{ item.clusterName || '-' }}</span>
-            <span>场景：{{ item.scenario || '-' }}</span>
-          </div>
+            <h3>{{ item.text }}</h3>
 
-          <div class="metrics">
-            <span>搜索量 {{ item.searchVolume || 0 }}</span>
-            <span>竞争度 {{ formatNumber(item.competition) }}</span>
-            <span>趋势 {{ formatTrend(item.trend) }}</span>
-          </div>
+            <div class="item-info">
+              <span>意图：{{ item.intent || '-' }}</span>
+              <span>主题簇：{{ item.clusterName || '-' }}</span>
+              <span>场景：{{ item.scenario || '-' }}</span>
+            </div>
 
-          <div class="item-actions">
-            <button class="link-btn" type="button" @click="openEditDialog(item)">编辑</button>
-            <button class="link-btn danger" type="button" @click="handleDelete(item)">删除</button>
-          </div>
-        </article>
-      </div>
+            <div class="metrics">
+              <span>搜索量 {{ item.searchVolume || 0 }}</span>
+              <span>竞争度 {{ formatNumber(item.competition) }}</span>
+              <span>趋势 {{ formatTrend(item.trend) }}</span>
+            </div>
+
+            <div class="item-actions">
+              <button class="link-btn" type="button" @click="openEditDialog(item)">编辑</button>
+              <button class="link-btn danger" type="button" @click="handleDelete(item)">删除</button>
+            </div>
+          </article>
+        </div>
+      </template>
     </section>
 
     <div v-if="showDialog" class="dialog-mask" @click.self="closeDialog">
@@ -239,16 +423,24 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   createKeywordQuestionItem,
   deleteKeywordQuestionItem,
+  dismissKeywordOnboarding,
+  getKeywordOnboarding,
   getKeywordQuestionItems,
   getKeywordQuestionSummary,
+  getKeywordTemplateIndustries,
+  getKeywordTemplates,
+  importKeywordTemplates,
   updateKeywordQuestionItem,
+  type KeywordOnboardingState,
   type KeywordQuestionItem,
   type KeywordQuestionItemRequest,
-  type KeywordQuestionSummary
+  type KeywordQuestionSummary,
+  type KeywordQuestionTemplate,
+  type KeywordTemplateIndustry
 } from '@/api/knowledge'
 
 const emptySummary: KeywordQuestionSummary = {
@@ -268,6 +460,20 @@ const saving = ref(false)
 const showDialog = ref(false)
 const editingItem = ref<KeywordQuestionItem | null>(null)
 const errorText = ref('')
+
+const onboardingState = ref<KeywordOnboardingState | null>(null)
+const industries = ref<KeywordTemplateIndustry[]>([])
+const templates = ref<KeywordQuestionTemplate[]>([])
+const templatePanelOpen = ref(false)
+const templateLoading = ref(false)
+const importingTemplates = ref(false)
+const onboardingSaving = ref(false)
+const templateError = ref('')
+const templateNotice = ref('')
+const selectedIndustryCode = ref('')
+const selectedSubIndustryCode = ref('')
+const selectedTargetAudience = ref('')
+const selectedTemplateIds = ref<string[]>([])
 
 const filters = reactive({
   keyword: '',
@@ -296,7 +502,7 @@ onMounted(() => {
 })
 
 async function loadAll() {
-  await Promise.all([loadSummary(), loadItems()])
+  await Promise.all([loadSummary(), loadItems(), loadOnboarding(), loadTemplateIndustries()])
 }
 
 async function loadSummary() {
@@ -322,6 +528,248 @@ async function loadItems() {
     loading.value = false
   }
 }
+
+
+const showTemplatePanel = computed(() => {
+  if (templatePanelOpen.value) return true
+  return Boolean(onboardingState.value?.shouldShowGuide) && items.value.length === 0 && !loading.value
+})
+
+const industryOptions = computed(() => {
+  const map = new Map<string, { industryCode: string; industryName: string; subCount: number; templateCount: number }>()
+  for (const row of industries.value) {
+    const current = map.get(row.industryCode)
+    const count = Number(row.templateCount || 0)
+    if (current) {
+      current.subCount += 1
+      current.templateCount += count
+    } else {
+      map.set(row.industryCode, {
+        industryCode: row.industryCode,
+        industryName: row.industryName,
+        subCount: 1,
+        templateCount: count
+      })
+    }
+  }
+  return Array.from(map.values())
+})
+
+const subIndustryOptions = computed(() => {
+  const map = new Map<string, { subIndustryCode: string; subIndustryName: string; templateCount: number }>()
+  for (const row of industries.value.filter(item => item.industryCode === selectedIndustryCode.value)) {
+    const current = map.get(row.subIndustryCode)
+    const count = Number(row.templateCount || 0)
+    if (current) {
+      current.templateCount += count
+    } else {
+      map.set(row.subIndustryCode, {
+        subIndustryCode: row.subIndustryCode,
+        subIndustryName: row.subIndustryName,
+        templateCount: count
+      })
+    }
+  }
+  return Array.from(map.values())
+})
+
+const audienceOptions = computed(() => {
+  const set = new Set<string>()
+  for (const row of industries.value) {
+    if (
+      row.industryCode === selectedIndustryCode.value &&
+      row.subIndustryCode === selectedSubIndustryCode.value &&
+      row.targetAudience
+    ) {
+      set.add(row.targetAudience)
+    }
+  }
+  return Array.from(set)
+})
+
+const groupedTemplates = computed(() => {
+  const groups: Record<string, { key: string; title: string; items: KeywordQuestionTemplate[] }> = {}
+
+  for (const tpl of templates.value) {
+    const key = tpl.itemType === 'keyword' ? `keyword:${tpl.keywordType || 'other'}` : `question:${tpl.questionType || 'other'}`
+    if (!groups[key]) {
+      groups[key] = {
+        key,
+        title: templateGroupTitle(tpl),
+        items: []
+      }
+    }
+    groups[key].items.push(tpl)
+  }
+
+  return Object.values(groups)
+})
+
+async function loadOnboarding() {
+  try {
+    onboardingState.value = await getKeywordOnboarding()
+  } catch {
+    onboardingState.value = null
+  }
+}
+
+async function loadTemplateIndustries() {
+  try {
+    industries.value = await getKeywordTemplateIndustries()
+  } catch {
+    industries.value = []
+  }
+}
+
+function openTemplateGuide() {
+  templatePanelOpen.value = true
+  templateNotice.value = ''
+  templateError.value = ''
+  if (industries.value.length === 0) {
+    loadTemplateIndustries()
+  }
+}
+
+function closeTemplateGuide() {
+  templatePanelOpen.value = false
+  templateNotice.value = ''
+  templateError.value = ''
+}
+
+async function handleDismissGuide() {
+  onboardingSaving.value = true
+  templateError.value = ''
+  try {
+    onboardingState.value = await dismissKeywordOnboarding()
+    templatePanelOpen.value = false
+  } catch (error: any) {
+    templateError.value = error?.message || '暂时无法关闭引导'
+  } finally {
+    onboardingSaving.value = false
+  }
+}
+
+function selectIndustry(code: string) {
+  selectedIndustryCode.value = code
+  selectedSubIndustryCode.value = ''
+  selectedTargetAudience.value = ''
+  templates.value = []
+  selectedTemplateIds.value = []
+  templateNotice.value = ''
+  templateError.value = ''
+}
+
+function selectSubIndustry(code: string) {
+  selectedSubIndustryCode.value = code
+  selectedTargetAudience.value = ''
+  templates.value = []
+  selectedTemplateIds.value = []
+  templateNotice.value = ''
+  templateError.value = ''
+}
+
+async function selectAudience(audience: string) {
+  selectedTargetAudience.value = audience
+  selectedTemplateIds.value = []
+  templateNotice.value = ''
+  await loadTemplates()
+}
+
+async function loadTemplates() {
+  if (!selectedIndustryCode.value || !selectedSubIndustryCode.value || !selectedTargetAudience.value) {
+    templates.value = []
+    return
+  }
+
+  templateLoading.value = true
+  templateError.value = ''
+
+  try {
+    templates.value = await getKeywordTemplates({
+      industryCode: selectedIndustryCode.value,
+      subIndustryCode: selectedSubIndustryCode.value,
+      targetAudience: selectedTargetAudience.value
+    })
+    selectedTemplateIds.value = templates.value
+      .filter(item => item.priority === 1 || item.useForDiagnosis)
+      .map(item => item.id)
+  } catch (error: any) {
+    templates.value = []
+    templateError.value = error?.message || '加载行业模板失败'
+  } finally {
+    templateLoading.value = false
+  }
+}
+
+function toggleTemplate(id: string) {
+  if (selectedTemplateIds.value.includes(id)) {
+    selectedTemplateIds.value = selectedTemplateIds.value.filter(item => item !== id)
+  } else {
+    selectedTemplateIds.value = [...selectedTemplateIds.value, id]
+  }
+}
+
+function selectAllTemplates() {
+  selectedTemplateIds.value = templates.value.map(item => item.id)
+}
+
+function clearTemplateSelection() {
+  selectedTemplateIds.value = []
+}
+
+async function handleImportTemplates() {
+  if (selectedTemplateIds.value.length === 0) {
+    templateError.value = '请至少选择一条关键词或问题'
+    return
+  }
+
+  importingTemplates.value = true
+  templateError.value = ''
+  templateNotice.value = ''
+
+  try {
+    const result = await importKeywordTemplates({
+      industryCode: selectedIndustryCode.value,
+      subIndustryCode: selectedSubIndustryCode.value,
+      targetAudience: selectedTargetAudience.value,
+      templateIds: selectedTemplateIds.value,
+      useForGeneration: true,
+      useForDiagnosis: true,
+      useForRecheck: true
+    })
+
+    templateNotice.value = `已导入 ${result.importedCount} 条，自动跳过 ${result.skippedDuplicateCount} 条重复资产。`
+    templatePanelOpen.value = false
+    selectedTemplateIds.value = []
+    templates.value = []
+    await loadAll()
+  } catch (error: any) {
+    templateError.value = error?.message || '导入失败'
+  } finally {
+    importingTemplates.value = false
+  }
+}
+
+function templateGroupTitle(tpl: KeywordQuestionTemplate) {
+  if (tpl.itemType === 'keyword') {
+    return keywordTypeLabel(tpl.keywordType || undefined)
+  }
+  return questionTypeLabel(tpl.questionType || undefined)
+}
+
+function questionTypeLabel(value?: string | null) {
+  const map: Record<string, string> = {
+    brand_awareness: '品牌认知问题',
+    recommendation: '行业推荐问题',
+    solution: '需求解决问题',
+    pain_point: '痛点问题',
+    comparison: '对比问题',
+    decision: '采购决策问题',
+    faq: 'FAQ 问题'
+  }
+  return map[value || ''] || value || '用户问题'
+}
+
 
 function filterByCluster(cluster: string) {
   filters.keyword = filters.keyword === cluster ? '' : cluster
@@ -742,6 +1190,266 @@ label span {
   font-weight: 800;
 }
 
+
+.template-guide {
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  padding: 22px;
+}
+
+.guide-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px;
+  border-radius: 18px;
+  background: #111827;
+  color: #ffffff;
+}
+
+.guide-hero p {
+  margin-top: 10px;
+  max-width: 860px;
+  color: #d1d5db;
+  line-height: 1.75;
+}
+
+.guide-hero .eyebrow {
+  color: #c7d2fe;
+}
+
+.guide-hero-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.guide-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.guide-steps span {
+  padding: 9px 12px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.guide-steps span.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.guide-section {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  background: #ffffff;
+}
+
+.section-head {
+  margin-bottom: 14px;
+}
+
+.section-head.split {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.section-head h3 {
+  font-size: 18px;
+}
+
+.section-head p {
+  margin-top: 6px;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.option-grid.compact {
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+}
+
+.option-grid button,
+.audience-list button {
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #f8fafc;
+  padding: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option-grid button strong {
+  display: block;
+  color: #0f172a;
+  font-size: 15px;
+}
+
+.option-grid button span {
+  display: block;
+  margin-top: 7px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.option-grid button.selected,
+.audience-list button.selected {
+  border-color: #111827;
+  background: #eef2ff;
+}
+
+.audience-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.audience-list button {
+  width: auto;
+  font-weight: 800;
+  color: #334155;
+}
+
+.template-tools {
+  display: flex;
+  gap: 10px;
+}
+
+.template-groups {
+  display: grid;
+  gap: 14px;
+}
+
+.template-group {
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.template-group-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.template-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  padding: 14px;
+  border-top: 1px solid #eef2f7;
+  cursor: pointer;
+}
+
+.template-row.checked {
+  background: #f8fafc;
+}
+
+.template-row input {
+  width: auto;
+  margin-top: 4px;
+}
+
+.template-row h4 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.template-row p {
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.usage-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.usage-tags span {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.guide-confirm {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: center;
+  margin-top: 18px;
+  padding: 18px;
+  border-radius: 18px;
+  background: #fefce8;
+  border: 1px solid #fde68a;
+}
+
+.guide-confirm p {
+  margin-top: 6px;
+  color: #854d0e;
+  line-height: 1.6;
+}
+
+.guide-error,
+.guide-notice {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-weight: 800;
+}
+
+.guide-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.guide-notice {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.empty-guide h3 {
+  margin-bottom: 8px;
+  font-size: 18px;
+}
+
+.empty-guide p {
+  margin-bottom: 16px;
+  color: #64748b;
+}
+
+.empty-guide div {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
 @media (max-width: 1100px) {
   .hero-card,
   .card-head {
@@ -751,8 +1459,16 @@ label span {
   .stats-grid,
   .filters,
   .item-grid,
-  .form-grid {
+  .form-grid,
+  .option-grid,
+  .option-grid.compact {
     grid-template-columns: 1fr;
+  }
+
+  .guide-hero,
+  .guide-confirm,
+  .section-head.split {
+    flex-direction: column;
   }
 }
 </style>

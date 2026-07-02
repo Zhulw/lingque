@@ -131,4 +131,51 @@ public class KnowledgeBaseController {
         knowledgeBaseService.deleteKeywordItem(id);
         return ApiResponse.ok();
     }
+
+    @GetMapping("/keyword-templates/industries")
+    public ApiResponse<List<KeywordTemplateIndustryResponse>> listKeywordTemplateIndustries() {
+        return ApiResponse.ok(knowledgeBaseService.listKeywordTemplateIndustries());
+    }
+
+    @GetMapping("/keyword-templates")
+    public ApiResponse<List<KeywordQuestionTemplateResponse>> listKeywordTemplates(
+            @RequestParam(required = false) String industryCode,
+            @RequestParam(required = false) String subIndustryCode,
+            @RequestParam(required = false) String targetAudience,
+            @RequestParam(required = false) String itemType,
+            @RequestParam(required = false) String keywordType,
+            @RequestParam(required = false) String questionType,
+            @RequestParam(required = false) String keyword
+    ) {
+        return ApiResponse.ok(knowledgeBaseService.listKeywordTemplates(
+                industryCode,
+                subIndustryCode,
+                targetAudience,
+                itemType,
+                keywordType,
+                questionType,
+                keyword
+        ));
+    }
+
+    @GetMapping("/keywords/onboarding")
+    public ApiResponse<KeywordOnboardingStateResponse> keywordOnboarding(
+            @RequestParam(required = false) String brandProfileId
+    ) {
+        return ApiResponse.ok(knowledgeBaseService.keywordOnboarding(brandProfileId));
+    }
+
+    @PostMapping("/keywords/onboarding/dismiss")
+    public ApiResponse<KeywordOnboardingStateResponse> dismissKeywordOnboarding(
+            @RequestParam(required = false) String brandProfileId
+    ) {
+        return ApiResponse.ok(knowledgeBaseService.dismissKeywordOnboarding(brandProfileId));
+    }
+
+    @PostMapping("/keywords/import-from-templates")
+    public ApiResponse<KeywordTemplateImportResponse> importKeywordTemplates(
+            @RequestBody KeywordTemplateImportRequest request
+    ) {
+        return ApiResponse.ok(knowledgeBaseService.importKeywordTemplates(request));
+    }
 }
