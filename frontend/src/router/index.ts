@@ -138,7 +138,7 @@ const routes: RouteRecordRaw[] = [
         alias: '/wallet',
         name: 'Wallet',
         component: () => import('@/views/Wallet.vue'),
-        meta: { title: '套餐与额度' }
+        meta: { title: '套餐与额度', roles: ['TENANT_ADMIN'] }
       },
       {
         path: 'site',
@@ -152,7 +152,7 @@ const routes: RouteRecordRaw[] = [
         alias: '/members',
         name: 'Members',
         component: () => import('@/views/Members.vue'),
-        meta: { title: '成员权限' }
+        meta: { title: '成员权限', roles: ['TENANT_ADMIN'] }
       }
     ]
   },
@@ -161,6 +161,25 @@ const routes: RouteRecordRaw[] = [
     redirect: '/'
   }
 ]
+
+type UserRole = 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_MEMBER' | 'UNKNOWN'
+
+function normalizeRole(role?: string): UserRole {
+  const value = String(role || '').trim().toUpperCase().replace(/-/g, '_')
+
+  if (value === 'PLATFORM_ADMIN') return 'PLATFORM_ADMIN'
+  if (value === 'TENANT_ADMIN' || value === 'CLIENT' || value === 'ADMIN') return 'TENANT_ADMIN'
+  if (value === 'TENANT_MEMBER' || value === 'MEMBER') return 'TENANT_MEMBER'
+
+  return 'UNKNOWN'
+}
+
+function getRequiredRoles(to: any): UserRole[] {
+  return to.matched.flatMap((record: any) => {
+    const roles = record.meta?.roles
+    return Array.isArray(roles) ? roles : []
+  })
+}
 
 const router = createRouter({
   history: createWebHistory(),
@@ -185,6 +204,16 @@ router.beforeEach((to, _from, next) => {
       }
     })
     return
+  }
+
+  const requiredRoles = getRequiredRoles(to)
+  if (hasLoginState && requiredRoles.length > 0) {
+    const currentRole = normalizeRole((user as any)?.role)
+
+    if (!requiredRoles.includes(currentRole)) {
+      next('/workspace/dashboard')
+      return
+    }
   }
 
   next()
