@@ -52,6 +52,42 @@ public final class KnowledgeDtos {
     ) {
     }
 
+
+    public record BrandKnowledgeAssetResponse(
+            String id,
+            String tenantId,
+            String brandProfileId,
+            String knowledgeItemId,
+            String fileId,
+            String assetType,
+            String assetRole,
+            String title,
+            String description,
+            Integer sortOrder,
+            String fileName,
+            String originalName,
+            String fileUrl,
+            Long fileSize,
+            String fileType,
+            String mimeType,
+            String storageType,
+            String createdAt,
+            String updatedAt
+    ) {
+    }
+
+    public record BrandKnowledgeAssetRequest(
+            String brandProfileId,
+            String knowledgeItemId,
+            String fileId,
+            String assetType,
+            String assetRole,
+            String title,
+            String description,
+            Integer sortOrder
+    ) {
+    }
+
     public record KeywordQuestionItemResponse(
             String id,
             String tenantId,

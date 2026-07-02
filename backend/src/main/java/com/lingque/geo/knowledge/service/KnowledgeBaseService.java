@@ -215,6 +215,199 @@ public class KnowledgeBaseService {
         return rows.get(0);
     }
 
+
+    public List<BrandKnowledgeAssetResponse> listBrandAssets(String brandProfileIdText, String knowledgeItemIdText, String assetType) {
+        Long tenantId = requireTenantId();
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    a.id, a.tenant_id, a.brand_profile_id, a.knowledge_item_id, a.file_id,
+                    a.asset_type, a.asset_role, a.title, a.description, a.sort_order,
+                    f.file_name, f.original_name, f.file_url, f.file_size, f.file_type, f.mime_type, f.storage_type,
+                    a.created_at, a.updated_at
+                FROM brand_knowledge_asset a
+                JOIN file_record f ON f.id = a.file_id AND f.tenant_id = a.tenant_id AND f.deleted = 0
+                WHERE a.tenant_id = ? AND a.deleted = 0
+                """);
+
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+
+        Long brandProfileId = parseNullableLong(brandProfileIdText);
+        if (brandProfileId != null) {
+            sql.append(" AND a.brand_profile_id = ?");
+            params.add(brandProfileId);
+        }
+
+        Long knowledgeItemId = parseNullableLong(knowledgeItemIdText);
+        if (knowledgeItemId != null) {
+            sql.append(" AND a.knowledge_item_id = ?");
+            params.add(knowledgeItemId);
+        }
+
+        if (StringUtils.hasText(assetType)) {
+            sql.append(" AND a.asset_type = ?");
+            params.add(assetType.trim());
+        }
+
+        sql.append(" ORDER BY a.sort_order ASC, a.updated_at DESC LIMIT 200");
+
+        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> new BrandKnowledgeAssetResponse(
+                String.valueOf(rs.getLong("id")),
+                String.valueOf(rs.getLong("tenant_id")),
+                rs.getObject("brand_profile_id") == null ? null : String.valueOf(rs.getLong("brand_profile_id")),
+                rs.getObject("knowledge_item_id") == null ? null : String.valueOf(rs.getLong("knowledge_item_id")),
+                String.valueOf(rs.getLong("file_id")),
+                rs.getString("asset_type"),
+                rs.getString("asset_role"),
+                rs.getString("title"),
+                rs.getString("description"),
+                rs.getInt("sort_order"),
+                rs.getString("file_name"),
+                rs.getString("original_name"),
+                rs.getString("file_url"),
+                rs.getLong("file_size"),
+                rs.getString("file_type"),
+                rs.getString("mime_type"),
+                rs.getString("storage_type"),
+                String.valueOf(rs.getObject("created_at")),
+                String.valueOf(rs.getObject("updated_at"))
+        ), params.toArray());
+    }
+
+    public BrandKnowledgeAssetResponse createBrandAsset(BrandKnowledgeAssetRequest request) {
+        Long tenantId = requireTenantId();
+        Long userId = UserContext.getUserId();
+
+        Long fileId = parseRequiredLong(request.fileId(), "文件ID格式不正确");
+        validateFileForTenant(tenantId, fileId);
+
+        Long brandProfileId = parseNullableLong(request.brandProfileId());
+        if (brandProfileId != null) {
+            validateBrandProfileForTenant(tenantId, brandProfileId);
+        }
+
+        Long knowledgeItemId = parseNullableLong(request.knowledgeItemId());
+        if (knowledgeItemId != null) {
+            validateKnowledgeItemForTenant(tenantId, knowledgeItemId);
+        }
+
+        Long id = IdWorker.getId();
+
+        jdbcTemplate.update("""
+                INSERT INTO brand_knowledge_asset (
+                    id, tenant_id, brand_profile_id, knowledge_item_id, file_id,
+                    asset_type, asset_role, title, description, sort_order,
+                    deleted, created_by, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NOW(), NOW())
+                """,
+                id,
+                tenantId,
+                brandProfileId,
+                knowledgeItemId,
+                fileId,
+                normalize(request.assetType(), "document"),
+                normalize(request.assetRole(), "source_material"),
+                request.title(),
+                request.description(),
+                request.sortOrder() != null ? request.sortOrder() : 0,
+                userId
+        );
+
+        return getBrandAsset(String.valueOf(id));
+    }
+
+    public void deleteBrandAsset(String idText) {
+        Long tenantId = requireTenantId();
+        Long id = parseRequiredLong(idText, "资料资产ID格式不正确");
+
+        jdbcTemplate.update("""
+                UPDATE brand_knowledge_asset
+                SET deleted = 1, updated_at = NOW()
+                WHERE id = ? AND tenant_id = ? AND deleted = 0
+                """, id, tenantId);
+    }
+
+    private BrandKnowledgeAssetResponse getBrandAsset(String idText) {
+        Long tenantId = requireTenantId();
+        Long id = parseRequiredLong(idText, "资料资产ID格式不正确");
+
+        List<BrandKnowledgeAssetResponse> rows = jdbcTemplate.query("""
+                SELECT
+                    a.id, a.tenant_id, a.brand_profile_id, a.knowledge_item_id, a.file_id,
+                    a.asset_type, a.asset_role, a.title, a.description, a.sort_order,
+                    f.file_name, f.original_name, f.file_url, f.file_size, f.file_type, f.mime_type, f.storage_type,
+                    a.created_at, a.updated_at
+                FROM brand_knowledge_asset a
+                JOIN file_record f ON f.id = a.file_id AND f.tenant_id = a.tenant_id AND f.deleted = 0
+                WHERE a.id = ? AND a.tenant_id = ? AND a.deleted = 0
+                """, (rs, rowNum) -> new BrandKnowledgeAssetResponse(
+                String.valueOf(rs.getLong("id")),
+                String.valueOf(rs.getLong("tenant_id")),
+                rs.getObject("brand_profile_id") == null ? null : String.valueOf(rs.getLong("brand_profile_id")),
+                rs.getObject("knowledge_item_id") == null ? null : String.valueOf(rs.getLong("knowledge_item_id")),
+                String.valueOf(rs.getLong("file_id")),
+                rs.getString("asset_type"),
+                rs.getString("asset_role"),
+                rs.getString("title"),
+                rs.getString("description"),
+                rs.getInt("sort_order"),
+                rs.getString("file_name"),
+                rs.getString("original_name"),
+                rs.getString("file_url"),
+                rs.getLong("file_size"),
+                rs.getString("file_type"),
+                rs.getString("mime_type"),
+                rs.getString("storage_type"),
+                String.valueOf(rs.getObject("created_at")),
+                String.valueOf(rs.getObject("updated_at"))
+        ), id, tenantId);
+
+        if (rows.isEmpty()) {
+            throw new BizException("资料资产不存在");
+        }
+
+        return rows.get(0);
+    }
+
+    private void validateFileForTenant(Long tenantId, Long fileId) {
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM file_record
+                WHERE id = ? AND tenant_id = ? AND deleted = 0
+                """, Long.class, fileId, tenantId);
+
+        if (count == null || count == 0) {
+            throw new BizException("文件不存在");
+        }
+    }
+
+    private void validateBrandProfileForTenant(Long tenantId, Long brandProfileId) {
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM brand_profile
+                WHERE id = ? AND tenant_id = ? AND deleted = 0
+                """, Long.class, brandProfileId, tenantId);
+
+        if (count == null || count == 0) {
+            throw new BizException("品牌档案不存在");
+        }
+    }
+
+    private void validateKnowledgeItemForTenant(Long tenantId, Long knowledgeItemId) {
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM brand_knowledge_item
+                WHERE id = ? AND tenant_id = ? AND deleted = 0
+                """, Long.class, knowledgeItemId, tenantId);
+
+        if (count == null || count == 0) {
+            throw new BizException("知识项不存在");
+        }
+    }
+
+
     public KeywordQuestionSummaryResponse keywordSummary() {
         Long tenantId = requireTenantId();
 

@@ -1,4 +1,4 @@
-import request from './request'
+import request, { type ApiResponse } from './request'
 
 function unwrap<T>(response: any): T {
   return response?.data?.data ?? response?.data ?? response
@@ -14,6 +14,40 @@ export interface BrandKnowledgeSummary {
   termCount: string
   completeness: number
   categoryCounts: Record<string, string>
+}
+
+
+export interface BrandKnowledgeAsset {
+  id: string
+  tenantId: string
+  brandProfileId?: string
+  knowledgeItemId?: string
+  fileId: string
+  assetType: string
+  assetRole: string
+  title?: string
+  description?: string
+  sortOrder?: number
+  fileName: string
+  originalName: string
+  fileUrl: string
+  fileSize: number
+  fileType: string
+  mimeType: string
+  storageType: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BrandKnowledgeAssetRequest {
+  brandProfileId?: string
+  knowledgeItemId?: string
+  fileId: string
+  assetType?: string
+  assetRole?: string
+  title?: string
+  description?: string
+  sortOrder?: number
 }
 
 export interface BrandKnowledgeItem {
@@ -42,6 +76,25 @@ export interface BrandKnowledgeItemRequest {
   confidenceScore?: number
   status: string
   sortOrder?: number
+}
+
+
+export async function getBrandKnowledgeAssets(params?: {
+  brandProfileId?: string
+  knowledgeItemId?: string
+  assetType?: string
+}): Promise<BrandKnowledgeAsset[]> {
+  const response = await request.get<ApiResponse<BrandKnowledgeAsset[]>>('/knowledge/brand/assets', { params })
+  return response.data.data
+}
+
+export async function createBrandKnowledgeAsset(data: BrandKnowledgeAssetRequest): Promise<BrandKnowledgeAsset> {
+  const response = await request.post<ApiResponse<BrandKnowledgeAsset>>('/knowledge/brand/assets', data)
+  return response.data.data
+}
+
+export async function deleteBrandKnowledgeAsset(id: string): Promise<void> {
+  await request.delete<ApiResponse<void>>(`/knowledge/brand/assets/${id}`)
 }
 
 export async function getBrandKnowledgeSummary(): Promise<BrandKnowledgeSummary> {

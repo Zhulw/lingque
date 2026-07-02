@@ -7,7 +7,16 @@
         <p>沉淀企业事实、产品服务、客户案例、资质背书和 FAQ，作为 AI 创文、可见度诊断和官网知识站的可信信源。</p>
       </div>
       <div class="hero-actions">
-        <button class="secondary-btn" type="button">上传资料</button>
+        <input
+          ref="assetInputRef"
+          class="hidden-file-input"
+          type="file"
+          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv"
+          @change="handleAssetFileChange"
+        />
+        <button class="secondary-btn" type="button" :disabled="assetUploading" @click="assetInputRef?.click()">
+          {{ assetUploading ? '上传中...' : '上传资料' }}
+        </button>
         <button class="primary-btn" type="button" @click="openCreateDialog">新增知识项</button>
       </div>
     </section>
@@ -58,6 +67,38 @@
         <strong>{{ item.count }}</strong>
         <small>{{ item.desc }}</small>
       </button>
+    </section>
+
+
+    <section class="asset-card">
+      <div class="card-head">
+        <div>
+          <h2>资料资产</h2>
+          <p>上传品牌手册、产品资料、案例截图、资质证明等多模态材料。当前只做存储和绑定，后续再做解析。</p>
+        </div>
+        <button class="ghost-btn" type="button" @click="loadAssets">刷新</button>
+      </div>
+
+      <div v-if="assetError" class="error-text">{{ assetError }}</div>
+      <div v-if="assetLoading" class="empty">资料加载中...</div>
+
+      <div v-else-if="assets.length === 0" class="empty">
+        暂无资料资产。点击右上角“上传资料”，先上传品牌手册、产品图或资质证明。
+      </div>
+
+      <div v-else class="asset-list">
+        <article v-for="asset in assets" :key="asset.id" class="asset-item">
+          <div class="asset-icon">{{ assetIcon(asset) }}</div>
+          <div class="asset-info">
+            <strong>{{ asset.title || asset.originalName || asset.fileName }}</strong>
+            <span>{{ assetTypeLabel(asset.assetType) }} · {{ formatFileSize(asset.fileSize) }} · {{ asset.storageType }}</span>
+          </div>
+          <div class="asset-actions">
+            <a class="link-btn" :href="asset.fileUrl" target="_blank" rel="noreferrer">打开</a>
+            <button class="link-btn danger" type="button" @click="handleDeleteAsset(asset)">删除</button>
+          </div>
+        </article>
+      </div>
     </section>
 
     <section class="knowledge-card">
@@ -285,11 +326,15 @@ import {
 } from '@/api/brand'
 import { getFileObjectUrl, uploadFile } from '@/api/file'
 import {
+  createBrandKnowledgeAsset,
   createBrandKnowledgeItem,
+  deleteBrandKnowledgeAsset,
   deleteBrandKnowledgeItem,
+  getBrandKnowledgeAssets,
   getBrandKnowledgeItems,
   getBrandKnowledgeSummary,
   updateBrandKnowledgeItem,
+  type BrandKnowledgeAsset,
   type BrandKnowledgeItem,
   type BrandKnowledgeItemRequest,
   type BrandKnowledgeSummary
@@ -318,7 +363,12 @@ const emptySummary: BrandKnowledgeSummary = {
 
 const summary = ref<BrandKnowledgeSummary>({ ...emptySummary })
 const items = ref<BrandKnowledgeItem[]>([])
+const assets = ref<BrandKnowledgeAsset[]>([])
 const loading = ref(false)
+const assetLoading = ref(false)
+const assetUploading = ref(false)
+const assetError = ref('')
+const assetInputRef = ref<HTMLInputElement | null>(null)
 const saving = ref(false)
 const showDialog = ref(false)
 const editingItem = ref<BrandKnowledgeItem | null>(null)
@@ -393,7 +443,8 @@ onUnmounted(() => {
 })
 
 async function loadAll() {
-  await Promise.all([loadProfile(), loadSummary(), loadItems()])
+  await loadProfile()
+  await Promise.all([loadAssets(), loadSummary(), loadItems()])
 }
 
 async function loadProfile() {
@@ -456,6 +507,82 @@ async function handleProfileLogoChange(event: Event) {
     profileLogoUploading.value = false
     input.value = ''
   }
+}
+
+async function loadAssets() {
+  assetLoading.value = true
+  assetError.value = ''
+
+  try {
+    assets.value = await getBrandKnowledgeAssets({
+      brandProfileId: currentProfile.value?.id ? String(currentProfile.value.id) : undefined
+    })
+  } catch (error: any) {
+    assets.value = []
+    assetError.value = error?.message || '资料资产加载失败'
+  } finally {
+    assetLoading.value = false
+  }
+}
+
+async function handleAssetFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  assetUploading.value = true
+  assetError.value = ''
+
+  try {
+    const uploaded = await uploadFile(file)
+    const fileType = uploaded.fileType?.toLowerCase() || ''
+    const assetType = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fileType) ? 'image' : 'document'
+
+    await createBrandKnowledgeAsset({
+      brandProfileId: currentProfile.value?.id ? String(currentProfile.value.id) : undefined,
+      fileId: String(uploaded.id),
+      assetType,
+      assetRole: 'source_material',
+      title: uploaded.originalName || uploaded.fileName,
+      sortOrder: 0
+    })
+
+    await loadAssets()
+  } catch (error: any) {
+    assetError.value = error?.message || '资料上传失败'
+  } finally {
+    assetUploading.value = false
+    input.value = ''
+  }
+}
+
+async function handleDeleteAsset(asset: BrandKnowledgeAsset) {
+  if (!confirm(`确定删除资料「${asset.title || asset.originalName || asset.fileName}」吗？`)) return
+  await deleteBrandKnowledgeAsset(asset.id)
+  await loadAssets()
+}
+
+function assetIcon(asset: BrandKnowledgeAsset) {
+  if (asset.assetType === 'image') return 'IMG'
+  const type = asset.fileType?.toUpperCase() || 'FILE'
+  return type.slice(0, 4)
+}
+
+function assetTypeLabel(value: string) {
+  const map: Record<string, string> = {
+    image: '图片资料',
+    document: '文档资料',
+    proof: '证明材料',
+    case: '案例资料',
+    product: '产品资料'
+  }
+  return map[value] || value || '资料'
+}
+
+function formatFileSize(size?: number) {
+  if (!size) return '0 KB'
+  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`
+  return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
 async function loadSummary() {
@@ -1065,6 +1192,70 @@ label span {
 
 .brand-profile-card {
   overflow: hidden;
+}
+
+
+.asset-card {
+  margin: 20px 0;
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+}
+
+.asset-list {
+  display: grid;
+  gap: 12px;
+}
+
+.asset-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #f8fafc;
+}
+
+.asset-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #ecfdf5;
+  color: #047857;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.asset-info {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.asset-info strong {
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-info span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.asset-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 </style>

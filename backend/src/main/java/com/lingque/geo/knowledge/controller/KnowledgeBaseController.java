@@ -49,6 +49,27 @@ public class KnowledgeBaseController {
         return ApiResponse.ok();
     }
 
+
+    @GetMapping("/brand/assets")
+    public ApiResponse<List<BrandKnowledgeAssetResponse>> listBrandAssets(
+            @RequestParam(required = false) String brandProfileId,
+            @RequestParam(required = false) String knowledgeItemId,
+            @RequestParam(required = false) String assetType
+    ) {
+        return ApiResponse.ok(knowledgeBaseService.listBrandAssets(brandProfileId, knowledgeItemId, assetType));
+    }
+
+    @PostMapping("/brand/assets")
+    public ApiResponse<BrandKnowledgeAssetResponse> createBrandAsset(@RequestBody BrandKnowledgeAssetRequest request) {
+        return ApiResponse.ok(knowledgeBaseService.createBrandAsset(request));
+    }
+
+    @DeleteMapping("/brand/assets/{id}")
+    public ApiResponse<Void> deleteBrandAsset(@PathVariable String id) {
+        knowledgeBaseService.deleteBrandAsset(id);
+        return ApiResponse.ok();
+    }
+
     @GetMapping("/keywords/summary")
     public ApiResponse<KeywordQuestionSummaryResponse> keywordSummary() {
         return ApiResponse.ok(knowledgeBaseService.keywordSummary());
