@@ -6,6 +6,8 @@ public record BrandProfileCreateRequest(
     @NotBlank(message = "品牌名称不能为空")
     String brandName,
     String companyName,
+    Long logoFileId,
+    String logoUrl,
     String website,
     String industry,
     String mainProducts,

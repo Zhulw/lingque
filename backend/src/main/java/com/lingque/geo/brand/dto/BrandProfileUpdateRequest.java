@@ -3,6 +3,8 @@ package com.lingque.geo.brand.dto;
 public record BrandProfileUpdateRequest(
     String brandName,
     String companyName,
+    Long logoFileId,
+    String logoUrl,
     String website,
     String industry,
     String mainProducts,

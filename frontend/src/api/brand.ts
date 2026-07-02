@@ -5,6 +5,8 @@ export interface BrandProfile {
   tenantId: number
   brandName: string
   companyName: string
+  logoFileId?: number
+  logoUrl?: string
   website: string
   industry: string
   mainProducts: string
@@ -21,6 +23,8 @@ export interface BrandProfile {
 export interface BrandCreateRequest {
   brandName: string
   companyName?: string
+  logoFileId?: number
+  logoUrl?: string
   website?: string
   industry?: string
   mainProducts?: string

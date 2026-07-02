@@ -81,6 +81,10 @@ function redirectToLogin() {
 // 响应拦截器 - 处理错误和 Token 失效
 request.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => {
+    if (response.config.responseType === 'blob') {
+      return response
+    }
+
     const { data } = response
     if (data.code !== 0) {
       return Promise.reject(new Error(data.message || '请求失败'))

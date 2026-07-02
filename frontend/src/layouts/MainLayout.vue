@@ -10,14 +10,13 @@
         <span>{{ sidebarCollapsed ? '›' : '‹' }}</span>
       </button>
       <router-link class="brand sidebar-brand" to="/workspace/dashboard">
-        <img class="brand-logo sidebar-logo" src="/lingque-official-logo-v4.png" alt="灵雀数据" />
-      </router-link>
+</router-link>
 
       <button class="project-switch" type="button">
-        <img class="project-logo" src="/lingque-official-logo-v4.png" alt="灵雀数据项目" />
+        <img class="project-logo" :src="currentProjectLogoSrc" alt="当前品牌项目" @error="handleProjectLogoError" />
         <span>
           <small>当前品牌项目</small>
-          <b>灵雀数据科技</b>
+          <b>{{ currentProjectName }}</b>
         </span>
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="m6 9 6 6 6-6"></path>
@@ -44,7 +43,7 @@
         </div>
       </nav>
 
-      <button class="sidebar-usage" type="button" @click="router.push('/workspace/wallet')">
+      <button v-if="isTenantAdmin" class="sidebar-usage" type="button" @click="router.push('/workspace/wallet')">
         <div>
           <span>本月算力</span>
           <b>68%</b>
@@ -68,8 +67,8 @@
         </button>
 
         <div v-if="showUserMenu" class="user-menu">
-          <button type="button" @click="router.push('/workspace/members')">成员权限</button>
-          <button type="button" @click="router.push('/workspace/wallet')">余额与订单</button>
+          <button v-if="isTenantAdmin" type="button" @click="router.push('/workspace/members')">成员权限</button>
+          <button v-if="isTenantAdmin" type="button" @click="router.push('/workspace/wallet')">余额与订单</button>
           <button type="button" @click="handleLogout">退出登录</button>
         </div>
       </div>
@@ -193,6 +192,9 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { getCurrentTenant, type CurrentTenant } from '@/api/tenant'
+import { getCurrentBrand, type BrandProfile } from '@/api/brand'
+import { getFileObjectUrl } from '@/api/file'
 import { search as searchApi, type SearchResponse } from '@/api/search'
 import {
   getNotifications,
@@ -215,11 +217,14 @@ type IconKey =
   | 'members'
   | 'wallet'
 
+type UserRole = 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_MEMBER' | 'UNKNOWN'
+
 interface NavItem {
   name: string
   path: string
   icon: IconKey
   badge?: string
+  roles?: UserRole[]
 }
 
 interface NavGroup {
@@ -230,6 +235,64 @@ interface NavGroup {
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+
+const currentTenant = ref<CurrentTenant | null>(null)
+const currentBrand = ref<BrandProfile | null>(null)
+const DEFAULT_PROJECT_LOGO = '/lingque-official-logo-v4.png'
+const currentProjectLogoObjectUrl = ref('')
+
+const currentProjectName = computed(() => {
+  return currentBrand.value?.brandName
+    || currentTenant.value?.shortName
+    || currentTenant.value?.name
+    || '当前品牌项目'
+})
+
+const currentProjectLogoSrc = computed(() => {
+  return currentProjectLogoObjectUrl.value || DEFAULT_PROJECT_LOGO
+})
+
+async function loadCurrentTenant() {
+  try {
+    currentTenant.value = await getCurrentTenant()
+  } catch {
+    currentTenant.value = null
+  }
+}
+
+async function loadCurrentBrand() {
+  try {
+    currentBrand.value = await getCurrentBrand()
+    await setCurrentProjectLogo(currentBrand.value?.logoUrl)
+  } catch {
+    currentBrand.value = null
+    clearCurrentProjectLogo()
+  }
+}
+
+function clearCurrentProjectLogo() {
+  if (currentProjectLogoObjectUrl.value && currentProjectLogoObjectUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(currentProjectLogoObjectUrl.value)
+  }
+  currentProjectLogoObjectUrl.value = ''
+}
+
+async function setCurrentProjectLogo(logoUrl?: string) {
+  clearCurrentProjectLogo()
+  if (!logoUrl) return
+
+  try {
+    currentProjectLogoObjectUrl.value = await getFileObjectUrl(logoUrl)
+  } catch {
+    currentProjectLogoObjectUrl.value = ''
+  }
+}
+
+function handleProjectLogoError(event: Event) {
+  const target = event.target as HTMLImageElement
+  target.src = DEFAULT_PROJECT_LOGO
+}
+
 
 const SIDEBAR_COLLAPSED_KEY = 'lingque_sidebar_collapsed'
 const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
@@ -306,7 +369,20 @@ function getIconPaths(icon: IconKey) {
   return iconPaths[icon] || iconPaths.dashboard
 }
 
-const navGroups: NavGroup[] = [
+function normalizeRole(role?: string): UserRole {
+  const value = String(role || '').trim().toUpperCase().replace(/-/g, '_')
+
+  if (value === 'PLATFORM_ADMIN') return 'PLATFORM_ADMIN'
+  if (value === 'TENANT_ADMIN' || value === 'CLIENT' || value === 'ADMIN') return 'TENANT_ADMIN'
+  if (value === 'TENANT_MEMBER' || value === 'MEMBER') return 'TENANT_MEMBER'
+
+  return 'UNKNOWN'
+}
+
+const currentRole = computed<UserRole>(() => normalizeRole(authStore.userRole))
+const isTenantAdmin = computed(() => currentRole.value === 'TENANT_ADMIN')
+
+const allNavGroups: NavGroup[] = [
   {
     label: '工作台',
     items: [
@@ -339,25 +415,36 @@ const navGroups: NavGroup[] = [
   {
     label: '系统管理',
     items: [
-      { name: '成员权限', path: '/workspace/members', icon: 'members' },
-      { name: '套餐与额度', path: '/workspace/wallet', icon: 'wallet' }
+      { name: '成员权限', path: '/workspace/members', icon: 'members', roles: ['TENANT_ADMIN'] },
+      { name: '套餐与额度', path: '/workspace/wallet', icon: 'wallet', roles: ['TENANT_ADMIN'] }
     ]
   }
 ]
 
+const navGroups = computed<NavGroup[]>(() => {
+  return allNavGroups
+    .map(group => ({
+      label: group.label,
+      items: group.items.filter(item => {
+        if (!item.roles || item.roles.length === 0) return true
+        return item.roles.includes(currentRole.value)
+      })
+    }))
+    .filter(group => group.items.length > 0)
+})
+
 const showUserMenu = ref(false)
 
 const displayName = computed(() => authStore.displayName || '灵雀管理员')
-const userRole = computed(() => authStore.userRole)
 const userRoleLabel = computed(() => {
-  const roleMap: Record<string, string> = {
-    'platform-admin': '平台管理员',
-    client: '客户企业管理员',
-    agent: '代理端账号',
-    'media-operator': '媒体运营',
-    finance: '财务人员'
+  const roleMap: Record<UserRole, string> = {
+    PLATFORM_ADMIN: '平台管理员',
+    TENANT_ADMIN: '租户管理员',
+    TENANT_MEMBER: '普通成员',
+    UNKNOWN: '企业成员'
   }
-  return roleMap[userRole.value] || '企业管理员'
+
+  return roleMap[currentRole.value]
 })
 const userAvatar = computed(() => displayName.value.slice(0, 2).toUpperCase())
 
@@ -374,13 +461,18 @@ const unreadCount = ref(0)
 let notificationCheckTimer: ReturnType<typeof setInterval> | null = null
 
 onMounted(async () => {
-  await loadUnreadCount()
+  await Promise.allSettled([
+    loadUnreadCount(),
+    loadCurrentTenant(),
+    loadCurrentBrand()
+  ])
   notificationCheckTimer = setInterval(loadUnreadCount, 60000)
 })
 
 onUnmounted(() => {
   if (notificationCheckTimer) clearInterval(notificationCheckTimer)
   if (searchTimer) clearTimeout(searchTimer)
+  clearCurrentProjectLogo()
 })
 
 function normalizePath(path: string) {

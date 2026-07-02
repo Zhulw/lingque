@@ -14,6 +14,10 @@ public class BrandProfileEntity {
 
   public String companyName;
 
+  public Long logoFileId;
+
+  public String logoUrl;
+
   public String website;
 
   public String industry;
@@ -49,6 +53,10 @@ public class BrandProfileEntity {
   public void setBrandName(String brandName) { this.brandName = brandName; }
   public String getCompanyName() { return companyName; }
   public void setCompanyName(String companyName) { this.companyName = companyName; }
+  public Long getLogoFileId() { return logoFileId; }
+  public void setLogoFileId(Long logoFileId) { this.logoFileId = logoFileId; }
+  public String getLogoUrl() { return logoUrl; }
+  public void setLogoUrl(String logoUrl) { this.logoUrl = logoUrl; }
   public String getWebsite() { return website; }
   public void setWebsite(String website) { this.website = website; }
   public String getIndustry() { return industry; }

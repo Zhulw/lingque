@@ -12,6 +12,28 @@
       </div>
     </section>
 
+    <section class="brand-profile-card">
+      <div class="profile-main">
+        <div class="profile-logo">
+          <img v-if="profileLogoPreviewUrl" :src="profileLogoPreviewUrl" :alt="currentProfile?.brandName || '品牌Logo'" />
+          <span v-else>{{ profileAvatar }}</span>
+        </div>
+        <div>
+          <div class="eyebrow">BRAND PROFILE</div>
+          <h2>{{ currentProfile?.brandName || '尚未设置品牌档案' }}</h2>
+          <p>{{ currentProfile?.companyName || '请先完善品牌名称、公司主体、官网、行业和核心业务，作为后续 AI 创文和诊断的基础事实。' }}</p>
+          <div class="profile-tags">
+            <span v-if="currentProfile?.industry">{{ currentProfile.industry }}</span>
+            <span v-if="currentProfile?.website">{{ currentProfile.website }}</span>
+            <span v-if="currentProfile?.brandTone">{{ currentProfile.brandTone }}</span>
+          </div>
+        </div>
+      </div>
+      <button class="primary-btn" type="button" @click="openProfileDialog">
+        {{ currentProfile ? '编辑品牌档案' : '创建品牌档案' }}
+      </button>
+    </section>
+
     <section class="overview-grid">
       <div class="completeness-card">
         <div>
@@ -86,6 +108,96 @@
         </article>
       </div>
     </section>
+
+    <div v-if="showProfileDialog" class="dialog-mask" @click.self="closeProfileDialog">
+      <section class="dialog">
+        <div class="dialog-head">
+          <div>
+            <div class="eyebrow">BRAND PROFILE</div>
+            <h2>{{ currentProfile ? '编辑品牌档案' : '创建品牌档案' }}</h2>
+          </div>
+          <button class="ghost-btn" type="button" @click="closeProfileDialog">关闭</button>
+        </div>
+
+        <div class="logo-upload-row">
+          <div class="profile-logo large">
+            <img v-if="profileLogoPreviewUrl" :src="profileLogoPreviewUrl" :alt="profileForm.brandName || '品牌Logo'" />
+            <span v-else>{{ profileAvatar }}</span>
+          </div>
+          <div>
+            <input
+              ref="logoInputRef"
+              class="hidden-file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              @change="handleProfileLogoChange"
+            />
+            <button class="secondary-btn" type="button" :disabled="profileLogoUploading" @click="logoInputRef?.click()">
+              {{ profileLogoUploading ? '上传中...' : '上传Logo' }}
+            </button>
+            <p class="upload-tip">支持 JPG、PNG、WEBP、GIF，建议小于 5MB。文件暂存本地，后续可迁移 OSS。</p>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label>
+            <span>品牌名称</span>
+            <input v-model="profileForm.brandName" placeholder="例如：青禾餐饮" />
+          </label>
+          <label>
+            <span>公司主体</span>
+            <input v-model="profileForm.companyName" placeholder="例如：青禾智能餐饮科技有限公司" />
+          </label>
+          <label>
+            <span>官网地址</span>
+            <input v-model="profileForm.website" placeholder="https://www.example.com" />
+          </label>
+          <label>
+            <span>行业</span>
+            <input v-model="profileForm.industry" placeholder="例如：餐饮数字化 / 连锁餐饮" />
+          </label>
+        </div>
+
+        <label class="full-field">
+          <span>核心产品 / 服务</span>
+          <textarea v-model="profileForm.mainProducts" rows="4" placeholder="说明主要产品、服务和解决方案。" />
+        </label>
+
+        <label class="full-field">
+          <span>目标客户</span>
+          <textarea v-model="profileForm.targetCustomers" rows="3" placeholder="说明目标客户、使用场景和典型需求。" />
+        </label>
+
+        <label class="full-field">
+          <span>核心优势</span>
+          <textarea v-model="profileForm.coreAdvantages" rows="4" placeholder="说明品牌差异化优势、能力边界和可信事实。" />
+        </label>
+
+        <div class="form-grid">
+          <label>
+            <span>竞品</span>
+            <input v-model="profileForm.competitors" placeholder="多个竞品用逗号分隔" />
+          </label>
+          <label>
+            <span>品牌语气</span>
+            <input v-model="profileForm.brandTone" placeholder="例如：专业、可信、简洁" />
+          </label>
+        </div>
+
+        <label class="full-field">
+          <span>禁用词 / 风险表达</span>
+          <textarea v-model="profileForm.forbiddenWords" rows="3" placeholder="例如：绝对化承诺、虚假背书、无法证明的数据。" />
+        </label>
+
+        <div class="dialog-actions">
+          <button class="secondary-btn" type="button" @click="closeProfileDialog">取消</button>
+          <button class="primary-btn" type="button" :disabled="profileSaving" @click="handleSaveProfile">
+            {{ profileSaving ? '保存中...' : '保存品牌档案' }}
+          </button>
+          <span v-if="profileError" class="error-text">{{ profileError }}</span>
+        </div>
+      </section>
+    </div>
 
     <div v-if="showDialog" class="dialog-mask" @click.self="closeDialog">
       <section class="dialog">
@@ -164,7 +276,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import {
+  createBrand,
+  getCurrentBrand,
+  updateBrand,
+  type BrandProfile
+} from '@/api/brand'
+import { getFileObjectUrl, uploadFile } from '@/api/file'
 import {
   createBrandKnowledgeItem,
   deleteBrandKnowledgeItem,
@@ -205,6 +324,34 @@ const showDialog = ref(false)
 const editingItem = ref<BrandKnowledgeItem | null>(null)
 const errorText = ref('')
 
+const currentProfile = ref<BrandProfile | null>(null)
+const showProfileDialog = ref(false)
+const profileSaving = ref(false)
+const profileError = ref('')
+const profileLogoUploading = ref(false)
+const profileLogoPreviewUrl = ref('')
+const logoInputRef = ref<HTMLInputElement | null>(null)
+
+const profileForm = reactive({
+  brandName: '',
+  companyName: '',
+  logoFileId: undefined as number | undefined,
+  logoUrl: '',
+  website: '',
+  industry: '',
+  mainProducts: '',
+  targetCustomers: '',
+  coreAdvantages: '',
+  competitors: '',
+  brandTone: '',
+  forbiddenWords: ''
+})
+
+const profileAvatar = computed(() => {
+  const name = currentProfile.value?.brandName || currentProfile.value?.companyName || '品牌'
+  return name.slice(0, 2)
+})
+
 const filters = reactive({
   keyword: '',
   category: '',
@@ -241,8 +388,74 @@ onMounted(() => {
   loadAll()
 })
 
+onUnmounted(() => {
+  clearProfileLogoPreview()
+})
+
 async function loadAll() {
-  await Promise.all([loadSummary(), loadItems()])
+  await Promise.all([loadProfile(), loadSummary(), loadItems()])
+}
+
+async function loadProfile() {
+  try {
+    currentProfile.value = await getCurrentBrand()
+    await setProfileLogoPreview(currentProfile.value?.logoUrl)
+  } catch {
+    currentProfile.value = null
+    clearProfileLogoPreview()
+  }
+}
+
+function clearProfileLogoPreview() {
+  if (profileLogoPreviewUrl.value && profileLogoPreviewUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(profileLogoPreviewUrl.value)
+  }
+  profileLogoPreviewUrl.value = ''
+}
+
+async function setProfileLogoPreview(logoUrl?: string) {
+  clearProfileLogoPreview()
+  if (!logoUrl) return
+
+  try {
+    profileLogoPreviewUrl.value = await getFileObjectUrl(logoUrl)
+  } catch {
+    profileLogoPreviewUrl.value = ''
+  }
+}
+
+async function handleProfileLogoChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  if (!file.type.startsWith('image/')) {
+    profileError.value = '只能上传图片类型的Logo'
+    input.value = ''
+    return
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    profileError.value = 'Logo文件不能超过5MB'
+    input.value = ''
+    return
+  }
+
+  profileLogoUploading.value = true
+  profileError.value = ''
+
+  try {
+    const uploaded = await uploadFile(file)
+    profileForm.logoFileId = Number(uploaded.id)
+    profileForm.logoUrl = uploaded.fileUrl
+    clearProfileLogoPreview()
+    profileLogoPreviewUrl.value = URL.createObjectURL(file)
+  } catch (error: any) {
+    profileError.value = error?.message || 'Logo上传失败'
+  } finally {
+    profileLogoUploading.value = false
+    input.value = ''
+  }
 }
 
 async function loadSummary() {
@@ -271,6 +484,55 @@ async function loadItems() {
 function toggleCategory(category: string) {
   filters.category = filters.category === category ? '' : category
   loadItems()
+}
+
+function openProfileDialog() {
+  profileError.value = ''
+  Object.assign(profileForm, {
+    brandName: currentProfile.value?.brandName || '',
+    companyName: currentProfile.value?.companyName || '',
+    logoFileId: currentProfile.value?.logoFileId,
+    logoUrl: currentProfile.value?.logoUrl || '',
+    website: currentProfile.value?.website || '',
+    industry: currentProfile.value?.industry || '',
+    mainProducts: currentProfile.value?.mainProducts || '',
+    targetCustomers: currentProfile.value?.targetCustomers || '',
+    coreAdvantages: currentProfile.value?.coreAdvantages || '',
+    competitors: currentProfile.value?.competitors || '',
+    brandTone: currentProfile.value?.brandTone || '',
+    forbiddenWords: currentProfile.value?.forbiddenWords || ''
+  })
+  showProfileDialog.value = true
+}
+
+function closeProfileDialog() {
+  showProfileDialog.value = false
+  profileError.value = ''
+}
+
+async function handleSaveProfile() {
+  if (!profileForm.brandName.trim()) {
+    profileError.value = '品牌名称不能为空'
+    return
+  }
+
+  profileSaving.value = true
+  profileError.value = ''
+
+  try {
+    if (currentProfile.value?.id) {
+      currentProfile.value = await updateBrand((currentProfile.value as any).id, { ...profileForm })
+    } else {
+      currentProfile.value = await createBrand({ ...profileForm })
+    }
+    showProfileDialog.value = false
+    await setProfileLogoPreview(currentProfile.value?.logoUrl)
+    await loadSummary()
+  } catch (error: any) {
+    profileError.value = error?.message || '品牌档案保存失败'
+  } finally {
+    profileSaving.value = false
+  }
 }
 
 function openCreateDialog() {
@@ -686,4 +948,123 @@ label span {
     flex-direction: column;
   }
 }
+
+.brand-profile-card {
+  margin: 20px 0;
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+}
+
+.profile-main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.profile-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: #dffcf4;
+  color: #047867;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.brand-profile-card h2 {
+  margin: 4px 0 8px;
+  font-size: 22px;
+  color: #052e2b;
+}
+
+.brand-profile-card p {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.7;
+}
+
+.profile-tags {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.profile-tags span {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.profile-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.profile-logo span {
+  line-height: 1;
+}
+
+.profile-logo.large {
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+}
+
+.logo-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  margin-bottom: 18px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 18px;
+  background: #f8fafc;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+.upload-tip {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.profile-logo {
+  overflow: hidden;
+}
+
+.profile-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+}
+
+.profile-logo.large img {
+  object-fit: contain;
+}
+
+.brand-profile-card {
+  overflow: hidden;
+}
+
 </style>

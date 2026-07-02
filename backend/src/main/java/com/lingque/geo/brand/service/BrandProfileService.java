@@ -10,6 +10,7 @@ import com.lingque.geo.brand.mapper.BrandProfileMapper;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -17,18 +18,23 @@ import org.springframework.util.StringUtils;
 public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandProfileEntity> {
 
   private final TenantGuard tenantGuard;
+  private final JdbcTemplate jdbcTemplate;
 
-  public BrandProfileService(TenantGuard tenantGuard) {
+  public BrandProfileService(TenantGuard tenantGuard, JdbcTemplate jdbcTemplate) {
     this.tenantGuard = tenantGuard;
+    this.jdbcTemplate = jdbcTemplate;
   }
 
   public BrandProfileResponse create(BrandProfileCreateRequest request) {
     Long tenantId = tenantGuard.requireTenantId();
+    validateLogoFile(tenantId, request.logoFileId());
 
     BrandProfileEntity entity = new BrandProfileEntity();
     entity.tenantId = tenantId;
     entity.brandName = request.brandName();
     entity.companyName = request.companyName();
+    entity.logoFileId = request.logoFileId();
+    entity.logoUrl = request.logoUrl();
     entity.website = request.website();
     entity.industry = request.industry();
     entity.mainProducts = request.mainProducts();
@@ -93,10 +99,14 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
   }
 
   public BrandProfileResponse update(String id, BrandProfileUpdateRequest request) {
+    Long tenantId = tenantGuard.requireTenantId();
     BrandProfileEntity entity = loadForCurrentTenant(id);
+    validateLogoFile(tenantId, request.logoFileId());
 
     if (StringUtils.hasText(request.brandName())) entity.brandName = request.brandName();
     if (StringUtils.hasText(request.companyName())) entity.companyName = request.companyName();
+    if (request.logoFileId() != null) entity.logoFileId = request.logoFileId();
+    if (StringUtils.hasText(request.logoUrl())) entity.logoUrl = request.logoUrl();
     if (StringUtils.hasText(request.website())) entity.website = request.website();
     if (StringUtils.hasText(request.industry())) entity.industry = request.industry();
     if (StringUtils.hasText(request.mainProducts())) entity.mainProducts = request.mainProducts();
@@ -131,6 +141,23 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
     }
 
     return entity;
+  }
+
+  private void validateLogoFile(Long tenantId, Long logoFileId) {
+    if (logoFileId == null) return;
+
+    Long count = jdbcTemplate.queryForObject("""
+        SELECT COUNT(*)
+        FROM file_record
+        WHERE id = ?
+          AND tenant_id = ?
+          AND deleted = 0
+          AND lower(file_type) IN ('jpg', 'jpeg', 'png', 'webp', 'gif')
+        """, Long.class, logoFileId, tenantId);
+
+    if (count == null || count == 0) {
+      throw new BizException("品牌Logo文件不存在或类型不支持");
+    }
   }
 
   private Long parseId(String id) {
