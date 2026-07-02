@@ -103,6 +103,35 @@
             <span>{{ item.sourceName || sourceLabel(item.sourceType) }}</span>
             <span>可信度 {{ item.confidenceScore ?? 80 }}</span>
           </div>
+
+          <div class="item-evidence">
+            <button class="evidence-toggle" type="button" @click="toggleItemRelations(item)">
+              支撑资料 {{ itemRelationCount(item.id) }} 个
+              <span>{{ expandedRelationItemId === item.id ? '收起' : '查看' }}</span>
+            </button>
+
+            <div v-if="expandedRelationItemId === item.id" class="evidence-panel">
+              <div v-if="relationLoadingItemId === item.id" class="evidence-empty">支撑资料加载中...</div>
+
+              <div v-else-if="itemRelations(item.id).length === 0" class="evidence-empty">
+                暂无支撑资料，可在上方品牌素材库中选择资料并关联到该知识项。
+              </div>
+
+              <article v-else v-for="relation in itemRelations(item.id)" :key="relation.id" class="evidence-row">
+                <div class="evidence-file-icon">{{ (relation.fileType || relation.assetType || 'FILE').toUpperCase().slice(0, 4) }}</div>
+                <div class="evidence-main">
+                  <strong>{{ relation.assetTitle || relation.originalName || relation.fileName }}</strong>
+                  <span>{{ relation.assetType || '资料' }} · 证据强度 {{ relation.evidenceStrength }}/5</span>
+                  <p v-if="relation.remark">{{ relation.remark }}</p>
+                </div>
+                <div class="evidence-actions">
+                  <button class="link-btn" type="button" @click="openRelationFile(relation)">打开</button>
+                  <button class="link-btn danger" type="button" @click="removeItemRelation(item.id, relation.id)">解除</button>
+                </div>
+              </article>
+            </div>
+          </div>
+
           <div class="item-actions">
             <button class="link-btn" type="button" @click="openEditDialog(item)">编辑</button>
             <button class="link-btn danger" type="button" @click="handleDelete(item)">删除</button>
@@ -289,10 +318,13 @@ import {
 import { getFileObjectUrl, uploadFile } from '@/api/file'
 import {
   createBrandKnowledgeItem,
+  deleteAssetRelation,
   deleteBrandKnowledgeItem,
+  getItemRelations,
   getBrandKnowledgeItems,
   getBrandKnowledgeSummary,
   updateBrandKnowledgeItem,
+  type BrandKnowledgeAssetRelation,
   type BrandKnowledgeItem,
   type BrandKnowledgeItemRequest,
   type BrandKnowledgeSummary
@@ -322,6 +354,10 @@ const emptySummary: BrandKnowledgeSummary = {
 const summary = ref<BrandKnowledgeSummary>({ ...emptySummary })
 const items = ref<BrandKnowledgeItem[]>([])
 const loading = ref(false)
+const itemRelationMap = ref<Record<string, BrandKnowledgeAssetRelation[]>>({})
+const expandedRelationItemId = ref('')
+const relationLoadingItemId = ref('')
+const relationObjectUrls = ref<string[]>([])
 
 
 
@@ -402,6 +438,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearProfileLogoPreview()
+  relationObjectUrls.value.forEach(url => URL.revokeObjectURL(url))
+  relationObjectUrls.value = []
 })
 
 async function loadAll() {
@@ -486,11 +524,82 @@ async function loadItems() {
       category: filters.category || undefined,
       status: filters.status || undefined
     })
+    await loadItemRelationsForCurrentItems()
   } catch {
     items.value = []
+    itemRelationMap.value = {}
   } finally {
     loading.value = false
   }
+}
+
+async function loadItemRelationsForCurrentItems() {
+  if (items.value.length === 0) {
+    itemRelationMap.value = {}
+    return
+  }
+
+  const pairs = await Promise.all(items.value.map(async item => {
+    try {
+      return [item.id, await getItemRelations(item.id)] as const
+    } catch {
+      return [item.id, []] as const
+    }
+  }))
+
+  itemRelationMap.value = Object.fromEntries(pairs)
+}
+
+async function loadItemRelations(itemId: string) {
+  relationLoadingItemId.value = itemId
+
+  try {
+    itemRelationMap.value = {
+      ...itemRelationMap.value,
+      [itemId]: await getItemRelations(itemId)
+    }
+  } finally {
+    relationLoadingItemId.value = ''
+  }
+}
+
+async function toggleItemRelations(item: BrandKnowledgeItem) {
+  if (expandedRelationItemId.value === item.id) {
+    expandedRelationItemId.value = ''
+    return
+  }
+
+  expandedRelationItemId.value = item.id
+  await loadItemRelations(item.id)
+}
+
+function itemRelations(itemId: string) {
+  return itemRelationMap.value[itemId] || []
+}
+
+function itemRelationCount(itemId: string) {
+  return itemRelations(itemId).length
+}
+
+async function openRelationFile(relation: BrandKnowledgeAssetRelation) {
+  if (!relation.fileUrl) {
+    errorText.value = '文件地址不存在'
+    return
+  }
+
+  try {
+    const url = await getFileObjectUrl(relation.fileUrl)
+    relationObjectUrls.value.push(url)
+    window.open(url, '_blank', 'noopener,noreferrer')
+  } catch (error: any) {
+    errorText.value = error?.message || '文件打开失败'
+  }
+}
+
+async function removeItemRelation(itemId: string, relationId: string) {
+  if (!confirm('确定解除该知识项和资料的关联吗？')) return
+  await deleteAssetRelation(relationId)
+  await loadItemRelations(itemId)
 }
 
 function toggleCategory(category: string) {
@@ -1312,6 +1421,103 @@ label span {
   color: #b91c1c;
   border-color: #fecaca;
   background: #fff5f5;
+}
+
+
+.item-evidence {
+  margin-top: 12px;
+  border-top: 1px solid #eef2f7;
+  padding-top: 12px;
+}
+
+.evidence-toggle {
+  width: 100%;
+  border: 1px solid #dbe3ea;
+  background: #f8fafc;
+  color: #0f766e;
+  border-radius: 12px;
+  padding: 9px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.evidence-toggle span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.evidence-panel {
+  margin-top: 10px;
+  display: grid;
+  gap: 10px;
+}
+
+.evidence-empty {
+  padding: 12px;
+  background: #f8fafc;
+  border-radius: 12px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.evidence-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.evidence-file-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  color: #047857;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.evidence-main {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.evidence-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+.evidence-main span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.evidence-main p {
+  margin: 2px 0 0;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.evidence-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 
 </style>
