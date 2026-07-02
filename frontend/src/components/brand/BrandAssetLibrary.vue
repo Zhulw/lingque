@@ -1,0 +1,723 @@
+<template>
+  <section class="asset-library">
+    <div class="library-head">
+      <div>
+        <div class="eyebrow">BRAND ASSETS</div>
+        <h2>品牌素材库</h2>
+        <p>管理品牌手册、产品图、案例截图、资质证明等资料。当前只做上传、分类、展示和绑定，后续再做解析与召回。</p>
+      </div>
+
+      <div class="head-actions">
+        <input
+          ref="fileInputRef"
+          class="hidden-file-input"
+          type="file"
+          multiple
+          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv"
+          @change="handleUploadChange"
+        />
+
+        <button
+          v-if="selectedIds.length > 0"
+          class="btn danger"
+          type="button"
+          @click="handleBatchDelete"
+        >
+          删除已选 {{ selectedIds.length }} 项
+        </button>
+
+        <button class="btn secondary" type="button" @click="loadAssets">刷新</button>
+
+        <button class="btn primary" type="button" :disabled="uploading" @click="fileInputRef?.click()">
+          {{ uploading ? '上传中...' : '上传资料' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="library-toolbar">
+      <div class="tabs">
+        <button
+          v-for="tab in tabs"
+          :key="tab.value"
+          type="button"
+          :class="{ active: activeTab === tab.value }"
+          @click="switchTab(tab.value)"
+        >
+          {{ tab.label }}
+          <span>{{ tabCount(tab.value) }}</span>
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <input v-model="keyword" class="search-input" placeholder="搜索资料名称" />
+        <button class="view-btn" :class="{ active: viewMode === 'grid' }" type="button" @click="viewMode = 'grid'">网格</button>
+        <button class="view-btn" :class="{ active: viewMode === 'list' }" type="button" @click="viewMode = 'list'">列表</button>
+      </div>
+    </div>
+
+    <div class="select-bar">
+      <label>
+        <input type="checkbox" :checked="isAllCurrentPageSelected" @change="toggleSelectCurrentPage" />
+        <span>选择当前页</span>
+      </label>
+      <span>共 {{ filteredAssets.length }} 项</span>
+    </div>
+
+    <div v-if="errorText" class="error-text">{{ errorText }}</div>
+    <div v-if="loading" class="empty">资料加载中...</div>
+
+    <div v-else-if="pagedAssets.length === 0" class="empty">
+      暂无资料。点击“上传资料”，先上传品牌手册、产品图或资质证明。
+    </div>
+
+    <div v-else-if="viewMode === 'grid'" class="asset-grid">
+      <article
+        v-for="asset in pagedAssets"
+        :key="asset.id"
+        class="asset-card"
+        :class="{ selected: isSelected(asset.id) }"
+      >
+        <label class="asset-check">
+          <input type="checkbox" :checked="isSelected(asset.id)" @change="toggleSelection(asset.id)" />
+        </label>
+
+        <div class="asset-thumb" :class="{ image: isImage(asset) }">
+          <img
+            v-if="isImage(asset) && previewUrls[asset.id]"
+            :src="previewUrls[asset.id]"
+            :alt="asset.title || asset.originalName || asset.fileName"
+          />
+          <button v-else-if="isImage(asset)" type="button" @click="loadPreview(asset)">加载预览</button>
+          <span v-else>{{ fileBadge(asset) }}</span>
+        </div>
+
+        <div class="asset-meta">
+          <strong :title="asset.title || asset.originalName || asset.fileName">
+            {{ asset.title || asset.originalName || asset.fileName }}
+          </strong>
+          <span>{{ typeLabel(asset) }} · {{ formatSize(asset.fileSize) }}</span>
+        </div>
+
+        <div class="asset-actions">
+          <button type="button" @click="openAsset(asset)">打开</button>
+          <button class="danger-text" type="button" @click="deleteAsset(asset)">删除</button>
+        </div>
+      </article>
+    </div>
+
+    <div v-else class="asset-list">
+      <article
+        v-for="asset in pagedAssets"
+        :key="asset.id"
+        class="asset-row"
+        :class="{ selected: isSelected(asset.id) }"
+      >
+        <label>
+          <input type="checkbox" :checked="isSelected(asset.id)" @change="toggleSelection(asset.id)" />
+        </label>
+
+        <div class="file-icon">{{ fileBadge(asset) }}</div>
+
+        <div class="row-main">
+          <strong>{{ asset.title || asset.originalName || asset.fileName }}</strong>
+          <span>{{ typeLabel(asset) }} · {{ formatSize(asset.fileSize) }} · {{ asset.storageType }}</span>
+        </div>
+
+        <div class="row-actions">
+          <button type="button" @click="openAsset(asset)">打开</button>
+          <button class="danger-text" type="button" @click="deleteAsset(asset)">删除</button>
+        </div>
+      </article>
+    </div>
+
+    <div class="pager">
+      <span>第 {{ pageNo }} / {{ totalPages }} 页</span>
+      <div>
+        <button class="btn secondary" type="button" :disabled="pageNo <= 1" @click="pageNo -= 1">上一页</button>
+        <button class="btn secondary" type="button" :disabled="pageNo >= totalPages" @click="pageNo += 1">下一页</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+  createBrandKnowledgeAsset,
+  deleteBrandKnowledgeAsset,
+  getBrandKnowledgeAssets,
+  type BrandKnowledgeAsset
+} from '@/api/knowledge'
+import { getFileObjectUrl, uploadFile } from '@/api/file'
+
+const props = defineProps<{
+  brandProfileId?: string | number | null
+}>()
+
+const tabs = [
+  { value: 'all', label: '全部' },
+  { value: 'image', label: '图片' },
+  { value: 'document', label: '文档' },
+  { value: 'proof', label: '证明' },
+  { value: 'product', label: '产品' },
+  { value: 'case', label: '案例' }
+] as const
+
+type TabValue = typeof tabs[number]['value']
+type ViewMode = 'grid' | 'list'
+
+const assets = ref<BrandKnowledgeAsset[]>([])
+const loading = ref(false)
+const uploading = ref(false)
+const errorText = ref('')
+const keyword = ref('')
+const activeTab = ref<TabValue>('all')
+const viewMode = ref<ViewMode>('grid')
+const pageNo = ref(1)
+const pageSize = 24
+const selectedIds = ref<string[]>([])
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const objectUrls = ref<string[]>([])
+const previewUrls = ref<Record<string, string>>({})
+
+const filteredAssets = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+
+  return assets.value.filter(asset => {
+    const matchTab = activeTab.value === 'all'
+      || (activeTab.value === 'document' && !isImage(asset))
+      || asset.assetType === activeTab.value
+
+    const name = `${asset.title || ''} ${asset.originalName || ''} ${asset.fileName || ''}`.toLowerCase()
+    const matchKeyword = !q || name.includes(q)
+
+    return matchTab && matchKeyword
+  })
+})
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredAssets.value.length / pageSize)))
+
+const pagedAssets = computed(() => {
+  const start = (pageNo.value - 1) * pageSize
+  return filteredAssets.value.slice(start, start + pageSize)
+})
+
+const isAllCurrentPageSelected = computed(() => {
+  if (pagedAssets.value.length === 0) return false
+  return pagedAssets.value.every(asset => selectedIds.value.includes(asset.id))
+})
+
+onMounted(() => {
+  loadAssets()
+})
+
+onUnmounted(() => {
+  objectUrls.value.forEach(url => URL.revokeObjectURL(url))
+  Object.values(previewUrls.value).forEach(url => URL.revokeObjectURL(url))
+})
+
+watch(() => props.brandProfileId, () => {
+  selectedIds.value = []
+  pageNo.value = 1
+  loadAssets()
+})
+
+watch([activeTab, keyword], () => {
+  pageNo.value = 1
+  selectedIds.value = []
+})
+
+async function loadAssets() {
+  loading.value = true
+  errorText.value = ''
+
+  try {
+    assets.value = await getBrandKnowledgeAssets({
+      brandProfileId: props.brandProfileId ? String(props.brandProfileId) : undefined
+    })
+    selectedIds.value = selectedIds.value.filter(id => assets.value.some(asset => asset.id === id))
+  } catch (error: any) {
+    assets.value = []
+    selectedIds.value = []
+    errorText.value = error?.message || '资料加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleUploadChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  if (files.length === 0) return
+
+  if (files.length > 20) {
+    errorText.value = '单次最多上传 20 个文件'
+    input.value = ''
+    return
+  }
+
+  uploading.value = true
+  errorText.value = ''
+
+  let success = 0
+  const failed: string[] = []
+
+  try {
+    for (const file of files) {
+      try {
+        if (file.size > 20 * 1024 * 1024) {
+          failed.push(`${file.name}：超过20MB`)
+          continue
+        }
+
+        const uploaded = await uploadFile(file)
+        const assetType = isImageType(uploaded.fileType) ? 'image' : 'document'
+
+        await createBrandKnowledgeAsset({
+          brandProfileId: props.brandProfileId ? String(props.brandProfileId) : undefined,
+          fileId: String(uploaded.id),
+          assetType,
+          assetRole: 'source_material',
+          title: uploaded.originalName || uploaded.fileName,
+          sortOrder: 0
+        })
+
+        success += 1
+      } catch (error: any) {
+        failed.push(`${file.name}：${error?.message || '上传失败'}`)
+      }
+    }
+
+    await loadAssets()
+
+    if (failed.length > 0) {
+      errorText.value = `成功 ${success} 个，失败 ${failed.length} 个：${failed.join('；')}`
+    }
+  } finally {
+    uploading.value = false
+    input.value = ''
+  }
+}
+
+function switchTab(tab: TabValue) {
+  activeTab.value = tab
+}
+
+function tabCount(tab: TabValue) {
+  if (tab === 'all') return assets.value.length
+  if (tab === 'document') return assets.value.filter(asset => !isImage(asset)).length
+  return assets.value.filter(asset => asset.assetType === tab).length
+}
+
+function isImage(asset: BrandKnowledgeAsset) {
+  return asset.assetType === 'image' || isImageType(asset.fileType)
+}
+
+function isImageType(fileType?: string) {
+  return ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(String(fileType || '').toLowerCase())
+}
+
+function isSelected(id: string) {
+  return selectedIds.value.includes(id)
+}
+
+function toggleSelection(id: string) {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter(item => item !== id)
+  } else {
+    selectedIds.value = [...selectedIds.value, id]
+  }
+}
+
+function toggleSelectCurrentPage() {
+  if (isAllCurrentPageSelected.value) {
+    const current = new Set(pagedAssets.value.map(asset => asset.id))
+    selectedIds.value = selectedIds.value.filter(id => !current.has(id))
+    return
+  }
+
+  selectedIds.value = Array.from(new Set([
+    ...selectedIds.value,
+    ...pagedAssets.value.map(asset => asset.id)
+  ]))
+}
+
+async function loadPreview(asset: BrandKnowledgeAsset) {
+  if (previewUrls.value[asset.id]) return
+
+  try {
+    const url = await getFileObjectUrl(asset.fileUrl)
+    previewUrls.value = { ...previewUrls.value, [asset.id]: url }
+  } catch (error: any) {
+    errorText.value = error?.message || '图片预览加载失败'
+  }
+}
+
+async function openAsset(asset: BrandKnowledgeAsset) {
+  if (!asset.fileUrl) {
+    errorText.value = '文件地址不存在'
+    return
+  }
+
+  try {
+    const url = await getFileObjectUrl(asset.fileUrl)
+    objectUrls.value.push(url)
+    window.open(url, '_blank', 'noopener,noreferrer')
+  } catch (error: any) {
+    errorText.value = error?.message || '文件打开失败'
+  }
+}
+
+async function deleteAsset(asset: BrandKnowledgeAsset) {
+  if (!confirm(`确定删除资料「${asset.title || asset.originalName || asset.fileName}」吗？`)) return
+  await deleteBrandKnowledgeAsset(asset.id)
+  selectedIds.value = selectedIds.value.filter(id => id !== asset.id)
+  await loadAssets()
+}
+
+async function handleBatchDelete() {
+  if (selectedIds.value.length === 0) return
+  if (!confirm(`确定删除已选的 ${selectedIds.value.length} 个资料吗？`)) return
+
+  const ids = [...selectedIds.value]
+  for (const id of ids) {
+    await deleteBrandKnowledgeAsset(id)
+  }
+
+  selectedIds.value = []
+  await loadAssets()
+}
+
+function fileBadge(asset: BrandKnowledgeAsset) {
+  return String(asset.fileType || 'FILE').toUpperCase().slice(0, 4)
+}
+
+function typeLabel(asset: BrandKnowledgeAsset) {
+  if (isImage(asset)) return '图片资料'
+
+  const map: Record<string, string> = {
+    document: '文档资料',
+    proof: '证明材料',
+    product: '产品资料',
+    case: '案例资料'
+  }
+
+  return map[asset.assetType] || '资料'
+}
+
+function formatSize(size?: number) {
+  const n = Number(size || 0)
+  if (n <= 0) return '0 KB'
+  if (n < 1024 * 1024) return `${Math.ceil(n / 1024)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+</script>
+
+<style scoped>
+.asset-library {
+  margin: 20px 0;
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+}
+
+.library-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.library-head h2 {
+  margin: 4px 0 8px;
+  color: #052e2b;
+}
+
+.library-head p {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.7;
+}
+
+.head-actions,
+.toolbar-right,
+.pager div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+.btn {
+  border: 1px solid #dbe3ea;
+  border-radius: 12px;
+  padding: 9px 13px;
+  font-weight: 800;
+  cursor: pointer;
+  background: #ffffff;
+}
+
+.btn.primary {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.btn.secondary {
+  background: #f8fafc;
+  color: #334155;
+}
+
+.btn.danger {
+  background: #fff5f5;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.library-toolbar {
+  margin: 20px 0 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tabs button,
+.view-btn {
+  border: 1px solid #dbe3ea;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tabs button.active,
+.view-btn.active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.tabs span {
+  margin-left: 6px;
+  opacity: 0.8;
+}
+
+.search-input {
+  width: 220px;
+  border: 1px solid #dbe3ea;
+  border-radius: 12px;
+  padding: 9px 12px;
+  outline: none;
+}
+
+.select-bar {
+  display: flex;
+  justify-content: space-between;
+  color: #64748b;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.select-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.empty {
+  padding: 34px;
+  text-align: center;
+  color: #64748b;
+  background: #f8fafc;
+  border-radius: 16px;
+}
+
+.error-text {
+  margin: 10px 0;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 14px;
+}
+
+.asset-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+}
+
+.asset-card.selected,
+.asset-row.selected {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+}
+
+.asset-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.asset-thumb {
+  height: 132px;
+  background: #f1f5f9;
+  color: #0f766e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+}
+
+.asset-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.asset-thumb button {
+  border: 0;
+  background: #e0f2fe;
+  color: #0369a1;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.asset-meta {
+  padding: 12px;
+  display: grid;
+  gap: 5px;
+}
+
+.asset-meta strong,
+.row-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #0f172a;
+}
+
+.asset-meta span,
+.row-main span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.asset-actions,
+.row-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.asset-actions button,
+.row-actions button {
+  border: 0;
+  background: transparent;
+  color: #0f766e;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.danger-text {
+  color: #b91c1c !important;
+}
+
+.asset-list {
+  display: grid;
+  gap: 10px;
+}
+
+.asset-row {
+  display: grid;
+  grid-template-columns: 24px 48px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #f8fafc;
+}
+
+.file-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #ecfdf5;
+  color: #047857;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.row-main {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.row-actions {
+  padding: 0;
+}
+
+.pager {
+  margin-top: 18px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  color: #64748b;
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .library-head,
+  .library-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .head-actions,
+  .toolbar-right {
+    flex-wrap: wrap;
+  }
+
+  .search-input {
+    width: 100%;
+  }
+}
+</style>

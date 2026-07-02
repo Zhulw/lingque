@@ -7,17 +7,6 @@
         <p>沉淀企业事实、产品服务、客户案例、资质背书和 FAQ，作为 AI 创文、可见度诊断和官网知识站的可信信源。</p>
       </div>
       <div class="hero-actions">
-        <input
-          ref="assetInputRef"
-          class="hidden-file-input"
-          type="file"
-          multiple
-          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv"
-          @change="handleAssetFileChange"
-        />
-        <button class="secondary-btn" type="button" :disabled="assetUploading" @click="assetInputRef?.click()">
-          {{ assetUploading ? '上传中...' : '批量上传资料' }}
-        </button>
         <button class="primary-btn" type="button" @click="openCreateDialog">新增知识项</button>
       </div>
     </section>
@@ -71,36 +60,7 @@
     </section>
 
 
-    <section class="asset-card">
-      <div class="card-head">
-        <div>
-          <h2>资料资产</h2>
-          <p>上传品牌手册、产品资料、案例截图、资质证明等多模态材料。当前只做存储和绑定，后续再做解析。</p>
-        </div>
-        <button class="ghost-btn" type="button" @click="loadAssets">刷新</button>
-      </div>
-
-      <div v-if="assetError" class="error-text">{{ assetError }}</div>
-      <div v-if="assetLoading" class="empty">资料加载中...</div>
-
-      <div v-else-if="assets.length === 0" class="empty">
-        暂无资料资产。点击右上角“上传资料”，先上传品牌手册、产品图或资质证明。
-      </div>
-
-      <div v-else class="asset-list">
-        <article v-for="asset in assets" :key="asset.id" class="asset-item">
-          <div class="asset-icon">{{ assetIcon(asset) }}</div>
-          <div class="asset-info">
-            <strong>{{ asset.title || asset.originalName || asset.fileName }}</strong>
-            <span>{{ assetTypeLabel(asset.assetType) }} · {{ formatFileSize(asset.fileSize) }} · {{ asset.storageType }}</span>
-          </div>
-          <div class="asset-actions">
-            <button class="link-btn" type="button" @click="handleOpenAsset(asset)">打开</button>
-            <button class="link-btn danger" type="button" @click="handleDeleteAsset(asset)">删除</button>
-          </div>
-        </article>
-      </div>
-    </section>
+    <BrandAssetLibrary :brand-profile-id="currentProfile?.id" />
 
     <section class="knowledge-card">
       <div class="card-head">
@@ -319,6 +279,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import BrandAssetLibrary from '@/components/brand/BrandAssetLibrary.vue'
 import {
   createBrand,
   getCurrentBrand,
@@ -327,15 +288,11 @@ import {
 } from '@/api/brand'
 import { getFileObjectUrl, uploadFile } from '@/api/file'
 import {
-  createBrandKnowledgeAsset,
   createBrandKnowledgeItem,
-  deleteBrandKnowledgeAsset,
   deleteBrandKnowledgeItem,
-  getBrandKnowledgeAssets,
   getBrandKnowledgeItems,
   getBrandKnowledgeSummary,
   updateBrandKnowledgeItem,
-  type BrandKnowledgeAsset,
   type BrandKnowledgeItem,
   type BrandKnowledgeItemRequest,
   type BrandKnowledgeSummary
@@ -364,13 +321,10 @@ const emptySummary: BrandKnowledgeSummary = {
 
 const summary = ref<BrandKnowledgeSummary>({ ...emptySummary })
 const items = ref<BrandKnowledgeItem[]>([])
-const assets = ref<BrandKnowledgeAsset[]>([])
 const loading = ref(false)
-const assetLoading = ref(false)
-const assetUploading = ref(false)
-const assetError = ref('')
-const assetInputRef = ref<HTMLInputElement | null>(null)
-const assetObjectUrls = ref<string[]>([])
+
+
+
 const saving = ref(false)
 const showDialog = ref(false)
 const editingItem = ref<BrandKnowledgeItem | null>(null)
@@ -430,6 +384,12 @@ const categoryCards = computed(() => [
   { ...categoryOptions[5], count: summary.value.termCount }
 ])
 
+
+
+
+
+
+
 const completenessText = computed(() => {
   if (summary.value.completeness >= 80) return '知识库较完整，可支撑 AI 创文和诊断。'
   if (summary.value.completeness >= 50) return '知识库已具备基础能力，建议补充 FAQ、案例和资质。'
@@ -442,13 +402,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearProfileLogoPreview()
-  assetObjectUrls.value.forEach(url => URL.revokeObjectURL(url))
-  assetObjectUrls.value = []
 })
 
 async function loadAll() {
-  await loadProfile()
-  await Promise.all([loadAssets(), loadSummary(), loadItems()])
+  await Promise.all([loadProfile(), loadSummary(), loadItems()])
 }
 
 async function loadProfile() {
@@ -511,122 +468,6 @@ async function handleProfileLogoChange(event: Event) {
     profileLogoUploading.value = false
     input.value = ''
   }
-}
-
-async function loadAssets() {
-  assetLoading.value = true
-  assetError.value = ''
-
-  try {
-    assets.value = await getBrandKnowledgeAssets({
-      brandProfileId: currentProfile.value?.id ? String(currentProfile.value.id) : undefined
-    })
-  } catch (error: any) {
-    assets.value = []
-    assetError.value = error?.message || '资料资产加载失败'
-  } finally {
-    assetLoading.value = false
-  }
-}
-
-async function handleAssetFileChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = Array.from(input.files || [])
-  if (files.length === 0) return
-
-  const maxBatchCount = 20
-  if (files.length > maxBatchCount) {
-    assetError.value = `单次最多上传 ${maxBatchCount} 个文件`
-    input.value = ''
-    return
-  }
-
-  assetUploading.value = true
-  assetError.value = ''
-
-  let successCount = 0
-  const failedNames: string[] = []
-
-  try {
-    for (const file of files) {
-      try {
-        if (file.size > 20 * 1024 * 1024) {
-          failedNames.push(`${file.name}：超过20MB`)
-          continue
-        }
-
-        const uploaded = await uploadFile(file)
-        const fileType = uploaded.fileType?.toLowerCase() || ''
-        const assetType = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fileType) ? 'image' : 'document'
-
-        await createBrandKnowledgeAsset({
-          brandProfileId: currentProfile.value?.id ? String(currentProfile.value.id) : undefined,
-          fileId: String(uploaded.id),
-          assetType,
-          assetRole: 'source_material',
-          title: uploaded.originalName || uploaded.fileName,
-          sortOrder: 0
-        })
-
-        successCount += 1
-      } catch (error: any) {
-        failedNames.push(`${file.name}：${error?.message || '上传失败'}`)
-      }
-    }
-
-    await loadAssets()
-
-    if (failedNames.length > 0) {
-      assetError.value = `成功上传 ${successCount} 个，失败 ${failedNames.length} 个：${failedNames.join('；')}`
-    }
-  } finally {
-    assetUploading.value = false
-    input.value = ''
-  }
-}
-
-async function handleOpenAsset(asset: BrandKnowledgeAsset) {
-  if (!asset.fileUrl) {
-    assetError.value = '文件地址不存在'
-    return
-  }
-
-  try {
-    const objectUrl = await getFileObjectUrl(asset.fileUrl)
-    assetObjectUrls.value.push(objectUrl)
-    window.open(objectUrl, '_blank', 'noopener,noreferrer')
-  } catch (error: any) {
-    assetError.value = error?.message || '文件打开失败，请确认登录状态'
-  }
-}
-
-async function handleDeleteAsset(asset: BrandKnowledgeAsset) {
-  if (!confirm(`确定删除资料「${asset.title || asset.originalName || asset.fileName}」吗？`)) return
-  await deleteBrandKnowledgeAsset(asset.id)
-  await loadAssets()
-}
-
-function assetIcon(asset: BrandKnowledgeAsset) {
-  if (asset.assetType === 'image') return 'IMG'
-  const type = asset.fileType?.toUpperCase() || 'FILE'
-  return type.slice(0, 4)
-}
-
-function assetTypeLabel(value: string) {
-  const map: Record<string, string> = {
-    image: '图片资料',
-    document: '文档资料',
-    proof: '证明材料',
-    case: '案例资料',
-    product: '产品资料'
-  }
-  return map[value] || value || '资料'
-}
-
-function formatFileSize(size?: number) {
-  if (!size) return '0 KB'
-  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`
-  return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
 async function loadSummary() {
@@ -1300,6 +1141,177 @@ label span {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+
+
+.asset-head {
+  align-items: flex-start;
+}
+
+.asset-head-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.asset-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  margin: 18px 0;
+}
+
+.asset-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.asset-tabs button {
+  border: 1px solid #dbe3ea;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.asset-tabs button.active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.asset-tabs span {
+  margin-left: 6px;
+  opacity: 0.8;
+}
+
+.select-all {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #475569;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.asset-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.asset-image-card {
+  position: relative;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+}
+
+.asset-image-card.selected,
+.asset-row.selected {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+}
+
+.asset-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.image-preview {
+  height: 132px;
+  background: #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.image-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.image-preview button {
+  border: 0;
+  background: #e0f2fe;
+  color: #0369a1;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.asset-card-info {
+  padding: 12px;
+  display: grid;
+  gap: 5px;
+}
+
+.asset-card-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-card-info span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.asset-table {
+  display: grid;
+  gap: 10px;
+}
+
+.asset-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 46px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #f8fafc;
+}
+
+.asset-row .asset-check {
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.asset-pagination {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  margin-top: 18px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.asset-pagination div {
+  display: flex;
+  gap: 8px;
+}
+
+.danger-btn {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fff5f5;
 }
 
 </style>
