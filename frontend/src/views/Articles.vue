@@ -236,6 +236,56 @@
         <span v-for="tag in generationResult.tags" :key="tag">{{ tag }}</span>
       </div>
 
+      <section v-if="generationResult.knowledgeUsage" class="generation-explain">
+        <div class="explain-head">
+          <div>
+            <span class="eyebrow">GENERATION BASIS</span>
+            <h3>生成依据</h3>
+          </div>
+          <span
+            class="explain-status"
+            :class="{ active: generationResult.knowledgeUsage.knowledgeEnhanced }"
+          >
+            {{ generationResult.knowledgeUsage.knowledgeEnhanced ? '知识增强已启用' : '未启用知识增强' }}
+          </span>
+        </div>
+
+        <div class="explain-grid">
+          <article class="explain-card">
+            <span>召回知识项</span>
+            <strong>{{ generationResult.knowledgeUsage.contextKnowledgeCount ?? 0 }}</strong>
+            <small>来自统一知识上下文</small>
+          </article>
+          <article class="explain-card">
+            <span>支撑资料</span>
+            <strong>{{ generationResult.knowledgeUsage.evidenceCount ?? 0 }}</strong>
+            <small>资料与知识项证据关系</small>
+          </article>
+          <article class="explain-card">
+            <span>知识缺口</span>
+            <strong>{{ generationResult.knowledgeUsage.missingHintCount ?? 0 }}</strong>
+            <small>后续可补充资料</small>
+          </article>
+          <article class="explain-card">
+            <span>总知识输入</span>
+            <strong>{{ generationResult.knowledgeUsage.totalCount ?? 0 }}</strong>
+            <small>知识项 + 关键词问题</small>
+          </article>
+        </div>
+
+        <div class="explain-detail">
+          <span>品牌知识库 {{ generationResult.knowledgeUsage.brandKnowledgeCount ?? 0 }} 条</span>
+          <span>关键词问题库 {{ generationResult.knowledgeUsage.keywordQuestionCount ?? 0 }} 条</span>
+          <span v-if="generationResult.keywords?.length">
+            覆盖关键词：{{ generationResult.keywords.join(' / ') }}
+          </span>
+        </div>
+
+        <p v-if="(generationResult.knowledgeUsage.missingHintCount ?? 0) > 0" class="explain-warning">
+          当前文章已基于知识库生成，但仍存在知识缺口。建议后续补充品牌核心服务、优势、禁用词或案例资料，提高生成稳定性。
+        </p>
+      </section>
+
       <article class="markdown-preview">
         <pre>{{ generationResult.content }}</pre>
       </article>
@@ -388,6 +438,65 @@
               <span v-for="tag in currentArticle.tags" :key="tag">{{ tag }}</span>
             </div>
 
+            <div v-if="articleGenerationLoading" class="article-generation-loading">
+              生成依据加载中...
+            </div>
+
+            <section v-if="articleGenerationResult?.knowledgeUsage" class="generation-explain drawer-explain">
+              <div class="explain-head">
+                <div>
+                  <span class="eyebrow">GENERATION TRACE</span>
+                  <h3>生成依据</h3>
+                </div>
+                <span
+                  class="explain-status"
+                  :class="{ active: articleGenerationResult.knowledgeUsage.knowledgeEnhanced }"
+                >
+                  {{ articleGenerationResult.knowledgeUsage.knowledgeEnhanced ? '知识增强已启用' : '未启用知识增强' }}
+                </span>
+              </div>
+
+              <div class="explain-grid">
+                <article class="explain-card">
+                  <span>召回知识项</span>
+                  <strong>{{ articleGenerationResult.knowledgeUsage.contextKnowledgeCount ?? 0 }}</strong>
+                  <small>来自统一知识上下文</small>
+                </article>
+                <article class="explain-card">
+                  <span>支撑资料</span>
+                  <strong>{{ articleGenerationResult.knowledgeUsage.evidenceCount ?? 0 }}</strong>
+                  <small>资料与知识项证据关系</small>
+                </article>
+                <article class="explain-card">
+                  <span>知识缺口</span>
+                  <strong>{{ articleGenerationResult.knowledgeUsage.missingHintCount ?? 0 }}</strong>
+                  <small>后续可补充资料</small>
+                </article>
+                <article class="explain-card">
+                  <span>总知识输入</span>
+                  <strong>{{ articleGenerationResult.knowledgeUsage.totalCount ?? 0 }}</strong>
+                  <small>知识项 + 关键词问题</small>
+                </article>
+              </div>
+
+              <div class="quality-mini" v-if="articleGenerationResult.quality">
+                <span>总分 {{ articleGenerationResult.quality.overallScore ?? '-' }}</span>
+                <span>品牌一致性 {{ articleGenerationResult.quality.brandConsistencyScore ?? '-' }}</span>
+                <span>关键词覆盖 {{ articleGenerationResult.quality.keywordCoverageScore ?? '-' }}</span>
+                <span>结构完整性 {{ articleGenerationResult.quality.structureScore ?? '-' }}</span>
+                <span>GEO相关性 {{ articleGenerationResult.quality.geoRelevanceScore ?? '-' }}</span>
+                <span>风险控制 {{ articleGenerationResult.quality.riskScore ?? '-' }}</span>
+              </div>
+
+              <div class="explain-detail">
+                <span>品牌知识库 {{ articleGenerationResult.knowledgeUsage.brandKnowledgeCount ?? 0 }} 条</span>
+                <span>关键词问题库 {{ articleGenerationResult.knowledgeUsage.keywordQuestionCount ?? 0 }} 条</span>
+                <span v-if="articleGenerationResult.keywords?.length">
+                  覆盖关键词：{{ articleGenerationResult.keywords.join(' / ') }}
+                </span>
+              </div>
+            </section>
+
             <article class="article-content-preview">
               <pre>{{ currentArticle.content }}</pre>
             </article>
@@ -524,6 +633,8 @@ const articleSaveMessage = ref('')
 const articleSaveError = ref('')
 const drawerMode = ref<'view' | 'edit'>('view')
 const currentArticle = ref<ContentArticleDetail | null>(null)
+const articleGenerationResult = ref<ContentGenerationResponse | null>(null)
+const articleGenerationLoading = ref(false)
 
 const editor = reactive({
   id: '',
@@ -788,6 +899,24 @@ function fillEditor(article: ContentArticleDetail) {
   editor.status = article.status || 'DRAFT'
 }
 
+async function loadArticleGenerationInfo(article: ContentArticleDetail | null) {
+  articleGenerationResult.value = null
+
+  if (!article?.generationRecordId) {
+    return
+  }
+
+  articleGenerationLoading.value = true
+  try {
+    const task = await getContentGenerationTask(article.generationRecordId)
+    articleGenerationResult.value = task.result
+  } catch (error) {
+    console.warn('加载文章生成依据失败', error)
+  } finally {
+    articleGenerationLoading.value = false
+  }
+}
+
 async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
   articleDrawerVisible.value = true
   drawerMode.value = mode
@@ -799,6 +928,13 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
     const article = await getContentArticle(id)
     currentArticle.value = article
     fillEditor(article)
+
+    if (mode === 'view') {
+      await loadArticleGenerationInfo(article)
+    } else {
+      articleGenerationResult.value = null
+      articleGenerationLoading.value = false
+    }
   } catch (error: any) {
     articleSaveError.value = error?.message || '文章加载失败'
   } finally {
@@ -810,6 +946,8 @@ function closeArticleDrawer() {
   articleDrawerVisible.value = false
   articleSaveMessage.value = ''
   articleSaveError.value = ''
+  articleGenerationResult.value = null
+  articleGenerationLoading.value = false
 }
 
 function switchToEdit() {
@@ -1398,6 +1536,135 @@ th {
   }
 }
 
+
+
+/* ===== Article-level generation explanation ===== */
+.generation-explain {
+  margin: 20px 0;
+  padding: 18px;
+  border: 1px solid rgba(20, 83, 45, 0.12);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(240, 253, 244, 0.88), rgba(255, 255, 255, 0.96));
+}
+
+.drawer-explain {
+  margin-top: 18px;
+}
+
+.explain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.explain-head h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #153b2f;
+}
+
+.explain-status {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.explain-status.active {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.explain-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.explain-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.explain-card span {
+  display: block;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.explain-card strong {
+  display: block;
+  margin: 6px 0 4px;
+  font-size: 24px;
+  color: #14532d;
+}
+
+.explain-card small {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.explain-detail,
+.quality-mini {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.explain-detail span,
+.quality-mini span {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  color: #475569;
+  font-size: 12px;
+}
+
+.explain-warning {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.article-generation-loading {
+  margin: 16px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13px;
+}
+
+@media (max-width: 960px) {
+  .explain-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .explain-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .explain-grid {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* ===== Article drawer ===== */
 .drawer-mask {

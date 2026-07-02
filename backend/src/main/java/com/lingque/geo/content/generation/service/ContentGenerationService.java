@@ -25,6 +25,8 @@ import com.lingque.geo.content.generation.entity.ContentSourceSnapshotEntity;
 import com.lingque.geo.content.generation.mapper.AiGenerationRecordMapper;
 import com.lingque.geo.content.generation.mapper.ContentQualityCheckMapper;
 import com.lingque.geo.content.generation.mapper.ContentSourceSnapshotMapper;
+import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
+import com.lingque.geo.knowledge.service.KnowledgeContextService;
 import com.lingque.geo.visibility.dto.AiChatRequest;
 import com.lingque.geo.visibility.dto.AiChatResult;
 import com.lingque.geo.visibility.entity.VisibilityResponse;
@@ -48,6 +50,7 @@ public class ContentGenerationService {
     private final ContentQualityCheckMapper qualityCheckMapper;
     private final VisibilityResponseMapper visibilityResponseMapper;
     private final BrandProfileService brandProfileService;
+    private final KnowledgeContextService knowledgeContextService;
     private final ArticleMapper articleMapper;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -60,6 +63,7 @@ public class ContentGenerationService {
             ContentQualityCheckMapper qualityCheckMapper,
             VisibilityResponseMapper visibilityResponseMapper,
             BrandProfileService brandProfileService,
+            KnowledgeContextService knowledgeContextService,
             ArticleMapper articleMapper,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
@@ -71,6 +75,7 @@ public class ContentGenerationService {
         this.qualityCheckMapper = qualityCheckMapper;
         this.visibilityResponseMapper = visibilityResponseMapper;
         this.brandProfileService = brandProfileService;
+        this.knowledgeContextService = knowledgeContextService;
         this.articleMapper = articleMapper;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
@@ -158,6 +163,7 @@ public class ContentGenerationService {
         List<Map<String, Object>> brandKnowledgeItems = loadBrandKnowledgeItems(tenantId);
         List<Map<String, Object>> keywordQuestionItems = loadKeywordQuestionItems(tenantId);
         keywords = mergeTargetKeywords(keywords, keywordQuestionItems);
+        KnowledgeContextResponse knowledgeContext = loadKnowledgeContextSafe(request, keywords);
 
         Map<String, Object> context = buildContext(
                 request,
@@ -165,7 +171,8 @@ public class ContentGenerationService {
                 keywords,
                 visibilityRisk,
                 brandKnowledgeItems,
-                keywordQuestionItems
+                keywordQuestionItems,
+                knowledgeContext
         );
         String systemPrompt = buildSystemPrompt(scene, contentType);
         String userPrompt = buildUserPrompt(request, scene, contentType, context);
@@ -298,11 +305,25 @@ public class ContentGenerationService {
         List<?> brandKnowledge = context.get("brandKnowledgeItems") instanceof List<?> list ? list : List.of();
         List<?> keywordQuestions = context.get("keywordQuestionItems") instanceof List<?> list ? list : List.of();
 
+        Map<?, ?> knowledgeContext = context.get("knowledgeContext") instanceof Map<?, ?> map ? map : Map.of();
+        List<?> contextItems = knowledgeContext.get("knowledgeItems") instanceof List<?> list ? list : List.of();
+        List<?> missingHints = knowledgeContext.get("missingHints") instanceof List<?> list ? list : List.of();
+
+        int evidenceCount = 0;
+        for (Object obj : contextItems) {
+            if (obj instanceof Map<?, ?> item && item.get("evidences") instanceof List<?> evidences) {
+                evidenceCount += evidences.size();
+            }
+        }
+
         Map<String, Object> usage = new LinkedHashMap<>();
-        usage.put("knowledgeEnhanced", !brandKnowledge.isEmpty() || !keywordQuestions.isEmpty());
+        usage.put("knowledgeEnhanced", !contextItems.isEmpty() || !brandKnowledge.isEmpty() || !keywordQuestions.isEmpty());
+        usage.put("contextKnowledgeCount", contextItems.size());
+        usage.put("evidenceCount", evidenceCount);
+        usage.put("missingHintCount", missingHints.size());
         usage.put("brandKnowledgeCount", brandKnowledge.size());
         usage.put("keywordQuestionCount", keywordQuestions.size());
-        usage.put("totalCount", brandKnowledge.size() + keywordQuestions.size());
+        usage.put("totalCount", contextItems.size() + brandKnowledge.size() + keywordQuestions.size());
         return usage;
     }
 
@@ -1058,13 +1079,46 @@ public class ContentGenerationService {
         return new ArrayList<>(merged);
     }
 
+    private KnowledgeContextResponse loadKnowledgeContextSafe(ContentGenerationRequest request, List<String> keywords) {
+        try {
+            return knowledgeContextService.buildContext(
+                    "article_generation",
+                    contextKeywordForKnowledge(request, keywords),
+                    8
+            );
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private String contextKeywordForKnowledge(ContentGenerationRequest request, List<String> keywords) {
+        if (keywords != null) {
+            for (String keyword : keywords) {
+                if (StringUtils.hasText(keyword)) {
+                    return keyword.trim();
+                }
+            }
+        }
+
+        if (StringUtils.hasText(request.manualTopic())) {
+            return request.manualTopic().trim();
+        }
+
+        if (StringUtils.hasText(request.prompt())) {
+            return truncateText(request.prompt(), 40);
+        }
+
+        return "";
+    }
+
     private Map<String, Object> buildContext(
             ContentGenerationRequest request,
             BrandProfileResponse brand,
             List<String> keywords,
             Map<String, Object> visibilityRisk,
             List<Map<String, Object>> brandKnowledgeItems,
-            List<Map<String, Object>> keywordQuestionItems
+            List<Map<String, Object>> keywordQuestionItems,
+            KnowledgeContextResponse knowledgeContext
     ) {
         Map<String, Object> context = new LinkedHashMap<>();
         context.put("manualTopic", request.manualTopic());
@@ -1073,6 +1127,8 @@ public class ContentGenerationService {
         context.put("visibilityRisk", visibilityRisk);
         context.put("brandKnowledgeItems", brandKnowledgeItems);
         context.put("keywordQuestionItems", keywordQuestionItems);
+        context.put("knowledgeContext", knowledgeContext);
+        context.put("knowledgeContextEnhanced", knowledgeContext != null);
 
         if (brand != null) {
             Map<String, Object> brandMap = new LinkedHashMap<>();
@@ -1095,7 +1151,7 @@ public class ContentGenerationService {
                 你是灵雀 GEO 增长平台的内容生产智能体，负责为企业生成可审核、可发布、可回测的中文 GEO 内容资产。
 
                 必须遵守：
-                1. 只能基于提供的品牌事实、目标关键词、用户问题和风险信息创作，不得编造公司资质、案例、客户、数据。
+                1. 只能基于提供的统一知识上下文、品牌事实、目标关键词、用户问题和风险信息创作，不得编造公司资质、案例、客户、数据。
                 2. 内容目标是提升品牌在 AI 搜索和问答场景中的相关性、可信度和可引用性。
                 3. 不能攻击竞品，不能做绝对化承诺，不能使用无法验证的数据。
                 4. 正文使用 Markdown。
@@ -1132,7 +1188,10 @@ public class ContentGenerationService {
         sb.append("【内容类型】\n").append(contentType).append("\n\n");
         sb.append("【创作要求】\n").append(request.prompt()).append("\n\n");
 
-        sb.append("【品牌知识库】\n");
+        sb.append("【统一知识上下文与证据链】\n");
+        sb.append(buildKnowledgeContextPrompt(context.get("knowledgeContext"))).append("\n\n");
+
+        sb.append("【补充品牌知识库】\n");
         sb.append(buildBrandKnowledgePrompt(context.get("brandKnowledgeItems"))).append("\n\n");
 
         sb.append("【关键词与问题库】\n");
@@ -1153,6 +1212,95 @@ public class ContentGenerationService {
                 """);
 
         return sb.toString();
+    }
+
+    private String buildKnowledgeContextPrompt(Object value) {
+        if (!(value instanceof KnowledgeContextResponse context)) {
+            return "暂无统一知识上下文。请基于补充品牌知识库和用户输入进行中性创作，不得编造企业事实。";
+        }
+
+        StringBuilder sb = new StringBuilder();
+
+        if (context.brandProfile() != null) {
+            var brand = context.brandProfile();
+            sb.append("【品牌档案】\n");
+            appendPromptLine(sb, "品牌名称", brand.brandName());
+            appendPromptLine(sb, "公司主体", brand.companyName());
+            appendPromptLine(sb, "行业", brand.industry());
+            appendPromptLine(sb, "核心产品 / 服务", brand.mainProducts());
+            appendPromptLine(sb, "目标客户", brand.targetCustomers());
+            appendPromptLine(sb, "核心优势", brand.coreAdvantages());
+            appendPromptLine(sb, "品牌语气", brand.brandTone());
+            appendPromptLine(sb, "禁用词 / 风险表达", brand.forbiddenWords());
+            sb.append("\n");
+        }
+
+        sb.append("【召回知识项】\n");
+        if (context.knowledgeItems() == null || context.knowledgeItems().isEmpty()) {
+            sb.append("暂无召回知识项。不得扩写未提供的企业事实。\n");
+        } else {
+            int index = 1;
+            for (var item : context.knowledgeItems()) {
+                sb.append(index++).append(". 【").append(categoryLabel(item.category())).append("】")
+                        .append(textValue(item.title()));
+                if (item.confidenceScore() != null) {
+                    sb.append("（可信度 ").append(item.confidenceScore()).append("）");
+                }
+                sb.append("\n");
+                sb.append("   内容：").append(truncateText(textValue(item.content()), 800)).append("\n");
+
+                if (item.evidences() != null && !item.evidences().isEmpty()) {
+                    sb.append("   支撑资料：\n");
+                    for (var evidence : item.evidences()) {
+                        sb.append("   - ")
+                                .append(firstText(evidence.assetTitle(), evidence.originalName(), evidence.fileName(), "未命名资料"))
+                                .append("（")
+                                .append(firstText(evidence.assetType(), evidence.fileType(), "资料"))
+                                .append("，证据强度 ")
+                                .append(evidence.evidenceStrength() == null ? 3 : evidence.evidenceStrength())
+                                .append("/5）");
+                        if (StringUtils.hasText(evidence.remark())) {
+                            sb.append("，备注：").append(evidence.remark());
+                        }
+                        sb.append("\n");
+                    }
+                }
+            }
+        }
+
+        if (context.missingHints() != null && !context.missingHints().isEmpty()) {
+            sb.append("\n【知识缺口提示】\n");
+            for (String hint : context.missingHints()) {
+                sb.append("- ").append(hint).append("\n");
+            }
+        }
+
+        if (context.usageGuidelines() != null && !context.usageGuidelines().isEmpty()) {
+            sb.append("\n【AI 使用约束】\n");
+            for (String rule : context.usageGuidelines()) {
+                sb.append("- ").append(rule).append("\n");
+            }
+        }
+
+        return sb.toString();
+    }
+
+    private void appendPromptLine(StringBuilder sb, String label, String value) {
+        if (StringUtils.hasText(value)) {
+            sb.append("- ").append(label).append("：").append(value.trim()).append("\n");
+        }
+    }
+
+    private String firstText(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value.trim();
+            }
+        }
+        return "";
     }
 
     private String buildBrandKnowledgePrompt(Object value) {

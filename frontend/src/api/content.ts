@@ -52,6 +52,9 @@ export interface ContentGenerationResponse {
   durationMs: string
   knowledgeUsage?: {
     knowledgeEnhanced: boolean
+    contextKnowledgeCount?: number
+    evidenceCount?: number
+    missingHintCount?: number
     brandKnowledgeCount: number
     keywordQuestionCount: number
     totalCount: number
