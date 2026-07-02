@@ -35,6 +35,12 @@ export interface BrandKnowledgeAsset {
   fileType: string
   mimeType: string
   storageType: string
+  thumbnailUrl?: string | null
+  thumbnailStatus?: string | null
+  thumbnailWidth?: number | null
+  thumbnailHeight?: number | null
+  thumbnailSize?: number | string | null
+
   createdAt: string
   updatedAt: string
 }

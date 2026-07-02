@@ -14,6 +14,11 @@ public record FileResponse(
     String fileType,
     String mimeType,
     String storageType,
+    String thumbnailUrl,
+    String thumbnailStatus,
+    Integer thumbnailWidth,
+    Integer thumbnailHeight,
+    Long thumbnailSize,
     Long createdBy,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt
@@ -30,6 +35,11 @@ public record FileResponse(
         entity.fileType,
         entity.mimeType,
         entity.storageType,
+        entity.thumbnailUrl,
+        entity.thumbnailStatus,
+        entity.thumbnailWidth,
+        entity.thumbnailHeight,
+        entity.thumbnailSize,
         entity.createdBy,
         entity.createdAt,
         entity.updatedAt

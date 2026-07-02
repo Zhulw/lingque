@@ -40,6 +40,12 @@ public class FileController {
     return buildDownloadResponse(file);
   }
 
+  @GetMapping("/{id}/thumbnail")
+  public ResponseEntity<Resource> thumbnailById(@PathVariable String id) {
+    FileService.DownloadFile file = fileService.getThumbnailFileById(id);
+    return buildInlineResponse(file);
+  }
+
   @GetMapping("/download/{fileName}")
   public ResponseEntity<Resource> downloadByFileName(@PathVariable String fileName) {
     FileService.DownloadFile file = fileService.getDownloadFileByFileName(fileName);
@@ -59,6 +65,23 @@ public class FileController {
   public ApiResponse<Void> delete(@PathVariable String id) {
     fileService.delete(id);
     return ApiResponse.ok();
+  }
+
+  private ResponseEntity<Resource> buildInlineResponse(FileService.DownloadFile file) {
+    Resource resource = new FileSystemResource(file.path());
+
+    MediaType mediaType = file.mimeType() != null && !file.mimeType().isBlank()
+        ? MediaType.parseMediaType(file.mimeType())
+        : MediaType.APPLICATION_OCTET_STREAM;
+
+    ContentDisposition disposition = ContentDisposition.inline()
+        .filename(file.fileName(), StandardCharsets.UTF_8)
+        .build();
+
+    return ResponseEntity.ok()
+        .contentType(mediaType)
+        .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+        .body(resource);
   }
 
   private ResponseEntity<Resource> buildDownloadResponse(FileService.DownloadFile file) {

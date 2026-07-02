@@ -71,6 +71,11 @@ public final class KnowledgeDtos {
             String fileType,
             String mimeType,
             String storageType,
+            String thumbnailUrl,
+            String thumbnailStatus,
+            Integer thumbnailWidth,
+            Integer thumbnailHeight,
+            Long thumbnailSize,
             String createdAt,
             String updatedAt
     ) {

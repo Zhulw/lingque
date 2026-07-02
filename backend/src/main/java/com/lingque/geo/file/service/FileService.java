@@ -9,6 +9,9 @@ import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.file.dto.FileResponse;
 import com.lingque.geo.file.entity.FileRecordEntity;
 import com.lingque.geo.file.mapper.FileRecordMapper;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +20,7 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -32,6 +36,12 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
       "pdf", "txt", "md", "csv",
       "doc", "docx", "xls", "xlsx", "ppt", "pptx"
   );
+
+  private static final Set<String> THUMBNAIL_EXTENSIONS = Set.of(
+      "jpg", "jpeg", "png", "gif"
+  );
+
+  private static final int THUMBNAIL_MAX_SIZE = 360;
 
   @Value("${lingque.storage.local-root}")
   private String localRoot;
@@ -71,6 +81,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
       entity.fileType = fileType;
       entity.mimeType = file.getContentType();
       entity.storageType = "local";
+      entity.thumbnailStatus = isThumbnailSupported(fileType) ? "pending" : "none";
       entity.createdBy = userId;
       entity.deleted = 0;
 
@@ -78,6 +89,8 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
 
       entity.fileUrl = "/api/v1/files/" + entity.id + "/download";
       updateById(entity);
+
+      generateThumbnailIfNeeded(entity, filePath, tenantRoot);
 
       return FileResponse.from(entity);
     } catch (IOException e) {
@@ -92,6 +105,11 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   public DownloadFile getDownloadFileById(String id) {
     FileRecordEntity entity = loadForCurrentTenant(id);
     return buildDownloadFile(entity);
+  }
+
+  public DownloadFile getThumbnailFileById(String id) {
+    FileRecordEntity entity = loadForCurrentTenant(id);
+    return buildThumbnailFile(entity);
   }
 
   public DownloadFile getDownloadFileByFileName(String fileName) {
@@ -151,6 +169,9 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
 
     try {
       Files.deleteIfExists(Paths.get(entity.filePath).normalize());
+      if (StringUtils.hasText(entity.thumbnailPath)) {
+        Files.deleteIfExists(Paths.get(entity.thumbnailPath).normalize());
+      }
     } catch (IOException ignored) {
       // 文件删除失败不影响数据库逻辑删除，后续可通过清理任务处理孤儿文件。
     }
@@ -193,6 +214,91 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
         entity.originalName,
         entity.mimeType
     );
+  }
+
+  private DownloadFile buildThumbnailFile(FileRecordEntity entity) {
+    Long tenantId = tenantGuard.requireTenantId();
+
+    if (!"success".equals(entity.thumbnailStatus) || !StringUtils.hasText(entity.thumbnailPath)) {
+      throw new BizException("缩略图不存在");
+    }
+
+    Path tenantRoot = Paths.get(localRoot, String.valueOf(tenantId)).normalize();
+    Path thumbnailPath = Paths.get(entity.thumbnailPath).normalize();
+
+    assertPathInTenantRoot(thumbnailPath, tenantRoot);
+
+    if (!Files.exists(thumbnailPath) || !Files.isRegularFile(thumbnailPath)) {
+      throw new BizException("缩略图不存在");
+    }
+
+    return new DownloadFile(
+        thumbnailPath,
+        "thumb-" + entity.fileName,
+        "thumb-" + entity.originalName,
+        "image/jpeg"
+    );
+  }
+
+  private void generateThumbnailIfNeeded(FileRecordEntity entity, Path sourcePath, Path tenantRoot) {
+    if (!isThumbnailSupported(entity.fileType)) {
+      entity.thumbnailStatus = "none";
+      updateById(entity);
+      return;
+    }
+
+    try {
+      entity.thumbnailStatus = "processing";
+      updateById(entity);
+
+      BufferedImage source = ImageIO.read(sourcePath.toFile());
+      if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+        throw new IOException("图片无法读取");
+      }
+
+      double scale = Math.min(
+          1.0,
+          Math.min(
+              THUMBNAIL_MAX_SIZE / (double) source.getWidth(),
+              THUMBNAIL_MAX_SIZE / (double) source.getHeight()
+          )
+      );
+
+      int targetWidth = Math.max(1, (int) Math.round(source.getWidth() * scale));
+      int targetHeight = Math.max(1, (int) Math.round(source.getHeight() * scale));
+
+      BufferedImage target = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
+      Graphics2D graphics = target.createGraphics();
+      graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+      graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+      graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      graphics.fillRect(0, 0, targetWidth, targetHeight);
+      graphics.drawImage(source, 0, 0, targetWidth, targetHeight, null);
+      graphics.dispose();
+
+      Path thumbnailRoot = tenantRoot.resolve("thumbs").normalize();
+      Files.createDirectories(thumbnailRoot);
+
+      Path thumbnailPath = thumbnailRoot.resolve(entity.id + ".jpg").normalize();
+      assertPathInTenantRoot(thumbnailPath, tenantRoot);
+
+      ImageIO.write(target, "jpg", thumbnailPath.toFile());
+
+      entity.thumbnailPath = thumbnailPath.toString();
+      entity.thumbnailUrl = "/api/v1/files/" + entity.id + "/thumbnail";
+      entity.thumbnailStatus = "success";
+      entity.thumbnailWidth = targetWidth;
+      entity.thumbnailHeight = targetHeight;
+      entity.thumbnailSize = Files.size(thumbnailPath);
+      updateById(entity);
+    } catch (Exception ignored) {
+      entity.thumbnailStatus = "failed";
+      updateById(entity);
+    }
+  }
+
+  private boolean isThumbnailSupported(String fileType) {
+    return THUMBNAIL_EXTENSIONS.contains(String.valueOf(fileType).toLowerCase());
   }
 
   private void validateFile(MultipartFile file) {

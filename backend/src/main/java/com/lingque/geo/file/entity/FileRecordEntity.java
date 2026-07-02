@@ -26,6 +26,18 @@ public class FileRecordEntity {
 
   public String storageType;
 
+  public String thumbnailPath;
+
+  public String thumbnailUrl;
+
+  public String thumbnailStatus;
+
+  public Integer thumbnailWidth;
+
+  public Integer thumbnailHeight;
+
+  public Long thumbnailSize;
+
   public Long createdBy;
 
   @TableLogic
@@ -57,6 +69,18 @@ public class FileRecordEntity {
   public void setMimeType(String mimeType) { this.mimeType = mimeType; }
   public String getStorageType() { return storageType; }
   public void setStorageType(String storageType) { this.storageType = storageType; }
+  public String getThumbnailPath() { return thumbnailPath; }
+  public void setThumbnailPath(String thumbnailPath) { this.thumbnailPath = thumbnailPath; }
+  public String getThumbnailUrl() { return thumbnailUrl; }
+  public void setThumbnailUrl(String thumbnailUrl) { this.thumbnailUrl = thumbnailUrl; }
+  public String getThumbnailStatus() { return thumbnailStatus; }
+  public void setThumbnailStatus(String thumbnailStatus) { this.thumbnailStatus = thumbnailStatus; }
+  public Integer getThumbnailWidth() { return thumbnailWidth; }
+  public void setThumbnailWidth(Integer thumbnailWidth) { this.thumbnailWidth = thumbnailWidth; }
+  public Integer getThumbnailHeight() { return thumbnailHeight; }
+  public void setThumbnailHeight(Integer thumbnailHeight) { this.thumbnailHeight = thumbnailHeight; }
+  public Long getThumbnailSize() { return thumbnailSize; }
+  public void setThumbnailSize(Long thumbnailSize) { this.thumbnailSize = thumbnailSize; }
   public Long getCreatedBy() { return createdBy; }
   public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
   public Integer getDeleted() { return deleted; }

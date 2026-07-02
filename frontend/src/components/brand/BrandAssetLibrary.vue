@@ -228,7 +228,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   createAssetRelation,
   createBrandKnowledgeAsset,
@@ -281,6 +281,7 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 
 const objectUrls = ref<string[]>([])
 const previewUrls = ref<Record<string, string>>({})
+const previewLoadingIds = new Set<string>()
 
 const relationForm = ref({
   knowledgeItemId: '',
@@ -341,6 +342,11 @@ watch(() => props.brandProfileId, async () => {
 watch([activeTab, keyword], () => {
   pageNo.value = 1
   selectedIds.value = []
+  void loadCurrentPageImagePreviews()
+})
+
+watch([pageNo, viewMode], () => {
+  void loadCurrentPageImagePreviews()
 })
 
 async function loadAssets() {
@@ -352,6 +358,8 @@ async function loadAssets() {
       brandProfileId: props.brandProfileId ? String(props.brandProfileId) : undefined
     })
     selectedIds.value = selectedIds.value.filter(id => assets.value.some(asset => asset.id === id))
+    await nextTick()
+    await loadCurrentPageImagePreviews()
   } catch (error: any) {
     assets.value = []
     selectedIds.value = []
@@ -522,14 +530,46 @@ function toggleSelectCurrentPage() {
   ]))
 }
 
+async function loadCurrentPageImagePreviews() {
+  if (viewMode.value !== 'grid') return
+
+  const targets = pagedAssets.value.filter(asset => {
+    return isImage(asset)
+      && !!asset.fileUrl
+      && !previewUrls.value[asset.id]
+      && !previewLoadingIds.has(asset.id)
+  })
+
+  if (targets.length === 0) return
+
+  const concurrency = 4
+  let index = 0
+
+  const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
+    while (index < targets.length) {
+      const asset = targets[index++]
+      await loadPreview(asset)
+    }
+  })
+
+  await Promise.all(workers)
+}
+
 async function loadPreview(asset: BrandKnowledgeAsset) {
-  if (previewUrls.value[asset.id]) return
+  if (previewUrls.value[asset.id] || previewLoadingIds.has(asset.id)) return
+
+  const previewUrl = asset.thumbnailUrl || asset.fileUrl
+  if (!previewUrl) return
+
+  previewLoadingIds.add(asset.id)
 
   try {
-    const url = await getFileObjectUrl(asset.fileUrl)
+    const url = await getFileObjectUrl(previewUrl)
     previewUrls.value = { ...previewUrls.value, [asset.id]: url }
   } catch (error: any) {
     errorText.value = error?.message || '图片预览加载失败'
+  } finally {
+    previewLoadingIds.delete(asset.id)
   }
 }
 

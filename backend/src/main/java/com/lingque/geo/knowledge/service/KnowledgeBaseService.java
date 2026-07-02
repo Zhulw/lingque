@@ -223,7 +223,7 @@ public class KnowledgeBaseService {
                 SELECT
                     a.id, a.tenant_id, a.brand_profile_id, a.knowledge_item_id, a.file_id,
                     a.asset_type, a.asset_role, a.title, a.description, a.sort_order,
-                    f.file_name, f.original_name, f.file_url, f.file_size, f.file_type, f.mime_type, f.storage_type,
+                    f.file_name, f.original_name, f.file_url, f.file_size, f.file_type, f.mime_type, f.storage_type, f.thumbnail_url, f.thumbnail_status, f.thumbnail_width, f.thumbnail_height, f.thumbnail_size,
                     a.created_at, a.updated_at
                 FROM brand_knowledge_asset a
                 JOIN file_record f ON f.id = a.file_id AND f.tenant_id = a.tenant_id AND f.deleted = 0
@@ -270,6 +270,11 @@ public class KnowledgeBaseService {
                 rs.getString("file_type"),
                 rs.getString("mime_type"),
                 rs.getString("storage_type"),
+                rs.getString("thumbnail_url"),
+                rs.getString("thumbnail_status"),
+                rs.getObject("thumbnail_width") == null ? null : rs.getInt("thumbnail_width"),
+                rs.getObject("thumbnail_height") == null ? null : rs.getInt("thumbnail_height"),
+                rs.getObject("thumbnail_size") == null ? null : rs.getLong("thumbnail_size"),
                 String.valueOf(rs.getObject("created_at")),
                 String.valueOf(rs.getObject("updated_at"))
         ), params.toArray());
@@ -555,7 +560,7 @@ public class KnowledgeBaseService {
                 SELECT
                     a.id, a.tenant_id, a.brand_profile_id, a.knowledge_item_id, a.file_id,
                     a.asset_type, a.asset_role, a.title, a.description, a.sort_order,
-                    f.file_name, f.original_name, f.file_url, f.file_size, f.file_type, f.mime_type, f.storage_type,
+                    f.file_name, f.original_name, f.file_url, f.file_size, f.file_type, f.mime_type, f.storage_type, f.thumbnail_url, f.thumbnail_status, f.thumbnail_width, f.thumbnail_height, f.thumbnail_size,
                     a.created_at, a.updated_at
                 FROM brand_knowledge_asset a
                 JOIN file_record f ON f.id = a.file_id AND f.tenant_id = a.tenant_id AND f.deleted = 0
@@ -578,6 +583,11 @@ public class KnowledgeBaseService {
                 rs.getString("file_type"),
                 rs.getString("mime_type"),
                 rs.getString("storage_type"),
+                rs.getString("thumbnail_url"),
+                rs.getString("thumbnail_status"),
+                rs.getObject("thumbnail_width") == null ? null : rs.getInt("thumbnail_width"),
+                rs.getObject("thumbnail_height") == null ? null : rs.getInt("thumbnail_height"),
+                rs.getObject("thumbnail_size") == null ? null : rs.getLong("thumbnail_size"),
                 String.valueOf(rs.getObject("created_at")),
                 String.valueOf(rs.getObject("updated_at"))
         ), id, tenantId);
