@@ -11,11 +11,12 @@
           ref="assetInputRef"
           class="hidden-file-input"
           type="file"
+          multiple
           accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv"
           @change="handleAssetFileChange"
         />
         <button class="secondary-btn" type="button" :disabled="assetUploading" @click="assetInputRef?.click()">
-          {{ assetUploading ? '上传中...' : '上传资料' }}
+          {{ assetUploading ? '上传中...' : '批量上传资料' }}
         </button>
         <button class="primary-btn" type="button" @click="openCreateDialog">新增知识项</button>
       </div>
@@ -94,7 +95,7 @@
             <span>{{ assetTypeLabel(asset.assetType) }} · {{ formatFileSize(asset.fileSize) }} · {{ asset.storageType }}</span>
           </div>
           <div class="asset-actions">
-            <a class="link-btn" :href="asset.fileUrl" target="_blank" rel="noreferrer">打开</a>
+            <button class="link-btn" type="button" @click="handleOpenAsset(asset)">打开</button>
             <button class="link-btn danger" type="button" @click="handleDeleteAsset(asset)">删除</button>
           </div>
         </article>
@@ -369,6 +370,7 @@ const assetLoading = ref(false)
 const assetUploading = ref(false)
 const assetError = ref('')
 const assetInputRef = ref<HTMLInputElement | null>(null)
+const assetObjectUrls = ref<string[]>([])
 const saving = ref(false)
 const showDialog = ref(false)
 const editingItem = ref<BrandKnowledgeItem | null>(null)
@@ -440,6 +442,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearProfileLogoPreview()
+  assetObjectUrls.value.forEach(url => URL.revokeObjectURL(url))
+  assetObjectUrls.value = []
 })
 
 async function loadAll() {
@@ -527,32 +531,72 @@ async function loadAssets() {
 
 async function handleAssetFileChange(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+  const files = Array.from(input.files || [])
+  if (files.length === 0) return
+
+  const maxBatchCount = 20
+  if (files.length > maxBatchCount) {
+    assetError.value = `单次最多上传 ${maxBatchCount} 个文件`
+    input.value = ''
+    return
+  }
 
   assetUploading.value = true
   assetError.value = ''
 
-  try {
-    const uploaded = await uploadFile(file)
-    const fileType = uploaded.fileType?.toLowerCase() || ''
-    const assetType = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fileType) ? 'image' : 'document'
+  let successCount = 0
+  const failedNames: string[] = []
 
-    await createBrandKnowledgeAsset({
-      brandProfileId: currentProfile.value?.id ? String(currentProfile.value.id) : undefined,
-      fileId: String(uploaded.id),
-      assetType,
-      assetRole: 'source_material',
-      title: uploaded.originalName || uploaded.fileName,
-      sortOrder: 0
-    })
+  try {
+    for (const file of files) {
+      try {
+        if (file.size > 20 * 1024 * 1024) {
+          failedNames.push(`${file.name}：超过20MB`)
+          continue
+        }
+
+        const uploaded = await uploadFile(file)
+        const fileType = uploaded.fileType?.toLowerCase() || ''
+        const assetType = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fileType) ? 'image' : 'document'
+
+        await createBrandKnowledgeAsset({
+          brandProfileId: currentProfile.value?.id ? String(currentProfile.value.id) : undefined,
+          fileId: String(uploaded.id),
+          assetType,
+          assetRole: 'source_material',
+          title: uploaded.originalName || uploaded.fileName,
+          sortOrder: 0
+        })
+
+        successCount += 1
+      } catch (error: any) {
+        failedNames.push(`${file.name}：${error?.message || '上传失败'}`)
+      }
+    }
 
     await loadAssets()
-  } catch (error: any) {
-    assetError.value = error?.message || '资料上传失败'
+
+    if (failedNames.length > 0) {
+      assetError.value = `成功上传 ${successCount} 个，失败 ${failedNames.length} 个：${failedNames.join('；')}`
+    }
   } finally {
     assetUploading.value = false
     input.value = ''
+  }
+}
+
+async function handleOpenAsset(asset: BrandKnowledgeAsset) {
+  if (!asset.fileUrl) {
+    assetError.value = '文件地址不存在'
+    return
+  }
+
+  try {
+    const objectUrl = await getFileObjectUrl(asset.fileUrl)
+    assetObjectUrls.value.push(objectUrl)
+    window.open(objectUrl, '_blank', 'noopener,noreferrer')
+  } catch (error: any) {
+    assetError.value = error?.message || '文件打开失败，请确认登录状态'
   }
 }
 
