@@ -262,3 +262,73 @@ export async function deleteAssetRelation(id: string): Promise<void> {
   const response = await request.delete(`/knowledge/brand/asset-relations/${id}`)
   return unwrap<void>(response)
 }
+
+export interface KnowledgeContextEvidence {
+  id: string
+  assetId: string
+  fileId?: string
+  relationType?: string
+  evidenceStrength?: number
+  quoteText?: string
+  pageNo?: number | null
+  remark?: string
+  assetTitle?: string
+  assetType?: string
+  fileName?: string
+  originalName?: string
+  fileUrl?: string
+  fileSize?: string | number
+  fileType?: string
+}
+
+export interface KnowledgeContextItem {
+  id: string
+  category: string
+  title: string
+  content: string
+  sourceType?: string
+  sourceName?: string
+  confidenceScore?: number
+  sortOrder?: number
+  evidences: KnowledgeContextEvidence[]
+}
+
+export interface KnowledgeContextBrandProfile {
+  id?: string
+  brandName?: string
+  companyName?: string
+  website?: string
+  industry?: string
+  mainProducts?: string
+  targetCustomers?: string
+  coreAdvantages?: string
+  competitors?: string
+  brandTone?: string
+  forbiddenWords?: string
+  logoUrl?: string
+}
+
+export interface KnowledgeContext {
+  scene: string
+  keyword: string
+  limit: number
+  brandProfile: KnowledgeContextBrandProfile | null
+  summary: {
+    total: string | number
+    categoryCounts: Record<string, string | number>
+    completeness: number
+  }
+  knowledgeItems: KnowledgeContextItem[]
+  missingHints: string[]
+  usageGuidelines: string[]
+}
+
+export async function getKnowledgeContext(params?: {
+  scene?: string
+  keyword?: string
+  limit?: number
+}): Promise<KnowledgeContext> {
+  const response = await request.get('/knowledge/context', { params })
+  return unwrap<KnowledgeContext>(response)
+}
+

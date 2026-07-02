@@ -32,7 +32,7 @@
       </div>
     </section>
 
-    <section v-if="showCreatePanel" class="create-panel">
+    <section v-if="showCreatePanel" ref="createPanelRef" class="create-panel">
       <div class="panel-header">
         <div>
           <div class="eyebrow">AI CONTENT GENERATION</div>
@@ -114,6 +114,94 @@
         <label><input v-model="form.options.includeCta" type="checkbox" /> 生成 CTA</label>
         <label><input v-model="form.options.avoidCompetitorAttack" type="checkbox" /> 避免攻击竞品</label>
       </div>
+
+      <section class="knowledge-context-preview">
+        <div class="context-head">
+          <div>
+            <div class="eyebrow">KNOWLEDGE CONTEXT</div>
+            <h3>知识上下文预检</h3>
+            <p>生成前检查系统将调用哪些品牌事实、支撑资料和风险约束，避免 AI 脱离企业知识库自由发挥。</p>
+          </div>
+          <button class="secondary-btn" type="button" :disabled="contextLoading" @click="loadKnowledgeContext">
+            {{ contextLoading ? '预检中...' : '预检知识上下文' }}
+          </button>
+        </div>
+
+        <div v-if="contextError" class="context-error">{{ contextError }}</div>
+
+        <div v-if="knowledgeContext" class="context-body">
+          <div class="context-metrics">
+            <article>
+              <span>知识完整度</span>
+              <strong>{{ knowledgeContext.summary.completeness }}%</strong>
+            </article>
+            <article>
+              <span>召回知识项</span>
+              <strong>{{ knowledgeContext.knowledgeItems.length }}</strong>
+            </article>
+            <article>
+              <span>知识总量</span>
+              <strong>{{ knowledgeContext.summary.total }}</strong>
+            </article>
+            <article>
+              <span>预检关键词</span>
+              <strong>{{ knowledgeContext.keyword || '未指定' }}</strong>
+            </article>
+          </div>
+
+          <div class="context-columns">
+            <div class="context-panel">
+              <h4>品牌档案</h4>
+              <p>
+                <strong>{{ knowledgeContext.brandProfile?.brandName || '未设置品牌名称' }}</strong>
+                <span v-if="knowledgeContext.brandProfile?.companyName"> · {{ knowledgeContext.brandProfile.companyName }}</span>
+              </p>
+              <p v-if="knowledgeContext.brandProfile?.industry">行业：{{ knowledgeContext.brandProfile.industry }}</p>
+              <p v-if="knowledgeContext.brandProfile?.mainProducts">核心产品 / 服务：{{ knowledgeContext.brandProfile.mainProducts }}</p>
+              <p v-if="knowledgeContext.brandProfile?.coreAdvantages">核心优势：{{ knowledgeContext.brandProfile.coreAdvantages }}</p>
+              <p v-if="knowledgeContext.brandProfile?.forbiddenWords">禁用词 / 风险表达：{{ knowledgeContext.brandProfile.forbiddenWords }}</p>
+              <p v-if="!knowledgeContext.brandProfile?.mainProducts && !knowledgeContext.brandProfile?.coreAdvantages" class="muted">
+                品牌档案仍偏薄弱，建议回到品牌知识库补充核心服务、优势和风险表达。
+              </p>
+            </div>
+
+            <div class="context-panel">
+              <h4>知识缺口</h4>
+              <div v-if="knowledgeContext.missingHints.length === 0" class="muted">暂无明显缺口。</div>
+              <ul v-else>
+                <li v-for="hint in knowledgeContext.missingHints" :key="hint">{{ hint }}</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="context-panel">
+            <h4>AI 使用约束</h4>
+            <ul>
+              <li v-for="rule in knowledgeContext.usageGuidelines" :key="rule">{{ rule }}</li>
+            </ul>
+          </div>
+
+          <div class="context-items">
+            <h4>本次将引用的知识项</h4>
+            <article v-for="item in knowledgeContext.knowledgeItems" :key="item.id" class="context-item">
+              <div class="context-item-top">
+                <span>{{ categoryLabel(item.category) }}</span>
+                <span>可信度 {{ item.confidenceScore ?? '-' }}</span>
+                <span>支撑资料 {{ item.evidences.length }} 个</span>
+              </div>
+              <strong>{{ item.title }}</strong>
+              <p>{{ item.content }}</p>
+
+              <div v-if="item.evidences.length > 0" class="context-evidence-list">
+                <div v-for="evidence in item.evidences" :key="evidence.id" class="context-evidence">
+                  <span>{{ evidence.assetTitle || evidence.originalName || evidence.fileName || '支撑资料' }}</span>
+                  <small>{{ evidence.assetType || '资料' }} · 强度 {{ evidence.evidenceStrength || 3 }}/5</small>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
 
       <div class="panel-actions">
         <button class="primary-btn" type="button" :disabled="generating" @click="handleGenerate">
@@ -364,7 +452,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   getArticleList,
   getContentArticle,
@@ -377,11 +465,13 @@ import {
   type ContentGenerationRequest,
   type ContentGenerationResponse
 } from '@/api/content'
+import { getKnowledgeContext, type KnowledgeContext } from '@/api/knowledge'
 
 const DRAFT_KEY = 'lingque_content_generation_draft'
 const TASK_KEY = 'lingque_content_generation_task'
 
 const showCreatePanel = ref(false)
+const createPanelRef = ref<HTMLElement | null>(null)
 const generating = ref(false)
 const saving = ref(false)
 const generateError = ref('')
@@ -390,6 +480,10 @@ const generationStatusText = ref('')
 const generationResult = ref<ContentGenerationResponse | null>(null)
 const savedArticleId = ref('')
 const activeRecordId = ref('')
+const contextLoading = ref(false)
+const contextError = ref('')
+const knowledgeContext = ref<KnowledgeContext | null>(null)
+
 
 let pollingTimer: number | undefined
 
@@ -461,9 +555,15 @@ const durationText = computed(() => {
   return `${Math.round(value / 1000)} 秒`
 })
 
-function openCreatePanel() {
+async function openCreatePanel() {
   showCreatePanel.value = true
   saveDraftToLocal()
+
+  await nextTick()
+  createPanelRef.value?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  })
 }
 
 function parseKeywords() {
@@ -475,7 +575,6 @@ function parseKeywords() {
 
 function saveDraftToLocal() {
   const draft = {
-    showCreatePanel: showCreatePanel.value,
     keywordInput: keywordInput.value,
     form: {
       provider: form.provider,
@@ -498,9 +597,6 @@ function restoreDraftFromLocal() {
 
   try {
     const draft = JSON.parse(raw)
-    if (typeof draft.showCreatePanel === 'boolean') {
-      showCreatePanel.value = draft.showCreatePanel
-    }
     if (typeof draft.keywordInput === 'string') {
       keywordInput.value = draft.keywordInput
     }
@@ -570,6 +666,41 @@ function startPolling(recordId: string) {
   pollingTimer = window.setInterval(() => {
     pollGeneration(recordId)
   }, 3000)
+}
+
+function contextKeyword() {
+  const keywords = parseKeywords()
+  return keywords[0] || form.manualTopic || form.prompt.slice(0, 40)
+}
+
+function categoryLabel(value: string) {
+  const map: Record<string, string> = {
+    company: '企业与品牌',
+    product: '产品与服务',
+    case: '客户案例',
+    proof: '资质与证明',
+    faq: 'FAQ',
+    term: '术语'
+  }
+  return map[value] || value
+}
+
+async function loadKnowledgeContext() {
+  contextLoading.value = true
+  contextError.value = ''
+
+  try {
+    knowledgeContext.value = await getKnowledgeContext({
+      scene: 'article_generation',
+      keyword: contextKeyword(),
+      limit: 8
+    })
+  } catch (error: any) {
+    knowledgeContext.value = null
+    contextError.value = error?.message || '知识上下文预检失败'
+  } finally {
+    contextLoading.value = false
+  }
 }
 
 async function handleGenerate() {
@@ -1403,5 +1534,188 @@ th {
     justify-content: flex-start;
   }
 }
+
+
+/* ===== Knowledge context preview ===== */
+.knowledge-context-preview {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid #dbeafe;
+  border-radius: 18px;
+  background: #f8fbff;
+}
+
+.context-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.context-head h3,
+.context-panel h4,
+.context-items h4 {
+  margin: 0;
+  color: #111827;
+}
+
+.context-head p {
+  margin-top: 8px;
+  color: #6b7280;
+  line-height: 1.7;
+}
+
+.context-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+.context-body {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.context-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.context-metrics article,
+.context-panel,
+.context-item {
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  border-radius: 16px;
+}
+
+.context-metrics article {
+  padding: 14px;
+  display: grid;
+  gap: 6px;
+}
+
+.context-metrics span {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.context-metrics strong {
+  color: #111827;
+  font-size: 20px;
+}
+
+.context-columns {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 14px;
+}
+
+.context-panel {
+  padding: 16px;
+}
+
+.context-panel p {
+  margin-top: 8px;
+  color: #4b5563;
+  line-height: 1.7;
+}
+
+.context-panel ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #4b5563;
+  line-height: 1.8;
+}
+
+.muted {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.context-items {
+  display: grid;
+  gap: 12px;
+}
+
+.context-item {
+  padding: 16px;
+}
+
+.context-item-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.context-item-top span {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.context-item strong {
+  display: block;
+  color: #111827;
+  margin-bottom: 8px;
+}
+
+.context-item p {
+  color: #4b5563;
+  line-height: 1.7;
+}
+
+.context-evidence-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.context-evidence {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: #f9fafb;
+}
+
+.context-evidence span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #111827;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.context-evidence small {
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .context-head,
+  .context-evidence {
+    flex-direction: column;
+  }
+
+  .context-metrics,
+  .context-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 </style>
