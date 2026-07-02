@@ -329,6 +329,224 @@ public class KnowledgeBaseService {
                 """, id, tenantId);
     }
 
+
+    public List<BrandKnowledgeAssetRelationResponse> listAssetRelations(String assetIdText) {
+        Long tenantId = requireTenantId();
+        Long assetId = parseRequiredLong(assetIdText, "资料资产ID格式不正确");
+        getAssetBrandProfileIdForTenant(tenantId, assetId);
+
+        return queryAssetRelations(" AND r.asset_id = ?", tenantId, assetId);
+    }
+
+    public List<BrandKnowledgeAssetRelationResponse> listItemRelations(String knowledgeItemIdText) {
+        Long tenantId = requireTenantId();
+        Long knowledgeItemId = parseRequiredLong(knowledgeItemIdText, "知识项ID格式不正确");
+        getKnowledgeItemBrandProfileIdForTenant(tenantId, knowledgeItemId);
+
+        return queryAssetRelations(" AND r.knowledge_item_id = ?", tenantId, knowledgeItemId);
+    }
+
+    public BrandKnowledgeAssetRelationResponse createAssetRelation(BrandKnowledgeAssetRelationRequest request) {
+        Long tenantId = requireTenantId();
+        Long userId = UserContext.getUserId();
+
+        Long assetId = parseRequiredLong(request.assetId(), "资料资产ID格式不正确");
+        Long knowledgeItemId = parseRequiredLong(request.knowledgeItemId(), "知识项ID格式不正确");
+
+        Long assetBrandProfileId = getAssetBrandProfileIdForTenant(tenantId, assetId);
+        Long itemBrandProfileId = getKnowledgeItemBrandProfileIdForTenant(tenantId, knowledgeItemId);
+
+        Long requestBrandProfileId = parseNullableLong(request.brandProfileId());
+        Long relationBrandProfileId = requestBrandProfileId != null
+                ? requestBrandProfileId
+                : assetBrandProfileId != null ? assetBrandProfileId : itemBrandProfileId;
+
+        if (relationBrandProfileId != null) {
+            validateBrandProfileForTenant(tenantId, relationBrandProfileId);
+        }
+
+        if (assetBrandProfileId != null && relationBrandProfileId != null && !assetBrandProfileId.equals(relationBrandProfileId)) {
+            throw new BizException("资料资产和品牌档案不匹配");
+        }
+
+        if (itemBrandProfileId != null && relationBrandProfileId != null && !itemBrandProfileId.equals(relationBrandProfileId)) {
+            throw new BizException("知识项和品牌档案不匹配");
+        }
+
+        Long exists = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM brand_knowledge_asset_relation
+                WHERE tenant_id = ? AND asset_id = ? AND knowledge_item_id = ? AND deleted = FALSE
+                """, Long.class, tenantId, assetId, knowledgeItemId);
+
+        if (exists != null && exists > 0) {
+            throw new BizException("该资料已关联此知识项");
+        }
+
+        Long id = IdWorker.getId();
+
+        jdbcTemplate.update("""
+                INSERT INTO brand_knowledge_asset_relation (
+                    id, tenant_id, brand_profile_id, asset_id, knowledge_item_id,
+                    relation_type, evidence_strength, quote_text, page_no, remark,
+                    deleted, created_by, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, ?, NOW(), NOW())
+                """,
+                id,
+                tenantId,
+                relationBrandProfileId,
+                assetId,
+                knowledgeItemId,
+                normalize(request.relationType(), "evidence"),
+                normalizeEvidenceStrength(request.evidenceStrength()),
+                request.quoteText(),
+                request.pageNo(),
+                request.remark(),
+                userId
+        );
+
+        return getAssetRelation(String.valueOf(id));
+    }
+
+    public void deleteAssetRelation(String idText) {
+        Long tenantId = requireTenantId();
+        Long id = parseRequiredLong(idText, "关联关系ID格式不正确");
+
+        jdbcTemplate.update("""
+                UPDATE brand_knowledge_asset_relation
+                SET deleted = TRUE, updated_at = NOW()
+                WHERE id = ? AND tenant_id = ? AND deleted = FALSE
+                """, id, tenantId);
+    }
+
+    private BrandKnowledgeAssetRelationResponse getAssetRelation(String idText) {
+        Long tenantId = requireTenantId();
+        Long id = parseRequiredLong(idText, "关联关系ID格式不正确");
+
+        List<BrandKnowledgeAssetRelationResponse> rows = jdbcTemplate.query(baseAssetRelationSql() + " AND r.id = ? ORDER BY r.updated_at DESC LIMIT 1",
+                (rs, rowNum) -> mapAssetRelation(rs),
+                tenantId,
+                id
+        );
+
+        if (rows.isEmpty()) {
+            throw new BizException("关联关系不存在");
+        }
+
+        return rows.get(0);
+    }
+
+    private List<BrandKnowledgeAssetRelationResponse> queryAssetRelations(String conditionSql, Long tenantId, Long id) {
+        return jdbcTemplate.query(baseAssetRelationSql() + conditionSql + " ORDER BY r.updated_at DESC LIMIT 200",
+                (rs, rowNum) -> mapAssetRelation(rs),
+                tenantId,
+                id
+        );
+    }
+
+    private String baseAssetRelationSql() {
+        return """
+                SELECT
+                    r.id,
+                    r.tenant_id,
+                    r.brand_profile_id,
+                    r.asset_id,
+                    r.knowledge_item_id,
+                    r.relation_type,
+                    r.evidence_strength,
+                    r.quote_text,
+                    r.page_no,
+                    r.remark,
+                    a.title AS asset_title,
+                    a.asset_type,
+                    f.file_name,
+                    f.original_name,
+                    f.file_url,
+                    f.file_size,
+                    f.file_type,
+                    i.title AS knowledge_title,
+                    i.category AS knowledge_category,
+                    r.created_at,
+                    r.updated_at
+                FROM brand_knowledge_asset_relation r
+                JOIN brand_knowledge_asset a
+                  ON a.id = r.asset_id AND a.tenant_id = r.tenant_id AND a.deleted = 0
+                JOIN file_record f
+                  ON f.id = a.file_id AND f.tenant_id = r.tenant_id AND f.deleted = 0
+                JOIN brand_knowledge_item i
+                  ON i.id = r.knowledge_item_id AND i.tenant_id = r.tenant_id AND i.deleted = 0
+                WHERE r.tenant_id = ? AND r.deleted = FALSE
+                """;
+    }
+
+    private BrandKnowledgeAssetRelationResponse mapAssetRelation(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new BrandKnowledgeAssetRelationResponse(
+                String.valueOf(rs.getLong("id")),
+                String.valueOf(rs.getLong("tenant_id")),
+                rs.getObject("brand_profile_id") == null ? null : String.valueOf(rs.getLong("brand_profile_id")),
+                String.valueOf(rs.getLong("asset_id")),
+                String.valueOf(rs.getLong("knowledge_item_id")),
+                rs.getString("relation_type"),
+                rs.getInt("evidence_strength"),
+                rs.getString("quote_text"),
+                rs.getObject("page_no") == null ? null : rs.getInt("page_no"),
+                rs.getString("remark"),
+                rs.getString("asset_title"),
+                rs.getString("asset_type"),
+                rs.getString("file_name"),
+                rs.getString("original_name"),
+                rs.getString("file_url"),
+                rs.getLong("file_size"),
+                rs.getString("file_type"),
+                rs.getString("knowledge_title"),
+                rs.getString("knowledge_category"),
+                String.valueOf(rs.getObject("created_at")),
+                String.valueOf(rs.getObject("updated_at"))
+        );
+    }
+
+    private Long getAssetBrandProfileIdForTenant(Long tenantId, Long assetId) {
+        List<Long> rows = jdbcTemplate.query("""
+                SELECT brand_profile_id
+                FROM brand_knowledge_asset
+                WHERE id = ? AND tenant_id = ? AND deleted = 0
+                """, (rs, rowNum) -> {
+                    Object value = rs.getObject("brand_profile_id");
+                    return value == null ? null : ((Number) value).longValue();
+                }, assetId, tenantId);
+
+        if (rows.isEmpty()) {
+            throw new BizException("资料资产不存在");
+        }
+
+        return rows.get(0);
+    }
+
+    private Long getKnowledgeItemBrandProfileIdForTenant(Long tenantId, Long knowledgeItemId) {
+        List<Long> rows = jdbcTemplate.query("""
+                SELECT brand_profile_id
+                FROM brand_knowledge_item
+                WHERE id = ? AND tenant_id = ? AND deleted = 0
+                """, (rs, rowNum) -> {
+                    Object value = rs.getObject("brand_profile_id");
+                    return value == null ? null : ((Number) value).longValue();
+                }, knowledgeItemId, tenantId);
+
+        if (rows.isEmpty()) {
+            throw new BizException("知识项不存在");
+        }
+
+        return rows.get(0);
+    }
+
+    private int normalizeEvidenceStrength(Integer value) {
+        if (value == null) {
+            return 3;
+        }
+        return Math.max(1, Math.min(5, value));
+    }
+
     private BrandKnowledgeAssetResponse getBrandAsset(String idText) {
         Long tenantId = requireTenantId();
         Long id = parseRequiredLong(idText, "资料资产ID格式不正确");
