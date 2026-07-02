@@ -201,3 +201,58 @@ export async function deleteKeywordQuestionItem(id: string): Promise<void> {
   const response = await request.delete(`/knowledge/keywords/items/${id}`)
   return unwrap<void>(response)
 }
+
+export interface BrandKnowledgeAssetRelation {
+  id: string
+  tenantId: string
+  brandProfileId?: string
+  assetId: string
+  knowledgeItemId: string
+  relationType: string
+  evidenceStrength: number
+  quoteText?: string
+  pageNo?: number
+  remark?: string
+  assetTitle?: string
+  assetType?: string
+  fileName?: string
+  originalName?: string
+  fileUrl?: string
+  fileSize?: number
+  fileType?: string
+  knowledgeTitle?: string
+  knowledgeCategory?: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface BrandKnowledgeAssetRelationRequest {
+  brandProfileId?: string
+  assetId: string
+  knowledgeItemId: string
+  relationType?: string
+  evidenceStrength?: number
+  quoteText?: string
+  pageNo?: number
+  remark?: string
+}
+
+export async function getAssetRelations(assetId: string): Promise<BrandKnowledgeAssetRelation[]> {
+  const response = await request.get('/knowledge/brand/asset-relations', { params: { assetId } })
+  return unwrap<BrandKnowledgeAssetRelation[]>(response)
+}
+
+export async function getItemRelations(knowledgeItemId: string): Promise<BrandKnowledgeAssetRelation[]> {
+  const response = await request.get('/knowledge/brand/item-relations', { params: { knowledgeItemId } })
+  return unwrap<BrandKnowledgeAssetRelation[]>(response)
+}
+
+export async function createAssetRelation(data: BrandKnowledgeAssetRelationRequest): Promise<BrandKnowledgeAssetRelation> {
+  const response = await request.post('/knowledge/brand/asset-relations', data)
+  return unwrap<BrandKnowledgeAssetRelation>(response)
+}
+
+export async function deleteAssetRelation(id: string): Promise<void> {
+  const response = await request.delete(`/knowledge/brand/asset-relations/${id}`)
+  return unwrap<void>(response)
+}
