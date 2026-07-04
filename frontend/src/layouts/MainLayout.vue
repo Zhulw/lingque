@@ -394,7 +394,9 @@ const allNavGroups: NavGroup[] = [
     items: [
       { name: 'AI 可见度', path: '/workspace/monitoring', icon: 'visibility' },
       { name: '回测诊断', path: '/workspace/records', icon: 'recheck', badge: '2' },
-      { name: '优化建议', path: '/workspace/optimizer', icon: 'advice' }
+      { name: '自动优化引擎', path: '/workspace/optimizer', icon: 'advice' },
+      { name: 'AI 收录抓取', path: '/workspace/crawler', icon: 'visibility' },
+      { name: 'E-E-A-T 评分', path: '/workspace/eeat', icon: 'advice' }
     ]
   },
   {

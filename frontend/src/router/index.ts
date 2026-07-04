@@ -67,22 +67,22 @@ const routes: RouteRecordRaw[] = [
         path: 'optimizer',
         alias: '/optimizer',
         name: 'Optimizer',
-        component: () => import('@/views/Placeholder.vue'),
-        meta: { title: '优化建议' }
+        component: () => import('@/views/Optimizer.vue'),
+        meta: { title: '自动优化引擎' }
       },
       {
         path: 'crawler',
         alias: '/crawler',
         name: 'Crawler',
-        component: () => import('@/views/Placeholder.vue'),
+        component: () => import('@/views/Crawler.vue'),
         meta: { title: 'AI 收录抓取' }
       },
       {
         path: 'eeat',
         alias: '/eeat',
         name: 'Eeat',
-        component: () => import('@/views/Placeholder.vue'),
-        meta: { title: '内容可信度评估' }
+        component: () => import('@/views/Eeat.vue'),
+        meta: { title: 'E-E-A-T 评分' }
       },
       {
         path: 'brand',
