@@ -27,27 +27,7 @@
       </div>
 
       <aside class="side-stack">
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <h3>风险问题</h3>
-              <p>需要优先优化的问题场景。</p>
-            </div>
-          </div>
-          <div class="todo-list">
-            <div v-for="risk in report.riskQuestions" :key="risk.responseId">
-              <span class="warn">!</span>
-              <p>
-                <b>{{ risk.question }}</b>
-                <small>{{ risk.reason }}</small>
-              </p>
-            </div>
-            <div v-if="report.riskQuestions.length === 0">
-              <span class="soft-icon">✓</span>
-              <p><b>暂无高风险问题</b><small>当前报告未发现明显风险。</small></p>
-            </div>
-          </div>
-        </section>
+        <RiskQuestionPanel :risk-questions="report.riskQuestions" />
 
         <section class="panel">
           <div class="panel-head">
@@ -97,10 +77,10 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { providerName } from '@/api/visibility'
 import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
 import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
 import ProviderResponseList from './components/detail/ProviderResponseList.vue'
+import RiskQuestionPanel from './components/detail/RiskQuestionPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
