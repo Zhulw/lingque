@@ -21,6 +21,7 @@ public final class KnowledgeDtos {
             BigDecimal confidenceScore,
             String status,
             Integer sortOrder,
+            Long citationCount,
             String createdAt,
             String updatedAt
     ) {
@@ -267,6 +268,31 @@ public final class KnowledgeDtos {
             long clusterCount,
             Map<String, Long> typeCounts,
             List<String> topClusters
+    ) {
+    }
+
+    public record KeywordQuestionCsvImportResponse(
+            int totalRows,
+            int importedCount,
+            int skippedDuplicateCount
+    ) {
+    }
+
+    public record KeywordExpandRequest(
+            List<String> seedKeywords,
+            Integer count,
+            String tone
+    ) {
+    }
+
+    public record KeywordExpandCandidate(
+            String text,
+            String itemType,
+            String keywordType,
+            String intent,
+            String clusterName,
+            String scenario,
+            Integer priority
     ) {
     }
 }

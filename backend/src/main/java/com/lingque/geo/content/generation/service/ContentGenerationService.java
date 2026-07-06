@@ -4,6 +4,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.article.mapper.ArticleMapper;
+import com.lingque.geo.content.generation.dto.ArticleUploadResponse;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.hwpf.extractor.WordExtractor;
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.springframework.web.multipart.MultipartFile;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.brand.dto.BrandProfileResponse;
 import com.lingque.geo.brand.service.BrandProfileService;
@@ -17,6 +26,13 @@ import com.lingque.geo.content.generation.dto.ContentGenerationTaskResponse;
 import com.lingque.geo.content.generation.dto.GeneratedArticleSaveRequest;
 import com.lingque.geo.content.generation.dto.GeneratedArticleSaveResponse;
 import com.lingque.geo.content.generation.dto.SiteArticlePublishResponse;
+import com.lingque.geo.content.generation.dto.ArticlePublishResponse;
+import com.lingque.geo.content.generation.dto.ArticleQualityScoreRequest;
+import com.lingque.geo.content.generation.dto.ArticleQualityScoreResponse;
+import com.lingque.geo.content.generation.dto.ArticleMonitoringTrendResponse;
+import com.lingque.geo.content.generation.dto.ArticleApprovalRequest;
+import com.lingque.geo.content.generation.dto.ArticleApprovalRecordResponse;
+import com.lingque.geo.content.generation.dto.ArticleVersionResponse;
 import com.lingque.geo.content.generation.dto.PublicArticleResponse;
 import com.lingque.geo.content.generation.dto.ArticlePublishRecordResponse;
 import com.lingque.geo.content.generation.entity.AiGenerationRecordEntity;
@@ -25,6 +41,8 @@ import com.lingque.geo.content.generation.entity.ContentSourceSnapshotEntity;
 import com.lingque.geo.content.generation.mapper.AiGenerationRecordMapper;
 import com.lingque.geo.content.generation.mapper.ContentQualityCheckMapper;
 import com.lingque.geo.content.generation.mapper.ContentSourceSnapshotMapper;
+import com.lingque.geo.publishing.entity.PublishingTaskEntity;
+import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
 import com.lingque.geo.knowledge.service.KnowledgeContextService;
 import com.lingque.geo.visibility.dto.AiChatRequest;
@@ -52,6 +70,7 @@ public class ContentGenerationService {
     private final BrandProfileService brandProfileService;
     private final KnowledgeContextService knowledgeContextService;
     private final ArticleMapper articleMapper;
+    private final PublishingTaskMapper publishingTaskMapper;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final TenantGuard tenantGuard;
@@ -65,6 +84,7 @@ public class ContentGenerationService {
             BrandProfileService brandProfileService,
             KnowledgeContextService knowledgeContextService,
             ArticleMapper articleMapper,
+            PublishingTaskMapper publishingTaskMapper,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             TenantGuard tenantGuard
@@ -77,6 +97,7 @@ public class ContentGenerationService {
         this.brandProfileService = brandProfileService;
         this.knowledgeContextService = knowledgeContextService;
         this.articleMapper = articleMapper;
+        this.publishingTaskMapper = publishingTaskMapper;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.tenantGuard = tenantGuard;
@@ -162,6 +183,7 @@ public class ContentGenerationService {
 
         List<Map<String, Object>> brandKnowledgeItems = loadBrandKnowledgeItems(tenantId);
         List<Map<String, Object>> keywordQuestionItems = loadKeywordQuestionItems(tenantId);
+        List<Map<String, Object>> forcedKnowledgeItems = loadForcedKnowledgeItems(tenantId, request.knowledgeItemIds(), request.forceKnowledgeItems());
         keywords = mergeTargetKeywords(keywords, keywordQuestionItems);
         KnowledgeContextResponse knowledgeContext = loadKnowledgeContextSafe(request, keywords);
 
@@ -172,6 +194,7 @@ public class ContentGenerationService {
                 visibilityRisk,
                 brandKnowledgeItems,
                 keywordQuestionItems,
+                forcedKnowledgeItems,
                 knowledgeContext
         );
         String systemPrompt = buildSystemPrompt(scene, contentType);
@@ -267,6 +290,7 @@ public class ContentGenerationService {
             generationRecordMapper.updateById(record);
 
             saveQuality(record.getId(), prepared.tenantId(), null, quality);
+            saveKnowledgeUsageTracking(prepared.tenantId(), null, record.getId(), readMap(record.getContextJson()));
 
             return buildResponseFromRecord(record);
         } catch (Exception e) {
@@ -304,6 +328,8 @@ public class ContentGenerationService {
 
         List<?> brandKnowledge = context.get("brandKnowledgeItems") instanceof List<?> list ? list : List.of();
         List<?> keywordQuestions = context.get("keywordQuestionItems") instanceof List<?> list ? list : List.of();
+        List<?> forcedKnowledge = context.get("forcedKnowledgeItems") instanceof List<?> list ? list : List.of();
+        boolean forceEnabled = Boolean.TRUE.equals(context.get("forceKnowledgeItems"));
 
         Map<?, ?> knowledgeContext = context.get("knowledgeContext") instanceof Map<?, ?> map ? map : Map.of();
         List<?> contextItems = knowledgeContext.get("knowledgeItems") instanceof List<?> list ? list : List.of();
@@ -316,14 +342,34 @@ public class ContentGenerationService {
             }
         }
 
+        List<String> referencedItemIds = new ArrayList<>();
+        List<Map<String, Object>> referencedItems = new ArrayList<>();
+        for (Object obj : forcedKnowledge) {
+            if (obj instanceof Map<?, ?> item) {
+                String id = textValue(item.get("id"));
+                if (StringUtils.hasText(id) && !referencedItemIds.contains(id)) {
+                    referencedItemIds.add(id);
+                    Map<String, Object> ref = new LinkedHashMap<>();
+                    ref.put("id", id);
+                    ref.put("title", textValue(item.get("title")));
+                    ref.put("category", textValue(item.get("category")));
+                    referencedItems.add(ref);
+                }
+            }
+        }
+
         Map<String, Object> usage = new LinkedHashMap<>();
-        usage.put("knowledgeEnhanced", !contextItems.isEmpty() || !brandKnowledge.isEmpty() || !keywordQuestions.isEmpty());
+        usage.put("knowledgeEnhanced", !contextItems.isEmpty() || !brandKnowledge.isEmpty() || !keywordQuestions.isEmpty() || !forcedKnowledge.isEmpty());
         usage.put("contextKnowledgeCount", contextItems.size());
         usage.put("evidenceCount", evidenceCount);
         usage.put("missingHintCount", missingHints.size());
         usage.put("brandKnowledgeCount", brandKnowledge.size());
         usage.put("keywordQuestionCount", keywordQuestions.size());
-        usage.put("totalCount", contextItems.size() + brandKnowledge.size() + keywordQuestions.size());
+        usage.put("forcedKnowledgeCount", forcedKnowledge.size());
+        usage.put("forceKnowledgeItems", forceEnabled);
+        usage.put("referencedItemIds", referencedItemIds);
+        usage.put("referencedItems", referencedItems);
+        usage.put("totalCount", contextItems.size() + brandKnowledge.size() + keywordQuestions.size() + forcedKnowledge.size());
         return usage;
     }
 
@@ -472,8 +518,140 @@ public class ContentGenerationService {
         return rows.get(0);
     }
 
+    public ArticleQualityScoreResponse qualityScore(String id, ArticleQualityScoreRequest request) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        ContentArticleDetailResponse article = getArticle(id);
+        String title = StringUtils.hasText(request.title()) ? request.title() : article.title();
+        String content = StringUtils.hasText(request.content()) ? request.content() : article.content();
+        List<String> keywords = request.keywords() != null ? request.keywords() : article.keywords();
+
+        if (!StringUtils.hasText(title) || !StringUtils.hasText(content)) {
+            throw new BizException("文章标题和正文不能为空");
+        }
+
+        BrandProfileResponse brand = loadBrand(null);
+        Map<String, Object> quality = evaluateArticleQuality(title, content, keywords, brand);
+
+        return new ArticleQualityScoreResponse(
+                String.valueOf(articleId),
+                clamp((Integer) quality.get("brandConsistencyScore")),
+                clamp((Integer) quality.get("keywordCoverageScore")),
+                clamp((Integer) quality.get("structureScore")),
+                clamp((Integer) quality.get("geoRelevanceScore")),
+                clamp((Integer) quality.get("riskScore")),
+                clamp((Integer) quality.get("overallScore")),
+                (List<String>) quality.get("issues"),
+                (List<String>) quality.get("suggestions"),
+                Map.of(
+                        "keywordCount", keywords != null ? keywords.size() : 0,
+                        "keywordHits", quality.get("keywordHits"),
+                        "brandName", brand != null && brand.brandName() != null ? brand.brandName() : "",
+                        "contentLength", content.length()
+                )
+        );
+    }
+
+    public ArticleMonitoringTrendResponse monitoringTrend(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        ContentArticleDetailResponse article = getArticle(id);
+        String monitoringTopic = article.keywords() != null && !article.keywords().isEmpty()
+                ? article.keywords().get(0)
+                : article.title();
+        List<String> targetKeywords = article.keywords() != null ? article.keywords() : List.of();
+
+        String sql = """
+                SELECT
+                    recorded_at,
+                    platform,
+                    mention_rate,
+                    recommend_rate,
+                    total_mentions
+                FROM article_monitoring_record
+                WHERE tenant_id = ? AND article_id = ? AND deleted = 0
+                  AND recorded_at >= NOW() - INTERVAL '30 days'
+                ORDER BY recorded_at ASC, platform ASC
+                """;
+
+        List<ArticleMonitoringTrendResponse.TrendPoint> points = jdbcTemplate.query(
+                sql,
+                (rs, rowNum) -> new ArticleMonitoringTrendResponse.TrendPoint(
+                        rs.getObject("recorded_at") == null ? null : String.valueOf(rs.getObject("recorded_at")),
+                        rs.getString("platform"),
+                        rs.getBigDecimal("mention_rate"),
+                        rs.getBigDecimal("recommend_rate"),
+                        rs.getObject("total_mentions") == null ? 0 : rs.getInt("total_mentions")
+                ),
+                tenantId,
+                articleId
+        );
+
+        boolean hasData = !points.isEmpty();
+        List<String> recommendations = buildMonitoringRecommendations(points, targetKeywords);
+
+        BigDecimal avgMention = BigDecimal.ZERO;
+        BigDecimal avgRecommend = BigDecimal.ZERO;
+        if (hasData) {
+            avgMention = points.stream()
+                    .map(p -> p.mentionRate() != null ? p.mentionRate() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .divide(BigDecimal.valueOf(points.size()), 4, java.math.RoundingMode.HALF_UP);
+            avgRecommend = points.stream()
+                    .map(p -> p.recommendRate() != null ? p.recommendRate() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .divide(BigDecimal.valueOf(points.size()), 4, java.math.RoundingMode.HALF_UP);
+        }
+
+        return new ArticleMonitoringTrendResponse(
+                String.valueOf(articleId),
+                monitoringTopic,
+                targetKeywords,
+                hasData,
+                points,
+                recommendations,
+                Map.of(
+                        "avgMentionRate", avgMention,
+                        "avgRecommendRate", avgRecommend,
+                        "pointCount", points.size(),
+                        "days", 30
+                )
+        );
+    }
+
+    private List<String> buildMonitoringRecommendations(
+            List<ArticleMonitoringTrendResponse.TrendPoint> points,
+            List<String> targetKeywords
+    ) {
+        List<String> recommendations = new ArrayList<>();
+        if (points.isEmpty()) {
+            recommendations.add("暂无近 30 天 GEO 监控数据，建议创建监测任务后开始回流。");
+            if (!targetKeywords.isEmpty()) {
+                recommendations.add("可将目标关键词 " + String.join("、", targetKeywords) + " 加入监测主题，跟踪 AI 可见度变化。");
+            }
+            return recommendations;
+        }
+
+        BigDecimal latestMention = points.get(points.size() - 1).mentionRate();
+        BigDecimal latestRecommend = points.get(points.size() - 1).recommendRate();
+
+        if (latestMention == null || latestMention.compareTo(new BigDecimal("0.2")) < 0) {
+            recommendations.add("AI 提及率较低，建议在正文中增加目标关键词密度，并补充 FAQ 段落。");
+        }
+        if (latestRecommend == null || latestRecommend.compareTo(new BigDecimal("0.1")) < 0) {
+            recommendations.add("AI 推荐率较低，可围绕用户决策类问题补充案例与资质证明。");
+        }
+        if (recommendations.isEmpty()) {
+            recommendations.add("AI 可见度表现良好，建议持续更新内容以保持优势。");
+        }
+        return recommendations;
+    }
+
     public ContentArticleDetailResponse updateArticle(String id, ContentArticleUpdateRequest request) {
         Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         Long articleId = parseRequiredLong(id, "文章ID格式不正确");
 
         ContentArticleDetailResponse oldArticle = getArticle(id);
@@ -487,8 +665,14 @@ public class ContentGenerationService {
             throw new BizException("文章标题和正文不能为空");
         }
 
+        validateArticleStatusTransition(oldArticle.status(), status);
+
         List<String> tags = request.tags() != null ? request.tags() : oldArticle.tags();
         List<String> keywords = request.keywords() != null ? request.keywords() : oldArticle.keywords();
+
+        String tagsText = String.join(",", tags);
+        String keywordsText = String.join(",", keywords);
+        String reviewStatus = deriveReviewStatus(status);
 
         StringBuilder sql = new StringBuilder("""
                 UPDATE article
@@ -496,23 +680,20 @@ public class ContentGenerationService {
                     summary = ?,
                     content = ?,
                     status = ?,
-                    tags = CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
-                    keywords = CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
+                    review_status = ?,
+                    tags = ?,
+                    keywords = ?,
                     updated_at = NOW()
                 WHERE deleted = 0 AND id = ?
                 """);
 
         List<Object> params = new ArrayList<>();
-        String tagsText = String.join(",", tags);
-        String keywordsText = String.join(",", keywords);
-
         params.add(title);
         params.add(summary);
         params.add(content);
         params.add(status);
+        params.add(reviewStatus);
         params.add(tagsText);
-        params.add(tagsText);
-        params.add(keywordsText);
         params.add(keywordsText);
         params.add(articleId);
 
@@ -524,7 +705,213 @@ public class ContentGenerationService {
             throw new BizException("文章更新失败");
         }
 
+        saveArticleVersion(tenantId, userId, articleId, title, summary, content, tagsText, keywordsText, status);
+
         return getArticle(id);
+    }
+
+    private void validateArticleStatusTransition(String oldStatus, String newStatus) {
+        if (!StringUtils.hasText(oldStatus) || oldStatus.equals(newStatus)) {
+            return;
+        }
+        Set<String> validStatuses = Set.of("DRAFT", "IN_REVIEW", "APPROVED", "PUBLISHED", "ARCHIVED");
+        if (!validStatuses.contains(newStatus)) {
+            throw new BizException("无效的文章状态：" + newStatus);
+        }
+        // 已发布不可直接回到草稿，需先归档
+        if ("PUBLISHED".equalsIgnoreCase(oldStatus) && "DRAFT".equalsIgnoreCase(newStatus)) {
+            throw new BizException("已发布文章不能直接回到草稿，请先归档");
+        }
+    }
+
+    private String deriveReviewStatus(String status) {
+        return switch (normalize(status, "DRAFT")) {
+            case "DRAFT" -> "not_submitted";
+            case "IN_REVIEW" -> "pending";
+            case "APPROVED" -> "approved";
+            case "PUBLISHED" -> "approved";
+            case "ARCHIVED" -> "approved";
+            default -> "not_submitted";
+        };
+    }
+
+    private void saveArticleVersion(
+            Long tenantId,
+            Long userId,
+            Long articleId,
+            String title,
+            String summary,
+            String content,
+            String tagsText,
+            String keywordsText,
+            String status
+    ) {
+        if (tenantId == null || articleId == null) {
+            return;
+        }
+
+        Integer nextVersion = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(MAX(version_number), 0) + 1 FROM article_version WHERE tenant_id = ? AND article_id = ?",
+                Integer.class,
+                tenantId,
+                articleId
+        );
+        if (nextVersion == null) {
+            nextVersion = 1;
+        }
+
+        Long versionId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+        jdbcTemplate.update("""
+                INSERT INTO article_version (
+                    id, tenant_id, article_id, version_number,
+                    title, summary, content, tags, keywords, status,
+                    created_by, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                """,
+                versionId,
+                tenantId,
+                articleId,
+                nextVersion,
+                title,
+                summary,
+                content,
+                tagsText,
+                keywordsText,
+                status,
+                userId
+        );
+    }
+
+    public ArticleApprovalRecordResponse approveArticle(String id, ArticleApprovalRequest request) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        ContentArticleDetailResponse article = getArticle(id);
+        String action = normalize(request.action(), "comment");
+        String nextStatus = article.status();
+        String nextReviewStatus = deriveReviewStatus(nextStatus);
+
+        if ("approve".equalsIgnoreCase(action)) {
+            if ("IN_REVIEW".equalsIgnoreCase(article.status())) {
+                nextStatus = "APPROVED";
+                nextReviewStatus = "approved";
+            } else if ("APPROVED".equalsIgnoreCase(article.status())) {
+                nextStatus = "PUBLISHED";
+                nextReviewStatus = "approved";
+            }
+        } else if ("reject".equalsIgnoreCase(action)) {
+            nextStatus = "DRAFT";
+            nextReviewStatus = "rejected";
+        }
+
+        if (!nextStatus.equalsIgnoreCase(article.status())) {
+            jdbcTemplate.update("""
+                    UPDATE article
+                    SET status = ?, review_status = ?, updated_at = NOW()
+                    WHERE deleted = 0 AND id = ? AND tenant_id = ?
+                    """,
+                    nextStatus,
+                    nextReviewStatus,
+                    articleId,
+                    tenantId
+            );
+        }
+
+        Long recordId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+        jdbcTemplate.update("""
+                INSERT INTO article_approval_record (
+                    id, tenant_id, article_id, approver_id, approver_name,
+                    action, comment, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+                """,
+                recordId,
+                tenantId,
+                articleId,
+                userId,
+                "管理员",
+                action,
+                request.comment()
+        );
+
+        return new ArticleApprovalRecordResponse(
+                String.valueOf(recordId),
+                String.valueOf(articleId),
+                "管理员",
+                action,
+                request.comment(),
+                String.valueOf(java.time.OffsetDateTime.now())
+        );
+    }
+
+    public List<ArticleApprovalRecordResponse> listArticleApprovals(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        getArticle(id);
+
+        return jdbcTemplate.query("""
+                SELECT id, tenant_id, article_id, approver_id, approver_name,
+                       action, comment, created_at
+                FROM article_approval_record
+                WHERE tenant_id = ? AND article_id = ?
+                ORDER BY created_at DESC
+                """,
+                (rs, rowNum) -> new ArticleApprovalRecordResponse(
+                        String.valueOf(rs.getLong("id")),
+                        String.valueOf(rs.getLong("article_id")),
+                        rs.getString("approver_name"),
+                        rs.getString("action"),
+                        rs.getString("comment"),
+                        rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at"))
+                ),
+                tenantId,
+                articleId
+        );
+    }
+
+    public List<ArticleVersionResponse> listArticleVersions(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        getArticle(id);
+
+        return jdbcTemplate.query("""
+                SELECT id, tenant_id, article_id, version_number,
+                       title, summary, content, tags, keywords, status,
+                       created_by, created_at
+                FROM article_version
+                WHERE tenant_id = ? AND article_id = ?
+                ORDER BY version_number DESC
+                """,
+                (rs, rowNum) -> new ArticleVersionResponse(
+                        String.valueOf(rs.getLong("id")),
+                        String.valueOf(rs.getLong("article_id")),
+                        rs.getInt("version_number"),
+                        rs.getString("title"),
+                        rs.getString("summary"),
+                        rs.getString("content"),
+                        readCommaSeparated(rs.getString("tags")),
+                        readCommaSeparated(rs.getString("keywords")),
+                        rs.getString("status"),
+                        String.valueOf(rs.getObject("created_by")),
+                        rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at"))
+                ),
+                tenantId,
+                articleId
+        );
+    }
+
+    private List<String> readCommaSeparated(String text) {
+        if (!StringUtils.hasText(text)) {
+            return List.of();
+        }
+        return Arrays.stream(text.split("[,，]"))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .toList();
     }
 
     public SiteArticlePublishResponse publishSiteArticle(String id) {
@@ -617,6 +1004,61 @@ public class ContentGenerationService {
             }
             throw new BizException("文章发布失败：" + e.getMessage());
         }
+    }
+
+    public ArticlePublishResponse publishArticle(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        ContentArticleDetailResponse article = getArticle(id);
+        if (!StringUtils.hasText(article.title()) || !StringUtils.hasText(article.content())) {
+            throw new BizException("文章标题和正文不能为空，不能发布");
+        }
+
+        // 状态流转：DRAFT / APPROVED -> PUBLISHED
+        // 文章进入已发布状态，同时在 publishing_task 创建待执行任务
+        int updated = jdbcTemplate.update("""
+                UPDATE article
+                SET status = 'PUBLISHED',
+                    publish_status = 'published',
+                    published_platform_count = GREATEST(COALESCE(published_platform_count, 0), 1),
+                    updated_at = NOW()
+                WHERE deleted = 0 AND id = ? AND tenant_id = ? AND status IN ('DRAFT', 'APPROVED')
+                """,
+                articleId,
+                tenantId
+        );
+
+        if (updated <= 0) {
+            // 若已是 PUBLISHED，允许幂等发布（只要存在且属于当前租户）
+            Long count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(1) FROM article WHERE deleted = 0 AND id = ? AND tenant_id = ? AND status = 'PUBLISHED'",
+                    Long.class,
+                    articleId,
+                    tenantId
+            );
+            if (count == null || count <= 0) {
+                throw new BizException("文章不存在、无权发布或当前状态不可发布（请先完成审批）");
+            }
+        }
+
+        PublishingTaskEntity task = new PublishingTaskEntity();
+        task.setTenantId(tenantId);
+        task.setArticleId(articleId);
+        task.setTitle(article.title());
+        task.setContent(article.content());
+        task.setPublisherId(userId);
+        task.setStatus("READY");
+        task.setDeleted(0);
+        publishingTaskMapper.insert(task);
+
+        return new ArticlePublishResponse(
+                String.valueOf(articleId),
+                "published",
+                task.getId(),
+                "PUBLISHED"
+        );
     }
 
     private void savePublishRecord(
@@ -832,8 +1274,8 @@ public class ContentGenerationService {
                 )
                 VALUES (
                     ?, ?, ?, ?, ?, NULL, ?, ?,
-                    CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
-                    CASE WHEN ? = '' THEN ARRAY[]::text[] ELSE string_to_array(?, ',') END,
+                    ?,
+                    ?,
                     0,
                     NOW(),
                     NOW(),
@@ -857,8 +1299,6 @@ public class ContentGenerationService {
                 userId,
                 articleStatus,
                 tagsText,
-                tagsText,
-                keywordsText,
                 keywordsText,
                 contentType,
                 "AI_GENERATION",
@@ -876,11 +1316,256 @@ public class ContentGenerationService {
 
         saveQuality(record.getId(), tenantId, articleId, readMap(record.getQualityJson()));
 
+        jdbcTemplate.update("""
+                UPDATE article_knowledge_usage
+                SET article_id = ?
+                WHERE tenant_id = ? AND generation_record_id = ? AND article_id IS NULL AND deleted = 0
+                """,
+                articleId,
+                tenantId,
+                record.getId()
+        );
+
         return new GeneratedArticleSaveResponse(
                 String.valueOf(articleId),
                 String.valueOf(record.getId()),
                 articleStatus
         );
+    }
+
+    public ArticleUploadResponse uploadArticle(MultipartFile file) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
+
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请上传文件");
+        }
+
+        String originalName = StringUtils.hasText(file.getOriginalFilename()) ? file.getOriginalFilename() : "uploaded";
+        String extension = getFileExtension(originalName).toLowerCase();
+
+        if (file.getSize() > 20 * 1024 * 1024) {
+            throw new BizException("文件大小不能超过 20MB");
+        }
+
+        String content;
+        try {
+            content = extractTextFromFile(file, extension);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BizException("文件解析失败：" + e.getMessage());
+        }
+
+        if (!StringUtils.hasText(content)) {
+            throw new BizException("未能从文件中提取到正文内容");
+        }
+
+        String title = extractTitle(content, originalName);
+        String summary = generateSummary(content);
+        List<String> keywords = extractKeywords(content);
+        List<String> tags = keywords.size() > 5 ? keywords.subList(0, 5) : new ArrayList<>(keywords);
+
+        Long articleId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+        String tagsText = String.join(",", tags);
+        String keywordsText = String.join(",", keywords);
+
+        jdbcTemplate.update("""
+                INSERT INTO article (
+                    id,
+                    tenant_id,
+                    title,
+                    content,
+                    summary,
+                    cover_image,
+                    author_id,
+                    status,
+                    tags,
+                    keywords,
+                    deleted,
+                    created_at,
+                    updated_at,
+                    content_type,
+                    source_type,
+                    source_id,
+                    generation_record_id,
+                    review_status,
+                    publish_status,
+                    visibility_recheck_status,
+                    quality_score,
+                    review_score,
+                    published_platform_count
+                )
+                VALUES (
+                    ?, ?, ?, ?, ?, NULL, ?, ?,
+                    ?,
+                    ?,
+                    0,
+                    NOW(),
+                    NOW(),
+                    'ARTICLE',
+                    'UPLOAD',
+                    NULL,
+                    NULL,
+                    'not_submitted',
+                    'unpublished',
+                    'not_checked',
+                    NULL,
+                    NULL,
+                    0
+                )
+                """,
+                articleId,
+                tenantId,
+                title,
+                content,
+                summary,
+                userId,
+                "DRAFT",
+                tagsText,
+                keywordsText
+        );
+
+        return new ArticleUploadResponse(
+                String.valueOf(articleId),
+                title,
+                "UPLOAD",
+                "DRAFT"
+        );
+    }
+
+    private String getFileExtension(String filename) {
+        if (!StringUtils.hasText(filename)) {
+            return "";
+        }
+        int index = filename.lastIndexOf('.');
+        return index >= 0 ? filename.substring(index + 1) : "";
+    }
+
+    private String extractTextFromFile(MultipartFile file, String extension) throws Exception {
+        return switch (extension) {
+            case "md", "markdown", "txt" -> new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            case "docx" -> extractDocxText(file);
+            case "doc" -> extractDocText(file);
+            case "pdf" -> extractPdfText(file);
+            default -> throw new BizException("不支持的文件格式：" + extension);
+        };
+    }
+
+    private String extractDocxText(MultipartFile file) throws Exception {
+        try (XWPFDocument document = new XWPFDocument(file.getInputStream())) {
+            XWPFWordExtractor extractor = new XWPFWordExtractor(document);
+            return extractor.getText();
+        }
+    }
+
+    private String extractDocText(MultipartFile file) throws Exception {
+        try (HWPFDocument document = new HWPFDocument(file.getInputStream())) {
+            WordExtractor extractor = new WordExtractor(document);
+            return extractor.getText();
+        }
+    }
+
+    private String extractPdfText(MultipartFile file) throws Exception {
+        try (PDDocument document = Loader.loadPDF(file.getBytes())) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            return stripper.getText(document);
+        }
+    }
+
+    private String extractTitle(String content, String fallbackName) {
+        String text = content.trim();
+
+        // Markdown H1
+        if (text.startsWith("# ")) {
+            int end = text.indexOf('\n');
+            if (end > 2) {
+                return text.substring(2, end).trim();
+            }
+        }
+
+        // First non-empty line
+        String[] lines = text.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (StringUtils.hasText(trimmed) && trimmed.length() <= 200) {
+                return trimmed;
+            }
+        }
+
+        // Fallback to filename without extension
+        String name = fallbackName;
+        int index = name.lastIndexOf('.');
+        if (index > 0) {
+            name = name.substring(0, index);
+        }
+        return StringUtils.hasText(name) ? name : "上传文章";
+    }
+
+    private String generateSummary(String content) {
+        String text = content.replaceAll("[#*`_\\[\\]()|>]+", " ").replaceAll("\\s+", " ").trim();
+        if (text.length() <= 200) {
+            return text;
+        }
+        return text.substring(0, 200) + "……";
+    }
+
+    private List<String> extractKeywords(String content) {
+        Set<String> result = new LinkedHashSet<>();
+
+        // Try to find a keywords/tags line
+        String[] lines = content.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.toLowerCase().startsWith("keywords:")
+                    || trimmed.toLowerCase().startsWith("tags:")
+                    || trimmed.toLowerCase().startsWith("关键词：")
+                    || trimmed.toLowerCase().startsWith("标签：")) {
+                int colonIndex = trimmed.indexOf(':');
+                if (colonIndex < 0) {
+                    colonIndex = trimmed.indexOf('：');
+                }
+                if (colonIndex >= 0) {
+                    String value = trimmed.substring(colonIndex + 1).trim();
+                    Arrays.stream(value.split("[,，]"))
+                            .map(String::trim)
+                            .filter(StringUtils::hasText)
+                            .filter(s -> s.length() <= 50)
+                            .forEach(result::add);
+                }
+            }
+        }
+
+        // Fallback: extract frequent meaningful terms (simple heuristic)
+        if (result.isEmpty()) {
+            String text = content.replaceAll("[^\\u4e00-\\u9fa5a-zA-Z0-9]", " ");
+            String[] words = text.split("\\s+");
+            Map<String, Integer> freq = new HashMap<>();
+            for (String word : words) {
+                String w = word.trim().toLowerCase();
+                if (w.length() >= 2 && w.length() <= 12 && !isStopWord(w)) {
+                    freq.merge(w, 1, Integer::sum);
+                }
+            }
+            freq.entrySet().stream()
+                    .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                    .limit(8)
+                    .forEach(e -> result.add(e.getKey()));
+        }
+
+        return new ArrayList<>(result);
+    }
+
+    private boolean isStopWord(String word) {
+        Set<String> stopWords = Set.of(
+                "的", "了", "和", "是", "在", "有", "我", "他", "她", "它", "们", "这", "那",
+                "一个", "没有", "我们", "你们", "他们", "它们", "可以", "已经", "因为", "所以",
+                "但是", "如果", "然后", "这个", "那个", "什么", "怎么", "为什么", "如何",
+                "the", "a", "an", "is", "are", "was", "were", "be", "been", "have", "has", "had",
+                "do", "does", "did", "will", "would", "could", "should", "may", "might", "must",
+                "and", "or", "but", "if", "then", "else", "when", "where", "why", "how"
+        );
+        return stopWords.contains(word);
     }
 
     private List<String> readPgTextArray(Object value) {
@@ -962,6 +1647,71 @@ public class ContentGenerationService {
         risk.put("visibilityScore", response.getVisibilityScore());
         risk.put("summary", response.getSummary());
         return risk;
+    }
+
+    private List<Map<String, Object>> loadForcedKnowledgeItems(Long tenantId, List<String> knowledgeItemIds, Boolean force) {
+        if (tenantId == null || !Boolean.TRUE.equals(force) || knowledgeItemIds == null || knowledgeItemIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> ids = knowledgeItemIds.stream()
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .map(id -> {
+                    try {
+                        return Long.valueOf(id);
+                    } catch (Exception e) {
+                        return null;
+                    }
+                })
+                .filter(Objects::nonNull)
+                .distinct()
+                .limit(10)
+                .toList();
+
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+        String sql = """
+                SELECT
+                    id,
+                    category,
+                    title,
+                    content,
+                    source_type,
+                    source_name,
+                    confidence_score,
+                    status,
+                    sort_order
+                FROM brand_knowledge_item
+                WHERE tenant_id = ?
+                  AND deleted = 0
+                  AND status = 'active'
+                  AND id IN (""" + placeholders + ")\n" +
+                "ORDER BY sort_order ASC, confidence_score DESC";
+
+        try {
+            List<Object> params = new ArrayList<>();
+            params.add(tenantId);
+            params.addAll(ids);
+            return jdbcTemplate.query(sql, (rs, rowNum) -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", String.valueOf(rs.getLong("id")));
+                item.put("category", rs.getString("category"));
+                item.put("title", rs.getString("title"));
+                item.put("content", truncateText(rs.getString("content"), 900));
+                item.put("sourceType", rs.getString("source_type"));
+                item.put("sourceName", rs.getString("source_name"));
+                item.put("confidenceScore", rs.getBigDecimal("confidence_score"));
+                item.put("status", rs.getString("status"));
+                item.put("sortOrder", rs.getInt("sort_order"));
+                return item;
+            }, params.toArray());
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 
     private List<Map<String, Object>> loadBrandKnowledgeItems(Long tenantId) {
@@ -1118,6 +1868,7 @@ public class ContentGenerationService {
             Map<String, Object> visibilityRisk,
             List<Map<String, Object>> brandKnowledgeItems,
             List<Map<String, Object>> keywordQuestionItems,
+            List<Map<String, Object>> forcedKnowledgeItems,
             KnowledgeContextResponse knowledgeContext
     ) {
         Map<String, Object> context = new LinkedHashMap<>();
@@ -1127,6 +1878,8 @@ public class ContentGenerationService {
         context.put("visibilityRisk", visibilityRisk);
         context.put("brandKnowledgeItems", brandKnowledgeItems);
         context.put("keywordQuestionItems", keywordQuestionItems);
+        context.put("forcedKnowledgeItems", forcedKnowledgeItems);
+        context.put("forceKnowledgeItems", Boolean.TRUE.equals(request.forceKnowledgeItems()));
         context.put("knowledgeContext", knowledgeContext);
         context.put("knowledgeContextEnhanced", knowledgeContext != null);
 
@@ -1196,6 +1949,9 @@ public class ContentGenerationService {
 
         sb.append("【关键词与问题库】\n");
         sb.append(buildKeywordQuestionPrompt(context.get("keywordQuestionItems"))).append("\n\n");
+
+        sb.append("【强制引用品牌知识项】\n");
+        sb.append(buildForcedKnowledgePrompt(context.get("forcedKnowledgeItems"), Boolean.TRUE.equals(context.get("forceKnowledgeItems")))).append("\n\n");
 
         sb.append("【结构化上下文 JSON】\n").append(toJson(context)).append("\n\n");
         sb.append("【生成参数】\n").append(toJson(request.options())).append("\n\n");
@@ -1317,6 +2073,40 @@ public class ContentGenerationService {
             String category = categoryLabel(textValue(item.get("category")));
             String title = textValue(item.get("title"));
             String content = truncateText(textValue(item.get("content")), 700);
+            String confidence = textValue(item.get("confidenceScore"));
+
+            if (!StringUtils.hasText(title) && !StringUtils.hasText(content)) {
+                continue;
+            }
+
+            sb.append("- 【").append(category).append("】");
+            if (StringUtils.hasText(title)) {
+                sb.append(title);
+            }
+            if (StringUtils.hasText(confidence)) {
+                sb.append("（可信度 ").append(confidence).append("）");
+            }
+            sb.append("\n  ").append(content).append("\n");
+        }
+
+        return sb.toString();
+    }
+
+    private String buildForcedKnowledgePrompt(Object value, boolean forceEnabled) {
+        if (!forceEnabled || !(value instanceof List<?> list) || list.isEmpty()) {
+            return "无强制引用知识项。创作时可参考通用品牌知识库，但不得编造未提供的事实。";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("以下知识项由用户指定必须引用，请优先、准确地在标题、正文、案例或 FAQ 中体现其事实，并在生成结果中标注引用来源。\n");
+        for (Object obj : list) {
+            if (!(obj instanceof Map<?, ?> item)) {
+                continue;
+            }
+
+            String category = categoryLabel(textValue(item.get("category")));
+            String title = textValue(item.get("title"));
+            String content = truncateText(textValue(item.get("content")), 800);
             String confidence = textValue(item.get("confidenceScore"));
 
             if (!StringUtils.hasText(title) && !StringUtils.hasText(content)) {
@@ -1520,6 +2310,90 @@ public class ContentGenerationService {
         return quality;
     }
 
+    private Map<String, Object> evaluateArticleQuality(
+            String title,
+            String content,
+            List<String> keywords,
+            BrandProfileResponse brand
+    ) {
+        List<String> safeKeywords = keywords == null ? List.of() : keywords.stream().filter(StringUtils::hasText).map(String::trim).distinct().toList();
+
+        int brandScore = 60;
+        int keywordScore = 60;
+        int structureScore = 60;
+        int geoScore = 60;
+        int riskScore = 90;
+
+        List<String> issues = new ArrayList<>();
+        List<String> suggestions = new ArrayList<>();
+        List<String> keywordHits = new ArrayList<>();
+
+        if (brand != null && StringUtils.hasText(brand.brandName())) {
+            if (containsIgnoreCase(content, brand.brandName()) || containsIgnoreCase(title, brand.brandName())) {
+                brandScore += 25;
+            } else {
+                issues.add("正文未自然出现品牌名称");
+                suggestions.add("建议在案例、服务说明或结尾 CTA 中自然补充品牌相关表达");
+            }
+        } else {
+            suggestions.add("建议完善品牌档案，提升品牌一致性评分");
+        }
+
+        if (!safeKeywords.isEmpty()) {
+            long hit = 0;
+            for (String keyword : safeKeywords) {
+                if (containsIgnoreCase(content, keyword) || containsIgnoreCase(title, keyword)) {
+                    hit++;
+                    keywordHits.add(keyword);
+                }
+            }
+            keywordScore += (int) Math.min(30, hit * 10);
+            if (hit == 0) {
+                issues.add("目标关键词覆盖不足");
+                suggestions.add("建议围绕核心关键词补充小标题、FAQ 或解释段落");
+            } else if (hit < safeKeywords.size()) {
+                suggestions.add("部分目标关键词尚未覆盖，可在正文中自然补充：" + String.join("、", safeKeywords.stream().filter(k -> !keywordHits.contains(k)).toList()));
+            }
+        } else {
+            suggestions.add("建议设置目标关键词，以提升 GEO 相关性评分");
+        }
+
+        if (content != null && content.contains("##")) {
+            structureScore += 20;
+        } else {
+            issues.add("文章层级结构不足");
+            suggestions.add("建议使用二级标题组织内容，提高可读性和 AI 可引用性");
+        }
+
+        if (content != null && (content.contains("?") || content.contains("？") || content.toLowerCase().contains("faq"))) {
+            geoScore += 20;
+        } else {
+            suggestions.add("建议补充 FAQ 或问答段落，增强对用户问题的覆盖");
+        }
+
+        if (content != null && (content.contains("第一") || content.contains("唯一") || content.contains("保证"))) {
+            riskScore -= 25;
+            issues.add("可能存在绝对化表达");
+            suggestions.add("建议避免“第一”“唯一”“保证”等无法验证的绝对化表达");
+        }
+
+        int overall = Math.max(0, Math.min(100, Math.round(
+                (brandScore + keywordScore + structureScore + geoScore + riskScore) / 5.0f
+        )));
+
+        Map<String, Object> quality = new LinkedHashMap<>();
+        quality.put("brandConsistencyScore", clamp(brandScore));
+        quality.put("keywordCoverageScore", clamp(keywordScore));
+        quality.put("structureScore", clamp(structureScore));
+        quality.put("geoRelevanceScore", clamp(geoScore));
+        quality.put("riskScore", clamp(riskScore));
+        quality.put("overallScore", overall);
+        quality.put("issues", issues);
+        quality.put("suggestions", suggestions);
+        quality.put("keywordHits", keywordHits);
+        return quality;
+    }
+
     private void saveSnapshot(
             Long recordId,
             Long tenantId,
@@ -1560,6 +2434,67 @@ public class ContentGenerationService {
         entity.setCreatedAt(LocalDateTime.now());
         entity.setDeleted(0);
         qualityCheckMapper.insert(entity);
+    }
+
+    private void saveKnowledgeUsageTracking(Long tenantId, Long articleId, Long generationRecordId, Map<String, Object> context) {
+        if (tenantId == null || context == null || context.isEmpty()) {
+            return;
+        }
+
+        boolean forceEnabled = Boolean.TRUE.equals(context.get("forceKnowledgeItems"));
+        if (!forceEnabled) {
+            return;
+        }
+
+        List<?> forcedItems = context.get("forcedKnowledgeItems") instanceof List<?> list ? list : List.of();
+        if (forcedItems.isEmpty()) {
+            return;
+        }
+
+        for (Object obj : forcedItems) {
+            if (!(obj instanceof Map<?, ?> item)) {
+                continue;
+            }
+            String itemIdText = textValue(item.get("id"));
+            if (!StringUtils.hasText(itemIdText)) {
+                continue;
+            }
+            Long itemId;
+            try {
+                itemId = Long.valueOf(itemIdText);
+            } catch (Exception e) {
+                continue;
+            }
+
+            Long recordId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+            jdbcTemplate.update("""
+                    INSERT INTO article_knowledge_usage (
+                        id, tenant_id, article_id, generation_record_id,
+                        knowledge_item_id, knowledge_item_title, knowledge_item_category,
+                        usage_type, deleted, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())
+                    """,
+                    recordId,
+                    tenantId,
+                    articleId,
+                    generationRecordId,
+                    itemId,
+                    textValue(item.get("title")),
+                    textValue(item.get("category")),
+                    "forced"
+            );
+
+            jdbcTemplate.update("""
+                    UPDATE brand_knowledge_item
+                    SET citation_count = citation_count + 1,
+                        updated_at = NOW()
+                    WHERE id = ? AND tenant_id = ? AND deleted = 0
+                    """,
+                    itemId,
+                    tenantId
+            );
+        }
     }
 
     private String normalize(String value, String defaultValue) {
