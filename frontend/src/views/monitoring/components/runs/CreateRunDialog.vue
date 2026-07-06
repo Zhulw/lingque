@@ -97,7 +97,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { providerOptions } from '@/api/visibility'
-import { splitLines, splitValues } from '../utils'
+import { splitLines, splitValues } from '../../utils'
 
 type CreateRunPayload = {
   name: string

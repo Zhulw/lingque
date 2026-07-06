@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-import { statusClass, statusText } from '../utils'
+import { statusClass, statusText } from '../../utils'
 
 defineProps<{
   status: string

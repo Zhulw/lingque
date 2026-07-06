@@ -63,8 +63,8 @@ import {
   formatDate,
   formatRate,
   scoreText
-} from '../utils'
-import RunStatusBadge from './RunStatusBadge.vue'
+} from '../../utils'
+import RunStatusBadge from '../shared/RunStatusBadge.vue'
 
 defineProps<{
   runs: VisibilityRun[]

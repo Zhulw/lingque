@@ -56,11 +56,11 @@
 import { onMounted,ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import RunListTable from './components/RunListTable.vue'
-import RunStatusTabs from './components/RunStatusTabs.vue'
-import EmptyRunState from './components/EmptyRunState.vue'
-import RunStatCards from './components/RunStatCards.vue'
-import CreateRunDialog from './components/CreateRunDialog.vue'
+import RunListTable from './components/runs/RunListTable.vue'
+import RunStatusTabs from './components/runs/RunStatusTabs.vue'
+import EmptyRunState from './components/runs/EmptyRunState.vue'
+import RunStatCards from './components/runs/RunStatCards.vue'
+import CreateRunDialog from './components/runs/CreateRunDialog.vue'
 import { useVisibilityRuns } from './composables/useVisibilityRuns'
 
 const router = useRouter()
