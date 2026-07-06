@@ -8,7 +8,7 @@
       </div>
 
       <div class="hero-actions">
-        <button class="secondary-btn" type="button">上传文章</button>
+        <button class="secondary-btn" type="button" @click="openUploadDialog">上传文章</button>
         <button class="primary-btn" type="button" @click="openCreatePanel">AI 创作文章</button>
       </div>
     </section>
@@ -113,6 +113,25 @@
         <label><input v-model="form.options.includeFaq" type="checkbox" /> 生成 FAQ</label>
         <label><input v-model="form.options.includeCta" type="checkbox" /> 生成 CTA</label>
         <label><input v-model="form.options.avoidCompetitorAttack" type="checkbox" /> 避免攻击竞品</label>
+        <label><input v-model="form.forceKnowledgeItems" type="checkbox" @change="onForceKnowledgeChange" /> 强制引用知识项</label>
+      </div>
+
+      <div v-if="form.forceKnowledgeItems" class="knowledge-select-panel">
+        <div class="full-field">
+          <span>选择必须引用的品牌知识项（最多 10 条）</span>
+          <div class="knowledge-checkbox-list" :class="{ loading: knowledgeItemsLoading }">
+            <label v-for="item in brandKnowledgeItems" :key="item.id" class="knowledge-checkbox">
+              <input
+                v-model="form.knowledgeItemIds"
+                type="checkbox"
+                :value="item.id"
+              />
+              <span>{{ categoryLabel(item.category) }} · {{ item.title }} · 引用 {{ item.citationCount ?? 0 }} 次</span>
+            </label>
+            <small v-if="knowledgeItemsLoading">加载中...</small>
+            <small v-else-if="brandKnowledgeItems.length === 0">暂无可用知识项，请先到品牌知识库添加。</small>
+          </div>
+        </div>
       </div>
 
       <section class="knowledge-context-preview">
@@ -276,9 +295,21 @@
         <div class="explain-detail">
           <span>品牌知识库 {{ generationResult.knowledgeUsage.brandKnowledgeCount ?? 0 }} 条</span>
           <span>关键词问题库 {{ generationResult.knowledgeUsage.keywordQuestionCount ?? 0 }} 条</span>
+          <span v-if="generationResult.knowledgeUsage.forceKnowledgeItems">
+            强制引用 {{ generationResult.knowledgeUsage.forcedKnowledgeCount ?? 0 }} 条
+          </span>
           <span v-if="generationResult.keywords?.length">
             覆盖关键词：{{ generationResult.keywords.join(' / ') }}
           </span>
+        </div>
+
+        <div v-if="generationResult.knowledgeUsage.referencedItems?.length" class="referenced-items">
+          <h4>实际引用的品牌知识项</h4>
+          <ul>
+            <li v-for="item in generationResult.knowledgeUsage.referencedItems" :key="item.id">
+              {{ categoryLabel(item.category) }} · {{ item.title }}
+            </li>
+          </ul>
         </div>
 
         <p v-if="(generationResult.knowledgeUsage.missingHintCount ?? 0) > 0" class="explain-warning">
@@ -401,7 +432,8 @@
               <td>
                 <button class="link-btn" type="button" @click="openArticleDrawer(item.id, 'view')">查看</button>
                 <button class="link-btn" type="button" @click="openArticleDrawer(item.id, 'edit')">编辑</button>
-                <button class="link-btn" type="button">发布</button>
+                <button v-if="item.publishStatus === 'published'" class="link-btn" type="button" @click="handleRecheck(item)">回测</button>
+                <button class="link-btn" type="button" @click="handlePublish(item)">发布</button>
               </td>
             </tr>
           </tbody>
@@ -497,6 +529,86 @@
               </div>
             </section>
 
+            <section class="monitoring-trend-panel">
+              <button
+                class="toggle-btn"
+                type="button"
+                @click="monitoringTrendExpanded = !monitoringTrendExpanded"
+              >
+                <span>AI 可见性趋势（近 30 天）</span>
+                <span>{{ monitoringTrendExpanded ? '收起' : '展开' }}</span>
+              </button>
+
+              <div v-if="monitoringTrendExpanded" class="trend-body">
+                <div v-if="monitoringTrendLoading" class="trend-loading">加载中...</div>
+                <div v-else-if="!monitoringTrend" class="trend-empty">点击展开以加载数据</div>
+                <div v-else>
+                  <div v-if="!monitoringTrend.hasData" class="trend-empty">
+                    暂无近 30 天监控数据
+                  </div>
+                  <div v-else class="trend-summary">
+                    <span>平均提及率 {{ (monitoringTrend.summary?.avgMentionRate ?? 0).toFixed(2) }}</span>
+                    <span>平均推荐率 {{ (monitoringTrend.summary?.avgRecommendRate ?? 0).toFixed(2) }}</span>
+                    <span>数据点 {{ monitoringTrend.summary?.pointCount ?? 0 }} 个</span>
+                  </div>
+                  <div v-if="monitoringTrend.hasData" class="trend-table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>时间</th>
+                          <th>平台</th>
+                          <th>提及率</th>
+                          <th>推荐率</th>
+                          <th>提及数</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="(point, idx) in monitoringTrend.points" :key="idx">
+                          <td>{{ point.recordedAt || '-' }}</td>
+                          <td>{{ point.platform || '-' }}</td>
+                          <td>{{ point.mentionRate?.toFixed(2) ?? '-' }}</td>
+                          <td>{{ point.recommendRate?.toFixed(2) ?? '-' }}</td>
+                          <td>{{ point.totalMentions ?? '-' }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div v-if="monitoringTrend.recommendations?.length" class="trend-recommendations">
+                    <h4>优化建议</h4>
+                    <ul>
+                      <li v-for="(rec, idx) in monitoringTrend.recommendations" :key="idx">{{ rec }}</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="approval-readonly-panel">
+              <button
+                class="toggle-btn"
+                type="button"
+                @click="approvalsExpanded = !approvalsExpanded"
+              >
+                <span>审批记录</span>
+                <span>{{ approvalsExpanded ? '收起' : '展开' }}</span>
+              </button>
+
+              <div v-if="approvalsExpanded" class="approval-body">
+                <div v-if="approvalLoading" class="approval-loading">加载中...</div>
+                <div v-else-if="approvalRecords.length === 0" class="approval-empty">暂无审批记录</div>
+                <div v-else class="approval-records">
+                  <div v-for="record in approvalRecords" :key="record.id" class="approval-record">
+                    <div class="approval-record-top">
+                      <span class="approval-record-action" :class="record.action">{{ actionLabel(record.action) }}</span>
+                      <span class="approval-record-time">{{ record.createdAt || '-' }}</span>
+                    </div>
+                    <div class="approval-record-meta">审批人：{{ record.approverName || '-' }}</div>
+                    <p v-if="record.comment" class="approval-record-comment">{{ record.comment }}</p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
             <article class="article-content-preview">
               <pre>{{ currentArticle.content }}</pre>
             </article>
@@ -538,10 +650,153 @@
               <span>文章状态</span>
               <select v-model="editor.status">
                 <option value="DRAFT">草稿</option>
-                <option value="READY">准备发布</option>
-                <option value="ARCHIVED">归档</option>
+                <option value="IN_REVIEW">审核中</option>
+                <option value="APPROVED">已通过</option>
+                <option value="PUBLISHED">已发布</option>
+                <option value="ARCHIVED">已归档</option>
               </select>
             </label>
+
+            <section class="approval-panel">
+              <div class="approval-head">
+                <div>
+                  <span class="eyebrow">APPROVAL WORKFLOW</span>
+                  <h3>审批操作</h3>
+                </div>
+                <span class="approval-status" :class="currentArticle?.reviewStatus || 'not_submitted'">
+                  {{ reviewLabel(currentArticle?.reviewStatus) }}
+                </span>
+              </div>
+
+              <div class="approval-form">
+                <label class="full-field">
+                  <span>审批动作</span>
+                  <select v-model="approvalAction">
+                    <option value="comment">仅备注</option>
+                    <option value="approve">通过 / 进入下一状态</option>
+                    <option value="reject">驳回 / 退回草稿</option>
+                  </select>
+                </label>
+                <label class="full-field">
+                  <span>审批意见</span>
+                  <textarea v-model="approvalComment" rows="3" placeholder="填写审批意见或备注" />
+                </label>
+                <div class="approval-hint">
+                  {{ approvalActionHint }}
+                </div>
+                <button
+                  class="primary-btn"
+                  type="button"
+                  :disabled="approvalSubmitting"
+                  @click="handleApprovalSubmit"
+                >
+                  {{ approvalSubmitting ? '提交中...' : '提交审批' }}
+                </button>
+              </div>
+
+              <div v-if="approvalLoading" class="approval-loading">加载审批记录...</div>
+              <div v-else-if="approvalRecords.length" class="approval-records">
+                <h4>审批记录</h4>
+                <div v-for="record in approvalRecords" :key="record.id" class="approval-record">
+                  <div class="approval-record-top">
+                    <span class="approval-record-action" :class="record.action">{{ actionLabel(record.action) }}</span>
+                    <span class="approval-record-time">{{ record.createdAt || '-' }}</span>
+                  </div>
+                  <div class="approval-record-meta">审批人：{{ record.approverName || '-' }}</div>
+                  <p v-if="record.comment" class="approval-record-comment">{{ record.comment }}</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="quality-score-panel">
+              <div class="quality-head">
+                <div>
+                  <span class="eyebrow">OPTIMIZATION SCORE</span>
+                  <h3>优化评分</h3>
+                </div>
+                <div class="quality-overall">
+                  <span>{{ qualityScore?.overallScore ?? currentArticle?.qualityScore ?? '-' }}</span>
+                </div>
+              </div>
+
+              <div v-if="qualityScoreLoading" class="quality-loading">评分计算中...</div>
+              <div v-else-if="qualityScoreError" class="quality-error">{{ qualityScoreError }}</div>
+
+              <div v-if="qualityScore" class="quality-grid">
+                <div>
+                  <span>关键词覆盖</span>
+                  <strong>{{ qualityScore.keywordCoverageScore }}</strong>
+                </div>
+                <div>
+                  <span>品牌一致性</span>
+                  <strong>{{ qualityScore.brandConsistencyScore }}</strong>
+                </div>
+                <div>
+                  <span>结构完整性</span>
+                  <strong>{{ qualityScore.structureScore }}</strong>
+                </div>
+                <div>
+                  <span>GEO 相关性</span>
+                  <strong>{{ qualityScore.geoRelevanceScore }}</strong>
+                </div>
+                <div>
+                  <span>风险控制</span>
+                  <strong>{{ qualityScore.riskScore }}</strong>
+                </div>
+              </div>
+
+              <div v-if="qualityScore?.suggestions?.length" class="quality-suggestions">
+                <h4>优化建议</h4>
+                <ul>
+                  <li v-for="(suggestion, idx) in qualityScore.suggestions" :key="idx">{{ suggestion }}</li>
+                </ul>
+              </div>
+            </section>
+
+            <section class="version-history-panel">
+              <button
+                class="toggle-btn"
+                type="button"
+                @click="versionsExpanded = !versionsExpanded"
+              >
+                <span>版本历史</span>
+                <span>{{ versionsExpanded ? '收起' : '展开' }}</span>
+              </button>
+
+              <div v-if="versionsExpanded" class="version-body">
+                <div v-if="versionsLoading" class="version-loading">加载中...</div>
+                <div v-else-if="versions.length === 0" class="version-empty">暂无版本历史</div>
+                <div v-else class="version-list">
+                  <div
+                    v-for="version in versions"
+                    :key="version.id"
+                    class="version-item"
+                    :class="{ active: viewingVersion?.id === version.id }"
+                    @click="viewVersion(version)"
+                  >
+                    <div class="version-item-top">
+                      <strong>版本 {{ version.versionNumber }}</strong>
+                      <span class="version-status">{{ statusLabel(version.status) }}</span>
+                    </div>
+                    <div class="version-item-meta">
+                      <span>{{ version.createdAt || '-' }}</span>
+                      <span v-if="version.keywords?.length">关键词：{{ version.keywords.join('、') }}</span>
+                    </div>
+                    <p v-if="version.summary" class="version-summary">{{ version.summary }}</p>
+                  </div>
+                </div>
+
+                <div v-if="viewingVersion" class="version-preview">
+                  <div class="version-preview-head">
+                    <strong>版本 {{ viewingVersion.versionNumber }} 内容预览</strong>
+                    <button class="ghost-btn" type="button" @click="viewingVersion = null">关闭预览</button>
+                  </div>
+                  <article class="article-content-preview">
+                    <pre>{{ viewingVersion.content }}</pre>
+                  </article>
+                </div>
+              </div>
+            </section>
 
             <div class="drawer-actions">
               <button class="secondary-btn" type="button" @click="drawerMode = 'view'" :disabled="!currentArticle">
@@ -549,6 +804,14 @@
               </button>
               <button class="primary-btn" type="button" @click="handleUpdateArticle" :disabled="articleSaving">
                 {{ articleSaving ? '保存中...' : '保存修改' }}
+              </button>
+              <button
+                class="primary-btn"
+                type="button"
+                @click="handleDrawerPublish"
+                :disabled="publishingId === currentArticle?.id || currentArticle?.status === 'PUBLISHED'"
+              >
+                {{ publishingId === currentArticle?.id ? '发布中...' : (currentArticle?.status === 'PUBLISHED' ? '已发布' : '提交发布') }}
               </button>
               <span v-if="articleSaveMessage" class="success-text">{{ articleSaveMessage }}</span>
               <span v-if="articleSaveError" class="error-text">{{ articleSaveError }}</span>
@@ -558,23 +821,83 @@
       </aside>
     </div>
 
+    <div v-if="uploadDialogVisible" class="dialog-mask" @click.self="closeUploadDialog">
+      <section class="dialog upload-dialog">
+        <div class="dialog-head">
+          <div>
+            <div class="eyebrow">UPLOAD ARTICLE</div>
+            <h2>上传文章</h2>
+            <p>支持 Markdown / Word / TXT / PDF，系统会自动解析标题、正文和标签。</p>
+          </div>
+          <button class="ghost-btn" type="button" @click="closeUploadDialog">关闭</button>
+        </div>
+
+        <div
+          class="upload-dropzone"
+          :class="{ active: isDragging }"
+          @dragenter.prevent="isDragging = true"
+          @dragover.prevent="isDragging = true"
+          @dragleave.prevent="isDragging = false"
+          @drop.prevent="handleUploadDrop"
+          @click="triggerFileInput"
+        >
+          <input :ref="setUploadInputRef" type="file" accept=".md,.markdown,.doc,.docx,.txt,.pdf" hidden @change="handleUploadFileChange" />
+          <div v-if="uploadFile" class="upload-file">
+            <strong>{{ uploadFile.name }}</strong>
+            <span>{{ formatFileSize(uploadFile.size) }}</span>
+          </div>
+          <div v-else class="upload-placeholder">
+            <strong>点击选择文件或拖拽到此处</strong>
+            <span>支持 .md .doc .docx .txt .pdf，单个文件不超过 20MB</span>
+          </div>
+        </div>
+
+        <div v-if="uploadError" class="upload-error">{{ uploadError }}</div>
+        <div v-if="uploadSuccess" class="upload-success">{{ uploadSuccess }}</div>
+
+        <div class="dialog-actions">
+          <button class="secondary-btn" type="button" @click="closeUploadDialog">取消</button>
+          <button class="primary-btn" type="button" :disabled="!uploadFile || uploading" @click="handleUpload">
+            {{ uploading ? '上传解析中...' : '开始上传' }}
+          </button>
+        </div>
+      </section>
+    </div>
+
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
+  approveArticle,
+  getArticleApprovals,
   getArticleList,
+  getArticleMonitoringTrend,
+  getArticleQualityScore,
+  getArticleVersions,
   getContentArticle,
   getContentGenerationTask,
+  publishArticle,
   saveGeneratedArticle,
+  startArticleRecheck,
   startContentGeneration,
   updateContentArticle,
+  uploadArticle,
+  type ArticleApprovalRecord,
   type ArticleListItem,
+  type ArticleMonitoringTrendResponse,
+  type ArticlePublishResponse,
+  type ArticleQualityScoreResponse,
+  type ArticleUploadResponse,
+  type ArticleVersion,
   type ContentArticleDetail,
   type ContentGenerationRequest,
   type ContentGenerationResponse
 } from '@/api/content'
-import { getKnowledgeContext, type KnowledgeContext } from '@/api/knowledge'
+import { getBrandKnowledgeItems, getKnowledgeContext, type BrandKnowledgeItem, type KnowledgeContext } from '@/api/knowledge'
+
+const router = useRouter()
 
 const DRAFT_KEY = 'lingque_content_generation_draft'
 const TASK_KEY = 'lingque_content_generation_task'
@@ -607,6 +930,8 @@ const form = reactive<ContentGenerationRequest>({
   prompt: '请围绕企业如何提升 AI 搜索结果中的品牌可见度，写一篇适合发布在官网知识库的 GEO 优化文章。内容要专业、可信、结构清晰，并包含 FAQ 和行动引导。',
   targetKeywords: [],
   targetAudience: '中小企业老板、市场负责人',
+  forceKnowledgeItems: false,
+  knowledgeItemIds: [],
   options: {
     length: 'standard',
     tone: 'professional',
@@ -617,6 +942,9 @@ const form = reactive<ContentGenerationRequest>({
     avoidCompetitorAttack: true
   }
 })
+
+const brandKnowledgeItems = ref<Array<{ id: string; title: string; category: string; citationCount?: number }>>([])
+const knowledgeItemsLoading = ref(false)
 
 const filters = reactive({
   keyword: '',
@@ -635,6 +963,36 @@ const drawerMode = ref<'view' | 'edit'>('view')
 const currentArticle = ref<ContentArticleDetail | null>(null)
 const articleGenerationResult = ref<ContentGenerationResponse | null>(null)
 const articleGenerationLoading = ref(false)
+const qualityScore = ref<ArticleQualityScoreResponse | null>(null)
+const qualityScoreLoading = ref(false)
+const qualityScoreError = ref('')
+let qualityScoreTimer: number | undefined
+
+const monitoringTrend = ref<ArticleMonitoringTrendResponse | null>(null)
+const monitoringTrendLoading = ref(false)
+const monitoringTrendExpanded = ref(false)
+
+const approvalRecords = ref<ArticleApprovalRecord[]>([])
+const approvalLoading = ref(false)
+const approvalsExpanded = ref(false)
+const approvalAction = ref<'approve' | 'reject' | 'comment'>('comment')
+const approvalComment = ref('')
+const approvalSubmitting = ref(false)
+
+const versions = ref<ArticleVersion[]>([])
+const versionsLoading = ref(false)
+const versionsExpanded = ref(false)
+const viewingVersion = ref<ArticleVersion | null>(null)
+
+const uploadDialogVisible = ref(false)
+const uploadInputRef = ref<HTMLInputElement | null>(null)
+const uploadFile = ref<File | null>(null)
+const uploading = ref(false)
+const uploadError = ref('')
+const uploadSuccess = ref('')
+const isDragging = ref(false)
+
+const publishingId = ref('')
 
 const editor = reactive({
   id: '',
@@ -644,6 +1002,15 @@ const editor = reactive({
   tagsInput: '',
   keywordsInput: '',
   status: 'DRAFT'
+})
+
+const approvalActionHint = computed(() => {
+  const map: Record<string, string> = {
+    approve: '通过：IN_REVIEW → APPROVED，APPROVED → PUBLISHED',
+    reject: '驳回：文章将退回 DRAFT 状态',
+    comment: '备注：仅记录审批意见，不改变状态'
+  }
+  return map[approvalAction.value] || ''
 })
 
 const stats = computed(() => {
@@ -814,6 +1181,33 @@ async function loadKnowledgeContext() {
   }
 }
 
+async function loadBrandKnowledgeItemsForSelect() {
+  knowledgeItemsLoading.value = true
+  try {
+    const items = await getBrandKnowledgeItems({ status: 'active' })
+    brandKnowledgeItems.value = items.map((item: BrandKnowledgeItem) => ({
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      citationCount: item.citationCount
+    }))
+  } catch (error: any) {
+    console.warn('加载品牌知识项失败', error)
+    brandKnowledgeItems.value = []
+  } finally {
+    knowledgeItemsLoading.value = false
+  }
+}
+
+function onForceKnowledgeChange() {
+  if (form.forceKnowledgeItems && brandKnowledgeItems.value.length === 0) {
+    loadBrandKnowledgeItemsForSelect()
+  }
+  if (!form.forceKnowledgeItems) {
+    form.knowledgeItemIds = []
+  }
+}
+
 async function handleGenerate() {
   generateError.value = ''
   saveError.value = ''
@@ -826,6 +1220,7 @@ async function handleGenerate() {
     const payload: ContentGenerationRequest = {
       ...form,
       targetKeywords: parseKeywords(),
+      knowledgeItemIds: form.forceKnowledgeItems ? (form.knowledgeItemIds || []).slice(0, 10) : [],
       options: { ...form.options }
     }
 
@@ -934,7 +1329,11 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
     } else {
       articleGenerationResult.value = null
       articleGenerationLoading.value = false
+      await recalculateQualityScore()
     }
+
+    await loadArticleApprovals(article.id)
+    await loadArticleVersions(article.id)
   } catch (error: any) {
     articleSaveError.value = error?.message || '文章加载失败'
   } finally {
@@ -948,6 +1347,211 @@ function closeArticleDrawer() {
   articleSaveError.value = ''
   articleGenerationResult.value = null
   articleGenerationLoading.value = false
+  qualityScore.value = null
+  qualityScoreError.value = ''
+  if (qualityScoreTimer) {
+    clearTimeout(qualityScoreTimer)
+    qualityScoreTimer = undefined
+  }
+  monitoringTrend.value = null
+  monitoringTrendExpanded.value = false
+  approvalRecords.value = []
+  approvalLoading.value = false
+  approvalsExpanded.value = false
+  approvalAction.value = 'comment'
+  approvalComment.value = ''
+  approvalSubmitting.value = false
+  versions.value = []
+  versionsLoading.value = false
+  versionsExpanded.value = false
+  viewingVersion.value = null
+}
+
+async function loadMonitoringTrend(articleId: string) {
+  monitoringTrendLoading.value = true
+  try {
+    monitoringTrend.value = await getArticleMonitoringTrend(articleId)
+  } catch (error: any) {
+    console.warn('加载 AI 可见性趋势失败', error)
+    monitoringTrend.value = null
+  } finally {
+    monitoringTrendLoading.value = false
+  }
+}
+
+watch(monitoringTrendExpanded, (expanded) => {
+  if (expanded && currentArticle.value && !monitoringTrend.value && !monitoringTrendLoading.value) {
+    loadMonitoringTrend(currentArticle.value.id)
+  }
+})
+
+function scheduleQualityScoreUpdate() {
+  if (!editor.id) return
+  if (qualityScoreTimer) {
+    clearTimeout(qualityScoreTimer)
+  }
+  qualityScoreTimer = window.setTimeout(() => {
+    recalculateQualityScore()
+  }, 500)
+}
+
+async function recalculateQualityScore() {
+  if (!editor.id) return
+  qualityScoreLoading.value = true
+  qualityScoreError.value = ''
+  try {
+    qualityScore.value = await getArticleQualityScore(editor.id, {
+      title: editor.title,
+      content: editor.content,
+      keywords: splitInput(editor.keywordsInput),
+      tags: splitInput(editor.tagsInput)
+    })
+  } catch (error: any) {
+    qualityScoreError.value = error?.message || '评分计算失败'
+    qualityScore.value = null
+  } finally {
+    qualityScoreLoading.value = false
+  }
+}
+
+function openUploadDialog() {
+  uploadDialogVisible.value = true
+  uploadFile.value = null
+  uploadError.value = ''
+  uploadSuccess.value = ''
+  isDragging.value = false
+}
+
+function closeUploadDialog() {
+  uploadDialogVisible.value = false
+  uploadFile.value = null
+  uploadError.value = ''
+  uploadSuccess.value = ''
+  isDragging.value = false
+}
+
+function setUploadInputRef(el: unknown) {
+  uploadInputRef.value = el as HTMLInputElement | null
+}
+
+function triggerFileInput() {
+  uploadInputRef.value?.click()
+}
+
+function handleUploadFileChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (file) {
+    uploadFile.value = file
+    uploadError.value = ''
+    uploadSuccess.value = ''
+  }
+}
+
+function handleUploadDrop(event: DragEvent) {
+  isDragging.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file) {
+    uploadFile.value = file
+    uploadError.value = ''
+    uploadSuccess.value = ''
+  }
+}
+
+function formatFileSize(size?: number) {
+  if (size === undefined || size === null) return '-'
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+async function handleUpload() {
+  if (!uploadFile.value) return
+
+  uploading.value = true
+  uploadError.value = ''
+  uploadSuccess.value = ''
+
+  try {
+    const result: ArticleUploadResponse = await uploadArticle(uploadFile.value)
+    uploadSuccess.value = `上传成功：${result.title || result.articleId}`
+    uploadFile.value = null
+    if (uploadInputRef.value) {
+      uploadInputRef.value.value = ''
+    }
+    await loadArticles()
+  } catch (error: any) {
+    uploadError.value = error?.message || '上传解析失败，请检查文件格式或稍后重试'
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function handleRecheck(item: ArticleListItem) {
+  if (item.publishStatus !== 'published') {
+    alert('只有已发布文章才能进行回测')
+    return
+  }
+  try {
+    const run = await startArticleRecheck(item.id, {
+      providers: ['deepseek'],
+      questionLimit: 5,
+      priorityMax: 2
+    })
+    router.push(`/workspace/recheck/${run.runId}`)
+  } catch (error: any) {
+    alert(error?.message || '发起回测失败，请稍后重试')
+  }
+}
+
+async function handlePublish(item: ArticleListItem) {
+  if (publishingId.value === item.id) return
+  if (!confirm(`确定发布文章「${item.title}」吗？`)) return
+
+  publishingId.value = item.id
+  try {
+    const result: ArticlePublishResponse = await publishArticle(item.id)
+    const index = articles.value.findIndex(a => a.id === item.id)
+    if (index >= 0) {
+      articles.value[index] = {
+        ...articles.value[index],
+        publishStatus: result.publishStatus || 'published',
+        status: result.status || 'PUBLISHED'
+      }
+    }
+  } catch (error: any) {
+    alert(error?.message || '发布失败，请稍后重试')
+  } finally {
+    publishingId.value = ''
+  }
+}
+
+async function handleDrawerPublish() {
+  if (!currentArticle.value) return
+  const item = currentArticle.value
+  if (!confirm(`确定提交发布文章「${item.title}」吗？`)) return
+
+  publishingId.value = item.id
+  try {
+    const result: ArticlePublishResponse = await publishArticle(item.id)
+    currentArticle.value = {
+      ...item,
+      publishStatus: result.publishStatus || 'published',
+      status: result.status || 'PUBLISHED'
+    }
+    const index = articles.value.findIndex(a => a.id === item.id)
+    if (index >= 0) {
+      articles.value[index] = {
+        ...articles.value[index],
+        publishStatus: result.publishStatus || 'published',
+        status: result.status || 'PUBLISHED'
+      }
+    }
+  } catch (error: any) {
+    alert(error?.message || '发布失败，请稍后重试')
+  } finally {
+    publishingId.value = ''
+  }
 }
 
 function switchToEdit() {
@@ -955,6 +1559,86 @@ function switchToEdit() {
     fillEditor(currentArticle.value)
   }
   drawerMode.value = 'edit'
+}
+
+async function loadArticleApprovals(articleId: string) {
+  approvalLoading.value = true
+  try {
+    approvalRecords.value = await getArticleApprovals(articleId)
+  } catch (error: any) {
+    console.warn('加载审批记录失败', error)
+    approvalRecords.value = []
+  } finally {
+    approvalLoading.value = false
+  }
+}
+
+async function loadArticleVersions(articleId: string) {
+  versionsLoading.value = true
+  try {
+    versions.value = await getArticleVersions(articleId)
+  } catch (error: any) {
+    console.warn('加载版本历史失败', error)
+    versions.value = []
+  } finally {
+    versionsLoading.value = false
+  }
+}
+
+async function handleApprovalSubmit() {
+  if (!currentArticle.value) return
+  approvalSubmitting.value = true
+  try {
+    const result = await approveArticle(currentArticle.value.id, {
+      action: approvalAction.value,
+      comment: approvalComment.value
+    })
+    approvalRecords.value.unshift(result)
+    approvalComment.value = ''
+    approvalAction.value = 'comment'
+
+    const refreshed = await getContentArticle(currentArticle.value.id)
+    currentArticle.value = refreshed
+    fillEditor(refreshed)
+
+    const index = articles.value.findIndex(a => a.id === refreshed.id)
+    if (index >= 0) {
+      articles.value[index] = {
+        ...articles.value[index],
+        status: refreshed.status,
+        reviewStatus: refreshed.reviewStatus,
+        publishStatus: refreshed.publishStatus
+      }
+    }
+  } catch (error: any) {
+    articleSaveError.value = error?.message || '审批提交失败'
+  } finally {
+    approvalSubmitting.value = false
+  }
+}
+
+function actionLabel(action?: string) {
+  const map: Record<string, string> = {
+    approve: '通过',
+    reject: '驳回',
+    comment: '备注'
+  }
+  return map[action || ''] || action || '-'
+}
+
+function statusLabel(value?: string) {
+  const map: Record<string, string> = {
+    DRAFT: '草稿',
+    IN_REVIEW: '审核中',
+    APPROVED: '已通过',
+    PUBLISHED: '已发布',
+    ARCHIVED: '已归档'
+  }
+  return map[value || ''] || value || '-'
+}
+
+function viewVersion(version: ArticleVersion) {
+  viewingVersion.value = viewingVersion.value?.id === version.id ? null : version
 }
 
 async function handleUpdateArticle() {
@@ -1106,6 +1790,11 @@ watch(
   },
   { deep: true }
 )
+
+watch(() => editor.title, scheduleQualityScoreUpdate)
+watch(() => editor.content, scheduleQualityScoreUpdate)
+watch(() => editor.keywordsInput, scheduleQualityScoreUpdate)
+watch(() => editor.tagsInput, scheduleQualityScoreUpdate)
 
 onMounted(() => {
   restoreDraftFromLocal()
@@ -1984,5 +2673,345 @@ th {
   }
 }
 
+/* ===== Upload dialog ===== */
+.upload-dialog {
+  width: min(560px, 88vw);
+}
+
+.upload-dropzone {
+  margin: 18px 0;
+  padding: 32px;
+  border: 2px dashed #d1d5db;
+  border-radius: 18px;
+  background: #f9fafb;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.upload-dropzone.active {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.upload-file strong,
+.upload-placeholder strong {
+  display: block;
+  font-size: 16px;
+  color: #111827;
+}
+
+.upload-file span,
+.upload-placeholder span {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.upload-error {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.upload-success {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* ===== Approval & Version panels ===== */
+.approval-panel,
+.approval-readonly-panel,
+.version-history-panel {
+  margin-top: 18px;
+  padding: 18px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+}
+
+.approval-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.approval-head h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #111827;
+}
+
+.approval-status {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.approval-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.approval-status.approved {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.approval-status.rejected,
+.approval-status.not_submitted {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.approval-form {
+  display: grid;
+  gap: 14px;
+}
+
+.approval-form .full-field {
+  margin-top: 0;
+}
+
+.approval-hint {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13px;
+}
+
+.approval-loading,
+.approval-empty,
+.version-loading,
+.version-empty {
+  padding: 14px;
+  border-radius: 12px;
+  background: #f9fafb;
+  color: #6b7280;
+  font-size: 13px;
+  text-align: center;
+}
+
+.approval-records {
+  margin-top: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.approval-records h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #111827;
+}
+
+.approval-record {
+  padding: 14px;
+  border-radius: 14px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+}
+
+.approval-record-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.approval-record-action {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.approval-record-action.approve {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.approval-record-action.reject {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.approval-record-action.comment {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.approval-record-time {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.approval-record-meta {
+  color: #6b7280;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.approval-record-comment {
+  margin: 0;
+  color: #374151;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.toggle-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  background: transparent;
+  border: none;
+  color: #111827;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.toggle-btn span:last-child {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.version-list {
+  display: grid;
+  gap: 10px;
+}
+
+.version-item {
+  padding: 14px;
+  border-radius: 14px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.version-item:hover,
+.version-item.active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.version-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.version-item-top strong {
+  color: #111827;
+  font-size: 15px;
+}
+
+.version-status {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.version-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #6b7280;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.version-summary {
+  margin: 0;
+  color: #4b5563;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.version-preview {
+  margin-top: 16px;
+}
+
+.version-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.knowledge-checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #f9fafb;
+}
+
+.knowledge-checkbox-list.loading {
+  opacity: 0.6;
+}
+
+.knowledge-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+
+.knowledge-checkbox:hover {
+  background: #f3f4f6;
+}
+
+.knowledge-checkbox input[type="checkbox"] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.knowledge-checkbox span {
+  font-size: 14px;
+  color: #374151;
+  line-height: 1.4;
+}
 
 </style>

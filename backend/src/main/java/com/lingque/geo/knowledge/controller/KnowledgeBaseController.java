@@ -5,6 +5,7 @@ import com.lingque.geo.knowledge.dto.KnowledgeDtos.*;
 import com.lingque.geo.knowledge.service.KnowledgeBaseService;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/knowledge")
@@ -177,5 +178,19 @@ public class KnowledgeBaseController {
             @RequestBody KeywordTemplateImportRequest request
     ) {
         return ApiResponse.ok(knowledgeBaseService.importKeywordTemplates(request));
+    }
+
+    @PostMapping("/keyword-questions/import-csv")
+    public ApiResponse<KeywordQuestionCsvImportResponse> importKeywordQuestionsCsv(
+            @RequestParam("file") MultipartFile file
+    ) {
+        return ApiResponse.ok(knowledgeBaseService.importKeywordQuestionsCsv(file));
+    }
+
+    @PostMapping("/keyword-questions/expand")
+    public ApiResponse<List<KeywordExpandCandidate>> expandKeywords(
+            @RequestBody KeywordExpandRequest request
+    ) {
+        return ApiResponse.ok(knowledgeBaseService.expandKeywords(request));
     }
 }

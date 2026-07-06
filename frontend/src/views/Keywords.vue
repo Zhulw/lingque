@@ -8,8 +8,8 @@
       </div>
       <div class="hero-actions">
         <button class="secondary-btn" type="button" @click="openTemplateGuide">从行业模板导入</button>
-        <button class="secondary-btn" type="button">CSV 导入</button>
-        <button class="secondary-btn" type="button">智能扩词</button>
+        <button class="secondary-btn" type="button" @click="openCsvImport">CSV 导入</button>
+        <button class="secondary-btn" type="button" @click="openExpandDialog">智能扩词</button>
         <button class="primary-btn" type="button" @click="openCreateDialog">新增问题 / 关键词</button>
       </div>
     </section>
@@ -419,6 +419,133 @@
         </div>
       </section>
     </div>
+
+    <div v-if="csvDialogVisible" class="dialog-mask" @click.self="closeCsvImport">
+      <section class="dialog csv-dialog">
+        <div class="dialog-head">
+          <div>
+            <div class="eyebrow">CSV IMPORT</div>
+            <h2>CSV 导入关键词 / 问题</h2>
+            <p>批量导入已有词库，重复项会自动跳过。</p>
+          </div>
+          <button class="ghost-btn" type="button" @click="closeCsvImport">关闭</button>
+        </div>
+
+        <div class="csv-template">
+          <p>CSV 字段：text, itemType, keywordType, intent, clusterName, scenario, priority</p>
+          <button class="link-btn" type="button" @click="downloadCsvTemplate">下载模板</button>
+        </div>
+
+        <div
+          class="upload-dropzone"
+          :class="{ active: csvDragging }"
+          @dragenter.prevent="csvDragging = true"
+          @dragover.prevent="csvDragging = true"
+          @dragleave.prevent="csvDragging = false"
+          @drop.prevent="handleCsvDrop"
+          @click="triggerCsvInput"
+        >
+          <input :ref="setCsvInputRef" type="file" accept=".csv" hidden @change="handleCsvFileChange" />
+          <div v-if="csvFile" class="upload-file">
+            <strong>{{ csvFile.name }}</strong>
+            <span>{{ formatFileSize(csvFile.size) }}</span>
+          </div>
+          <div v-else class="upload-placeholder">
+            <strong>点击选择 CSV 文件或拖拽到此处</strong>
+            <span>仅支持 .csv 格式，建议单次 1000 条以内</span>
+          </div>
+        </div>
+
+        <div v-if="csvError" class="upload-error">{{ csvError }}</div>
+        <div v-if="csvNotice" class="upload-success">{{ csvNotice }}</div>
+
+        <div class="dialog-actions">
+          <button class="secondary-btn" type="button" @click="closeCsvImport">取消</button>
+          <button class="primary-btn" type="button" :disabled="!csvFile || csvUploading" @click="handleCsvUpload">
+            {{ csvUploading ? '导入中...' : '开始导入' }}
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div v-if="expandDialogVisible" class="dialog-mask" @click.self="closeExpandDialog">
+      <section class="dialog expand-dialog">
+        <div class="dialog-head">
+          <div>
+            <div class="eyebrow">KEYWORD EXPANSION</div>
+            <h2>智能扩词</h2>
+            <p>基于种子关键词，由 AI 生成同义变体、长尾问题、对比与决策类问题。</p>
+          </div>
+          <button class="ghost-btn" type="button" @click="closeExpandDialog">关闭</button>
+        </div>
+
+        <label class="full-field">
+          <span>种子关键词（逗号分隔）</span>
+          <input v-model="expandForm.seedKeywords" placeholder="GEO优化, AI可见度, 品牌搜索优化" />
+        </label>
+
+        <div class="form-grid">
+          <label>
+            <span>扩展数量</span>
+            <input v-model.number="expandForm.count" type="number" min="5" max="50" />
+          </label>
+          <label>
+            <span>语言风格</span>
+            <select v-model="expandForm.tone">
+              <option value="professional">专业</option>
+              <option value="concise">简洁</option>
+              <option value="educational">科普</option>
+              <option value="business">商务</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="dialog-actions">
+          <button class="secondary-btn" type="button" @click="closeExpandDialog">取消</button>
+          <button class="primary-btn" type="button" :disabled="expanding" @click="handleExpand">
+            {{ expanding ? '扩词中...' : '开始扩词' }}
+          </button>
+        </div>
+
+        <div v-if="expandError" class="upload-error">{{ expandError }}</div>
+
+        <div v-if="expandCandidates.length > 0" class="expand-results">
+          <div class="expand-results-head">
+            <strong>候选词（{{ selectedCandidateIds.length }} / {{ expandCandidates.length }} 已选）</strong>
+            <div>
+              <button class="ghost-btn" type="button" @click="selectAllCandidates">全选</button>
+              <button class="ghost-btn" type="button" @click="clearCandidateSelection">清空</button>
+            </div>
+          </div>
+
+          <label
+            v-for="candidate in expandCandidates"
+            :key="candidate.text"
+            class="expand-row"
+            :class="{ checked: selectedCandidateIds.includes(candidate.text) }"
+          >
+            <input
+              type="checkbox"
+              :checked="selectedCandidateIds.includes(candidate.text)"
+              @change="toggleCandidate(candidate.text)"
+            />
+            <div>
+              <strong>{{ candidate.text }}</strong>
+              <span>{{ itemTypeLabel(candidate.itemType) }} · {{ keywordTypeLabel(candidate.keywordType) }} · {{ candidate.intent || '未知意图' }}</span>
+            </div>
+          </label>
+
+          <button
+            class="primary-btn"
+            type="button"
+            :disabled="selectedCandidateIds.length === 0 || importingCandidates"
+            @click="handleImportCandidates"
+          >
+            {{ importingCandidates ? '导入中...' : `导入 ${selectedCandidateIds.length} 条到我的库` }}
+          </button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -428,13 +555,16 @@ import {
   createKeywordQuestionItem,
   deleteKeywordQuestionItem,
   dismissKeywordOnboarding,
+  expandKeywords,
   getKeywordOnboarding,
   getKeywordQuestionItems,
   getKeywordQuestionSummary,
   getKeywordTemplateIndustries,
   getKeywordTemplates,
+  importKeywordQuestionsCsv,
   importKeywordTemplates,
   updateKeywordQuestionItem,
+  type KeywordExpandCandidate,
   type KeywordOnboardingState,
   type KeywordQuestionItem,
   type KeywordQuestionItemRequest,
@@ -474,6 +604,26 @@ const selectedIndustryCode = ref('')
 const selectedSubIndustryCode = ref('')
 const selectedTargetAudience = ref('')
 const selectedTemplateIds = ref<string[]>([])
+
+const csvDialogVisible = ref(false)
+const csvInputRef = ref<HTMLInputElement | null>(null)
+const csvFile = ref<File | null>(null)
+const csvUploading = ref(false)
+const csvError = ref('')
+const csvNotice = ref('')
+const csvDragging = ref(false)
+
+const expandDialogVisible = ref(false)
+const expanding = ref(false)
+const expandError = ref('')
+const expandCandidates = ref<KeywordExpandCandidate[]>([])
+const selectedCandidateIds = ref<string[]>([])
+const importingCandidates = ref(false)
+const expandForm = reactive({
+  seedKeywords: '',
+  count: 20,
+  tone: 'professional'
+})
 
 const filters = reactive({
   keyword: '',
@@ -747,6 +897,188 @@ async function handleImportTemplates() {
     templateError.value = error?.message || '导入失败'
   } finally {
     importingTemplates.value = false
+  }
+}
+
+function openCsvImport() {
+  csvDialogVisible.value = true
+  csvFile.value = null
+  csvError.value = ''
+  csvNotice.value = ''
+  csvDragging.value = false
+}
+
+function closeCsvImport() {
+  csvDialogVisible.value = false
+  csvFile.value = null
+  csvError.value = ''
+  csvNotice.value = ''
+  csvDragging.value = false
+}
+
+function setCsvInputRef(el: unknown) {
+  csvInputRef.value = el as HTMLInputElement | null
+}
+
+function triggerCsvInput() {
+  csvInputRef.value?.click()
+}
+
+function handleCsvFileChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (file) {
+    csvFile.value = file
+    csvError.value = ''
+    csvNotice.value = ''
+  }
+}
+
+function handleCsvDrop(event: DragEvent) {
+  csvDragging.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file) {
+    csvFile.value = file
+    csvError.value = ''
+    csvNotice.value = ''
+  }
+}
+
+function formatFileSize(size?: number) {
+  if (size === undefined || size === null) return '-'
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+async function handleCsvUpload() {
+  if (!csvFile.value) return
+
+  csvUploading.value = true
+  csvError.value = ''
+  csvNotice.value = ''
+
+  try {
+    const result = await importKeywordQuestionsCsv(csvFile.value)
+    csvNotice.value = `导入完成：成功 ${result.importedCount} 条，跳过重复 ${result.skippedDuplicateCount} 条，共 ${result.totalRows} 行`
+    csvFile.value = null
+    if (csvInputRef.value) {
+      csvInputRef.value.value = ''
+    }
+    await loadAll()
+  } catch (error: any) {
+    csvError.value = error?.message || 'CSV 导入失败，请检查文件格式或稍后重试'
+  } finally {
+    csvUploading.value = false
+  }
+}
+
+function downloadCsvTemplate() {
+  const header = 'text,itemType,keywordType,intent,clusterName,scenario,priority\n'
+  const sample = '"GEO优化是什么","question","question","概念了解","GEO基础","GEO内容创作",1\n'
+  const blob = new Blob([header + sample], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = '关键词问题导入模板.csv'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+function openExpandDialog() {
+  expandDialogVisible.value = true
+  expandError.value = ''
+  expandCandidates.value = []
+  selectedCandidateIds.value = []
+}
+
+function closeExpandDialog() {
+  expandDialogVisible.value = false
+  expandError.value = ''
+  expandCandidates.value = []
+  selectedCandidateIds.value = []
+}
+
+function parseSeedKeywords() {
+  return expandForm.seedKeywords
+    .split(/[,，]/)
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+
+async function handleExpand() {
+  const seeds = parseSeedKeywords()
+  if (seeds.length === 0) {
+    expandError.value = '请输入至少一个种子关键词'
+    return
+  }
+
+  expanding.value = true
+  expandError.value = ''
+  expandCandidates.value = []
+  selectedCandidateIds.value = []
+
+  try {
+    const result = await expandKeywords({
+      seedKeywords: seeds,
+      count: expandForm.count,
+      tone: expandForm.tone
+    })
+    expandCandidates.value = result || []
+  } catch (error: any) {
+    expandError.value = error?.message || '扩词失败，请稍后重试'
+  } finally {
+    expanding.value = false
+  }
+}
+
+function toggleCandidate(text: string) {
+  if (selectedCandidateIds.value.includes(text)) {
+    selectedCandidateIds.value = selectedCandidateIds.value.filter(item => item !== text)
+  } else {
+    selectedCandidateIds.value = [...selectedCandidateIds.value, text]
+  }
+}
+
+function selectAllCandidates() {
+  selectedCandidateIds.value = expandCandidates.value.map(item => item.text)
+}
+
+function clearCandidateSelection() {
+  selectedCandidateIds.value = []
+}
+
+async function handleImportCandidates() {
+  if (selectedCandidateIds.value.length === 0) return
+
+  importingCandidates.value = true
+  expandError.value = ''
+
+  try {
+    const selected = expandCandidates.value.filter(item => selectedCandidateIds.value.includes(item.text))
+    for (const candidate of selected) {
+      await createKeywordQuestionItem({
+        itemType: candidate.itemType || 'keyword',
+        keywordType: candidate.keywordType || 'long_tail',
+        text: candidate.text,
+        intent: candidate.intent,
+        clusterName: candidate.clusterName,
+        scenario: candidate.scenario || 'GEO内容创作',
+        priority: candidate.priority || 3,
+        status: 'active',
+        sourceType: 'ai_expand'
+      })
+    }
+    selectedCandidateIds.value = []
+    expandCandidates.value = []
+    expandDialogVisible.value = false
+    await loadAll()
+  } catch (error: any) {
+    expandError.value = error?.message || '导入候选词失败'
+  } finally {
+    importingCandidates.value = false
   }
 }
 
@@ -1471,4 +1803,140 @@ label span {
     flex-direction: column;
   }
 }
+
+/* ===== CSV / Expand dialog ===== */
+.csv-dialog {
+  width: min(560px, 88vw);
+}
+
+.csv-template {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.csv-template p {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.upload-dropzone {
+  margin: 14px 0;
+  padding: 32px;
+  border: 2px dashed #d1d5db;
+  border-radius: 18px;
+  background: #f9fafb;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.upload-dropzone.active {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.upload-file strong,
+.upload-placeholder strong {
+  display: block;
+  font-size: 16px;
+  color: #111827;
+}
+
+.upload-file span,
+.upload-placeholder span {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.upload-error {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.upload-success {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.expand-dialog {
+  width: min(640px, 88vw);
+}
+
+.expand-results {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.expand-results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.expand-results-head > div {
+  display: flex;
+  gap: 8px;
+}
+
+.expand-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  background: #ffffff;
+}
+
+.expand-row.checked {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.expand-row input {
+  width: auto;
+  margin-top: 4px;
+}
+
+.expand-row strong {
+  display: block;
+  font-size: 15px;
+  color: #111827;
+}
+
+.expand-row span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #64748b;
+}
+
 </style>

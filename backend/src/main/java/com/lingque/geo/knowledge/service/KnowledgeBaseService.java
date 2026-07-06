@@ -1,23 +1,39 @@
 package com.lingque.geo.knowledge.service;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.knowledge.dto.KnowledgeDtos.*;
+import com.lingque.geo.visibility.dto.AiChatRequest;
+import com.lingque.geo.visibility.dto.AiChatResult;
+import com.lingque.geo.visibility.provider.AiProvider;
+import com.lingque.geo.visibility.provider.AiProviderFactory;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVRecord;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class KnowledgeBaseService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final AiProviderFactory aiProviderFactory;
+    private final ObjectMapper objectMapper;
 
-    public KnowledgeBaseService(JdbcTemplate jdbcTemplate) {
+    public KnowledgeBaseService(JdbcTemplate jdbcTemplate, AiProviderFactory aiProviderFactory, ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
+        this.aiProviderFactory = aiProviderFactory;
+        this.objectMapper = objectMapper;
     }
 
     public BrandKnowledgeSummaryResponse brandSummary() {
@@ -64,7 +80,7 @@ public class KnowledgeBaseService {
         StringBuilder sql = new StringBuilder("""
                 SELECT id, tenant_id, brand_profile_id, category, title, content,
                        source_type, source_name, confidence_score, status, sort_order,
-                       created_at, updated_at
+                       citation_count, created_at, updated_at
                 FROM brand_knowledge_item
                 WHERE tenant_id = ? AND deleted = 0
                 """);
@@ -99,6 +115,7 @@ public class KnowledgeBaseService {
                 rs.getBigDecimal("confidence_score"),
                 rs.getString("status"),
                 rs.getInt("sort_order"),
+                rs.getLong("citation_count"),
                 String.valueOf(rs.getObject("created_at")),
                 String.valueOf(rs.getObject("updated_at"))
         ), params.toArray());
@@ -206,6 +223,7 @@ public class KnowledgeBaseService {
                 rs.getBigDecimal("confidence_score"),
                 rs.getString("status"),
                 rs.getInt("sort_order"),
+                rs.getLong("citation_count"),
                 String.valueOf(rs.getObject("created_at")),
                 String.valueOf(rs.getObject("updated_at"))
         ), id, tenantId);
@@ -728,6 +746,17 @@ public class KnowledgeBaseService {
             throw new BizException("关键词或问题不能为空");
         }
 
+        String text = request.text().trim();
+        Integer existingCount = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM keyword_question_item WHERE tenant_id = ? AND deleted = 0 AND LOWER(text) = LOWER(?)",
+            Integer.class,
+            tenantId,
+            text
+        );
+        if (existingCount != null && existingCount > 0) {
+            throw new BizException("当前租户下已存在相同文本的关键词或问题");
+        }
+
         Long brandProfileId = parseNullableLong(request.brandProfileId());
         Long sourceTemplateId = parseNullableLong(request.sourceTemplateId());
         Long id = IdWorker.getId();
@@ -774,6 +803,21 @@ public class KnowledgeBaseService {
     public KeywordQuestionItemResponse updateKeywordItem(String idText, KeywordQuestionItemRequest request) {
         Long tenantId = requireTenantId();
         Long id = parseRequiredLong(idText, "关键词问题ID格式不正确");
+
+        if (StringUtils.hasText(request.text())) {
+            String text = request.text().trim();
+            Integer existingCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM keyword_question_item WHERE tenant_id = ? AND deleted = 0 AND id != ? AND LOWER(text) = LOWER(?)",
+                Integer.class,
+                tenantId,
+                id,
+                text
+            );
+            if (existingCount != null && existingCount > 0) {
+                throw new BizException("当前租户下已存在相同文本的关键词或问题");
+            }
+        }
+
         Long brandProfileId = parseNullableLong(request.brandProfileId());
         Long sourceTemplateId = parseNullableLong(request.sourceTemplateId());
 
@@ -1185,6 +1229,276 @@ public KeywordOnboardingStateResponse dismissKeywordOnboarding(String brandProfi
                 skipped,
                 "completed"
         );
+    }
+
+    @Transactional
+    public KeywordQuestionCsvImportResponse importKeywordQuestionsCsv(MultipartFile file) {
+        Long tenantId = requireTenantId();
+        Long userId = UserContext.getUserId();
+
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请上传 CSV 文件");
+        }
+
+        String originalName = StringUtils.hasText(file.getOriginalFilename()) ? file.getOriginalFilename() : "import.csv";
+        if (!originalName.toLowerCase().endsWith(".csv")) {
+            throw new BizException("仅支持 .csv 文件");
+        }
+
+        if (file.getSize() > 10 * 1024 * 1024) {
+            throw new BizException("CSV 文件大小不能超过 10MB");
+        }
+
+        int totalRows = 0;
+        int imported = 0;
+        int skipped = 0;
+        List<String> errors = new ArrayList<>();
+
+        try (InputStreamReader reader = new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8);
+             CSVParser parser = CSVFormat.DEFAULT
+                     .builder()
+                     .setHeader()
+                     .setSkipHeaderRecord(true)
+                     .setIgnoreEmptyLines(true)
+                     .setTrim(true)
+                     .build()
+                     .parse(reader)) {
+
+            for (CSVRecord record : parser) {
+                totalRows++;
+
+                String text = getCsvValue(record, "text");
+                if (!StringUtils.hasText(text)) {
+                    errors.add("第 " + totalRows + " 行 text 为空，已跳过");
+                    skipped++;
+                    continue;
+                }
+                text = text.trim();
+                if (text.length() > 500) {
+                    errors.add("第 " + totalRows + " 行 text 超过 500 字符，已跳过");
+                    skipped++;
+                    continue;
+                }
+
+                Long duplicateCount = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*)
+                        FROM keyword_question_item
+                        WHERE tenant_id = ?
+                          AND deleted = 0
+                          AND lower(text) = lower(?)
+                        """, Long.class, tenantId, text);
+
+                if (duplicateCount != null && duplicateCount > 0) {
+                    skipped++;
+                    continue;
+                }
+
+                String itemType = normalizeCsvValue(getCsvValue(record, "itemType"), "keyword");
+                String keywordType = normalizeCsvValue(getCsvValue(record, "keywordType"), "long_tail");
+                String intent = getCsvValue(record, "intent");
+                String clusterName = getCsvValue(record, "clusterName");
+                String scenario = normalizeCsvValue(getCsvValue(record, "scenario"), "GEO内容创作");
+                int priority = parseCsvPriority(getCsvValue(record, "priority"));
+
+                Long id = IdWorker.getId();
+                jdbcTemplate.update("""
+                        INSERT INTO keyword_question_item (
+                            id,
+                            tenant_id,
+                            item_type,
+                            keyword_type,
+                            text,
+                            normalized_text,
+                            intent,
+                            cluster_name,
+                            scenario,
+                            priority,
+                            search_volume,
+                            competition,
+                            trend,
+                            status,
+                            source_type,
+                            use_for_generation,
+                            use_for_diagnosis,
+                            use_for_recheck,
+                            expect_brand_mention,
+                            deleted,
+                            created_by,
+                            created_at,
+                            updated_at
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, 'active', 'csv_import',
+                                true, true, true, false, 0, ?, NOW(), NOW())
+                        """,
+                        id,
+                        tenantId,
+                        itemType,
+                        keywordType,
+                        text,
+                        text.toLowerCase(),
+                        intent,
+                        clusterName,
+                        scenario,
+                        priority,
+                        userId
+                );
+
+                imported++;
+            }
+        } catch (Exception e) {
+            throw new BizException("CSV 解析失败：" + e.getMessage());
+        }
+
+        if (imported == 0 && !errors.isEmpty()) {
+            throw new BizException("导入失败：" + String.join("；", errors.subList(0, Math.min(errors.size(), 5))));
+        }
+
+        return new KeywordQuestionCsvImportResponse(totalRows, imported, skipped);
+    }
+
+    public List<KeywordExpandCandidate> expandKeywords(KeywordExpandRequest request) {
+        Long tenantId = requireTenantId();
+
+        List<String> seeds = request.seedKeywords() == null ? List.of() : request.seedKeywords().stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .toList();
+
+        if (seeds.isEmpty()) {
+            throw new BizException("请输入至少一个种子关键词");
+        }
+
+        int count = request.count() == null ? 20 : Math.max(5, Math.min(50, request.count()));
+        String tone = normalize(request.tone(), "professional");
+
+        String systemPrompt = buildExpandSystemPrompt();
+        String userPrompt = buildExpandUserPrompt(seeds, count, tone);
+
+        try {
+            AiProvider provider = aiProviderFactory.getProvider("deepseek");
+            AiChatResult result = provider.chat(new AiChatRequest(
+                    systemPrompt,
+                    userPrompt,
+                    Map.of("temperature", 0.7)
+            ));
+
+            return parseExpandResult(result.answer(), seeds);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            // LLM 不可用（如 API Key 未配置）时，返回本地规则生成的候选，保证功能可用
+            return fallbackExpandCandidates(seeds);
+        }
+    }
+
+    private String buildExpandSystemPrompt() {
+        return """
+                你是灵雀 GEO 平台的关键词与问题库扩展助手。请基于用户提供的种子关键词，生成适合 GEO（Generative Engine Optimization）内容运营的中文关键词与用户问题候选。
+
+                必须遵守：
+                1. 候选必须与种子关键词语义相关，不得编造无关内容。
+                2. 每条候选需要标注 itemType（keyword 或 question）、keywordType（core/long_tail/brand/product/industry/question）、intent、clusterName、scenario、priority。
+                3. 优先生成用户真实可能搜索的问题，尤其是对比类、决策类和长尾问题。
+                4. 只输出 JSON 数组，不要输出 markdown 代码块或额外解释。
+
+                返回 JSON 数组示例：
+                [
+                  {"text": "GEO优化是什么", "itemType": "question", "keywordType": "question", "intent": "概念了解", "clusterName": "GEO基础", "scenario": "GEO内容创作", "priority": 1},
+                  {"text": "GEO优化和SEO有什么区别", "itemType": "question", "keywordType": "question", "intent": "对比决策", "clusterName": "GEO对比", "scenario": "GEO内容创作", "priority": 2},
+                  {"text": "企业AI搜索可见度提升", "itemType": "keyword", "keywordType": "long_tail", "intent": "解决方案", "clusterName": "AI可见度", "scenario": "GEO内容创作", "priority": 2}
+                ]
+                """;
+    }
+
+    private String buildExpandUserPrompt(List<String> seeds, int count, String tone) {
+        String toneText = switch (tone) {
+            case "concise" -> "简洁直接";
+            case "educational" -> "科普解释";
+            case "business" -> "商务转化";
+            default -> "专业可信";
+        };
+
+        return """
+                种子关键词：%s
+                期望生成数量：%d 条
+                语言风格：%s
+
+                请生成同义变体、长尾问题、对比类问题和决策类问题。确保覆盖不同搜索意图，并按 JSON 数组格式返回。
+                """.formatted(String.join("、", seeds), count, toneText);
+    }
+
+    private List<KeywordExpandCandidate> parseExpandResult(String answer, List<String> seeds) {
+        if (!StringUtils.hasText(answer)) {
+            return fallbackExpandCandidates(seeds);
+        }
+
+        String text = answer.trim();
+        int start = text.indexOf('[');
+        int end = text.lastIndexOf(']');
+
+        if (start < 0 || end <= start) {
+            return fallbackExpandCandidates(seeds);
+        }
+
+        String json = text.substring(start, end + 1);
+        try {
+            List<Map<String, Object>> rows = objectMapper.readValue(json, new TypeReference<>() {});
+            List<KeywordExpandCandidate> candidates = new ArrayList<>();
+            for (Map<String, Object> row : rows) {
+                String itemText = stringValue(row.get("text"));
+                if (!StringUtils.hasText(itemText)) {
+                    continue;
+                }
+                candidates.add(new KeywordExpandCandidate(
+                        itemText.trim(),
+                        normalize(stringValue(row.get("itemType")), "keyword"),
+                        normalize(stringValue(row.get("keywordType")), "long_tail"),
+                        stringValue(row.get("intent")),
+                        stringValue(row.get("clusterName")),
+                        normalize(stringValue(row.get("scenario")), "GEO内容创作"),
+                        intValue(row.get("priority"), 3)
+                ));
+            }
+            return candidates.isEmpty() ? fallbackExpandCandidates(seeds) : candidates;
+        } catch (Exception ignored) {
+            return fallbackExpandCandidates(seeds);
+        }
+    }
+
+    private List<KeywordExpandCandidate> fallbackExpandCandidates(List<String> seeds) {
+        List<KeywordExpandCandidate> candidates = new ArrayList<>();
+        for (String seed : seeds) {
+            candidates.add(new KeywordExpandCandidate(seed + "是什么意思", "question", "question", "概念了解", seed, "GEO内容创作", 2));
+            candidates.add(new KeywordExpandCandidate(seed + "和SEO有什么区别", "question", "question", "对比决策", seed, "GEO内容创作", 2));
+            candidates.add(new KeywordExpandCandidate(seed + "怎么做", "question", "question", "解决方案", seed, "GEO内容创作", 2));
+            candidates.add(new KeywordExpandCandidate("企业" + seed + "服务", "keyword", "long_tail", "解决方案", seed, "GEO内容创作", 3));
+            candidates.add(new KeywordExpandCandidate(seed + "案例", "keyword", "long_tail", "案例参考", seed, "GEO内容创作", 3));
+        }
+        return candidates;
+    }
+
+    private String getCsvValue(CSVRecord record, String header) {
+        if (record == null || !record.isMapped(header)) {
+            return null;
+        }
+        return record.get(header);
+    }
+
+    private String normalizeCsvValue(String value, String fallback) {
+        return StringUtils.hasText(value) ? value.trim() : fallback;
+    }
+
+    private int parseCsvPriority(String value) {
+        if (!StringUtils.hasText(value)) {
+            return 3;
+        }
+        try {
+            int priority = Integer.parseInt(value.trim());
+            return Math.max(1, Math.min(5, priority));
+        } catch (Exception ignored) {
+            return 3;
+        }
     }
 
 private void ensureKeywordOnboardingState(Long tenantId, Long brandProfileId) {

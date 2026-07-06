@@ -68,6 +68,7 @@ export interface BrandKnowledgeItem {
   confidenceScore?: number
   status: string
   sortOrder?: number
+  citationCount?: number
   createdAt?: string
   updatedAt?: string
 }
@@ -439,4 +440,41 @@ export async function dismissKeywordOnboarding(brandProfileId?: string | null): 
 export async function importKeywordTemplates(data: KeywordTemplateImportRequest): Promise<KeywordTemplateImportResponse> {
   const response = await request.post('/knowledge/keywords/import-from-templates', data)
   return unwrap<KeywordTemplateImportResponse>(response)
+}
+
+export interface KeywordQuestionCsvImportResponse {
+  importedCount: number
+  skippedDuplicateCount: number
+  totalRows: number
+}
+
+export async function importKeywordQuestionsCsv(file: File): Promise<KeywordQuestionCsvImportResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await request.post('/knowledge/keyword-questions/import-csv', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000
+  })
+  return unwrap<KeywordQuestionCsvImportResponse>(response)
+}
+
+export interface KeywordExpandCandidate {
+  text: string
+  itemType: string
+  keywordType?: string
+  intent?: string
+  clusterName?: string
+  scenario?: string
+  priority?: number
+}
+
+export interface KeywordExpandRequest {
+  seedKeywords: string[]
+  count?: number
+  tone?: string
+}
+
+export async function expandKeywords(data: KeywordExpandRequest): Promise<KeywordExpandCandidate[]> {
+  const response = await request.post('/knowledge/keyword-questions/expand', data)
+  return unwrap<KeywordExpandCandidate[]>(response)
 }

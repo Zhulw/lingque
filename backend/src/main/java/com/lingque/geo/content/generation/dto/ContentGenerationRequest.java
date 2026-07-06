@@ -19,6 +19,8 @@ public record ContentGenerationRequest(
 
         List<String> targetKeywords,
         String targetAudience,
+        Boolean forceKnowledgeItems,
+        List<String> knowledgeItemIds,
         Map<String, Object> options
 ) {
 }

@@ -1,5 +1,11 @@
 import request from './request'
 
+export interface ReferencedKnowledgeItem {
+  id: string
+  title: string
+  category: string
+}
+
 export interface ContentQuality {
   brandConsistencyScore: number
   keywordCoverageScore: number
@@ -20,6 +26,8 @@ export interface ContentGenerationRequest {
   prompt: string
   targetKeywords: string[]
   targetAudience: string
+  forceKnowledgeItems?: boolean
+  knowledgeItemIds?: string[]
   options: {
     length: string
     tone: string
@@ -57,6 +65,10 @@ export interface ContentGenerationResponse {
     missingHintCount?: number
     brandKnowledgeCount: number
     keywordQuestionCount: number
+    forcedKnowledgeCount?: number
+    forceKnowledgeItems?: boolean
+    referencedItemIds?: string[]
+    referencedItems?: ReferencedKnowledgeItem[]
     totalCount: number
   }
 }
@@ -176,6 +188,20 @@ export interface SiteArticlePublishResponse {
   publicUrl: string
 }
 
+export interface ArticlePublishResponse {
+  articleId: string
+  publishStatus: string
+  publishingTaskId?: number
+  status: string
+}
+
+export interface ArticleUploadResponse {
+  articleId: string
+  title: string
+  sourceType: string
+  status: string
+}
+
 export interface PublicArticleResponse {
   id: string
   title: string
@@ -195,9 +221,91 @@ export async function publishSiteArticle(id: string): Promise<SiteArticlePublish
   return unwrap<SiteArticlePublishResponse>(response)
 }
 
+export async function publishArticle(id: string): Promise<ArticlePublishResponse> {
+  const response = await request.post(`/content/articles/${id}/publish`)
+  return unwrap<ArticlePublishResponse>(response)
+}
+
+export async function uploadArticle(file: File): Promise<ArticleUploadResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await request.post('/content/articles/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000
+  })
+  return unwrap<ArticleUploadResponse>(response)
+}
+
 export async function getPublicArticle(id: string): Promise<PublicArticleResponse> {
   const response = await request.get(`/public/articles/${id}`)
   return unwrap<PublicArticleResponse>(response)
+}
+
+export interface ArticleQualityScoreResponse {
+  articleId: string
+  brandConsistencyScore: number
+  keywordCoverageScore: number
+  structureScore: number
+  geoRelevanceScore: number
+  riskScore: number
+  overallScore: number
+  issues: string[]
+  suggestions: string[]
+  details?: {
+    keywordCount?: number
+    keywordHits?: string[]
+    brandName?: string
+    contentLength?: number
+  }
+}
+
+export interface ArticleApprovalRequest {
+  action: 'approve' | 'reject' | 'comment'
+  comment?: string
+}
+
+export interface ArticleApprovalRecord {
+  id: string
+  articleId: string
+  approverName: string
+  action: string
+  comment?: string
+  createdAt?: string
+}
+
+export interface ArticleVersion {
+  id: string
+  articleId: string
+  versionNumber: number
+  title: string
+  summary?: string
+  content: string
+  tags: string[]
+  keywords: string[]
+  status: string
+  createdBy?: string
+  createdAt?: string
+}
+
+export interface ArticleMonitoringTrendResponse {
+  articleId: string
+  monitoringTopic: string
+  targetKeywords: string[]
+  hasData: boolean
+  points: Array<{
+    recordedAt: string
+    platform?: string
+    mentionRate?: number
+    recommendRate?: number
+    totalMentions?: number
+  }>
+  recommendations: string[]
+  summary?: {
+    avgMentionRate?: number
+    avgRecommendRate?: number
+    pointCount?: number
+    days?: number
+  }
 }
 
 export interface ArticlePublishRecord {
@@ -221,6 +329,42 @@ export async function getPublishRecords(params?: {
 }): Promise<ArticlePublishRecord[]> {
   const response = await request.get('/content/publish-records', { params })
   return unwrap<ArticlePublishRecord[]>(response)
+}
+
+export async function getArticleQualityScore(
+  id: string,
+  data: {
+    title?: string
+    content?: string
+    keywords?: string[]
+    tags?: string[]
+  }
+): Promise<ArticleQualityScoreResponse> {
+  const response = await request.post(`/content/articles/${id}/quality-score`, data)
+  return unwrap<ArticleQualityScoreResponse>(response)
+}
+
+export async function getArticleMonitoringTrend(id: string): Promise<ArticleMonitoringTrendResponse> {
+  const response = await request.get(`/content/articles/${id}/monitoring-trend`)
+  return unwrap<ArticleMonitoringTrendResponse>(response)
+}
+
+export async function approveArticle(
+  id: string,
+  data: ArticleApprovalRequest
+): Promise<ArticleApprovalRecord> {
+  const response = await request.post(`/content/articles/${id}/approvals`, data)
+  return unwrap<ArticleApprovalRecord>(response)
+}
+
+export async function getArticleApprovals(id: string): Promise<ArticleApprovalRecord[]> {
+  const response = await request.get(`/content/articles/${id}/approvals`)
+  return unwrap<ArticleApprovalRecord[]>(response)
+}
+
+export async function getArticleVersions(id: string): Promise<ArticleVersion[]> {
+  const response = await request.get(`/content/articles/${id}/versions`)
+  return unwrap<ArticleVersion[]>(response)
 }
 
 export interface ArticleRecheckRunRequest {

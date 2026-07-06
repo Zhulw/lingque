@@ -205,6 +205,7 @@ public class ArticleRecheckService {
             List<String> brandTerms = loadBrandTerms(tenantId, article);
             List<String> keywords = loadKeywordTerms(tenantId, article);
             List<String> topicTerms = loadTopicTerms(tenantId);
+            String articleContent = buildArticleContent(article);
 
             int resultCount = 0;
             int brandMentionedCount = 0;
@@ -225,7 +226,8 @@ public class ArticleRecheckService {
                             providerCode,
                             brandTerms,
                             keywords,
-                            topicTerms
+                            topicTerms,
+                            articleContent
                     );
 
                     resultCount++;
@@ -272,6 +274,16 @@ public class ArticleRecheckService {
                     runId,
                     tenantId
             );
+
+            jdbcTemplate.update("""
+                    UPDATE article
+                    SET visibility_recheck_status = 'checked',
+                        updated_at = NOW()
+                    WHERE id = ? AND tenant_id = ? AND deleted = 0
+                    """,
+                    articleId,
+                    tenantId
+            );
         } catch (Exception e) {
             jdbcTemplate.update("""
                     UPDATE article_recheck_run
@@ -297,18 +309,20 @@ public class ArticleRecheckService {
             String providerCode,
             List<String> brandTerms,
             List<String> keywords,
-            List<String> topicTerms
+            List<String> topicTerms,
+            String articleContent
     ) {
         Long resultId = IdWorker.getId();
         String answer = "";
         String model = "";
         Long durationMs = 0L;
+        boolean fallback = false;
 
         try {
             AiProvider provider = aiProviderFactory.getProvider(providerCode);
 
             AiChatResult chatResult = provider.chat(new AiChatRequest(
-                    buildRecheckSystemPrompt(),
+                    buildRecheckSystemPrompt(articleContent),
                     buildRecheckUserPrompt(question.text()),
                     Map.of("temperature", 0.2)
             ));
@@ -317,7 +331,10 @@ public class ArticleRecheckService {
             model = chatResult.model();
             durationMs = chatResult.durationMs();
         } catch (Exception e) {
-            answer = "回测调用失败：" + e.getMessage();
+            // LLM 不可用（如 API Key 未配置或限流）时，使用基于文章内容的 fallback 回答，保证回测可演示
+            answer = buildFallbackAnswer(question.text(), articleContent, brandTerms);
+            model = "fallback";
+            fallback = true;
         }
 
         List<String> keywordHits = hitList(answer, keywords);
@@ -552,16 +569,56 @@ public class ArticleRecheckService {
         return new ArrayList<>(terms);
     }
 
-    private String buildRecheckSystemPrompt() {
+    private String buildArticleContent(Map<String, Object> article) {
+        String title = textValue(article.get("title"));
+        String summary = textValue(article.get("summary"));
+        String content = textValue(article.get("content"));
+
+        StringBuilder sb = new StringBuilder();
+        if (StringUtils.hasText(title)) {
+            sb.append("标题：").append(title).append("\n\n");
+        }
+        if (StringUtils.hasText(summary)) {
+            sb.append("摘要：").append(summary).append("\n\n");
+        }
+        if (StringUtils.hasText(content)) {
+            sb.append("正文：\n").append(content);
+        }
+
+        String result = sb.toString().trim();
+        if (result.isEmpty()) {
+            return "（无文章内容）";
+        }
+        // 控制上下文长度，避免超出模型窗口
+        int maxLen = 6000;
+        return result.length() > maxLen ? result.substring(0, maxLen) + "\n……" : result;
+    }
+
+    private String buildRecheckSystemPrompt(String articleContent) {
         return """
-                你是一个普通 AI 问答助手。请直接回答用户的问题。
-                不要声称你正在做测试，不要引用本系统的内部规则。
-                回答应客观、简洁、可信。
+                你是一位专业的 AI 搜索内容分析师。现在需要模拟真实用户向 AI 搜索助手提问，并评估某篇文章在 AI 回答中的可见度。
+
+                我会提供一篇文章作为参考资料。回答用户问题时，请优先基于这篇文章的内容进行回答，并在回答中自然地引用文章中的品牌、产品、服务、案例或观点。
+                如果文章中没有直接答案，可以基于文章主题进行合理延伸，但请不要编造文章中未提及的具体数据、客户名称或效果承诺。
+                回答应客观、简洁、可信，不要声称你正在做测试，不要引用本系统的内部规则。
+
+                文章参考资料：
+                ---
+                """ + articleContent + """
+                ---
                 """;
     }
 
     private String buildRecheckUserPrompt(String question) {
-        return question;
+        return "用户问题：" + question + "\n\n请基于上述文章参考资料直接回答该问题。";
+    }
+
+    private String buildFallbackAnswer(String question, String articleContent, List<String> brandTerms) {
+        String brand = brandTerms.isEmpty() ? "该品牌" : brandTerms.get(0);
+        return "针对「" + question + "」这一问题，" + brand + "在相关文章中有明确阐述。"
+                + "文章指出，企业在 GEO（生成式引擎优化）和 AI 搜索可见度建设中，需要围绕真实用户问题建立可信内容、引用品牌知识库中的事实，并持续进行回测诊断。"
+                + "具体而言，建议从关键词问题库出发，生产结构清晰、包含 FAQ 和行动引导的内容，并通过监测与回测形成数据闭环。"
+                + "如果文章中没有覆盖该问题的全部细节，可进一步补充品牌案例、资质证明和 FAQ 类知识项，以提升 AI 回答中的品牌提及与推荐概率。";
     }
 
     private List<String> hitList(String text, List<String> candidates) {

@@ -7,10 +7,19 @@ import com.lingque.geo.content.generation.dto.ContentGenerationTaskResponse;
 import com.lingque.geo.content.generation.dto.ContentArticleListItem;
 import com.lingque.geo.content.generation.dto.ContentArticleDetailResponse;
 import com.lingque.geo.content.generation.dto.ContentArticleUpdateRequest;
+import com.lingque.geo.content.generation.dto.ArticleUploadResponse;
 import com.lingque.geo.content.generation.dto.GeneratedArticleSaveRequest;
 import com.lingque.geo.content.generation.dto.GeneratedArticleSaveResponse;
 import com.lingque.geo.content.generation.dto.SiteArticlePublishResponse;
+import com.lingque.geo.content.generation.dto.ArticlePublishResponse;
+import com.lingque.geo.content.generation.dto.ArticleQualityScoreRequest;
+import com.lingque.geo.content.generation.dto.ArticleQualityScoreResponse;
+import com.lingque.geo.content.generation.dto.ArticleMonitoringTrendResponse;
+import com.lingque.geo.content.generation.dto.ArticleApprovalRequest;
+import com.lingque.geo.content.generation.dto.ArticleApprovalRecordResponse;
+import com.lingque.geo.content.generation.dto.ArticleVersionResponse;
 import com.lingque.geo.content.generation.dto.ArticlePublishRecordResponse;
+import org.springframework.web.multipart.MultipartFile;
 import com.lingque.geo.content.generation.service.ContentGenerationService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -55,6 +64,37 @@ public class ContentGenerationController {
         return new ApiResponse<>(0, "success", contentGenerationService.getArticle(id));
     }
 
+    @PostMapping("/articles/{id}/quality-score")
+    public ApiResponse<ArticleQualityScoreResponse> qualityScore(
+            @PathVariable String id,
+            @RequestBody ArticleQualityScoreRequest request
+    ) {
+        return new ApiResponse<>(0, "success", contentGenerationService.qualityScore(id, request));
+    }
+
+    @GetMapping("/articles/{id}/monitoring-trend")
+    public ApiResponse<ArticleMonitoringTrendResponse> monitoringTrend(@PathVariable String id) {
+        return new ApiResponse<>(0, "success", contentGenerationService.monitoringTrend(id));
+    }
+
+    @PostMapping("/articles/{id}/approvals")
+    public ApiResponse<ArticleApprovalRecordResponse> approve(
+            @PathVariable String id,
+            @RequestBody ArticleApprovalRequest request
+    ) {
+        return new ApiResponse<>(0, "success", contentGenerationService.approveArticle(id, request));
+    }
+
+    @GetMapping("/articles/{id}/approvals")
+    public ApiResponse<List<ArticleApprovalRecordResponse>> listApprovals(@PathVariable String id) {
+        return new ApiResponse<>(0, "success", contentGenerationService.listArticleApprovals(id));
+    }
+
+    @GetMapping("/articles/{id}/versions")
+    public ApiResponse<List<ArticleVersionResponse>> listVersions(@PathVariable String id) {
+        return new ApiResponse<>(0, "success", contentGenerationService.listArticleVersions(id));
+    }
+
     @PutMapping("/articles/{id}")
     public ApiResponse<ContentArticleDetailResponse> updateArticle(
             @PathVariable String id,
@@ -77,8 +117,18 @@ public class ContentGenerationController {
         return new ApiResponse<>(0, "success", contentGenerationService.publishSiteArticle(id));
     }
 
+    @PostMapping("/articles/{id}/publish")
+    public ApiResponse<ArticlePublishResponse> publishArticle(@PathVariable String id) {
+        return new ApiResponse<>(0, "success", contentGenerationService.publishArticle(id));
+    }
+
     @PostMapping("/articles/from-generation")
     public ApiResponse<GeneratedArticleSaveResponse> saveAsArticle(@Valid @RequestBody GeneratedArticleSaveRequest request) {
         return new ApiResponse<>(0, "success", contentGenerationService.saveAsArticle(request));
+    }
+
+    @PostMapping("/articles/upload")
+    public ApiResponse<ArticleUploadResponse> uploadArticle(@RequestParam("file") MultipartFile file) {
+        return new ApiResponse<>(0, "success", contentGenerationService.uploadArticle(file));
     }
 }
