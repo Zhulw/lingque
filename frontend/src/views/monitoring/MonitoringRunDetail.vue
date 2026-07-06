@@ -12,24 +12,7 @@
       </div>
     </div>
 
-    <div v-if="report" class="metric-grid">
-      <article class="metric">
-        <small>可见度总分</small>
-        <strong>{{ scoreText(report.overview.visibilityScore) }}</strong>
-      </article>
-      <article class="metric">
-        <small>品牌提及率</small>
-        <strong>{{ formatRate(report.overview.brandMentionRate) }}%</strong>
-      </article>
-      <article class="metric">
-        <small>推荐率</small>
-        <strong>{{ formatRate(report.overview.recommendRate) }}%</strong>
-      </article>
-      <article class="metric">
-        <small>任务进度</small>
-        <strong>{{ report.overview.completedJobs }}/{{ report.overview.totalJobs }}</strong>
-      </article>
-    </div>
+    <ReportSummaryCards v-if="report" :overview="report.overview" />
 
     <section v-if="report" class="dashboard-grid">
       <div class="panel">
@@ -40,32 +23,7 @@
           </div>
         </div>
 
-        <div class="response-list">
-          <article v-for="item in report.responses" :key="item.id" class="response-card">
-            <header>
-              <div>
-                <b>{{ providerName(item.provider) }}</b>
-                <small>{{ item.model }}</small>
-              </div>
-              <span class="badge" :class="item.brandMentioned ? 'success' : 'danger'">
-                {{ item.brandMentioned ? '已提及品牌' : '未提及品牌' }}
-              </span>
-            </header>
-            <h4>{{ item.question }}</h4>
-            <p class="summary">{{ item.summary || '-' }}</p>
-            <div class="response-meta">
-              <span>推荐：{{ item.recommended ? '是' : '否' }}</span>
-              <span>提及次数：{{ item.mentionCount || 0 }}</span>
-              <span>顺位：{{ item.rankPosition || '-' }}</span>
-              <span>分数：{{ scoreText(item.visibilityScore) }}</span>
-              <span>耗时：{{ item.durationMs || 0 }}ms</span>
-            </div>
-            <details>
-              <summary>查看原始回答</summary>
-              <pre>{{ item.answer }}</pre>
-            </details>
-          </article>
-        </div>
+        <ProviderResponseList :responses="report.responses" />
       </div>
 
       <aside class="side-stack">
@@ -137,36 +95,29 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getVisibilityRunReport, providerName, type VisibilityRunReport } from '@/api/visibility'
+import { providerName } from '@/api/visibility'
+import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
+import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
+import ProviderResponseList from './components/detail/ProviderResponseList.vue'
 
 const route = useRoute()
 const router = useRouter()
-const report = ref<VisibilityRunReport | null>(null)
-const loading = ref(false)
+
+const {
+  report,
+  loading,
+  loadReport: fetchReport
+} = useVisibilityRunDetail()
 
 onMounted(loadReport)
 
-async function loadReport() {
-  loading.value = true
-  try {
-    const id = String(route.params.id)
-    report.value = await getVisibilityRunReport(id)
-  } finally {
-    loading.value = false
-  }
+function loadReport() {
+  const id = String(route.params.id)
+  fetchReport(id)
 }
 
-function formatRate(value?: number) {
-  if (value == null) return '0.00'
-  return (Number(value) * 100).toFixed(2)
-}
-
-function scoreText(value?: number) {
-  if (value == null) return '0'
-  return Number(value).toFixed(0)
-}
 
 function severityClass(severity: string) {
   if (severity === 'high') return 'danger'
@@ -180,74 +131,6 @@ function severityClass(severity: string) {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.response-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.response-card {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px;
-  background: #fff;
-}
-
-.response-card header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.response-card header b {
-  display: block;
-}
-
-.response-card header small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.response-card h4 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-
-.summary {
-  margin: 0 0 12px;
-  color: var(--muted);
-  line-height: 1.7;
-}
-
-.response-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.response-meta span {
-  border-radius: 999px;
-  background: #f0f8f5;
-  color: #48645f;
-  padding: 5px 9px;
-  font-size: 12px;
-}
-
-details {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-}
-
-summary {
-  cursor: pointer;
-  color: var(--teal);
-  font-size: 13px;
-  font-weight: 700;
 }
 
 pre {
