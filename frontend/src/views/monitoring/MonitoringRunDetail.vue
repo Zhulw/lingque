@@ -1,16 +1,11 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <span>RUN REPORT</span>
-        <h1>{{ report?.overview.name || '检测报告' }}</h1>
-        <p>{{ report?.overview.brandName || '-' }} · {{ report?.overview.industry || '-' }}</p>
-      </div>
-      <div class="page-actions">
-        <button class="btn btn-soft" type="button" @click="router.push('/workspace/monitoring/runs')">返回列表</button>
-        <button class="btn btn-dark" type="button" @click="loadReport">刷新报告</button>
-      </div>
-    </div>
+    <DetailHeader
+      :overview="report?.overview"
+      :loading="loading"
+      @back="goBack"
+      @refresh="loadReport"
+    />
 
     <ReportSummaryCards v-if="report" :overview="report.overview" />
 
@@ -29,43 +24,10 @@
       <aside class="side-stack">
         <RiskQuestionPanel :risk-questions="report.riskQuestions" />
 
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <h3>优化建议</h3>
-              <p>基于本次检测结果自动生成。</p>
-            </div>
-          </div>
-          <div class="recommend-list">
-            <article v-for="item in report.recommendations" :key="item.type">
-              <span class="badge" :class="severityClass(item.severity)">{{ item.severity }}</span>
-              <b>{{ item.title }}</b>
-              <p>{{ item.content }}</p>
-            </article>
-          </div>
-        </section>
+        <RecommendationPanel :recommendations="report.recommendations" />
 
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <h3>竞品提及</h3>
-              <p>本次回答中识别到的竞品。</p>
-            </div>
-          </div>
-          <div class="platform-list">
-            <div v-for="item in report.competitorMentions" :key="item.id">
-              <span class="platform-icon">竞</span>
-              <b>{{ item.competitorName }}</b>
-              <strong>{{ item.mentionCount }}</strong>
-              <small>{{ item.beforeBrand ? '早于品牌' : '正常' }}</small>
-            </div>
-            <div v-if="report.competitorMentions.length === 0">
-              <span class="platform-icon">-</span>
-              <b>暂无竞品提及</b>
-              <small>本次未命中已配置竞品</small>
-            </div>
-          </div>
-        </section>
+        <CompetitorMentionPanel :competitor-mentions="report.competitorMentions" />
+
       </aside>
     </section>
 
@@ -81,6 +43,9 @@ import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
 import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
 import ProviderResponseList from './components/detail/ProviderResponseList.vue'
 import RiskQuestionPanel from './components/detail/RiskQuestionPanel.vue'
+import RecommendationPanel from './components/detail/RecommendationPanel.vue'
+import CompetitorMentionPanel from './components/detail/CompetitorMentionPanel.vue'
+import DetailHeader from './components/detail/DetailHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -93,17 +58,15 @@ const {
 
 onMounted(loadReport)
 
+function goBack() {
+  router.push('/workspace/monitoring/runs')
+}
+
 function loadReport() {
   const id = String(route.params.id)
   fetchReport(id)
 }
 
-
-function severityClass(severity: string) {
-  if (severity === 'high') return 'danger'
-  if (severity === 'medium') return 'gold'
-  return 'neutral'
-}
 </script>
 
 <style scoped>
@@ -125,30 +88,6 @@ pre {
   overflow: auto;
 }
 
-.recommend-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.recommend-list article {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px;
-  background: #fff;
-}
-
-.recommend-list b {
-  display: block;
-  margin: 8px 0 6px;
-}
-
-.recommend-list p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.7;
-}
 
 .empty {
   padding: 24px;
