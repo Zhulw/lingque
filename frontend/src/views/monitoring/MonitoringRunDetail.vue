@@ -7,7 +7,10 @@
       @refresh="loadReport"
     />
 
-    <ReportSummaryCards v-if="report" :overview="report.overview" />
+    <ReportSummaryCards
+      v-if="report"
+      :overview="report.overview"
+    />
 
     <section v-if="report" class="dashboard-grid">
       <div class="panel">
@@ -27,7 +30,6 @@
         <RecommendationPanel :recommendations="report.recommendations" />
 
         <CompetitorMentionPanel :competitor-mentions="report.competitorMentions" />
-
       </aside>
     </section>
 
@@ -40,12 +42,12 @@
 import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
+import DetailHeader from './components/detail/DetailHeader.vue'
 import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
 import ProviderResponseList from './components/detail/ProviderResponseList.vue'
 import RiskQuestionPanel from './components/detail/RiskQuestionPanel.vue'
 import RecommendationPanel from './components/detail/RecommendationPanel.vue'
 import CompetitorMentionPanel from './components/detail/CompetitorMentionPanel.vue'
-import DetailHeader from './components/detail/DetailHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -58,15 +60,14 @@ const {
 
 onMounted(loadReport)
 
-function goBack() {
-  router.push('/workspace/monitoring/runs')
-}
-
 function loadReport() {
   const id = String(route.params.id)
   fetchReport(id)
 }
 
+function goBack() {
+  router.push('/workspace/monitoring/runs')
+}
 </script>
 
 <style scoped>
@@ -75,19 +76,6 @@ function loadReport() {
   flex-direction: column;
   gap: 16px;
 }
-
-pre {
-  white-space: pre-wrap;
-  word-break: break-word;
-  line-height: 1.8;
-  font-family: inherit;
-  background: #f7f8f4;
-  border-radius: 12px;
-  padding: 14px;
-  max-height: 360px;
-  overflow: auto;
-}
-
 
 .empty {
   padding: 24px;
