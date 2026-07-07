@@ -1,0 +1,132 @@
+<template>
+  <div class="brand-page">
+    <BrandHero @create="openCreateDialog" />
+
+    <BrandProfileCard
+      :profile="currentProfile"
+      :avatar="profileAvatar"
+      :logo-preview-url="profileLogoPreviewUrl"
+      @edit="openProfileDialog"
+    />
+
+    <BrandOverviewGrid
+      :summary="summary"
+      :completeness-text="completenessText"
+      :category-cards="categoryCards"
+      :active-category="filters.category"
+      @toggle-category="toggleCategory"
+    />
+
+    <BrandAssetLibrary :brand-profile-id="currentProfile?.id" />
+
+    <BrandKnowledgeSection
+      :model-value="filters"
+      :items="items"
+      :loading="loading"
+      :expanded-relation-item-id="expandedRelationItemId"
+      :relation-loading-item-id="relationLoadingItemId"
+      :relations="itemRelations"
+      :relation-count="itemRelationCount"
+      @update:model-value="updateFilters"
+      @search="loadItems"
+      @refresh="loadAll"
+      @toggle-relations="toggleItemRelations"
+      @open-relation="openRelationFile"
+      @remove-relation="removeItemRelation"
+      @edit="openEditDialog"
+      @delete="handleDelete"
+    />
+
+    <BrandProfileDialog
+      v-model="showProfileDialog"
+      :initial-form="profileInitialForm"
+      :reset-key="profileResetKey"
+      :has-profile="!!currentProfile"
+      :avatar="profileAvatar"
+      :logo-preview-url="profileLogoPreviewUrl"
+      :logo-uploading="profileLogoUploading"
+      :saving="profileSaving"
+      :error-message="profileError"
+      @logo-change="handleProfileLogoChange"
+      @submit="handleSaveProfile"
+    />
+
+    <BrandKnowledgeDialog
+      v-model="showDialog"
+      :editing="!!editingItem"
+      :initial-form="knowledgeInitialForm"
+      :reset-key="knowledgeResetKey"
+      :saving="saving"
+      :error-message="errorText"
+      @submit="handleSave"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
+import BrandAssetLibrary from '@/components/brand/BrandAssetLibrary.vue'
+import BrandHero from './components/BrandHero.vue'
+import BrandKnowledgeDialog from './components/BrandKnowledgeDialog.vue'
+import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
+import BrandOverviewGrid from './components/BrandOverviewGrid.vue'
+import BrandProfileCard from './components/BrandProfileCard.vue'
+import BrandProfileDialog from './components/BrandProfileDialog.vue'
+import { useBrandPage } from './composables/useBrandPage'
+
+const {
+  summary,
+  items,
+  loading,
+  expandedRelationItemId,
+  relationLoadingItemId,
+  saving,
+  showDialog,
+  editingItem,
+  errorText,
+  knowledgeInitialForm,
+  knowledgeResetKey,
+  currentProfile,
+  showProfileDialog,
+  profileSaving,
+  profileError,
+  profileLogoUploading,
+  profileLogoPreviewUrl,
+  profileInitialForm,
+  profileResetKey,
+  filters,
+  profileAvatar,
+  categoryCards,
+  completenessText,
+  loadAll,
+  loadItems,
+  itemRelations,
+  itemRelationCount,
+  toggleItemRelations,
+  openRelationFile,
+  removeItemRelation,
+  toggleCategory,
+  updateFilters,
+  openProfileDialog,
+  handleProfileLogoChange,
+  handleSaveProfile,
+  openCreateDialog,
+  openEditDialog,
+  handleSave,
+  handleDelete,
+  cleanup
+} = useBrandPage()
+
+onMounted(loadAll)
+onUnmounted(cleanup)
+</script>
+
+<style scoped>
+.brand-page {
+  min-height: 100%;
+  padding: 24px 32px 40px;
+  background: #f6f7fb;
+  color: #0f172a;
+  box-sizing: border-box;
+}
+</style>

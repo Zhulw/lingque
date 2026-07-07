@@ -1,0 +1,106 @@
+<template>
+  <div class="publish-page">
+    <PublishHero @refresh="loadArticles" />
+
+    <section class="publish-card">
+      <div class="card-head">
+        <div>
+          <h2>待发布文章</h2>
+          <p>优先发布知识增强生成、质量评分较高、已人工检查过的文章。</p>
+        </div>
+      </div>
+
+      <PublishFilterBar
+        v-model="keyword"
+        @search="loadArticles"
+      />
+
+      <div v-if="loading" class="empty">加载中...</div>
+      <div v-else-if="articles.length === 0" class="empty">暂无文章。请先在内容工坊生成并保存文章草稿。</div>
+
+      <PublishArticleList
+        v-else
+        :articles="articles"
+        :publishing-id="publishingId"
+        @publish="publishArticle"
+      />
+
+      <p v-if="message" class="success-text">{{ message }}</p>
+      <p v-if="errorText" class="error-text">{{ errorText }}</p>
+    </section>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted } from 'vue'
+
+import PublishArticleList from './components/PublishArticleList.vue'
+import PublishFilterBar from './components/PublishFilterBar.vue'
+import PublishHero from './components/PublishHero.vue'
+import { usePublishPage } from './composables/usePublishPage'
+
+const {
+  articles,
+  keyword,
+  loading,
+  publishingId,
+  message,
+  errorText,
+  loadArticles,
+  publishArticle
+} = usePublishPage()
+
+onMounted(loadArticles)
+</script>
+
+<style scoped>
+.publish-page {
+  min-height: 100%;
+  padding: 24px 32px 40px;
+  background: #f6f7fb;
+  box-sizing: border-box;
+  color: #0f172a;
+}
+
+.publish-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+  margin-top: 18px;
+  padding: 24px;
+}
+
+.card-head {
+  margin-bottom: 18px;
+}
+
+h2,
+p {
+  margin: 0;
+}
+
+.card-head p {
+  margin-top: 10px;
+  color: #64748b;
+  line-height: 1.7;
+}
+
+.empty {
+  padding: 36px;
+  text-align: center;
+  color: #64748b;
+}
+
+.success-text {
+  margin-top: 16px;
+  color: #047857;
+  font-weight: 900;
+}
+
+.error-text {
+  margin-top: 16px;
+  color: #dc2626;
+  font-weight: 900;
+}
+</style>

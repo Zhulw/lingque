@@ -1,0 +1,103 @@
+import { ref } from 'vue'
+import {
+  createMedia,
+  deleteMedia,
+  getMediaPage,
+  updateMedia,
+  type MediaCategory,
+  type MediaCreateRequest,
+  type MediaOutlet
+} from '@/api/media'
+import { createDefaultMediaForm, mediaToForm, splitTags } from '../utils'
+
+export function useMediaPage() {
+  const mediaList = ref<MediaOutlet[]>([])
+  const loading = ref(true)
+  const searchKeyword = ref('')
+  const filterCategory = ref('')
+  const editingMedia = ref<MediaOutlet | null>(null)
+  const saving = ref(false)
+  const tagsInput = ref('')
+  const form = ref<MediaCreateRequest>(createDefaultMediaForm())
+
+  async function loadMedia() {
+    loading.value = true
+
+    try {
+      const result = await getMediaPage({
+        pageNo: 1,
+        pageSize: 50,
+        category: (filterCategory.value || undefined) as MediaCategory | undefined,
+        keyword: searchKeyword.value || undefined
+      })
+      mediaList.value = result.records
+    } catch {
+      mediaList.value = []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  function prepareCreate() {
+    editingMedia.value = null
+    form.value = createDefaultMediaForm()
+    tagsInput.value = ''
+  }
+
+  function prepareEdit(media: MediaOutlet) {
+    editingMedia.value = media
+    form.value = mediaToForm(media)
+    tagsInput.value = (media.tags || []).join(',')
+  }
+
+  async function saveMedia(payload: MediaCreateRequest, tags: string) {
+    if (!payload.code || !payload.name) return false
+
+    saving.value = true
+
+    try {
+      const data = { ...payload, tags: splitTags(tags) }
+
+      if (editingMedia.value) {
+        await updateMedia(editingMedia.value.id, data)
+      } else {
+        await createMedia(data)
+      }
+
+      await loadMedia()
+      return true
+    } catch (error: unknown) {
+      const err = error as Error
+      console.error('保存失败:', err.message)
+      return false
+    } finally {
+      saving.value = false
+    }
+  }
+
+  async function removeMedia(media: MediaOutlet) {
+    try {
+      await deleteMedia(media.id)
+      await loadMedia()
+    } catch (error: unknown) {
+      const err = error as Error
+      console.error('删除失败:', err.message)
+    }
+  }
+
+  return {
+    mediaList,
+    loading,
+    searchKeyword,
+    filterCategory,
+    editingMedia,
+    saving,
+    tagsInput,
+    form,
+    loadMedia,
+    prepareCreate,
+    prepareEdit,
+    saveMedia,
+    removeMedia
+  }
+}
