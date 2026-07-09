@@ -1,0 +1,554 @@
+<template>
+  <div class="floating-assistant">
+    <Transition name="assistant-panel">
+      <div v-show="isOpen" class="assistant-panel">
+        <div class="assistant-header">
+          <div class="assistant-avatar">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"
+                fill="currentColor"
+              />
+            </svg>
+          </div>
+          <div class="assistant-title">
+            <h4>GEO 运营小助理</h4>
+            <span>24 小时实时响应，为您出谋划策</span>
+          </div>
+          <button class="assistant-close" aria-label="关闭" @click="close">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M18.3 5.71a.996.996 0 00-1.41 0L12 10.59 7.11 5.7A.996.996 0 105.7 7.11L10.59 12 5.7 16.89a.996.996 0 101.41 1.41L12 13.41l4.89 4.89a.996.996 0 101.41-1.41L13.41 12l4.89-4.89a.996.996 0 000-1.4z"
+                fill="currentColor"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div ref="bodyRef" class="assistant-body">
+          <div class="assistant-welcome">
+            <div class="assistant-avatar small">
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path
+                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"
+                  fill="currentColor"
+                />
+              </svg>
+            </div>
+            <div class="welcome-bubble">
+              <p>Hi，我是您的“GEO 运营”小助理，我可以 24 小时实时响应，为您出谋划策~</p>
+            </div>
+          </div>
+
+          <div class="assistant-suggestions">
+            <button
+              v-for="question in suggestions"
+              :key="question"
+              type="button"
+              @click="send(question)"
+            >
+              {{ question }}
+              <span class="arrow">→</span>
+            </button>
+          </div>
+
+          <div
+            v-for="msg in messages"
+            :key="msg.id"
+            :class="['message', msg.role === 'user' ? 'user' : 'assistant']"
+          >
+            <div class="message-content">{{ msg.content }}</div>
+          </div>
+
+          <div v-if="loading" class="message assistant">
+            <div class="message-content loading">
+              <i></i><i></i><i></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="assistant-footer">
+          <input
+            v-model="input"
+            type="text"
+            placeholder="请输入您的问题，我来为您解答…"
+            :disabled="loading"
+            @keydown.enter.prevent="send(input)"
+          />
+          <button
+            type="button"
+            :disabled="!input.trim() || loading"
+            aria-label="发送"
+            @click="send(input)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"
+                fill="currentColor"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </Transition>
+
+    <button
+      v-show="!isOpen"
+      type="button"
+      class="assistant-ball"
+      aria-label="打开运营小助理"
+      @click="open"
+    >
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"
+          fill="currentColor"
+        />
+      </svg>
+      <span class="assistant-pulse"></span>
+    </button>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { nextTick, onMounted, ref } from 'vue'
+import { sendAssistantMessage } from '@/api/assistant'
+
+interface Message {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+}
+
+const STORAGE_KEY = 'lingque_assistant_open'
+
+const isOpen = ref(false)
+const input = ref('')
+const loading = ref(false)
+const messages = ref<Message[]>([])
+const bodyRef = ref<HTMLElement | null>(null)
+
+const suggestions = [
+  '知识图谱页是干嘛的？',
+  '帮我筛选出热度最高的几个客群',
+  '帮我出一个专业的 GEO 方案',
+  '如何提升品牌可见度？'
+]
+
+function open() {
+  isOpen.value = true
+  localStorage.setItem(STORAGE_KEY, '1')
+  nextTick(scrollToBottom)
+}
+
+function close() {
+  isOpen.value = false
+  localStorage.setItem(STORAGE_KEY, '0')
+}
+
+function scrollToBottom() {
+  const el = bodyRef.value
+  if (el) {
+    el.scrollTop = el.scrollHeight
+  }
+}
+
+async function send(text: string) {
+  const content = text.trim()
+  if (!content || loading.value) return
+
+  input.value = ''
+  messages.value.push({ id: Date.now(), role: 'user', content })
+  loading.value = true
+  nextTick(scrollToBottom)
+
+  try {
+    const reply = await sendAssistantMessage(content)
+    messages.value.push({ id: Date.now() + 1, role: 'assistant', content: reply })
+  } catch (err) {
+    messages.value.push({
+      id: Date.now() + 1,
+      role: 'assistant',
+      content: '抱歉，服务暂时不可用，请稍后再试。'
+    })
+  } finally {
+    loading.value = false
+    nextTick(scrollToBottom)
+  }
+}
+
+onMounted(() => {
+  const saved = localStorage.getItem(STORAGE_KEY)
+  if (saved === '1') {
+    isOpen.value = true
+  }
+})
+</script>
+
+<style scoped>
+.floating-assistant {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 9999;
+  font-family: "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.assistant-ball {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #29a78f, #1d8a75);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(29, 138, 117, 0.35);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  position: relative;
+}
+
+.assistant-ball:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 12px 32px rgba(29, 138, 117, 0.45);
+}
+
+.assistant-ball svg {
+  width: 26px;
+  height: 26px;
+}
+
+.assistant-pulse {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid rgba(41, 167, 143, 0.35);
+  animation: pulse-ring 2s infinite;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.assistant-panel {
+  width: 380px;
+  height: 560px;
+  max-height: calc(100vh - 48px);
+  background: linear-gradient(180deg, #0f2532 0%, #0a1926 100%);
+  border-radius: 20px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #e2e8f0;
+}
+
+.assistant-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.assistant-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #29a78f, #1d8a75);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.assistant-avatar.small {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.assistant-avatar svg {
+  width: 22px;
+  height: 22px;
+}
+
+.assistant-avatar.small svg {
+  width: 18px;
+  height: 18px;
+}
+
+.assistant-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.assistant-title h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.assistant-title span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.assistant-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.assistant-close:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.assistant-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.assistant-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.assistant-body::-webkit-scrollbar {
+  width: 4px;
+}
+
+.assistant-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+.assistant-welcome {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.welcome-bubble {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  border-top-left-radius: 4px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #e2e8f0;
+  white-space: pre-wrap;
+}
+
+.assistant-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 42px;
+}
+
+.assistant-suggestions button {
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.assistant-suggestions button:hover {
+  background: rgba(41, 167, 143, 0.15);
+  border-color: rgba(41, 167, 143, 0.4);
+}
+
+.assistant-suggestions .arrow {
+  color: rgba(255, 255, 255, 0.4);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.assistant-suggestions button:hover .arrow {
+  color: #29a78f;
+  transform: translateX(3px);
+}
+
+.message {
+  display: flex;
+}
+
+.message.user {
+  justify-content: flex-end;
+}
+
+.message-content {
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.message.user .message-content {
+  background: linear-gradient(135deg, #29a78f, #1d8a75);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.message.assistant .message-content {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  border-bottom-left-radius: 4px;
+}
+
+.message-content.loading {
+  display: flex;
+  gap: 4px;
+  padding: 14px 16px;
+}
+
+.message-content.loading i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  animation: loading-dot 1.4s infinite ease-in-out both;
+}
+
+.message-content.loading i:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.message-content.loading i:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes loading-dot {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.assistant-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.assistant-footer input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  padding: 0 14px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.assistant-footer input::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.assistant-footer input:focus {
+  border-color: rgba(41, 167, 143, 0.5);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.assistant-footer button {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #29a78f, #1d8a75);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.assistant-footer button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.assistant-footer button:not(:disabled):hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.assistant-footer button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.assistant-panel-enter-active,
+.assistant-panel-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  transform-origin: bottom right;
+}
+
+.assistant-panel-enter-from,
+.assistant-panel-leave-to {
+  opacity: 0;
+  transform: scale(0.92) translateY(12px);
+}
+
+@media (max-width: 480px) {
+  .floating-assistant {
+    right: 16px;
+    bottom: 16px;
+  }
+
+  .assistant-panel {
+    width: calc(100vw - 32px);
+    height: 520px;
+    right: 16px;
+    bottom: 16px;
+  }
+}
+</style>
