@@ -5,25 +5,25 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'Landing',
-    component: () => import('@/views/Landing.vue'),
+    component: () => import('@/views/landing/Landing.vue'),
     meta: { requiresAuth: false, title: '灵雀 GEO' }
   },
   {
     path: '/login',
     name: 'Login',
-    component: () => import('@/views/Login.vue'),
+    component: () => import('@/views/login/Login.vue'),
     meta: { requiresAuth: false, title: '账号登录' }
   },
   {
     path: '/article/:id',  
     name: 'PublicArticle',
-    component: () => import('@/views/PublicArticle.vue'),
+    component: () => import('@/views/public-article/PublicArticle.vue'),
     meta: { requiresAuth: false, title: '文章详情' }
   },
   {
     path: '/workspace/recheck/:runId',
     name: 'RecheckReport',
-    component: () => import('@/views/RecheckReport.vue'),
+    component: () => import('@/views/recheck-report/RecheckReport.vue'),
     meta: { requiresAuth: true, title: '文章回测报告' }
   },
   {
@@ -39,7 +39,7 @@ const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         alias: '/dashboard',
         name: 'Dashboard',
-        component: () => import('@/views/Dashboard.vue'),
+        component: () => import('@/views/dashboard/Dashboard.vue'),
         meta: { title: 'GEO 驾驶舱' }
       },
       {
@@ -67,91 +67,91 @@ const routes: RouteRecordRaw[] = [
         path: 'optimizer',
         alias: '/optimizer',
         name: 'Optimizer',
-        component: () => import('@/views/Optimizer.vue'),
+        component: () => import('@/views/optimizer/Optimizer.vue'),
         meta: { title: '自动优化引擎' }
       },
       {
         path: 'crawler',
         alias: '/crawler',
         name: 'Crawler',
-        component: () => import('@/views/Crawler.vue'),
+        component: () => import('@/views/crawler/Crawler.vue'),
         meta: { title: 'AI 收录抓取' }
       },
       {
         path: 'eeat',
         alias: '/eeat',
         name: 'Eeat',
-        component: () => import('@/views/Eeat.vue'),
+        component: () => import('@/views/eeat/Eeat.vue'),
         meta: { title: 'E-E-A-T 评分' }
       },
       {
         path: 'brand',
         alias: '/brand',
         name: 'Brand',
-        component: () => import('@/views/Brand.vue'),
+        component: () => import('@/views/brand/Brand.vue'),
         meta: { title: '品牌知识库' }
       },
       {
         path: 'keywords',
         alias: '/keywords',
         name: 'Keywords',
-        component: () => import('@/views/Keywords.vue'),
+        component: () => import('@/views/keywords/Keywords.vue'),
         meta: { title: '关键词与问题' }
       },
       {
         path: 'articles',
         alias: '/articles',
         name: 'Articles',
-        component: () => import('@/views/Articles.vue'),
+        component: () => import('@/views/articles/Articles.vue'),
         meta: { title: '内容工坊' }
       },
       {
         path: 'media',
         alias: '/media',
         name: 'Media',
-        component: () => import('@/views/Media.vue'),
+        component: () => import('@/views/media/Media.vue'),
         meta: { title: '媒体资源库' }
       },
       {
         path: 'publish',
         alias: '/publish',
         name: 'Publish',
-        component: () => import('@/views/Publish.vue'),
+        component: () => import('@/views/publish/Publish.vue'),
         meta: { title: '发布文章' }
       },
       {
         path: 'automations',
         alias: '/automations',
         name: 'Automations',
-        component: () => import('@/views/Automations.vue'),
+        component: () => import('@/views/automations/Automations.vue'),
         meta: { title: '自动发布' }
       },
       {
         path: 'records',
         alias: '/records',
         name: 'Records',
-        component: () => import('@/views/Records.vue'),
+        component: () => import('@/views/records/Records.vue'),
         meta: { title: '发布记录' }
       },
       {
         path: 'wallet',
         alias: '/wallet',
         name: 'Wallet',
-        component: () => import('@/views/Wallet.vue'),
+        component: () => import('@/views/wallet/Wallet.vue'),
         meta: { title: '套餐与额度', roles: ['TENANT_ADMIN'] }
       },
       {
         path: 'site',
         alias: '/site',
         name: 'Site',
-        component: () => import('@/views/Site.vue'),
+        component: () => import('@/views/site/Site.vue'),
         meta: { title: '品牌知识站' }
       },
       {
         path: 'members',
         alias: '/members',
         name: 'Members',
-        component: () => import('@/views/Members.vue'),
+        component: () => import('@/views/members/Members.vue'),
         meta: { title: '成员权限', roles: ['TENANT_ADMIN'] }
       }
     ]
