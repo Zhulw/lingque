@@ -8,6 +8,12 @@ server:
       force: true
       force-request: true
       force-response: true
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain,application/javascript,text/css
+  error:
+    whitelabel:
+      enabled: false
 
 spring:
   servlet:
@@ -27,6 +33,7 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+    validate-on-migrate: true
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
@@ -45,17 +52,26 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
   endpoint:
     health:
       probes:
         enabled: true
+    prometheus:
+      enabled: true
+
+logging:
+  level:
+    root: WARN
+    com.lingque.geo: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
 
 lingque:
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://47.97.188.106}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:
-    secret: ${LINGQUE_JWT_SECRET:my-secret-key-for-lingque-geo-platform-at-least-256-bits-long}
+    secret: ${LINGQUE_JWT_SECRET}
     expiration: ${LINGQUE_JWT_EXPIRATION:86400000}
   storage:
     type: local
@@ -70,6 +86,50 @@ lingque:
     api-key: ${DEEPSEEK_API_KEY:}
     base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
     model: ${DEEPSEEK_MODEL:deepseek-chat}
+  ai:
+    providers:
+      deepseek:
+        base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+        api-key: ${DEEPSEEK_API_KEY:}
+        model: ${DEEPSEEK_MODEL:deepseek-chat}
+        timeout-seconds: ${DEEPSEEK_TIMEOUT_SECONDS:60}
+        max-retries: ${DEEPSEEK_MAX_RETRIES:2}
+        concurrency-limit: ${DEEPSEEK_CONCURRENCY_LIMIT:1}
+      kimi:
+        base-url: ${KIMI_BASE_URL:https://api.moonshot.cn}
+        api-key: ${KIMI_API_KEY:}
+        model: ${KIMI_MODEL:moonshot-v1-8k}
+        timeout-seconds: ${KIMI_TIMEOUT_SECONDS:60}
+        max-retries: ${KIMI_MAX_RETRIES:2}
+        concurrency-limit: ${KIMI_CONCURRENCY_LIMIT:1}
+      qwen:
+        base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+        api-key: ${QWEN_API_KEY:}
+        model: ${QWEN_MODEL:qwen-turbo}
+        timeout-seconds: ${QWEN_TIMEOUT_SECONDS:60}
+        max-retries: ${QWEN_MAX_RETRIES:2}
+        concurrency-limit: ${QWEN_CONCURRENCY_LIMIT:1}
+      doubao:
+        base-url: ${DOUBAO_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
+        api-key: ${DOUBAO_API_KEY:}
+        model: ${DOUBAO_MODEL:}
+        timeout-seconds: ${DOUBAO_TIMEOUT_SECONDS:60}
+        max-retries: ${DOUBAO_MAX_RETRIES:2}
+        concurrency-limit: ${DOUBAO_CONCURRENCY_LIMIT:1}
+      baidu:
+        base-url: ${BAIDU_BASE_URL:https://qianfan.baidubce.com/v2}
+        api-key: ${BAIDU_API_KEY:}
+        model: ${BAIDU_MODEL:ernie-speed}
+        timeout-seconds: ${BAIDU_TIMEOUT_SECONDS:60}
+        max-retries: ${BAIDU_MAX_RETRIES:2}
+        concurrency-limit: ${BAIDU_CONCURRENCY_LIMIT:1}
+      hunyuan:
+        base-url: ${HUNYUAN_BASE_URL:https://hunyuan.tencentcloudapi.com/v1}
+        api-key: ${HUNYUAN_API_KEY:}
+        model: ${HUNYUAN_MODEL:hunyuan-lite}
+        timeout-seconds: ${HUNYUAN_TIMEOUT_SECONDS:60}
+        max-retries: ${HUNYUAN_MAX_RETRIES:2}
+        concurrency-limit: ${HUNYUAN_CONCURRENCY_LIMIT:1}
   payment:
     simulate-enabled: ${LINGQUE_PAYMENT_SIMULATE_ENABLED:false}
     callback-base-url: ${LINGQUE_PAYMENT_CALLBACK_BASE_URL:}

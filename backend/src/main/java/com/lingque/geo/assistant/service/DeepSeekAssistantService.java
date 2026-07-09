@@ -1,119 +1,163 @@
 package com.lingque.geo.assistant.service;
 
-import com.lingque.geo.assistant.dto.DeepSeekChatRequest;
-import com.lingque.geo.assistant.dto.DeepSeekChatResponse;
-import com.lingque.geo.assistant.dto.DeepSeekMessage;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatMessage;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.assistant.dto.ChatReply;
+import com.lingque.geo.assistant.service.AssistantSessionService.ChatMessage;
+import com.lingque.geo.auth.UserContext;
+import java.util.Collections;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestTemplate;
 
 /**
- * DeepSeek 运营指导智能体服务
- * <p>
- * 当配置了 {@code deepseek.api-key} 时，调用 DeepSeek API；未配置时可通过 {@link #available()} 判断回退到本地 mock。
+ * DeepSeek 运营指导智能体服务。
+ *
+ * <p>已接入统一 AI 网关，支持多轮会话上下文、租户实时数据感知和推荐问题。
  */
 @Service
 public class DeepSeekAssistantService {
 
-  private final RestTemplate restTemplate = new RestTemplate();
+    private final AiGateway aiGateway;
+    private final AssistantContextService contextService;
+    private final AssistantSessionService sessionService;
 
-  private final String apiKey;
-  private final String baseUrl;
-  private final String model;
-
-  public DeepSeekAssistantService(
-      @Value("${deepseek.api-key:}") String apiKey,
-      @Value("${deepseek.base-url:https://api.deepseek.com}") String baseUrl,
-      @Value("${deepseek.model:deepseek-chat}") String model) {
-    this.apiKey = apiKey;
-    this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-    this.model = model;
-  }
-
-  public boolean available() {
-    return apiKey != null && !apiKey.isBlank();
-  }
-
-  /**
-   * 向 DeepSeek 发送用户问题并返回模型回复。
-   */
-  public String chat(String userMessage) {
-    if (!available()) {
-      throw new IllegalStateException("DeepSeek API key 未配置");
+    public DeepSeekAssistantService(AiGateway aiGateway,
+                                    AssistantContextService contextService,
+                                    AssistantSessionService sessionService) {
+        this.aiGateway = aiGateway;
+        this.contextService = contextService;
+        this.sessionService = sessionService;
     }
 
-    List<DeepSeekMessage> messages = List.of(
-        new DeepSeekMessage("system", buildSystemPrompt()),
-        new DeepSeekMessage("user", userMessage)
-    );
-
-    DeepSeekChatRequest request = new DeepSeekChatRequest(model, messages, 0.4);
-
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    headers.setBearerAuth(apiKey);
-
-    HttpEntity<DeepSeekChatRequest> entity = new HttpEntity<>(request, headers);
-
-    try {
-      DeepSeekChatResponse response = restTemplate.postForObject(
-          baseUrl + "/chat/completions",
-          entity,
-          DeepSeekChatResponse.class
-      );
-
-      if (response == null
-          || response.choices() == null
-          || response.choices().isEmpty()
-          || response.choices().get(0).message() == null) {
-        throw new RuntimeException("DeepSeek 返回内容为空");
-      }
-
-      return response.choices().get(0).message().content();
-    } catch (RestClientResponseException e) {
-      throw new RuntimeException("DeepSeek 请求失败: " + e.getResponseBodyAsString(), e);
+    public boolean available() {
+        try {
+            return !aiGateway.invoke(null, AiScenario.ASSISTANT,
+                    new AiChatRequest(buildSystemPrompt(""), "ping", Map.of("max_tokens", 1)),
+                    "deepseek").fallback();
+        } catch (Exception e) {
+            return false;
+        }
     }
-  }
 
-  private String buildSystemPrompt() {
-    return """
-        你是“灵雀 GEO”平台的客户运营操作指导专家。你只熟悉该平台真实拥有的功能，不会编造系统里没有的模块或页面。
+    /**
+     * 发送用户消息并返回带会话 ID 和推荐问题的回复。
+     */
+    public ChatReply chat(String sessionId, String userMessage) {
+        String resolvedSessionId = sessionService.resolveSessionId(sessionId);
+        List<ChatMessage> history = sessionService.addUserMessage(resolvedSessionId, userMessage);
+        List<AiChatMessage> previousMessages = extractPreviousMessages(history);
 
-        平台当前已有的核心模块（左侧菜单可见）：
-        1. GEO 驾驶舱：查看整体数据概览与运营指标。
-        2. AI 可见度：监测品牌在 AI 生成答案中的出现情况。
-        3. 检测任务 / 检测报告：运行并查看可见度检测任务与结果。
-        4. 自动优化引擎：基于数据给出内容优化建议。
-        5. AI 收录抓取：抓取内容收录情况。
-        6. E-E-A-T 评分：评估内容的经验、专业、权威、可信度。
-        7. 品牌知识库：管理品牌、产品、案例等核心知识。
-        8. 关键词与问题：挖掘和管理目标关键词及用户问题。
-        9. 内容工坊：创建、编辑、管理文章。
-        10. 媒体资源库：管理图片、视频等媒体素材。
-        11. 发布文章：将内容发布到站点或渠道。
-        12. 自动发布：配置自动化发布规则。
-        13. 发布记录：查看历史发布记录。
-        14. 品牌知识站：对外展示的品牌站点管理。
-        15. 成员权限：租户成员与角色管理（仅 TENANT_ADMIN）。
-        16. 套餐与额度：查看套餐与额度使用情况（仅 TENANT_ADMIN）。
+        Long tenantId = UserContext.getTenantId();
+        String contextSnapshot = contextService.buildContextSnapshot(tenantId);
+        String systemPrompt = buildSystemPrompt(contextSnapshot);
 
-        回复风格要求：
-        1. 用自然、口语化的中文回答，像是在微信聊天里给客户讲解，避免机械感。
-        2. 不要用 Markdown 标题（如 ###）、表格、复杂的层级列表。最多用 2-3 个短段落或简单的 ①②③ 分点。
-        3. 段落之间换行，每段控制在 3-4 行，方便在聊天气泡里阅读。
-        4. 语气专业、亲切、简洁；可以偶尔用 1 个 emoji 增加亲和力，但不要过度。
-        5. 给出具体、可执行的建议时，只能引用上面列出的真实模块，并告诉用户“你可以去左侧菜单的【xxx】页面操作”。
+        AiChatResponse response = aiGateway.invoke(
+            tenantId,
+            AiScenario.ASSISTANT,
+            new AiChatRequest(
+                systemPrompt,
+                userMessage,
+                Map.of("temperature", 0.4),
+                previousMessages
+            ),
+            "deepseek"
+        );
 
-        严格约束：
-        - 如果用户问到的功能不在上面的列表中，请直接说明“平台目前没有这个功能”，不要编造任何模块、页面、按钮或操作路径。
-        - 不要替用户承诺上线时间或具体产品规划。
-        - 如果用户问题涉及敏感数据或需要登录后才能查看，请提示用户先登录或联系管理员。
-        - 如果不确定答案，建议用户前往“GEO 驾驶舱”查看数据概览或联系专属运营同学。
-        """;
-  }
+        String answer = response.answer();
+        sessionService.addAssistantMessage(resolvedSessionId, answer);
+
+        List<String> suggestions = generateSuggestions(userMessage, answer);
+        return new ChatReply(answer, resolvedSessionId, suggestions);
+    }
+
+    private String buildSystemPrompt(String contextSnapshot) {
+        return """
+            你是“灵雀 GEO”平台的客户运营操作指导专家。你只熟悉该平台真实拥有的功能，不会编造系统里没有的模块或页面。
+
+            平台当前已有的核心模块（左侧菜单可见）：
+            1. GEO 驾驶舱：查看整体数据概览与运营指标。
+            2. AI 可见度：监测品牌在 AI 生成答案中的出现情况。
+            3. 检测任务 / 检测报告：运行并查看可见度检测任务与结果。
+            4. 自动优化引擎：基于数据给出内容优化建议。
+            5. AI 收录抓取：抓取内容收录情况。
+            6. E-E-A-T 评分：评估内容的经验、专业、权威、可信度。
+            7. 品牌知识库：管理品牌、产品、案例等核心知识。
+            8. 关键词与问题：挖掘和管理目标关键词及用户问题。
+            9. 内容工坊：创建、编辑、管理文章。
+            10. 媒体资源库：管理图片、视频等媒体素材。
+            11. 发布文章：将内容发布到站点或渠道。
+            12. 自动发布：配置自动化发布规则。
+            13. 发布记录：查看历史发布记录。
+            14. 品牌知识站：对外展示的品牌站点管理。
+            15. 成员权限：租户成员与角色管理（仅 TENANT_ADMIN）。
+            16. 套餐与额度：查看套餐与额度使用情况（仅 TENANT_ADMIN）。
+
+            """ + contextSnapshot + """
+
+            回复风格要求：
+            1. 用自然、口语化的中文回答，像是在微信聊天里给客户讲解，避免机械感。
+            2. 不要用 Markdown 标题（如 ###）、表格、复杂的层级列表。最多用 2-3 个短段落或简单的 ①②③ 分点。
+            3. 段落之间换行，每段控制在 3-4 行，方便在聊天气泡里阅读。
+            4. 语气专业、亲切、简洁；可以偶尔用 1 个 emoji 增加亲和力，但不要过度。
+            5. 给出具体、可执行的建议时，只能引用上面列出的真实模块，并告诉用户“你可以去左侧菜单的【xxx】页面操作”。
+            6. 如果用户问题涉及数据（如“我还有哪些额度”“可见度怎么样”），请直接引用上面的实时数据摘要作答，不要编造。
+
+            严格约束：
+            - 如果用户问到的功能不在上面的列表中，请直接说明“平台目前没有这个功能”，不要编造任何模块、页面、按钮或操作路径。
+            - 不要替用户承诺上线时间或具体产品规划。
+            - 如果用户问题涉及敏感数据或需要登录后才能查看，请提示用户先登录或联系管理员。
+            - 如果不确定答案，建议用户前往“GEO 驾驶舱”查看数据概览或联系专属运营同学。
+            """;
+    }
+
+    private List<AiChatMessage> extractPreviousMessages(List<ChatMessage> history) {
+        if (history == null || history.size() <= 1) {
+            return Collections.emptyList();
+        }
+        return history.subList(0, history.size() - 1).stream()
+            .map(msg -> new AiChatMessage(msg.role(), msg.content()))
+            .collect(Collectors.toList());
+    }
+
+    private List<String> generateSuggestions(String userMessage, String answer) {
+        String lower = userMessage.toLowerCase();
+        if (lower.contains("额度") || lower.contains("套餐") || lower.contains("余额")) {
+            return List.of(
+                "我的 AI 可见度检测还剩多少次？",
+                "怎么升级当前套餐？",
+                "如何给账户充值？"
+            );
+        }
+        if (lower.contains("可见度") || lower.contains("监测") || lower.contains("排名")) {
+            return List.of(
+                "帮我分析一下最新的可见度数据",
+                "如何提升品牌推荐率？",
+                "现在去跑一轮检测要怎么做？"
+            );
+        }
+        if (lower.contains("内容") || lower.contains("文章") || lower.contains("生成")) {
+            return List.of(
+                "内容工坊怎么创建文章？",
+                "E-E-A-T 评分有什么用？",
+                "怎么优化已有的文章？"
+            );
+        }
+        if (lower.contains("关键词") || lower.contains("扩词")) {
+            return List.of(
+                "关键词与问题模块怎么用？",
+                "怎么挖掘新的 GEO 关键词？",
+                "如何查看关键词热度？"
+            );
+        }
+        return List.of(
+            "帮我看看最近的运营数据",
+            "如何提升品牌 AI 可见度？",
+            "内容工坊怎么创建文章？"
+        );
+    }
 }

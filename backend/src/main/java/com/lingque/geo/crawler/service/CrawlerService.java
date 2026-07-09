@@ -15,11 +15,11 @@ import com.lingque.geo.crawler.entity.CrawlerResultEntity;
 import com.lingque.geo.crawler.entity.CrawlerTaskEntity;
 import com.lingque.geo.crawler.mapper.CrawlerResultMapper;
 import com.lingque.geo.crawler.mapper.CrawlerTaskMapper;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -37,7 +37,7 @@ public class CrawlerService {
 
   private final CrawlerTaskMapper taskMapper;
   private final CrawlerResultMapper resultMapper;
-  private final AiProviderFactory aiProviderFactory;
+  private final AiGateway aiGateway;
   private final BrandMentionAnalyzer brandMentionAnalyzer;
   private final ObjectMapper objectMapper;
   private final SubscriptionService subscriptionService;
@@ -45,13 +45,13 @@ public class CrawlerService {
   public CrawlerService(
       CrawlerTaskMapper taskMapper,
       CrawlerResultMapper resultMapper,
-      AiProviderFactory aiProviderFactory,
+      AiGateway aiGateway,
       BrandMentionAnalyzer brandMentionAnalyzer,
       ObjectMapper objectMapper,
       SubscriptionService subscriptionService) {
     this.taskMapper = taskMapper;
     this.resultMapper = resultMapper;
-    this.aiProviderFactory = aiProviderFactory;
+    this.aiGateway = aiGateway;
     this.brandMentionAnalyzer = brandMentionAnalyzer;
     this.objectMapper = objectMapper;
     this.subscriptionService = subscriptionService;
@@ -101,17 +101,9 @@ public class CrawlerService {
       int notIndexedCount = 0;
 
       for (String providerCode : providers) {
-        AiProvider provider;
-        try {
-          provider = aiProviderFactory.getProvider(providerCode);
-        } catch (Exception e) {
-          log.warn("Provider不可用: {}", providerCode, e);
-          continue;
-        }
-
         for (String question : questions) {
           CrawlerResultEntity result = crawlSingleQuestion(
-              task, provider, providerCode, question);
+              task, providerCode, question);
           resultMapper.insert(result);
 
           if (Boolean.TRUE.equals(result.brandMentioned)) {
@@ -145,7 +137,7 @@ public class CrawlerService {
   }
 
   private CrawlerResultEntity crawlSingleQuestion(
-      CrawlerTaskEntity task, AiProvider provider, String providerCode, String question) {
+      CrawlerTaskEntity task, String providerCode, String question) {
     CrawlerResultEntity result = new CrawlerResultEntity();
     result.tenantId = task.tenantId;
     result.taskId = task.id;
@@ -162,11 +154,12 @@ public class CrawlerService {
           不要说明你正在参与测试。
           """;
 
-      AiChatResult chatResult = provider.chat(new AiChatRequest(
-          systemPrompt,
-          question,
-          Map.of()
-      ));
+      AiChatResponse chatResult = aiGateway.invoke(
+          task.tenantId,
+          AiScenario.CRAWLER,
+          new AiChatRequest(systemPrompt, question, Map.of()),
+          providerCode
+      );
 
       String answer = chatResult.answer();
       result.answer = answer;

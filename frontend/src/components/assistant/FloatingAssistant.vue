@@ -121,19 +121,20 @@ interface Message {
 }
 
 const STORAGE_KEY = 'lingque_assistant_open'
+const SESSION_KEY = 'lingque_assistant_session'
 
 const isOpen = ref(false)
 const input = ref('')
 const loading = ref(false)
 const messages = ref<Message[]>([])
 const bodyRef = ref<HTMLElement | null>(null)
-
-const suggestions = [
-  '知识图谱页是干嘛的？',
-  '帮我筛选出热度最高的几个客群',
-  '帮我出一个专业的 GEO 方案',
-  '如何提升品牌可见度？'
-]
+const sessionId = ref('')
+const suggestions = ref<string[]>([
+  '我还有哪些额度？',
+  '帮我看看最近的可见度数据',
+  '内容工坊怎么创建文章？',
+  '如何提升品牌 AI 可见度？'
+])
 
 function open() {
   isOpen.value = true
@@ -163,8 +164,15 @@ async function send(text: string) {
   nextTick(scrollToBottom)
 
   try {
-    const reply = await sendAssistantMessage(content)
-    messages.value.push({ id: Date.now() + 1, role: 'assistant', content: reply })
+    const reply = await sendAssistantMessage(content, sessionId.value || undefined)
+    messages.value.push({ id: Date.now() + 1, role: 'assistant', content: reply.reply })
+    if (reply.sessionId) {
+      sessionId.value = reply.sessionId
+      localStorage.setItem(SESSION_KEY, reply.sessionId)
+    }
+    if (reply.suggestions && reply.suggestions.length > 0) {
+      suggestions.value = reply.suggestions
+    }
   } catch (err) {
     messages.value.push({
       id: Date.now() + 1,
@@ -181,6 +189,10 @@ onMounted(() => {
   const saved = localStorage.getItem(STORAGE_KEY)
   if (saved === '1') {
     isOpen.value = true
+  }
+  const savedSession = localStorage.getItem(SESSION_KEY)
+  if (savedSession) {
+    sessionId.value = savedSession
   }
 })
 </script>

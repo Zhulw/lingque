@@ -45,12 +45,12 @@ import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
 import com.lingque.geo.knowledge.service.KnowledgeContextService;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.entity.VisibilityResponse;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -62,7 +62,7 @@ import org.springframework.util.StringUtils;
 @Service
 public class ContentGenerationService {
 
-    private final AiProviderFactory aiProviderFactory;
+    private final AiGateway aiGateway;
     private final AiGenerationRecordMapper generationRecordMapper;
     private final ContentSourceSnapshotMapper sourceSnapshotMapper;
     private final ContentQualityCheckMapper qualityCheckMapper;
@@ -76,7 +76,7 @@ public class ContentGenerationService {
     private final TenantGuard tenantGuard;
 
     public ContentGenerationService(
-            AiProviderFactory aiProviderFactory,
+            AiGateway aiGateway,
             AiGenerationRecordMapper generationRecordMapper,
             ContentSourceSnapshotMapper sourceSnapshotMapper,
             ContentQualityCheckMapper qualityCheckMapper,
@@ -89,7 +89,7 @@ public class ContentGenerationService {
             ObjectMapper objectMapper,
             TenantGuard tenantGuard
     ) {
-        this.aiProviderFactory = aiProviderFactory;
+        this.aiGateway = aiGateway;
         this.generationRecordMapper = generationRecordMapper;
         this.sourceSnapshotMapper = sourceSnapshotMapper;
         this.qualityCheckMapper = qualityCheckMapper;
@@ -248,12 +248,16 @@ public class ContentGenerationService {
         }
 
         try {
-            AiProvider provider = aiProviderFactory.getProvider(prepared.providerCode());
-            AiChatResult chatResult = provider.chat(new AiChatRequest(
-                    prepared.systemPrompt(),
-                    prepared.userPrompt(),
-                    Map.of("temperature", 0.35)
-            ));
+            AiChatResponse chatResult = aiGateway.invoke(
+                    prepared.tenantId(),
+                    AiScenario.CONTENT_GENERATION,
+                    new AiChatRequest(
+                            prepared.systemPrompt(),
+                            prepared.userPrompt(),
+                            Map.of("temperature", 0.35)
+                    ),
+                    prepared.providerCode()
+            );
 
             Map<String, Object> parsed = parseGeneratedJson(chatResult.answer());
             Map<String, Object> quality = evaluateQuality(parsed, prepared.brand(), prepared.keywords(), prepared.request());

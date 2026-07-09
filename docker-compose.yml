@@ -1,4 +1,5 @@
-version: "3.8"
+# 生产环境 Docker Compose 配置
+# 注意：本配置假设 PostgreSQL 由外部托管（RDS/Cloud SQL），如需本地数据库请额外添加 postgres 服务。
 
 services:
   backend:
@@ -7,8 +8,45 @@ services:
       dockerfile: Dockerfile
     container_name: lingque-backend
     restart: unless-stopped
-    network_mode: host
+    networks:
+      - lingque-net
     env_file:
       - .env.prod
+    ports:
+      - "4000:4000"
     volumes:
       - /opt/lingque/uploads:/opt/lingque/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/api/v1/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "5"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: lingque-frontend
+    restart: unless-stopped
+    networks:
+      - lingque-net
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+networks:
+  lingque-net:
+    driver: bridge

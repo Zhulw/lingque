@@ -6,10 +6,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.knowledge.dto.KnowledgeDtos.*;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -27,12 +27,12 @@ import org.springframework.web.multipart.MultipartFile;
 public class KnowledgeBaseService {
 
     private final JdbcTemplate jdbcTemplate;
-    private final AiProviderFactory aiProviderFactory;
+    private final AiGateway aiGateway;
     private final ObjectMapper objectMapper;
 
-    public KnowledgeBaseService(JdbcTemplate jdbcTemplate, AiProviderFactory aiProviderFactory, ObjectMapper objectMapper) {
+    public KnowledgeBaseService(JdbcTemplate jdbcTemplate, AiGateway aiGateway, ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
-        this.aiProviderFactory = aiProviderFactory;
+        this.aiGateway = aiGateway;
         this.objectMapper = objectMapper;
     }
 
@@ -1376,13 +1376,19 @@ public KeywordOnboardingStateResponse dismissKeywordOnboarding(String brandProfi
         String userPrompt = buildExpandUserPrompt(seeds, count, tone);
 
         try {
-            AiProvider provider = aiProviderFactory.getProvider("deepseek");
-            AiChatResult result = provider.chat(new AiChatRequest(
-                    systemPrompt,
-                    userPrompt,
-                    Map.of("temperature", 0.7)
-            ));
+            AiChatResponse result = aiGateway.invoke(
+                    tenantId,
+                    AiScenario.KEYWORD_EXPAND,
+                    new AiChatRequest(
+                            systemPrompt,
+                            userPrompt,
+                            Map.of("temperature", 0.7)
+                    )
+            );
 
+            if (result.fallback()) {
+                return fallbackExpandCandidates(seeds);
+            }
             return parseExpandResult(result.answer(), seeds);
         } catch (BizException e) {
             throw e;

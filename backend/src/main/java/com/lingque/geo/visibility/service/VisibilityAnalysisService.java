@@ -3,12 +3,12 @@ package com.lingque.geo.visibility.service;
 import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.CompetitorMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.RecommendationAnalyzer;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.dto.VisibilityTestRequest;
 import com.lingque.geo.visibility.dto.VisibilityTestResult;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
 import com.lingque.geo.visibility.scoring.VisibilityScoreService;
 import org.springframework.stereotype.Service;
 
@@ -21,20 +21,20 @@ import java.util.Map;
 @Service
 public class VisibilityAnalysisService {
 
-    private final AiProviderFactory aiProviderFactory;
+    private final AiGateway aiGateway;
     private final BrandMentionAnalyzer brandMentionAnalyzer;
     private final CompetitorMentionAnalyzer competitorMentionAnalyzer;
     private final RecommendationAnalyzer recommendationAnalyzer;
     private final VisibilityScoreService visibilityScoreService;
 
     public VisibilityAnalysisService(
-            AiProviderFactory aiProviderFactory,
+            AiGateway aiGateway,
             BrandMentionAnalyzer brandMentionAnalyzer,
             CompetitorMentionAnalyzer competitorMentionAnalyzer,
             RecommendationAnalyzer recommendationAnalyzer,
             VisibilityScoreService visibilityScoreService
     ) {
-        this.aiProviderFactory = aiProviderFactory;
+        this.aiGateway = aiGateway;
         this.brandMentionAnalyzer = brandMentionAnalyzer;
         this.competitorMentionAnalyzer = competitorMentionAnalyzer;
         this.recommendationAnalyzer = recommendationAnalyzer;
@@ -42,13 +42,15 @@ public class VisibilityAnalysisService {
     }
 
     public VisibilityTestResult test(VisibilityTestRequest request) {
-        AiProvider provider = aiProviderFactory.getProvider("deepseek");
-
-        AiChatResult chatResult = provider.chat(new AiChatRequest(
-                buildSystemPrompt(),
-                buildUserPrompt(request),
-                Map.of()
-        ));
+        AiChatResponse chatResult = aiGateway.invoke(
+                null,
+                AiScenario.VISIBILITY,
+                new AiChatRequest(
+                        buildSystemPrompt(),
+                        buildUserPrompt(request),
+                        Map.of()
+                )
+        );
 
         String answer = chatResult.answer();
 

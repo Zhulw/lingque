@@ -295,7 +295,7 @@ public class RechargeService {
         creditWallet(order.tenantId, order.amount, order.orderNo);
     }
 
-    private void creditWallet(Long tenantId, BigDecimal amount, String orderNo) {
+    public void creditWallet(Long tenantId, BigDecimal amount, String orderNo) {
         TenantWalletEntity wallet = ensureWalletExists(tenantId);
 
         BigDecimal balanceBefore = wallet.balance;
@@ -305,6 +305,21 @@ public class RechargeService {
         walletMapper.updateById(wallet);
 
         recordTransaction(tenantId, "RECHARGE", amount, balanceBefore, wallet.balance, orderNo, "充值入账");
+    }
+
+    /**
+     * 退款入账。退款只增加余额，不计入 totalIncome，避免与充值收入混淆。
+     */
+    @Transactional
+    public void refundWallet(Long tenantId, BigDecimal amount, String orderNo, String description) {
+        TenantWalletEntity wallet = ensureWalletExists(tenantId);
+
+        BigDecimal balanceBefore = wallet.balance;
+        wallet.balance = wallet.balance.add(amount);
+        wallet.updatedAt = OffsetDateTime.now();
+        walletMapper.updateById(wallet);
+
+        recordTransaction(tenantId, "REFUND", amount, balanceBefore, wallet.balance, orderNo, description);
     }
 
     private TenantWalletEntity ensureWalletExists(Long tenantId) {

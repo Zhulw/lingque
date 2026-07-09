@@ -14,10 +14,10 @@ import com.lingque.geo.optimizer.entity.OptimizerSuggestionEntity;
 import com.lingque.geo.optimizer.entity.OptimizerTaskEntity;
 import com.lingque.geo.optimizer.mapper.OptimizerSuggestionMapper;
 import com.lingque.geo.optimizer.mapper.OptimizerTaskMapper;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -35,17 +35,17 @@ public class OptimizerService {
 
   private final OptimizerTaskMapper taskMapper;
   private final OptimizerSuggestionMapper suggestionMapper;
-  private final AiProviderFactory aiProviderFactory;
+  private final AiGateway aiGateway;
   private final ObjectMapper objectMapper;
 
   public OptimizerService(
       OptimizerTaskMapper taskMapper,
       OptimizerSuggestionMapper suggestionMapper,
-      AiProviderFactory aiProviderFactory,
+      AiGateway aiGateway,
       ObjectMapper objectMapper) {
     this.taskMapper = taskMapper;
     this.suggestionMapper = suggestionMapper;
-    this.aiProviderFactory = aiProviderFactory;
+    this.aiGateway = aiGateway;
     this.objectMapper = objectMapper;
   }
 
@@ -78,7 +78,7 @@ public class OptimizerService {
       task.status = "RUNNING";
       taskMapper.updateById(task);
 
-      AiProvider provider = aiProviderFactory.getProvider("deepseek");
+      Long tenantId = task.tenantId;
 
       String systemPrompt = """
           你是一位 GEO（生成式搜索引擎优化）专家。
@@ -115,11 +115,15 @@ public class OptimizerService {
 
       userPromptBuilder.append("\n请基于以上信息，分析品牌在 AI 搜索中可能存在的问题，并给出优化建议。");
 
-      AiChatResult chatResult = provider.chat(new AiChatRequest(
-          systemPrompt,
-          userPromptBuilder.toString(),
-          Map.of()
-      ));
+      AiChatResponse chatResult = aiGateway.invoke(
+          tenantId,
+          AiScenario.OPTIMIZER,
+          new AiChatRequest(
+              systemPrompt,
+              userPromptBuilder.toString(),
+              Map.of()
+          )
+      );
 
       List<OptimizerSuggestionEntity> suggestions = parseSuggestions(chatResult.answer(), task);
 

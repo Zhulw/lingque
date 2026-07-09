@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.CompetitorMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.RecommendationAnalyzer;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.entity.VisibilityApiUsage;
 import com.lingque.geo.visibility.entity.VisibilityCompetitorMention;
 import com.lingque.geo.visibility.entity.VisibilityJob;
@@ -16,8 +18,6 @@ import com.lingque.geo.visibility.mapper.VisibilityCompetitorMentionMapper;
 import com.lingque.geo.visibility.mapper.VisibilityJobMapper;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
 import com.lingque.geo.visibility.scoring.VisibilityScoreService;
 import com.lingque.geo.visibility.util.VisibilityJsonUtils;
 import org.springframework.scheduling.annotation.Async;
@@ -40,7 +40,7 @@ public class VisibilityJobRunner {
     private final VisibilityResponseMapper responseMapper;
     private final VisibilityCompetitorMentionMapper competitorMentionMapper;
     private final VisibilityApiUsageMapper apiUsageMapper;
-    private final AiProviderFactory aiProviderFactory;
+    private final AiGateway aiGateway;
     private final BrandMentionAnalyzer brandMentionAnalyzer;
     private final CompetitorMentionAnalyzer competitorMentionAnalyzer;
     private final RecommendationAnalyzer recommendationAnalyzer;
@@ -53,7 +53,7 @@ public class VisibilityJobRunner {
             VisibilityResponseMapper responseMapper,
             VisibilityCompetitorMentionMapper competitorMentionMapper,
             VisibilityApiUsageMapper apiUsageMapper,
-            AiProviderFactory aiProviderFactory,
+            AiGateway aiGateway,
             BrandMentionAnalyzer brandMentionAnalyzer,
             CompetitorMentionAnalyzer competitorMentionAnalyzer,
             RecommendationAnalyzer recommendationAnalyzer,
@@ -65,7 +65,7 @@ public class VisibilityJobRunner {
         this.responseMapper = responseMapper;
         this.competitorMentionMapper = competitorMentionMapper;
         this.apiUsageMapper = apiUsageMapper;
-        this.aiProviderFactory = aiProviderFactory;
+        this.aiGateway = aiGateway;
         this.brandMentionAnalyzer = brandMentionAnalyzer;
         this.competitorMentionAnalyzer = competitorMentionAnalyzer;
         this.recommendationAnalyzer = recommendationAnalyzer;
@@ -112,13 +112,16 @@ public class VisibilityJobRunner {
         jobMapper.updateById(job);
 
         try {
-            AiProvider provider = aiProviderFactory.getProvider(job.getProvider());
-
-            AiChatResult chatResult = provider.chat(new AiChatRequest(
-                    buildSystemPrompt(),
-                    buildUserPrompt(run, job.getQuestion()),
-                    Map.of()
-            ));
+            AiChatResponse chatResult = aiGateway.invoke(
+                    run.getTenantId(),
+                    AiScenario.VISIBILITY,
+                    new AiChatRequest(
+                            buildSystemPrompt(),
+                            buildUserPrompt(run, job.getQuestion()),
+                            Map.of()
+                    ),
+                    job.getProvider()
+            );
 
             String answer = chatResult.answer() == null ? "" : chatResult.answer();
 
@@ -213,7 +216,7 @@ public class VisibilityJobRunner {
         }
     }
 
-    private void saveApiUsage(VisibilityRun run, VisibilityResponse response, AiChatResult chatResult) {
+    private void saveApiUsage(VisibilityRun run, VisibilityResponse response, AiChatResponse chatResult) {
         VisibilityApiUsage usage = new VisibilityApiUsage();
         usage.setTenantId(run.getTenantId());
         usage.setRunId(run.getId());

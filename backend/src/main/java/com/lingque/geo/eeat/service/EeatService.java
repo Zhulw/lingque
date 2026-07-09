@@ -14,10 +14,10 @@ import com.lingque.geo.eeat.entity.EeatAssessmentEntity;
 import com.lingque.geo.eeat.entity.EeatSuggestionEntity;
 import com.lingque.geo.eeat.mapper.EeatAssessmentMapper;
 import com.lingque.geo.eeat.mapper.EeatSuggestionMapper;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -35,17 +35,17 @@ public class EeatService {
 
   private final EeatAssessmentMapper assessmentMapper;
   private final EeatSuggestionMapper suggestionMapper;
-  private final AiProviderFactory aiProviderFactory;
+  private final AiGateway aiGateway;
   private final ObjectMapper objectMapper;
 
   public EeatService(
       EeatAssessmentMapper assessmentMapper,
       EeatSuggestionMapper suggestionMapper,
-      AiProviderFactory aiProviderFactory,
+      AiGateway aiGateway,
       ObjectMapper objectMapper) {
     this.assessmentMapper = assessmentMapper;
     this.suggestionMapper = suggestionMapper;
-    this.aiProviderFactory = aiProviderFactory;
+    this.aiGateway = aiGateway;
     this.objectMapper = objectMapper;
   }
 
@@ -77,8 +77,6 @@ public class EeatService {
     try {
       assessment.status = "RUNNING";
       assessmentMapper.updateById(assessment);
-
-      AiProvider provider = aiProviderFactory.getProvider("deepseek");
 
       String systemPrompt = """
           你是一位 GEO（生成式搜索引擎优化）和内容质量评估专家，精通 Google E-E-A-T 评估框架。
@@ -133,11 +131,15 @@ public class EeatService {
 
       userPromptBuilder.append("\n请基于以上信息，对品牌进行 E-E-A-T 四维度评估，并给出改进建议。");
 
-      AiChatResult chatResult = provider.chat(new AiChatRequest(
-          systemPrompt,
-          userPromptBuilder.toString(),
-          Map.of()
-      ));
+      AiChatResponse chatResult = aiGateway.invoke(
+          assessment.tenantId,
+          AiScenario.EEAT,
+          new AiChatRequest(
+              systemPrompt,
+              userPromptBuilder.toString(),
+              Map.of()
+          )
+      );
 
       String aiAnswer = chatResult.answer();
       Map<String, Object> result = parseAssessmentResult(aiAnswer);

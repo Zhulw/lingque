@@ -1,5 +1,6 @@
 package com.lingque.geo.common.exception;
 
+import com.lingque.geo.ai.exception.AiException;
 import com.lingque.geo.common.api.ApiResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +35,39 @@ public class GlobalExceptionHandler {
     return ResponseEntity
         .status(HttpStatus.BAD_REQUEST)
         .body(ApiResponse.fail(400, message));
+  }
+
+  @ExceptionHandler(AiException.class)
+  public ResponseEntity<ApiResponse<Void>> handleAiException(AiException ex) {
+    HttpStatus status = ex.retryable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_REQUEST;
+    int code = ex.retryable() ? 503 : 400;
+    String message = ex.retryable() ? "AI 服务暂不可用，请稍后重试" : ex.getMessage();
+    if (ex.retryable()) {
+      logger.warn("AI 调用可重试异常: provider={}, scenario={}, status={}, costMs={}",
+          ex.providerCode(), ex.scenario(), ex.statusCode(), ex.costMs());
+    } else {
+      logger.warn("AI 调用业务异常: provider={}, scenario={}, status={}, costMs={}",
+          ex.providerCode(), ex.scenario(), ex.statusCode(), ex.costMs());
+    }
+    return ResponseEntity
+        .status(status)
+        .body(ApiResponse.fail(code, message));
+  }
+
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<ApiResponse<Void>> handleIllegalArgumentException(IllegalArgumentException ex) {
+    logger.warn("非法参数: {}", ex.getMessage());
+    return ResponseEntity
+        .status(HttpStatus.BAD_REQUEST)
+        .body(ApiResponse.fail(400, ex.getMessage()));
+  }
+
+  @ExceptionHandler(IllegalStateException.class)
+  public ResponseEntity<ApiResponse<Void>> handleIllegalStateException(IllegalStateException ex) {
+    logger.warn("非法状态: {}", ex.getMessage());
+    return ResponseEntity
+        .status(HttpStatus.BAD_REQUEST)
+        .body(ApiResponse.fail(400, ex.getMessage()));
   }
 
   @ExceptionHandler(Exception.class)

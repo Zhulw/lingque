@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1.7
-
 FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /build
@@ -19,10 +17,17 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 FROM eclipse-temurin:21-jre
 
+# 安装健康检查所需的 curl
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY --from=build /build/target/*.jar /app/app.jar
 
 EXPOSE 4000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:4000/api/v1/actuator/health || exit 1
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

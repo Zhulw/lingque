@@ -10,11 +10,24 @@ public class ChatRequest {
     @NotBlank(message = "消息内容不能为空")
     private String message;
 
+    /**
+     * 会话 ID，首次请求可为空，服务端会返回新的会话 ID。
+     */
+    private String sessionId;
+
     public String getMessage() {
         return message;
     }
 
     public void setMessage(String message) {
         this.message = message;
+    }
+
+    public String getSessionId() {
+        return sessionId;
+    }
+
+    public void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
     }
 }

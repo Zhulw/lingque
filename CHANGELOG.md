@@ -112,11 +112,54 @@
 3. 旧 `wallet` 余额已迁移至 `tenant_wallet`，历史流水保留只读。
 4. 套餐升级时 `used` 额度会重置为 0；如需保留历史使用量，需在前端单独展示。
 
+### 上线发布优化
+
+#### 安全加固
+
+- `.env`：移除明文 `DEEPSEEK_API_KEY`，关闭 `LINGQUE_PAYMENT_SIMULATE_ENABLED`；CORS 扩展为生产域名列表。
+- `.env.example`：清理重复配置，明确 DeepSeek/Payment 等敏感项需通过环境变量注入。
+- `.env.prod`：补充 `LINGQUE_JWT_SECRET` / `LINGQUE_JWT_EXPIRATION`，并添加生产环境注入说明。
+- `application.yml`：移除 `LINGQUE_JWT_SECRET` 硬编码默认值，生产环境必须显式配置；开启响应压缩、关闭错误白页、配置生产级日志级别。
+- `SecurityConfig`：将 `/actuator/health`、`/actuator/info` 加入白名单，确保 Docker 健康检查与外部探针可正常访问。
+
+#### 部署配置
+
+- `docker-compose.yml`：
+  - 由 `network_mode: host` 改为独立 `bridge` 网络，避免跨平台兼容问题。
+  - 新增 `frontend`（Nginx）服务，统一代理 `/api` 到后端并处理前端路由回退。
+  - 后端新增 `healthcheck` 与日志大小限制。
+- `backend/Dockerfile`：安装 `curl` 用于健康检查，内置 `HEALTHCHECK` 指令。
+- `frontend/Dockerfile` + `frontend/nginx.conf`：多阶段构建生产镜像，开启 gzip、静态资源长期缓存、安全响应头。
+- `docker-compose.local.yml`：补充 `LINGQUE_JWT_SECRET` 与 `DEEPSEEK_API_KEY` 环境变量。
+
+#### 前端生产化
+
+- `frontend/index.html`：`<html lang>` 由 `en` 改为 `zh-CN`。
+- 前端 `npm run build` 成功；构建产物通过 Nginx 部署。
+
+#### 验证结果
+
+- 后端 `mvn clean package -DskipTests`：通过。
+- 前端 `npm run build`：通过。
+- `docker-compose -f docker-compose.yml config`：配置解析通过。
+
+### 上线前检查清单
+
+- [ ] 服务器已安装 Docker / Docker Compose。
+- [ ] 生产 PostgreSQL 可访问，且已创建数据库与用户。
+- [ ] 在服务器上创建 `.env.prod`，填入强随机的 `LINGQUE_JWT_SECRET`、真实 `DEEPSEEK_API_KEY`、数据库密码、CORS 生产域名。
+- [ ] 如需真实支付，关闭 `LINGQUE_PAYMENT_SIMULATE_ENABLED`，配置支付宝/微信密钥与可公网访问的 `LINGQUE_PAYMENT_CALLBACK_BASE_URL`。
+- [ ] 服务器上创建上传目录 `/opt/lingque/uploads` 并赋予容器写权限。
+- [ ] 开放安全组端口：80（前端）、4000（后端，如直接暴露）。
+- [ ] 首次部署前备份数据库，确认 Flyway 迁移可正常执行。
+- [ ] 部署后访问 `http(s)://<域名>/api/v1/actuator/health` 确认后端健康。
+- [ ] 登录系统完成一次充值 + 套餐升级流程验证。
+
 ### 升级步骤
 
 1. 备份数据库。
 2. 确保 `application.yml` 或环境变量中已配置 `lingque.payment.*`。
 3. 启动后端服务，Flyway 自动执行 `V30__unify_wallet_and_payment.sql`。
-4. 部署前端静态资源。
+4. 部署前端静态资源（推荐通过 `docker-compose up --build -d` 一键构建并启动前后端）。
 5. 在沙箱环境使用模拟支付完成一次充值 + 套餐升级全流程验证。
 6. 配置真实渠道密钥并验证回调可访问性。

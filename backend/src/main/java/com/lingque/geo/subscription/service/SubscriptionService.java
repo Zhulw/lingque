@@ -171,10 +171,20 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
             throw new BizException("已是当前套餐，无需升级");
         }
 
-        BigDecimal upgradeAmount = targetPlan.price;
+        // 计算当前套餐剩余价值并退回钱包，再扣除目标套餐费用
+        BigDecimal refundAmount = calculateRemainingValue(currentSubscription);
+        BigDecimal upgradeAmount = targetPlan.price.subtract(refundAmount);
+        if (upgradeAmount.compareTo(BigDecimal.ZERO) < 0) {
+            upgradeAmount = BigDecimal.ZERO;
+        }
+
         String orderNo = generateOrderNo();
 
-        rechargeService.deductBalance(tenantId, upgradeAmount, orderNo,
+        if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {
+            rechargeService.refundWallet(tenantId, refundAmount, "RF" + orderNo,
+                "升级套餐退回剩余价值: " + refundAmount + "元");
+        }
+        rechargeService.deductBalance(tenantId, targetPlan.price, orderNo,
             "升级套餐: " + targetPlan.name);
 
         TenantSubscriptionEntity subscription;
@@ -192,7 +202,7 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         subscription.startDate = OffsetDateTime.now();
         subscription.endDate = OffsetDateTime.now().plusMonths(1);
         subscription.totalAmount = targetPlan.price;
-        subscription.paidAmount = targetPlan.price;
+        subscription.paidAmount = upgradeAmount;
 
         if (currentSubscription != null) {
             tenantSubscriptionMapper.updateById(subscription);
@@ -204,6 +214,30 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         resetUsedQuotas(tenantId);
 
         return TenantSubscriptionResponse.from(subscription).withPlan(targetPlan.name, targetPlan.shortName);
+    }
+
+    /**
+     * 计算当前订阅剩余价值，按剩余天数占整月比例折算。
+     */
+    private BigDecimal calculateRemainingValue(TenantSubscriptionEntity subscription) {
+        if (subscription == null || subscription.endDate == null || subscription.totalAmount == null) {
+            return BigDecimal.ZERO;
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        if (now.isAfter(subscription.endDate)) {
+            return BigDecimal.ZERO;
+        }
+        if (now.isBefore(subscription.startDate)) {
+            return subscription.totalAmount;
+        }
+        long remainingMillis = subscription.endDate.toInstant().toEpochMilli() - now.toInstant().toEpochMilli();
+        long totalMillis = subscription.endDate.toInstant().toEpochMilli() - subscription.startDate.toInstant().toEpochMilli();
+        if (totalMillis <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal ratio = BigDecimal.valueOf(remainingMillis)
+            .divide(BigDecimal.valueOf(totalMillis), 4, java.math.RoundingMode.HALF_UP);
+        return subscription.totalAmount.multiply(ratio).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     @Transactional
@@ -286,6 +320,14 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     @Transactional
     public boolean checkAndConsumeQuota(String resourceType, long amount) {
         Long tenantId = tenantGuard.requireTenantId();
+        return checkAndConsumeQuota(tenantId, resourceType, amount);
+    }
+
+    @Transactional
+    public boolean checkAndConsumeQuota(Long tenantId, String resourceType, long amount) {
+        if (tenantId == null) {
+            return true;
+        }
         ensureUsageQuotasInitialized(tenantId);
         UsageQuotaEntity quota = usageQuotaMapper.selectOne(
             new LambdaQueryWrapper<UsageQuotaEntity>()
@@ -345,16 +387,22 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
                 .eq(UsageQuotaEntity::getDeleted, 0)
         );
         if (existingCount == 0) {
-            TenantSubscriptionEntity subscription = tenantSubscriptionMapper.selectOne(
-                new LambdaQueryWrapper<TenantSubscriptionEntity>()
-                    .eq(TenantSubscriptionEntity::getTenantId, tenantId)
-                    .eq(TenantSubscriptionEntity::getDeleted, 0)
-            );
-            if (subscription != null) {
-                SubscriptionPlanEntity plan = baseMapper.selectById(subscription.planId);
-                if (plan != null) {
-                    initUsageQuotas(tenantId, plan);
-                }
+            // 没有有效额度记录时才初始化，避免重复创建或恢复已删除记录
+            resetUsageQuotas(tenantId);
+        }
+    }
+
+    @Transactional
+    public void resetUsageQuotas(Long tenantId) {
+        TenantSubscriptionEntity subscription = tenantSubscriptionMapper.selectOne(
+            new LambdaQueryWrapper<TenantSubscriptionEntity>()
+                .eq(TenantSubscriptionEntity::getTenantId, tenantId)
+                .eq(TenantSubscriptionEntity::getDeleted, 0)
+        );
+        if (subscription != null) {
+            SubscriptionPlanEntity plan = baseMapper.selectById(subscription.planId);
+            if (plan != null) {
+                initUsageQuotas(tenantId, plan);
             }
         }
     }
@@ -377,9 +425,14 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
                 new LambdaQueryWrapper<UsageQuotaEntity>()
                     .eq(UsageQuotaEntity::getTenantId, tenantId)
                     .eq(UsageQuotaEntity::getResourceType, resourceType)
+                    .eq(UsageQuotaEntity::getDeleted, 0)
             );
             if (existing != null) {
+                existing.used = 0L;
                 existing.quotaLimit = quotaMap.getOrDefault(resourceType, 0L);
+                existing.resetPeriod = "MONTHLY";
+                existing.lastResetAt = now;
+                existing.nextResetAt = nextReset;
                 existing.deleted = 0;
                 usageQuotaMapper.updateById(existing);
             } else {
