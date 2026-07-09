@@ -1,5 +1,6 @@
 package com.lingque.geo;
 
+import com.lingque.geo.subscription.config.PaymentProperties;
 import com.lingque.geo.supplier.MeijieheziProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -7,7 +8,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
-@EnableConfigurationProperties(MeijieheziProperties.class)
+@EnableConfigurationProperties({MeijieheziProperties.class, PaymentProperties.class})
 @EnableScheduling
 public class LingqueGeoApiApplication {
 

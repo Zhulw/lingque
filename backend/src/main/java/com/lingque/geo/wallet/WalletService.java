@@ -6,10 +6,12 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
+import com.lingque.geo.subscription.entity.TenantWalletEntity;
+import com.lingque.geo.subscription.entity.TransactionRecordEntity;
+import com.lingque.geo.subscription.mapper.TenantWalletMapper;
+import com.lingque.geo.subscription.mapper.TransactionRecordMapper;
 import com.lingque.geo.wallet.dto.*;
-import com.lingque.geo.wallet.entity.TransactionEntity;
 import com.lingque.geo.wallet.entity.WalletEntity;
-import com.lingque.geo.wallet.mapper.TransactionMapper;
 import com.lingque.geo.wallet.mapper.WalletMapper;
 import java.math.BigDecimal;
 import java.util.List;
@@ -17,44 +19,58 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+/**
+ * 旧钱包模块已桥接到新的 tenant_wallet / transaction_record 体系。
+ * 查询类接口直接读取新表，充值/提现/转账/冻结等资金操作请使用 /recharge 套餐充值体系。
+ */
 @Service
 public class WalletService extends ServiceImpl<WalletMapper, WalletEntity> {
 
-    private final TransactionMapper transactionMapper;
+    private final TenantWalletMapper tenantWalletMapper;
+    private final TransactionRecordMapper transactionRecordMapper;
     private final TenantGuard tenantGuard;
 
-    public WalletService(TransactionMapper transactionMapper, TenantGuard tenantGuard) {
-        this.transactionMapper = transactionMapper;
+    public WalletService(TenantWalletMapper tenantWalletMapper,
+                         TransactionRecordMapper transactionRecordMapper,
+                         TenantGuard tenantGuard) {
+        this.tenantWalletMapper = tenantWalletMapper;
+        this.transactionRecordMapper = transactionRecordMapper;
         this.tenantGuard = tenantGuard;
     }
 
     public WalletResponse getWallet() {
-        return WalletResponse.from(getOrCreateWalletEntity());
+        TenantWalletEntity wallet = getOrCreateTenantWalletEntity();
+        return new WalletResponse(
+            wallet.id,
+            wallet.tenantId,
+            wallet.balance,
+            wallet.frozenBalance,
+            wallet.totalIncome,
+            wallet.totalExpense,
+            wallet.currency,
+            wallet.createdAt,
+            wallet.updatedAt
+        );
     }
 
     public PageResponse<TransactionResponse> getTransactionPage(long pageNo, long pageSize, String type, String status) {
         Long tenantId = tenantGuard.requireTenantId();
 
-        LambdaQueryWrapper<TransactionEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(TransactionEntity::getTenantId, tenantId);
-        wrapper.eq(TransactionEntity::getDeleted, 0);
+        LambdaQueryWrapper<TransactionRecordEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(TransactionRecordEntity::getTenantId, tenantId);
 
         if (StringUtils.hasText(type)) {
-            wrapper.eq(TransactionEntity::getType, type.trim());
+            wrapper.eq(TransactionRecordEntity::getType, type.trim());
         }
 
-        if (StringUtils.hasText(status)) {
-            wrapper.eq(TransactionEntity::getStatus, status.trim());
-        }
+        wrapper.orderByDesc(TransactionRecordEntity::getCreatedAt);
 
-        wrapper.orderByDesc(TransactionEntity::getCreatedAt);
-
-        Page<TransactionEntity> resultPage = new Page<>(pageNo, pageSize);
-        transactionMapper.selectPage(resultPage, wrapper);
+        Page<TransactionRecordEntity> resultPage = new Page<>(pageNo, pageSize);
+        transactionRecordMapper.selectPage(resultPage, wrapper);
 
         List<TransactionResponse> records = resultPage.getRecords()
             .stream()
-            .map(TransactionResponse::from)
+            .map(this::toTransactionResponse)
             .toList();
 
         return PageResponse.of(
@@ -69,29 +85,27 @@ public class WalletService extends ServiceImpl<WalletMapper, WalletEntity> {
         Long tenantId = tenantGuard.requireTenantId();
         Long transactionId = parseRequiredLong(id, "交易ID格式不正确");
 
-        TransactionEntity transaction = transactionMapper.selectOne(
-            new LambdaQueryWrapper<TransactionEntity>()
-                .eq(TransactionEntity::getId, transactionId)
-                .eq(TransactionEntity::getTenantId, tenantId)
-                .eq(TransactionEntity::getDeleted, 0)
+        TransactionRecordEntity transaction = transactionRecordMapper.selectOne(
+            new LambdaQueryWrapper<TransactionRecordEntity>()
+                .eq(TransactionRecordEntity::getId, transactionId)
+                .eq(TransactionRecordEntity::getTenantId, tenantId)
         );
 
         if (transaction == null) {
             throw new BizException("交易不存在");
         }
 
-        return TransactionResponse.from(transaction);
+        return toTransactionResponse(transaction);
     }
 
     /**
-     * 客户侧直充暂时关闭。
-     * 后续应由支付订单 + 支付回调确认后入账，不能由前端直接传金额改余额。
+     * 客户侧直充已下线，请使用 /recharge/orders 创建充值订单并通过支付回调入账。
      */
     @Transactional
     public TransactionResponse recharge(RechargeRequest request) {
         tenantGuard.requireTenantId();
         tenantGuard.requireUserId();
-        throw new BizException("充值接口暂未开放，请接入支付订单与支付回调后再启用");
+        throw new BizException("充值接口已迁移，请使用 /recharge/orders 创建充值订单");
     }
 
     /**
@@ -137,56 +151,44 @@ public class WalletService extends ServiceImpl<WalletMapper, WalletEntity> {
         throw new BizException("解冻接口暂未开放，请通过受控业务流程触发");
     }
 
-    private WalletEntity getOrCreateWalletEntity() {
+    private TenantWalletEntity getOrCreateTenantWalletEntity() {
         Long tenantId = tenantGuard.requireTenantId();
 
-        LambdaQueryWrapper<WalletEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(WalletEntity::getTenantId, tenantId);
-        wrapper.eq(WalletEntity::getDeleted, 0);
-
-        WalletEntity wallet = getOne(wrapper);
+        TenantWalletEntity wallet = tenantWalletMapper.selectOne(
+            new LambdaQueryWrapper<TenantWalletEntity>()
+                .eq(TenantWalletEntity::getTenantId, tenantId)
+        );
 
         if (wallet == null) {
-            wallet = new WalletEntity();
+            wallet = new TenantWalletEntity();
             wallet.tenantId = tenantId;
             wallet.balance = BigDecimal.ZERO;
             wallet.frozenBalance = BigDecimal.ZERO;
             wallet.totalIncome = BigDecimal.ZERO;
             wallet.totalExpense = BigDecimal.ZERO;
             wallet.currency = "CNY";
-            wallet.deleted = 0;
-            save(wallet);
-            return wallet;
-        }
-
-        boolean changed = false;
-
-        if (wallet.balance == null) {
-            wallet.balance = BigDecimal.ZERO;
-            changed = true;
-        }
-        if (wallet.frozenBalance == null) {
-            wallet.frozenBalance = BigDecimal.ZERO;
-            changed = true;
-        }
-        if (wallet.totalIncome == null) {
-            wallet.totalIncome = BigDecimal.ZERO;
-            changed = true;
-        }
-        if (wallet.totalExpense == null) {
-            wallet.totalExpense = BigDecimal.ZERO;
-            changed = true;
-        }
-        if (!StringUtils.hasText(wallet.currency)) {
-            wallet.currency = "CNY";
-            changed = true;
-        }
-
-        if (changed) {
-            updateById(wallet);
+            tenantWalletMapper.insert(wallet);
         }
 
         return wallet;
+    }
+
+    private TransactionResponse toTransactionResponse(TransactionRecordEntity entity) {
+        return new TransactionResponse(
+            entity.id,
+            entity.tenantId,
+            null,
+            entity.type,
+            entity.amount,
+            entity.balanceBefore,
+            entity.balanceAfter,
+            entity.description,
+            null,
+            null,
+            "COMPLETED",
+            null,
+            entity.createdAt
+        );
     }
 
     private Long parseRequiredLong(String id, String message) {

@@ -13,7 +13,12 @@ public record RechargeOrderResponse(
     String status,
     OffsetDateTime expireTime,
     OffsetDateTime payTime,
-    OffsetDateTime createdAt
+    OffsetDateTime createdAt,
+    String payType,
+    String payForm,
+    String payUrl,
+    String qrCodeUrl,
+    String prepayId
 ) {
     public static RechargeOrderResponse from(RechargeOrderEntity entity) {
         return new RechargeOrderResponse(
@@ -25,7 +30,36 @@ public record RechargeOrderResponse(
             entity.status,
             entity.expireTime,
             entity.payTime,
-            entity.createdAt
+            entity.createdAt,
+            null,
+            null,
+            null,
+            null,
+            null
+        );
+    }
+
+    public static RechargeOrderResponse from(RechargeOrderEntity entity,
+                                             String payType,
+                                             String payForm,
+                                             String payUrl,
+                                             String qrCodeUrl,
+                                             String prepayId) {
+        return new RechargeOrderResponse(
+            entity.id,
+            entity.orderNo,
+            entity.tenantId,
+            entity.amount,
+            entity.channel,
+            entity.status,
+            entity.expireTime,
+            entity.payTime,
+            entity.createdAt,
+            payType,
+            payForm,
+            payUrl,
+            qrCodeUrl,
+            prepayId
         );
     }
 }

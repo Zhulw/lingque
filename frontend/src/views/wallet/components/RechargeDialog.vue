@@ -8,25 +8,28 @@
           <span class="label">当前余额</span>
           <span class="balance">¥ {{ formatAmount(wallet.balance) }}</span>
         </div>
-        <div class="amount-options">
+
+        <div v-if="rechargeStep === 'select'" class="amount-options">
           <button
             v-for="amount in quickAmounts"
             :key="amount"
             :class="['amount-btn', { selected: selectedAmount === amount }]"
-            @click="selectedAmount = amount"
+            @click="selectAmount(amount)"
           >
             ¥{{ amount }}
           </button>
         </div>
-        <div class="custom-amount">
+        <div v-if="rechargeStep === 'select'" class="custom-amount">
           <label>自定义金额</label>
           <input
             v-model.number="customAmount"
             type="number"
             placeholder="请输入金额"
             min="1"
+            @focus="selectedAmount = null"
           />
         </div>
+
         <div v-if="rechargeStep === 'confirm'" class="confirm-section">
           <div class="confirm-row">
             <span>充值金额</span>
@@ -34,9 +37,42 @@
           </div>
           <div class="confirm-row">
             <span>支付方式</span>
-            <span>{{ channel === 'ALIPAY' ? '支付宝' : '微信支付' }}</span>
+            <span>{{ channelLabel }}</span>
           </div>
         </div>
+
+        <div v-if="rechargeStep === 'pending'" class="pending-section">
+          <div class="pending-icon">⏳</div>
+          <p>订单已创建，请完成支付</p>
+          <p class="order-no">订单号: {{ currentOrder?.orderNo }}</p>
+
+          <div v-if="currentOrder?.channel === 'MOCK' || currentOrder?.payType === 'MOCK'" class="mock-actions">
+            <button class="btn btn-secondary" @click="handleSimulatePayment">
+              模拟支付
+            </button>
+          </div>
+
+          <div v-else-if="currentOrder?.payUrl" class="payment-actions">
+            <a :href="currentOrder.payUrl" target="_blank" class="btn btn-primary">前往支付</a>
+          </div>
+
+          <div v-else-if="currentOrder?.qrCodeUrl" class="payment-actions">
+            <p>请使用微信扫码支付</p>
+            <img :src="qrCodeDataUrl" alt="支付二维码" class="qr-code" />
+          </div>
+
+          <div v-else-if="currentOrder?.payForm" class="payment-actions">
+            <div v-html="currentOrder.payForm" />
+            <button class="btn btn-primary" @click="submitAlipayForm">确认支付</button>
+          </div>
+        </div>
+
+        <div v-if="rechargeStep === 'success'" class="success-section">
+          <div class="success-icon">✓</div>
+          <p>充值成功！</p>
+          <p class="success-amount">已到账 ¥ {{ finalAmount ? formatAmount(finalAmount) : 0 }}</p>
+        </div>
+
         <div class="dialog-actions">
           <button class="btn btn-soft" @click="closeDialog">取消</button>
           <button
@@ -63,19 +99,6 @@
             完成
           </button>
         </div>
-        <div v-if="rechargeStep === 'success'" class="success-section">
-          <div class="success-icon">✓</div>
-          <p>充值成功！</p>
-          <p class="success-amount">已到账 ¥ {{ finalAmount ? formatAmount(finalAmount) : 0 }}</p>
-        </div>
-        <div v-if="rechargeStep === 'pending'" class="pending-section">
-          <div class="pending-icon">⏳</div>
-          <p>订单已创建，请完成支付</p>
-          <p class="order-no">订单号: {{ currentOrder?.orderNo }}</p>
-          <button class="btn btn-secondary" @click="handleSimulatePayment">
-            模拟支付
-          </button>
-        </div>
       </div>
     </div>
   </div>
@@ -84,7 +107,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import type { TenantWallet, RechargeOrder } from '@/api/subscription'
-import { getTenantWallet, createRechargeOrder, getRechargeOrder, simulatePayment as apiSimulatePayment } from '@/api/subscription'
+import {
+  getTenantWallet,
+  createRechargeOrder,
+  queryRechargeOrder,
+  simulatePayment as apiSimulatePayment
+} from '@/api/subscription'
 import { formatAmount } from '../utils'
 
 const props = defineProps<{
@@ -110,6 +138,24 @@ const finalAmount = computed<number | null>(() => {
   return customAmount.value || selectedAmount.value || null
 })
 
+const channelLabel = computed(() => {
+  switch (channel.value) {
+    case 'ALIPAY':
+      return '支付宝'
+    case 'WECHAT_PAY':
+      return '微信支付'
+    case 'MOCK':
+      return '模拟支付'
+    default:
+      return channel.value
+  }
+})
+
+const qrCodeDataUrl = computed(() => {
+  if (!currentOrder.value?.qrCodeUrl) return ''
+  return 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(currentOrder.value.qrCodeUrl)
+})
+
 onMounted(async () => {
   await loadWallet()
 })
@@ -130,6 +176,11 @@ async function loadWallet() {
   } catch (error) {
     console.error('加载钱包信息失败:', error)
   }
+}
+
+function selectAmount(amount: number) {
+  selectedAmount.value = amount
+  customAmount.value = null
 }
 
 function goToConfirm() {
@@ -158,13 +209,30 @@ async function handleSimulatePayment() {
   if (!currentOrder.value) return
   try {
     await apiSimulatePayment(currentOrder.value.orderNo)
-    await loadWallet()
-    rechargeStep.value = 'success'
-    emit('rechargeSuccess')
+    await onRechargeSuccess()
   } catch (error) {
     console.error('支付失败:', error)
     alert('支付失败')
   }
+}
+
+function submitAlipayForm() {
+  if (!currentOrder.value?.payForm) return
+  const div = document.createElement('div')
+  div.innerHTML = currentOrder.value.payForm
+  const form = div.querySelector('form')
+  if (form) {
+    document.body.appendChild(form)
+    form.submit()
+    document.body.removeChild(form)
+  }
+}
+
+async function onRechargeSuccess() {
+  await loadWallet()
+  rechargeStep.value = 'success'
+  emit('rechargeSuccess')
+  stopPolling()
 }
 
 let pollingTimer: ReturnType<typeof setInterval> | null = null
@@ -176,16 +244,15 @@ function startPolling() {
       return
     }
     try {
-      const order = await getRechargeOrder(currentOrder.value.orderNo)
+      const order = await queryRechargeOrder(currentOrder.value.orderNo)
+      currentOrder.value = order
       if (order.status === 'SUCCESS') {
-        await loadWallet()
-        rechargeStep.value = 'success'
-        emit('rechargeSuccess')
-        stopPolling()
+        await onRechargeSuccess()
       } else if (order.status === 'FAILED' || order.status === 'CLOSED') {
         stopPolling()
       }
     } catch (error) {
+      console.error('轮询订单状态失败:', error)
       stopPolling()
     }
   }, 3000)
@@ -371,6 +438,17 @@ function closeDialog() {
 .order-no {
   font-size: 12px;
   color: #6d7f7b;
+}
+
+.mock-actions, .payment-actions {
+  margin-top: 16px;
+}
+
+.qr-code {
+  width: 200px;
+  height: 200px;
+  margin-top: 12px;
+  border-radius: 8px;
 }
 
 .loading {

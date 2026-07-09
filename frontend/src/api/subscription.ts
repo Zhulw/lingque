@@ -1,4 +1,4 @@
-import request, { type ApiResponse } from './request'
+import request, { type ApiResponse, type PageResponse } from './request'
 
 export interface SubscriptionPlan {
   id: number
@@ -83,6 +83,11 @@ export interface RechargeOrder {
   expireTime: string
   payTime: string
   createdAt: string
+  payType: string | null
+  payForm: string | null
+  payUrl: string | null
+  qrCodeUrl: string | null
+  prepayId: string | null
 }
 
 export interface TenantWallet {
@@ -90,6 +95,9 @@ export interface TenantWallet {
   tenantId: number
   balance: number
   frozenBalance: number
+  currency: string
+  totalIncome: number
+  totalExpense: number
 }
 
 export interface TransactionRecord {
@@ -123,8 +131,33 @@ export async function getRechargeOrder(orderNo: string): Promise<RechargeOrder> 
   return response.data.data
 }
 
+export async function pageTransactions(params?: {
+  pageNo?: number
+  pageSize?: number
+  type?: string
+}): Promise<PageResponse<TransactionRecord>> {
+  const response = await request.get<ApiResponse<PageResponse<TransactionRecord>>>('/recharge/transactions', {
+    params: {
+      pageNo: params?.pageNo || 1,
+      pageSize: params?.pageSize || 10,
+      type: params?.type
+    }
+  })
+  return response.data.data
+}
+
 export async function simulatePayment(orderNo: string): Promise<void> {
   await request.post(`/recharge/orders/${orderNo}/simulate-payment`)
+}
+
+export async function getPaymentParams(orderNo: string): Promise<RechargeOrder> {
+  const response = await request.post<ApiResponse<RechargeOrder>>(`/recharge/orders/${orderNo}/payment-params`)
+  return response.data.data
+}
+
+export async function queryRechargeOrder(orderNo: string): Promise<RechargeOrder> {
+  const response = await request.get<ApiResponse<RechargeOrder>>(`/recharge/orders/${orderNo}/query`)
+  return response.data.data
 }
 
 export async function upgradeSubscription(targetPlanId: number): Promise<TenantSubscription> {

@@ -177,27 +177,33 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         rechargeService.deductBalance(tenantId, upgradeAmount, orderNo,
             "升级套餐: " + targetPlan.name);
 
+        TenantSubscriptionEntity subscription;
         if (currentSubscription != null) {
-            currentSubscription.deleted = 1;
-            tenantSubscriptionMapper.updateById(currentSubscription);
+            subscription = currentSubscription;
+        } else {
+            subscription = new TenantSubscriptionEntity();
+            subscription.tenantId = tenantId;
+            subscription.status = "ACTIVE";
+            subscription.autoRenew = true;
+            subscription.billingPeriod = "MONTHLY";
+            subscription.deleted = 0;
+        }
+        subscription.planId = targetPlanId;
+        subscription.startDate = OffsetDateTime.now();
+        subscription.endDate = OffsetDateTime.now().plusMonths(1);
+        subscription.totalAmount = targetPlan.price;
+        subscription.paidAmount = targetPlan.price;
+
+        if (currentSubscription != null) {
+            tenantSubscriptionMapper.updateById(subscription);
+        } else {
+            tenantSubscriptionMapper.insert(subscription);
         }
 
-        TenantSubscriptionEntity newSubscription = new TenantSubscriptionEntity();
-        newSubscription.tenantId = tenantId;
-        newSubscription.planId = targetPlanId;
-        newSubscription.status = "ACTIVE";
-        newSubscription.startDate = OffsetDateTime.now();
-        newSubscription.endDate = OffsetDateTime.now().plusMonths(1);
-        newSubscription.autoRenew = true;
-        newSubscription.billingPeriod = "MONTHLY";
-        newSubscription.totalAmount = targetPlan.price;
-        newSubscription.paidAmount = targetPlan.price;
-        newSubscription.deleted = 0;
-        tenantSubscriptionMapper.insert(newSubscription);
-
         initUsageQuotas(tenantId, targetPlan);
+        resetUsedQuotas(tenantId);
 
-        return TenantSubscriptionResponse.from(newSubscription).withPlan(targetPlan.name, targetPlan.shortName);
+        return TenantSubscriptionResponse.from(subscription).withPlan(targetPlan.name, targetPlan.shortName);
     }
 
     @Transactional
@@ -414,6 +420,19 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
                 quota.updatedAt = OffsetDateTime.now();
                 usageQuotaMapper.updateById(quota);
             }
+        }
+    }
+
+    private void resetUsedQuotas(Long tenantId) {
+        List<UsageQuotaEntity> quotas = usageQuotaMapper.selectList(
+            new LambdaQueryWrapper<UsageQuotaEntity>()
+                .eq(UsageQuotaEntity::getTenantId, tenantId)
+                .eq(UsageQuotaEntity::getDeleted, 0)
+        );
+        for (UsageQuotaEntity quota : quotas) {
+            quota.used = 0L;
+            quota.updatedAt = OffsetDateTime.now();
+            usageQuotaMapper.updateById(quota);
         }
     }
 

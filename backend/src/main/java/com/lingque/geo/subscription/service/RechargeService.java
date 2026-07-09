@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.common.page.PageResponse;
+import com.lingque.geo.subscription.config.PaymentProperties;
 import com.lingque.geo.subscription.dto.RechargeCreateRequest;
 import com.lingque.geo.subscription.dto.RechargeOrderResponse;
 import com.lingque.geo.subscription.dto.TenantWalletResponse;
@@ -14,9 +16,16 @@ import com.lingque.geo.subscription.entity.TransactionRecordEntity;
 import com.lingque.geo.subscription.mapper.RechargeOrderMapper;
 import com.lingque.geo.subscription.mapper.TenantWalletMapper;
 import com.lingque.geo.subscription.mapper.TransactionRecordMapper;
+import com.lingque.geo.subscription.payment.PaymentChannel;
+import com.lingque.geo.subscription.payment.PaymentChannelFactory;
+import com.lingque.geo.subscription.payment.PaymentQueryResult;
+import com.lingque.geo.subscription.payment.PaymentResult;
+import com.lingque.geo.subscription.payment.impl.MockPaymentChannel;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +38,8 @@ public class RechargeService {
     private final RechargeOrderMapper orderMapper;
     private final TransactionRecordMapper transactionMapper;
     private final TenantGuard tenantGuard;
+    private final PaymentChannelFactory paymentChannelFactory;
+    private final PaymentProperties paymentProperties;
 
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_PAYING = "PAYING";
@@ -36,14 +47,21 @@ public class RechargeService {
     private static final String STATUS_FAILED = "FAILED";
     private static final String STATUS_CLOSED = "CLOSED";
 
+    private static final BigDecimal MAX_RECHARGE_AMOUNT = new BigDecimal("100000");
+    private static final Set<String> SUPPORTED_CHANNELS = Set.of("ALIPAY", "WECHAT_PAY", "MOCK");
+
     public RechargeService(TenantWalletMapper walletMapper,
                            RechargeOrderMapper orderMapper,
                            TransactionRecordMapper transactionMapper,
-                           TenantGuard tenantGuard) {
+                           TenantGuard tenantGuard,
+                           PaymentChannelFactory paymentChannelFactory,
+                           PaymentProperties paymentProperties) {
         this.walletMapper = walletMapper;
         this.orderMapper = orderMapper;
         this.transactionMapper = transactionMapper;
         this.tenantGuard = tenantGuard;
+        this.paymentChannelFactory = paymentChannelFactory;
+        this.paymentProperties = paymentProperties;
     }
 
     public TenantWalletResponse getTenantWallet() {
@@ -56,11 +74,17 @@ public class RechargeService {
     public RechargeOrderResponse createRechargeOrder(RechargeCreateRequest request) {
         Long tenantId = tenantGuard.requireTenantId();
 
-        if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BizException("充值金额必须大于0");
+        validateRechargeAmount(request.amount());
+
+        String channel = StringUtils.hasText(request.channel()) ? request.channel().toUpperCase() : "ALIPAY";
+        if (!SUPPORTED_CHANNELS.contains(channel)) {
+            throw new BizException("不支持的支付渠道: " + channel);
         }
 
-        String channel = StringUtils.hasText(request.channel()) ? request.channel() : "ALIPAY";
+        // 本地/测试环境未配置真实渠道时，自动降级到 MOCK
+        if (shouldUseMock(channel)) {
+            channel = MockPaymentChannel.CHANNEL;
+        }
 
         String orderNo = generateOrderNo();
 
@@ -73,23 +97,63 @@ public class RechargeService {
         order.expireTime = OffsetDateTime.now().plusMinutes(30);
         orderMapper.insert(order);
 
-        return RechargeOrderResponse.from(order);
+        PaymentChannel paymentChannel = paymentChannelFactory.getChannel(channel);
+        PaymentResult paymentResult = paymentChannel.createPayment(order);
+
+        order.status = STATUS_PAYING;
+        orderMapper.updateById(order);
+
+        return RechargeOrderResponse.from(
+            order,
+            paymentResult.payType(),
+            paymentResult.payForm(),
+            paymentResult.payUrl(),
+            paymentResult.qrCodeUrl(),
+            paymentResult.prepayId()
+        );
     }
 
     public RechargeOrderResponse getRechargeOrder(String orderNo) {
         Long tenantId = tenantGuard.requireTenantId();
-        RechargeOrderEntity order = orderMapper.selectOne(
-            new LambdaQueryWrapper<RechargeOrderEntity>()
-                .eq(RechargeOrderEntity::getOrderNo, orderNo)
-                .eq(RechargeOrderEntity::getTenantId, tenantId)
-        );
-        if (order == null) {
+        RechargeOrderEntity order = getOrderByOrderNo(orderNo);
+        if (!order.tenantId.equals(tenantId)) {
             throw new BizException("充值订单不存在");
         }
         return RechargeOrderResponse.from(order);
     }
 
-    public Page<RechargeOrderResponse> pageRechargeOrders(int pageNo, int pageSize, String status) {
+    public RechargeOrderResponse getPaymentParams(String orderNo) {
+        Long tenantId = tenantGuard.requireTenantId();
+        RechargeOrderEntity order = getOrderByOrderNo(orderNo);
+        if (!order.tenantId.equals(tenantId)) {
+            throw new BizException("充值订单不存在");
+        }
+        if (order.expireTime.isBefore(OffsetDateTime.now())) {
+            throw new BizException("订单已过期");
+        }
+        if (!STATUS_PENDING.equals(order.status) && !STATUS_PAYING.equals(order.status)) {
+            throw new BizException("订单状态不允许支付");
+        }
+
+        PaymentChannel paymentChannel = paymentChannelFactory.getChannel(order.channel);
+        PaymentResult paymentResult = paymentChannel.createPayment(order);
+
+        if (STATUS_PENDING.equals(order.status)) {
+            order.status = STATUS_PAYING;
+            orderMapper.updateById(order);
+        }
+
+        return RechargeOrderResponse.from(
+            order,
+            paymentResult.payType(),
+            paymentResult.payForm(),
+            paymentResult.payUrl(),
+            paymentResult.qrCodeUrl(),
+            paymentResult.prepayId()
+        );
+    }
+
+    public PageResponse<RechargeOrderResponse> pageRechargeOrders(int pageNo, int pageSize, String status) {
         Long tenantId = tenantGuard.requireTenantId();
         LambdaQueryWrapper<RechargeOrderEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(RechargeOrderEntity::getTenantId, tenantId);
@@ -99,27 +163,16 @@ public class RechargeService {
         wrapper.orderByDesc(RechargeOrderEntity::getCreatedAt);
 
         Page<RechargeOrderEntity> page = orderMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
-        Page<RechargeOrderResponse> result = new Page<>();
-        result.setCurrent(page.getCurrent());
-        result.setSize(page.getSize());
-        result.setTotal(page.getTotal());
-        result.setRecords(page.getRecords().stream()
+        List<RechargeOrderResponse> records = page.getRecords().stream()
             .map(RechargeOrderResponse::from)
-            .collect(Collectors.toList()));
+            .collect(Collectors.toList());
 
-        return result;
+        return PageResponse.of(page.getCurrent(), page.getSize(), page.getTotal(), records);
     }
 
     @Transactional
-    public void processPaymentCallback(String orderNo, String thirdTradeNo) {
-        RechargeOrderEntity order = orderMapper.selectOne(
-            new LambdaQueryWrapper<RechargeOrderEntity>()
-                .eq(RechargeOrderEntity::getOrderNo, orderNo)
-        );
-
-        if (order == null) {
-            throw new BizException("充值订单不存在");
-        }
+    public void processPaymentCallback(String orderNo, Map<String, String> params) {
+        RechargeOrderEntity order = getOrderByOrderNo(orderNo);
 
         if (STATUS_SUCCESS.equals(order.status)) {
             return;
@@ -135,23 +188,56 @@ public class RechargeService {
             throw new BizException("订单已过期");
         }
 
-        order.status = STATUS_SUCCESS;
-        order.payTime = OffsetDateTime.now();
-        order.thirdTradeNo = thirdTradeNo;
-        orderMapper.updateById(order);
+        PaymentChannel paymentChannel = paymentChannelFactory.getChannel(order.channel);
+        if (!paymentChannel.verifyNotify(params)) {
+            throw new BizException("支付回调签名验证失败");
+        }
 
-        creditWallet(order.tenantId, order.amount, order.orderNo);
+        String thirdTradeNo = paymentChannel.extractThirdTradeNo(params);
+        completeRechargeOrder(order, thirdTradeNo);
     }
 
     @Transactional
     public void simulatePayment(String orderNo) {
-        processPaymentCallback(orderNo, "SIM_" + System.currentTimeMillis());
+        if (!paymentProperties.isSimulateEnabled()) {
+            throw new BizException("模拟支付已关闭");
+        }
+        RechargeOrderEntity order = getOrderByOrderNo(orderNo);
+        completeRechargeOrder(order, "SIM_" + System.currentTimeMillis());
+    }
+
+    @Transactional
+    public RechargeOrderResponse queryAndComplete(String orderNo) {
+        Long tenantId = tenantGuard.requireTenantId();
+        RechargeOrderEntity order = getOrderByOrderNo(orderNo);
+        if (!order.tenantId.equals(tenantId)) {
+            throw new BizException("充值订单不存在");
+        }
+
+        if (STATUS_SUCCESS.equals(order.status)) {
+            return RechargeOrderResponse.from(order);
+        }
+
+        if (!STATUS_PENDING.equals(order.status) && !STATUS_PAYING.equals(order.status)) {
+            return RechargeOrderResponse.from(order);
+        }
+
+        PaymentChannel paymentChannel = paymentChannelFactory.getChannel(order.channel);
+        PaymentQueryResult queryResult = paymentChannel.query(orderNo);
+        if (!queryResult.success()) {
+            throw new BizException("查询支付结果失败: " + queryResult.errorMessage());
+        }
+        if (queryResult.paid()) {
+            completeRechargeOrder(order, queryResult.thirdTradeNo());
+        }
+
+        return RechargeOrderResponse.from(order);
     }
 
     @Transactional
     public void closeExpiredOrders() {
         LambdaQueryWrapper<RechargeOrderEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(RechargeOrderEntity::getStatus, STATUS_PENDING);
+        wrapper.in(RechargeOrderEntity::getStatus, STATUS_PENDING, STATUS_PAYING);
         wrapper.lt(RechargeOrderEntity::getExpireTime, OffsetDateTime.now());
 
         List<RechargeOrderEntity> expiredOrders = orderMapper.selectList(wrapper);
@@ -161,7 +247,7 @@ public class RechargeService {
         }
     }
 
-    public Page<TransactionRecordResponse> pageTransactions(int pageNo, int pageSize, String type) {
+    public PageResponse<TransactionRecordResponse> pageTransactions(int pageNo, int pageSize, String type) {
         Long tenantId = tenantGuard.requireTenantId();
         LambdaQueryWrapper<TransactionRecordEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(TransactionRecordEntity::getTenantId, tenantId);
@@ -171,15 +257,11 @@ public class RechargeService {
         wrapper.orderByDesc(TransactionRecordEntity::getCreatedAt);
 
         Page<TransactionRecordEntity> page = transactionMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
-        Page<TransactionRecordResponse> result = new Page<>();
-        result.setCurrent(page.getCurrent());
-        result.setSize(page.getSize());
-        result.setTotal(page.getTotal());
-        result.setRecords(page.getRecords().stream()
+        List<TransactionRecordResponse> records = page.getRecords().stream()
             .map(TransactionRecordResponse::from)
-            .collect(Collectors.toList()));
+            .collect(Collectors.toList());
 
-        return result;
+        return PageResponse.of(page.getCurrent(), page.getSize(), page.getTotal(), records);
     }
 
     @Transactional
@@ -192,6 +274,7 @@ public class RechargeService {
 
         BigDecimal balanceBefore = wallet.balance;
         wallet.balance = wallet.balance.subtract(amount);
+        wallet.totalExpense = wallet.totalExpense.add(amount);
         wallet.updatedAt = OffsetDateTime.now();
         walletMapper.updateById(wallet);
 
@@ -199,11 +282,25 @@ public class RechargeService {
             balanceBefore, wallet.balance, orderNo, description);
     }
 
+    private void completeRechargeOrder(RechargeOrderEntity order, String thirdTradeNo) {
+        if (STATUS_SUCCESS.equals(order.status)) {
+            return;
+        }
+
+        order.status = STATUS_SUCCESS;
+        order.payTime = OffsetDateTime.now();
+        order.thirdTradeNo = thirdTradeNo;
+        orderMapper.updateById(order);
+
+        creditWallet(order.tenantId, order.amount, order.orderNo);
+    }
+
     private void creditWallet(Long tenantId, BigDecimal amount, String orderNo) {
         TenantWalletEntity wallet = ensureWalletExists(tenantId);
 
         BigDecimal balanceBefore = wallet.balance;
         wallet.balance = wallet.balance.add(amount);
+        wallet.totalIncome = wallet.totalIncome.add(amount);
         wallet.updatedAt = OffsetDateTime.now();
         walletMapper.updateById(wallet);
 
@@ -221,6 +318,9 @@ public class RechargeService {
             wallet.tenantId = tenantId;
             wallet.balance = BigDecimal.ZERO;
             wallet.frozenBalance = BigDecimal.ZERO;
+            wallet.totalIncome = BigDecimal.ZERO;
+            wallet.totalExpense = BigDecimal.ZERO;
+            wallet.currency = "CNY";
             walletMapper.insert(wallet);
         }
 
@@ -239,6 +339,41 @@ public class RechargeService {
         record.relatedOrderNo = orderNo;
         record.description = description;
         transactionMapper.insert(record);
+    }
+
+    private RechargeOrderEntity getOrderByOrderNo(String orderNo) {
+        RechargeOrderEntity order = orderMapper.selectOne(
+            new LambdaQueryWrapper<RechargeOrderEntity>()
+                .eq(RechargeOrderEntity::getOrderNo, orderNo)
+        );
+        if (order == null) {
+            throw new BizException("充值订单不存在");
+        }
+        return order;
+    }
+
+    private void validateRechargeAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(new BigDecimal("0.01")) < 0) {
+            throw new BizException("充值金额必须大于等于 0.01");
+        }
+        if (amount.compareTo(MAX_RECHARGE_AMOUNT) > 0) {
+            throw new BizException("单笔充值金额不能超过 " + MAX_RECHARGE_AMOUNT);
+        }
+    }
+
+    private boolean shouldUseMock(String channel) {
+        if (MockPaymentChannel.CHANNEL.equals(channel)) {
+            return true;
+        }
+        PaymentProperties.Alipay alipay = paymentProperties.getAlipay();
+        PaymentProperties.Wechat wechat = paymentProperties.getWechat();
+        if ("ALIPAY".equals(channel) && (!alipay.isEnabled() || alipay.getAppId() == null)) {
+            return paymentProperties.isSimulateEnabled();
+        }
+        if ("WECHAT_PAY".equals(channel) && (!wechat.isEnabled() || wechat.getMchId() == null)) {
+            return paymentProperties.isSimulateEnabled();
+        }
+        return false;
     }
 
     private String generateOrderNo() {

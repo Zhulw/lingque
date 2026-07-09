@@ -70,3 +70,21 @@ lingque:
     api-key: ${DEEPSEEK_API_KEY:}
     base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
     model: ${DEEPSEEK_MODEL:deepseek-chat}
+  payment:
+    simulate-enabled: ${LINGQUE_PAYMENT_SIMULATE_ENABLED:false}
+    callback-base-url: ${LINGQUE_PAYMENT_CALLBACK_BASE_URL:}
+    alipay:
+      enabled: ${ALIPAY_ENABLED:false}
+      app-id: ${ALIPAY_APP_ID:}
+      private-key: ${ALIPAY_PRIVATE_KEY:}
+      public-key: ${ALIPAY_APP_PUBLIC_KEY:}
+      alipay-public-key: ${ALIPAY_PUBLIC_KEY:}
+      gateway-url: ${ALIPAY_GATEWAY_URL:https://openapi.alipay.com/gateway.do}
+      sign-type: ${ALIPAY_SIGN_TYPE:RSA2}
+    wechat:
+      enabled: ${WECHAT_PAY_ENABLED:false}
+      mch-id: ${WECHAT_PAY_MCH_ID:}
+      app-id: ${WECHAT_PAY_APP_ID:}
+      api-v3-key: ${WECHAT_PAY_API_V3_KEY:}
+      private-key-path: ${WECHAT_PAY_PRIVATE_KEY_PATH:}
+      serial-no: ${WECHAT_PAY_SERIAL_NO:}

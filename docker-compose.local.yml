@@ -39,6 +39,21 @@ services:
       POSTGRES_PASSWORD: lingque_dev
       LINGQUE_UPLOAD_DIR: /opt/lingque/uploads
       CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      LINGQUE_PAYMENT_SIMULATE_ENABLED: "false"
+      LINGQUE_PAYMENT_CALLBACK_BASE_URL:
+      ALIPAY_ENABLED: "false"
+      ALIPAY_APP_ID:
+      ALIPAY_PRIVATE_KEY:
+      ALIPAY_APP_PUBLIC_KEY:
+      ALIPAY_PUBLIC_KEY:
+      ALIPAY_GATEWAY_URL: https://openapi.alipay.com/gateway.do
+      ALIPAY_SIGN_TYPE: RSA2
+      WECHAT_PAY_ENABLED: "false"
+      WECHAT_PAY_MCH_ID:
+      WECHAT_PAY_APP_ID:
+      WECHAT_PAY_API_V3_KEY:
+      WECHAT_PAY_PRIVATE_KEY_PATH:
+      WECHAT_PAY_SERIAL_NO:
     volumes:
       - ./uploads:/opt/lingque/uploads
 

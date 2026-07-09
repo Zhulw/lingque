@@ -127,6 +127,7 @@ async function upgradePlan() {
   loading.value = true
   try {
     await upgradeSubscription(targetPlan.id)
+    await loadWallet()
     emit('upgradeSuccess')
     alert(`升级成功！已切换至${targetPlan.name}`)
     showUpgradeDialog.value = false

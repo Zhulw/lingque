@@ -12,6 +12,9 @@ public class TenantWalletEntity {
     public Long tenantId;
     public BigDecimal balance;
     public BigDecimal frozenBalance;
+    public String currency;
+    public BigDecimal totalIncome;
+    public BigDecimal totalExpense;
     @TableField(fill = FieldFill.INSERT)
     public OffsetDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
@@ -25,6 +28,12 @@ public class TenantWalletEntity {
     public void setBalance(BigDecimal balance) { this.balance = balance; }
     public BigDecimal getFrozenBalance() { return frozenBalance; }
     public void setFrozenBalance(BigDecimal frozenBalance) { this.frozenBalance = frozenBalance; }
+    public String getCurrency() { return currency; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public BigDecimal getTotalIncome() { return totalIncome; }
+    public void setTotalIncome(BigDecimal totalIncome) { this.totalIncome = totalIncome; }
+    public BigDecimal getTotalExpense() { return totalExpense; }
+    public void setTotalExpense(BigDecimal totalExpense) { this.totalExpense = totalExpense; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }

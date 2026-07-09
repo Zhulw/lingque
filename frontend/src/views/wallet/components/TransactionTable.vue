@@ -13,12 +13,10 @@
         >
           <option value="">全部类型</option>
           <option value="RECHARGE">充值</option>
-          <option value="WITHDRAW">提现</option>
-          <option value="TRANSFER_OUT">转出</option>
-          <option value="TRANSFER_IN">转入</option>
-          <option value="CONSUME">消费</option>
-          <option value="FREEZE">冻结</option>
-          <option value="UNFREEZE">解冻</option>
+          <option value="SUBSCRIPTION_PURCHASE">套餐购买</option>
+          <option value="SUBSCRIPTION_UPGRADE">套餐升级</option>
+          <option value="REFUND">退款</option>
+          <option value="MANUAL_ADJUST">手动调整</option>
         </select>
       </div>
     </div>
@@ -30,7 +28,6 @@
             <th>类型</th>
             <th>金额</th>
             <th>余额变动</th>
-            <th>状态</th>
             <th>备注</th>
             <th>时间</th>
           </tr>
@@ -43,7 +40,6 @@
               {{ transaction.amount > 0 ? '+' : '' }}¥ {{ formatAmount(transaction.amount) }}
             </td>
             <td>¥ {{ formatAmount(transaction.balanceAfter) }}</td>
-            <td><span :class="['badge', getStatusClass(transaction.status)]">{{ transaction.status }}</span></td>
             <td>{{ transaction.description || '-' }}</td>
             <td>{{ formatDate(transaction.createdAt) }}</td>
           </tr>
@@ -56,12 +52,12 @@
 </template>
 
 <script setup lang="ts">
-import type { Transaction } from '@/api/wallet'
-import { formatAmount, formatDate, getStatusClass, getTypeClass, getTypeLabel } from '../utils'
+import type { TransactionRecord } from '@/api/subscription'
+import { formatAmount, formatDate, getTypeClass, getTypeLabel } from '../utils'
 
 defineProps<{
   modelValue: string
-  transactions: Transaction[]
+  transactions: TransactionRecord[]
   loading: boolean
 }>()
 
