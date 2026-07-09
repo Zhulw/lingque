@@ -27,9 +27,9 @@ public class DeepSeekAssistantService {
   private final String model;
 
   public DeepSeekAssistantService(
-      @Value("${deepseek.api-key}") String apiKey,
-      @Value("${deepseek.base-url}") String baseUrl,
-      @Value("${deepseek.model}") String model) {
+      @Value("${deepseek.api-key:}") String apiKey,
+      @Value("${deepseek.base-url:https://api.deepseek.com}") String baseUrl,
+      @Value("${deepseek.model:deepseek-chat}") String model) {
     this.apiKey = apiKey;
     this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     this.model = model;

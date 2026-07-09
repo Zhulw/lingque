@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.subscription.service.SubscriptionService;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.crawler.dto.CrawlerResultResponse;
 import com.lingque.geo.crawler.dto.CrawlerTaskCreateRequest;
@@ -39,18 +40,21 @@ public class CrawlerService {
   private final AiProviderFactory aiProviderFactory;
   private final BrandMentionAnalyzer brandMentionAnalyzer;
   private final ObjectMapper objectMapper;
+  private final SubscriptionService subscriptionService;
 
   public CrawlerService(
       CrawlerTaskMapper taskMapper,
       CrawlerResultMapper resultMapper,
       AiProviderFactory aiProviderFactory,
       BrandMentionAnalyzer brandMentionAnalyzer,
-      ObjectMapper objectMapper) {
+      ObjectMapper objectMapper,
+      SubscriptionService subscriptionService) {
     this.taskMapper = taskMapper;
     this.resultMapper = resultMapper;
     this.aiProviderFactory = aiProviderFactory;
     this.brandMentionAnalyzer = brandMentionAnalyzer;
     this.objectMapper = objectMapper;
+    this.subscriptionService = subscriptionService;
   }
 
   @Transactional
@@ -61,6 +65,11 @@ public class CrawlerService {
     List<String> providers = request.providers();
     if (providers == null || providers.isEmpty()) {
       providers = List.of("deepseek");
+    }
+
+    long totalQueries = (long) request.questions().size() * providers.size();
+    if (!subscriptionService.checkAndConsumeQuota("CRAWLER_TASK", totalQueries)) {
+      throw new BizException("爬虫抓取额度不足");
     }
 
     CrawlerTaskEntity task = new CrawlerTaskEntity();
