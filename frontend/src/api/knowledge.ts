@@ -397,6 +397,21 @@ export interface KnowledgeContext {
   usageGuidelines: string[]
 }
 
+export interface KnowledgeItemCitation {
+  id: string
+  tenantId: string
+  title: string
+  status: string
+  sourceType: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export async function getKnowledgeItemCitations(itemId: string): Promise<KnowledgeItemCitation[]> {
+  const response = await request.get(`/knowledge/brand/items/${itemId}/citations`)
+  return unwrap<KnowledgeItemCitation[]>(response)
+}
+
 export async function getKnowledgeContext(params?: {
   scene?: string
   keyword?: string

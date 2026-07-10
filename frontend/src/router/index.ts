@@ -1,21 +1,25 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { getToken, getUserInfo } from '@/api/request'
+import Landing from '@/views/landing/Landing.vue'
+import Login from '@/views/login/Login.vue'
+import MainLayout from '@/layouts/MainLayout.vue'
+import Dashboard from '@/views/dashboard/Dashboard.vue'
 
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'Landing',
-    component: () => import('@/views/landing/Landing.vue'),
+    component: Landing,
     meta: { requiresAuth: false, title: '灵雀 GEO' }
   },
   {
     path: '/login',
     name: 'Login',
-    component: () => import('@/views/login/Login.vue'),
+    component: Login,
     meta: { requiresAuth: false, title: '账号登录' }
   },
   {
-    path: '/article/:id',  
+    path: '/article/:id',
     name: 'PublicArticle',
     component: () => import('@/views/public-article/PublicArticle.vue'),
     meta: { requiresAuth: false, title: '文章详情' }
@@ -28,7 +32,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/workspace',
-    component: () => import('@/layouts/MainLayout.vue'),
+    component: MainLayout,
     meta: { requiresAuth: true },
     children: [
       {
@@ -39,7 +43,7 @@ const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         alias: '/dashboard',
         name: 'Dashboard',
-        component: () => import('@/views/dashboard/Dashboard.vue'),
+        component: Dashboard,
         meta: { title: 'GEO 驾驶舱' }
       },
       {

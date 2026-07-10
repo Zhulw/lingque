@@ -45,6 +45,9 @@ public class AiGenerationRecordEntity {
     private String errorMessage;
 
     private Long articleId;
+    private String citedKnowledgeIds;
+    private Integer progress;
+    private String progressStage;
 
     @TableLogic
     private Integer deleted;
@@ -141,6 +144,15 @@ public class AiGenerationRecordEntity {
 
     public Long getArticleId() { return articleId; }
     public void setArticleId(Long articleId) { this.articleId = articleId; }
+
+    public String getCitedKnowledgeIds() { return citedKnowledgeIds; }
+    public void setCitedKnowledgeIds(String citedKnowledgeIds) { this.citedKnowledgeIds = citedKnowledgeIds; }
+
+    public Integer getProgress() { return progress; }
+    public void setProgress(Integer progress) { this.progress = progress; }
+
+    public String getProgressStage() { return progressStage; }
+    public void setProgressStage(String progressStage) { this.progressStage = progressStage; }
 
     public Integer getDeleted() { return deleted; }
     public void setDeleted(Integer deleted) { this.deleted = deleted; }

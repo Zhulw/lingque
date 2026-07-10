@@ -1,8 +1,10 @@
 package com.lingque.geo.knowledge.controller;
 
 import com.lingque.geo.common.api.ApiResponse;
+import com.lingque.geo.knowledge.dto.KnowledgeCitationArticleResponse;
 import com.lingque.geo.knowledge.dto.KnowledgeDtos.*;
 import com.lingque.geo.knowledge.service.KnowledgeBaseService;
+import com.lingque.geo.knowledge.service.KnowledgeCitationService;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -12,9 +14,12 @@ import org.springframework.web.multipart.MultipartFile;
 public class KnowledgeBaseController {
 
     private final KnowledgeBaseService knowledgeBaseService;
+    private final KnowledgeCitationService knowledgeCitationService;
 
-    public KnowledgeBaseController(KnowledgeBaseService knowledgeBaseService) {
+    public KnowledgeBaseController(KnowledgeBaseService knowledgeBaseService,
+                                   KnowledgeCitationService knowledgeCitationService) {
         this.knowledgeBaseService = knowledgeBaseService;
+        this.knowledgeCitationService = knowledgeCitationService;
     }
 
     @GetMapping("/brand/summary")
@@ -48,6 +53,11 @@ public class KnowledgeBaseController {
     public ApiResponse<Void> deleteBrandItem(@PathVariable String id) {
         knowledgeBaseService.deleteBrandItem(id);
         return ApiResponse.ok();
+    }
+
+    @GetMapping("/brand/items/{id}/citations")
+    public ApiResponse<List<KnowledgeCitationArticleResponse>> listKnowledgeItemCitations(@PathVariable String id) {
+        return ApiResponse.ok(knowledgeCitationService.findCitingArticles(id));
     }
 
 

@@ -81,6 +81,14 @@ export interface ContentGenerationTaskResponse {
   result: ContentGenerationResponse | null
 }
 
+export interface GenerationProgressEvent {
+  recordId: string
+  stage: string
+  percent: number
+  status: string
+  message: string
+}
+
 export interface GeneratedArticleSaveRequest {
   generationRecordId: string
   title?: string
@@ -140,6 +148,37 @@ export interface ContentArticleUpdateRequest {
   status: string
 }
 
+export interface ContentScoreCard {
+  articleId: string
+  brandConsistencyScore: number
+  keywordCoverageScore: number
+  structureScore: number
+  geoRelevanceScore: number
+  riskScore: number
+  overallScore: number
+  issues: string[]
+  suggestions: string[]
+  details: Record<string, any>
+}
+
+export interface ArticleOptimizeRequest {
+  suggestionIds?: string[]
+  optimizeAll?: boolean
+  provider?: string
+}
+
+export interface ArticleOptimizeResponse {
+  articleId: string
+  versionId: string
+  title: string
+  content: string
+  summary: string
+  beforeScore: ContentScoreCard
+  afterScore: ContentScoreCard
+  appliedSuggestions: string[]
+  details: Record<string, any>
+}
+
 function unwrap<T>(response: any): T {
   return response?.data?.data ?? response?.data ?? response
 }
@@ -159,9 +198,28 @@ export async function getContentGenerationTask(recordId: string): Promise<Conten
   return unwrap<ContentGenerationTaskResponse>(response)
 }
 
+export function getGenerationProgressSseUrl(recordId: string, token?: string | null): string {
+  const base = `/api/v1/content/generations/${recordId}/progress`
+  if (!token) return base
+  return `${base}?access_token=${encodeURIComponent(token)}`
+}
+
 export async function saveGeneratedArticle(data: GeneratedArticleSaveRequest): Promise<GeneratedArticleSaveResponse> {
   const response = await request.post('/content/articles/from-generation', data)
   return unwrap<GeneratedArticleSaveResponse>(response)
+}
+
+export async function getArticleScoreCard(articleId: string): Promise<ContentScoreCard> {
+  const response = await request.post(`/content/articles/${articleId}/score-card`)
+  return unwrap<ContentScoreCard>(response)
+}
+
+export async function optimizeArticle(
+  articleId: string,
+  data: ArticleOptimizeRequest
+): Promise<ArticleOptimizeResponse> {
+  const response = await request.post(`/content/articles/${articleId}/optimize`, data)
+  return unwrap<ArticleOptimizeResponse>(response)
 }
 
 export async function getArticleList(params?: Record<string, any>): Promise<any> {

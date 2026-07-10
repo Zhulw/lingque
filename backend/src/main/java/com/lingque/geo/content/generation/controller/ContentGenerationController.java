@@ -19,6 +19,9 @@ import com.lingque.geo.content.generation.dto.ArticleApprovalRequest;
 import com.lingque.geo.content.generation.dto.ArticleApprovalRecordResponse;
 import com.lingque.geo.content.generation.dto.ArticleVersionResponse;
 import com.lingque.geo.content.generation.dto.ArticlePublishRecordResponse;
+import com.lingque.geo.content.generation.dto.ContentScoreCardResponse;
+import com.lingque.geo.content.generation.dto.ArticleOptimizeRequest;
+import com.lingque.geo.content.generation.dto.ArticleOptimizeResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.lingque.geo.content.generation.service.ContentGenerationService;
 import com.lingque.geo.content.generation.template.ContentTemplateService;
@@ -74,6 +77,19 @@ public class ContentGenerationController {
             @RequestBody ArticleQualityScoreRequest request
     ) {
         return new ApiResponse<>(0, "success", contentGenerationService.qualityScore(id, request));
+    }
+
+    @PostMapping("/articles/{id}/score-card")
+    public ApiResponse<ContentScoreCardResponse> scoreCard(@PathVariable String id) {
+        return new ApiResponse<>(0, "success", contentGenerationService.scoreCard(id));
+    }
+
+    @PostMapping("/articles/{id}/optimize")
+    public ApiResponse<ArticleOptimizeResponse> optimizeArticle(
+            @PathVariable String id,
+            @Valid @RequestBody ArticleOptimizeRequest request
+    ) {
+        return new ApiResponse<>(0, "success", contentGenerationService.optimizeArticle(id, request));
     }
 
     @GetMapping("/articles/{id}/monitoring-trend")
