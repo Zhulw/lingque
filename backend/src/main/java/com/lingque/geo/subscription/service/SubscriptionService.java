@@ -1,22 +1,16 @@
 package com.lingque.geo.subscription.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
-import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.subscription.dto.*;
-import com.lingque.geo.subscription.entity.SubscriptionPlanEntity;
-import com.lingque.geo.subscription.entity.TenantSubscriptionEntity;
-import com.lingque.geo.subscription.entity.UsageQuotaEntity;
-import com.lingque.geo.subscription.mapper.SubscriptionPlanMapper;
-import com.lingque.geo.subscription.mapper.TenantSubscriptionMapper;
-import com.lingque.geo.subscription.mapper.UsageQuotaMapper;
+import com.lingque.geo.subscription.entity.*;
+import com.lingque.geo.subscription.enums.QuotaResourceType;
+import com.lingque.geo.subscription.mapper.*;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAdjusters;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -31,26 +25,21 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     private final UsageQuotaMapper usageQuotaMapper;
     private final TenantGuard tenantGuard;
     private final RechargeService rechargeService;
-
-    private static final List<String> RESOURCE_TYPES = Arrays.asList(
-        "AI_VISIBILITY_CHECK",
-        "ARTICLE_GENERATE",
-        "CRAWLER_TASK",
-        "EEAT_ASSESSMENT",
-        "CONTENT_OPTIMIZER",
-        "BRAND_KNOWLEDGE_ASSET",
-        "MEDIA_STORAGE",
-        "API_REQUEST"
-    );
+    private final QuotaDefinitionService quotaDefinitionService;
+    private final PlanQuotaMapper planQuotaMapper;
 
     public SubscriptionService(TenantSubscriptionMapper tenantSubscriptionMapper,
                                UsageQuotaMapper usageQuotaMapper,
                                TenantGuard tenantGuard,
-                               RechargeService rechargeService) {
+                               RechargeService rechargeService,
+                               QuotaDefinitionService quotaDefinitionService,
+                               PlanQuotaMapper planQuotaMapper) {
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.usageQuotaMapper = usageQuotaMapper;
         this.tenantGuard = tenantGuard;
         this.rechargeService = rechargeService;
+        this.quotaDefinitionService = quotaDefinitionService;
+        this.planQuotaMapper = planQuotaMapper;
     }
 
     public List<SubscriptionPlanResponse> getAllPlans() {
@@ -58,8 +47,9 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         wrapper.eq(SubscriptionPlanEntity::getDeleted, 0);
         wrapper.eq(SubscriptionPlanEntity::getStatus, "ACTIVE");
         wrapper.orderByAsc(SubscriptionPlanEntity::getPriority);
-        return baseMapper.selectList(wrapper).stream()
-            .map(SubscriptionPlanResponse::from)
+        List<SubscriptionPlanEntity> plans = baseMapper.selectList(wrapper);
+        return plans.stream()
+            .map(plan -> SubscriptionPlanResponse.from(plan, fetchPlanQuotas(plan.id)))
             .collect(Collectors.toList());
     }
 
@@ -69,7 +59,7 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         if (plan == null || plan.deleted != 0) {
             throw new BizException("套餐不存在");
         }
-        return SubscriptionPlanResponse.from(plan);
+        return SubscriptionPlanResponse.from(plan, fetchPlanQuotas(plan.id));
     }
 
     @Transactional
@@ -94,7 +84,11 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         plan.features = request.features();
         plan.deleted = 0;
         baseMapper.insert(plan);
-        return SubscriptionPlanResponse.from(plan);
+
+        Map<QuotaResourceType, Long> quotas = resolveQuotas(request.quotas(), plan);
+        quotaDefinitionService.savePlanQuotas(plan.id, quotas);
+
+        return SubscriptionPlanResponse.from(plan, fetchPlanQuotas(plan.id));
     }
 
     @Transactional
@@ -122,7 +116,11 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         if (request.priority() != null) plan.priority = request.priority();
         if (request.features() != null) plan.features = request.features();
         baseMapper.updateById(plan);
-        return SubscriptionPlanResponse.from(plan);
+
+        Map<QuotaResourceType, Long> quotas = resolveQuotas(request.quotas(), plan);
+        quotaDefinitionService.savePlanQuotas(plan.id, quotas);
+
+        return SubscriptionPlanResponse.from(plan, fetchPlanQuotas(plan.id));
     }
 
     @Transactional
@@ -138,14 +136,8 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
 
     public TenantSubscriptionResponse getTenantSubscription() {
         Long tenantId = tenantGuard.requireTenantId();
-        TenantSubscriptionEntity subscription = tenantSubscriptionMapper.selectOne(
-            new LambdaQueryWrapper<TenantSubscriptionEntity>()
-                .eq(TenantSubscriptionEntity::getTenantId, tenantId)
-                .eq(TenantSubscriptionEntity::getDeleted, 0)
-        );
-        if (subscription == null) {
-            subscription = createDefaultSubscription(tenantId);
-        }
+        TenantSubscriptionEntity subscription = getActiveSubscription(tenantId);
+        refreshSubscriptionStatus(subscription);
         SubscriptionPlanEntity plan = baseMapper.selectById(subscription.planId);
         String planName = plan != null ? plan.name : null;
         String planShortName = plan != null ? plan.shortName : null;
@@ -156,11 +148,8 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     public TenantSubscriptionResponse upgradeSubscription(Long targetPlanId) {
         Long tenantId = tenantGuard.requireTenantId();
 
-        TenantSubscriptionEntity currentSubscription = tenantSubscriptionMapper.selectOne(
-            new LambdaQueryWrapper<TenantSubscriptionEntity>()
-                .eq(TenantSubscriptionEntity::getTenantId, tenantId)
-                .eq(TenantSubscriptionEntity::getDeleted, 0)
-        );
+        TenantSubscriptionEntity currentSubscription = getActiveSubscription(tenantId);
+        refreshSubscriptionStatus(currentSubscription);
 
         SubscriptionPlanEntity targetPlan = baseMapper.selectById(targetPlanId);
         if (targetPlan == null || targetPlan.deleted != 0) {
@@ -171,7 +160,7 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
             throw new BizException("已是当前套餐，无需升级");
         }
 
-        // 计算当前套餐剩余价值并退回钱包，再扣除目标套餐费用
+        // 计算当前套餐剩余价值并退回钱包
         BigDecimal refundAmount = calculateRemainingValue(currentSubscription);
         BigDecimal upgradeAmount = targetPlan.price.subtract(refundAmount);
         if (upgradeAmount.compareTo(BigDecimal.ZERO) < 0) {
@@ -180,12 +169,17 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
 
         String orderNo = generateOrderNo();
 
+        // 先退款入账
         if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {
             rechargeService.refundWallet(tenantId, refundAmount, "RF" + orderNo,
                 "升级套餐退回剩余价值: " + refundAmount + "元");
         }
-        rechargeService.deductBalance(tenantId, targetPlan.price, orderNo,
-            "升级套餐: " + targetPlan.name);
+
+        // 再校验并扣除升级费用，确保余额充足，避免透支
+        if (upgradeAmount.compareTo(BigDecimal.ZERO) > 0) {
+            rechargeService.deductBalance(tenantId, upgradeAmount, orderNo,
+                "升级套餐: " + targetPlan.name);
+        }
 
         TenantSubscriptionEntity subscription;
         if (currentSubscription != null) {
@@ -211,7 +205,6 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         }
 
         initUsageQuotas(tenantId, targetPlan);
-        resetUsedQuotas(tenantId);
 
         return TenantSubscriptionResponse.from(subscription).withPlan(targetPlan.name, targetPlan.shortName);
     }
@@ -286,7 +279,7 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
             SubscriptionPlanEntity plan = baseMapper.selectById(request.planId());
             if (plan != null) {
                 subscription.totalAmount = plan.price;
-                updateUsageQuotasFromPlan(tenantId, plan);
+                initUsageQuotas(tenantId, plan);
             }
         }
         if (StringUtils.hasText(request.status())) subscription.status = request.status();
@@ -328,23 +321,22 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         if (tenantId == null) {
             return true;
         }
-        ensureUsageQuotasInitialized(tenantId);
-        UsageQuotaEntity quota = usageQuotaMapper.selectOne(
-            new LambdaQueryWrapper<UsageQuotaEntity>()
-                .eq(UsageQuotaEntity::getTenantId, tenantId)
-                .eq(UsageQuotaEntity::getResourceType, resourceType)
-                .eq(UsageQuotaEntity::getDeleted, 0)
-        );
-        if (quota == null) {
+        QuotaResourceType type = QuotaResourceType.fromCode(resourceType);
+        if (type == null) {
             return true;
         }
-        if (quota.quotaLimit != null && quota.quotaLimit > 0 && quota.used + amount > quota.quotaLimit) {
-            return false;
+        ensureUsageQuotasInitialized(tenantId);
+
+        // 非存储类资源受订阅有效期约束
+        if (type.isSubscriptionBounded()) {
+            TenantSubscriptionEntity subscription = getActiveSubscription(tenantId);
+            if (subscription != null && isExpired(subscription)) {
+                return false;
+            }
         }
-        quota.used = quota.used + amount;
-        quota.updatedAt = OffsetDateTime.now();
-        usageQuotaMapper.updateById(quota);
-        return true;
+
+        int affected = usageQuotaMapper.atomicConsume(tenantId, type.getCode(), amount);
+        return affected > 0;
     }
 
     private TenantSubscriptionEntity createDefaultSubscription(Long tenantId) {
@@ -387,18 +379,13 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
                 .eq(UsageQuotaEntity::getDeleted, 0)
         );
         if (existingCount == 0) {
-            // 没有有效额度记录时才初始化，避免重复创建或恢复已删除记录
             resetUsageQuotas(tenantId);
         }
     }
 
     @Transactional
     public void resetUsageQuotas(Long tenantId) {
-        TenantSubscriptionEntity subscription = tenantSubscriptionMapper.selectOne(
-            new LambdaQueryWrapper<TenantSubscriptionEntity>()
-                .eq(TenantSubscriptionEntity::getTenantId, tenantId)
-                .eq(TenantSubscriptionEntity::getDeleted, 0)
-        );
+        TenantSubscriptionEntity subscription = getActiveSubscription(tenantId);
         if (subscription != null) {
             SubscriptionPlanEntity plan = baseMapper.selectById(subscription.planId);
             if (plan != null) {
@@ -408,28 +395,21 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     }
 
     private void initUsageQuotas(Long tenantId, SubscriptionPlanEntity plan) {
-        Map<String, Long> quotaMap = Map.of(
-            "AI_VISIBILITY_CHECK", plan.aiVisibilityCheckQuota,
-            "ARTICLE_GENERATE", plan.articleGenerateQuota,
-            "CRAWLER_TASK", plan.crawlerTaskQuota,
-            "EEAT_ASSESSMENT", plan.eeatAssessmentQuota,
-            "CONTENT_OPTIMIZER", plan.contentOptimizerQuota,
-            "BRAND_KNOWLEDGE_ASSET", plan.brandKnowledgeAssetQuota,
-            "MEDIA_STORAGE", plan.mediaStorageQuotaMb,
-            "API_REQUEST", plan.apiRequestQuota
-        );
+        Map<QuotaResourceType, Long> quotaMap = quotaDefinitionService.getPlanQuotas(plan);
         OffsetDateTime now = OffsetDateTime.now();
-        OffsetDateTime nextReset = now.plusMonths(1).with(TemporalAdjusters.firstDayOfMonth());
-        for (String resourceType : RESOURCE_TYPES) {
+        OffsetDateTime nextReset = calculateNextResetAt(now);
+
+        for (QuotaResourceType resourceType : quotaDefinitionService.allResourceTypes()) {
+            Long limit = quotaMap.getOrDefault(resourceType, 0L);
             UsageQuotaEntity existing = usageQuotaMapper.selectOne(
                 new LambdaQueryWrapper<UsageQuotaEntity>()
                     .eq(UsageQuotaEntity::getTenantId, tenantId)
-                    .eq(UsageQuotaEntity::getResourceType, resourceType)
+                    .eq(UsageQuotaEntity::getResourceType, resourceType.getCode())
                     .eq(UsageQuotaEntity::getDeleted, 0)
             );
             if (existing != null) {
                 existing.used = 0L;
-                existing.quotaLimit = quotaMap.getOrDefault(resourceType, 0L);
+                existing.quotaLimit = limit;
                 existing.resetPeriod = "MONTHLY";
                 existing.lastResetAt = now;
                 existing.nextResetAt = nextReset;
@@ -438,9 +418,9 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
             } else {
                 UsageQuotaEntity quota = new UsageQuotaEntity();
                 quota.tenantId = tenantId;
-                quota.resourceType = resourceType;
+                quota.resourceType = resourceType.getCode();
                 quota.used = 0L;
-                quota.quotaLimit = quotaMap.getOrDefault(resourceType, 0L);
+                quota.quotaLimit = limit;
                 quota.resetPeriod = "MONTHLY";
                 quota.lastResetAt = now;
                 quota.nextResetAt = nextReset;
@@ -450,43 +430,61 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         }
     }
 
-    private void updateUsageQuotasFromPlan(Long tenantId, SubscriptionPlanEntity plan) {
-        Map<String, Long> quotaMap = Map.of(
-            "AI_VISIBILITY_CHECK", plan.aiVisibilityCheckQuota,
-            "ARTICLE_GENERATE", plan.articleGenerateQuota,
-            "CRAWLER_TASK", plan.crawlerTaskQuota,
-            "EEAT_ASSESSMENT", plan.eeatAssessmentQuota,
-            "CONTENT_OPTIMIZER", plan.contentOptimizerQuota,
-            "BRAND_KNOWLEDGE_ASSET", plan.brandKnowledgeAssetQuota,
-            "MEDIA_STORAGE", plan.mediaStorageQuotaMb,
-            "API_REQUEST", plan.apiRequestQuota
+    private List<PlanQuotaEntity> fetchPlanQuotas(Long planId) {
+        return planQuotaMapper.selectList(
+            new LambdaQueryWrapper<PlanQuotaEntity>()
+                .eq(PlanQuotaEntity::getPlanId, planId)
+                .eq(PlanQuotaEntity::getDeleted, 0)
         );
-        for (String resourceType : RESOURCE_TYPES) {
-            UsageQuotaEntity quota = usageQuotaMapper.selectOne(
-                new LambdaQueryWrapper<UsageQuotaEntity>()
-                    .eq(UsageQuotaEntity::getTenantId, tenantId)
-                    .eq(UsageQuotaEntity::getResourceType, resourceType)
-                    .eq(UsageQuotaEntity::getDeleted, 0)
-            );
-            if (quota != null) {
-                quota.quotaLimit = quotaMap.getOrDefault(resourceType, 0L);
-                quota.updatedAt = OffsetDateTime.now();
-                usageQuotaMapper.updateById(quota);
-            }
+    }
+
+    private Map<QuotaResourceType, Long> resolveQuotas(Map<String, Long> requestQuotas, SubscriptionPlanEntity plan) {
+        Map<QuotaResourceType, Long> quotas = quotaDefinitionService.normalizeQuotas(requestQuotas);
+        if (quotas.isEmpty()) {
+            // 兼容旧字段：未传入 quotas 时，使用请求中的独立字段
+            quotas.put(QuotaResourceType.AI_VISIBILITY_CHECK, plan.aiVisibilityCheckQuota);
+            quotas.put(QuotaResourceType.ARTICLE_GENERATE, plan.articleGenerateQuota);
+            quotas.put(QuotaResourceType.CRAWLER_TASK, plan.crawlerTaskQuota);
+            quotas.put(QuotaResourceType.EEAT_ASSESSMENT, plan.eeatAssessmentQuota);
+            quotas.put(QuotaResourceType.CONTENT_OPTIMIZER, plan.contentOptimizerQuota);
+            quotas.put(QuotaResourceType.BRAND_KNOWLEDGE_ASSET, plan.brandKnowledgeAssetQuota);
+            quotas.put(QuotaResourceType.MEDIA_STORAGE, plan.mediaStorageQuotaMb);
+            quotas.put(QuotaResourceType.API_REQUEST, plan.apiRequestQuota);
+        }
+        return quotas;
+    }
+
+    private TenantSubscriptionEntity getActiveSubscription(Long tenantId) {
+        TenantSubscriptionEntity subscription = tenantSubscriptionMapper.selectOne(
+            new LambdaQueryWrapper<TenantSubscriptionEntity>()
+                .eq(TenantSubscriptionEntity::getTenantId, tenantId)
+                .eq(TenantSubscriptionEntity::getDeleted, 0)
+        );
+        if (subscription == null) {
+            subscription = createDefaultSubscription(tenantId);
+        }
+        return subscription;
+    }
+
+    /**
+     * 刷新订阅状态：如果已过期且尚未标记，则更新为 EXPIRED。
+     */
+    private void refreshSubscriptionStatus(TenantSubscriptionEntity subscription) {
+        if (subscription == null) {
+            return;
+        }
+        if ("ACTIVE".equals(subscription.status) && isExpired(subscription)) {
+            subscription.status = "EXPIRED";
+            tenantSubscriptionMapper.updateById(subscription);
         }
     }
 
-    private void resetUsedQuotas(Long tenantId) {
-        List<UsageQuotaEntity> quotas = usageQuotaMapper.selectList(
-            new LambdaQueryWrapper<UsageQuotaEntity>()
-                .eq(UsageQuotaEntity::getTenantId, tenantId)
-                .eq(UsageQuotaEntity::getDeleted, 0)
-        );
-        for (UsageQuotaEntity quota : quotas) {
-            quota.used = 0L;
-            quota.updatedAt = OffsetDateTime.now();
-            usageQuotaMapper.updateById(quota);
-        }
+    private boolean isExpired(TenantSubscriptionEntity subscription) {
+        return subscription.endDate != null && OffsetDateTime.now().isAfter(subscription.endDate);
+    }
+
+    private OffsetDateTime calculateNextResetAt(OffsetDateTime from) {
+        return from.plusMonths(1).with(TemporalAdjusters.firstDayOfMonth()).withHour(0).withMinute(0).withSecond(0).withNano(0);
     }
 
     private Long parseRequiredLong(String id, String message) {

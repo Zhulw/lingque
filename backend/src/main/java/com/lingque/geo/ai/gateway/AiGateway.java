@@ -11,6 +11,7 @@ import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.ai.provider.AiProvider;
 import com.lingque.geo.ai.service.AiProviderConfigService;
 import com.lingque.geo.ai.usage.AiApiUsageService;
+import com.lingque.geo.subscription.enums.QuotaResourceType;
 import com.lingque.geo.subscription.service.SubscriptionService;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -57,17 +58,17 @@ public class AiGateway {
     /**
      * AI 场景到套餐额度资源类型的映射。
      */
-    private static final EnumMap<AiScenario, String> SCENARIO_QUOTA_MAP = new EnumMap<>(AiScenario.class);
+    private static final EnumMap<AiScenario, QuotaResourceType> SCENARIO_QUOTA_MAP = new EnumMap<>(AiScenario.class);
 
     static {
-        SCENARIO_QUOTA_MAP.put(AiScenario.VISIBILITY, "AI_VISIBILITY_CHECK");
-        SCENARIO_QUOTA_MAP.put(AiScenario.CONTENT_GENERATION, "ARTICLE_GENERATE");
-        SCENARIO_QUOTA_MAP.put(AiScenario.KEYWORD_EXPAND, "API_REQUEST");
-        SCENARIO_QUOTA_MAP.put(AiScenario.EEAT, "EEAT_ASSESSMENT");
-        SCENARIO_QUOTA_MAP.put(AiScenario.RECHECK, "API_REQUEST");
-        SCENARIO_QUOTA_MAP.put(AiScenario.ASSISTANT, "API_REQUEST");
-        SCENARIO_QUOTA_MAP.put(AiScenario.CRAWLER, "CRAWLER_TASK");
-        SCENARIO_QUOTA_MAP.put(AiScenario.OPTIMIZER, "CONTENT_OPTIMIZER");
+        SCENARIO_QUOTA_MAP.put(AiScenario.VISIBILITY, QuotaResourceType.AI_VISIBILITY_CHECK);
+        SCENARIO_QUOTA_MAP.put(AiScenario.CONTENT_GENERATION, QuotaResourceType.ARTICLE_GENERATE);
+        SCENARIO_QUOTA_MAP.put(AiScenario.KEYWORD_EXPAND, QuotaResourceType.API_REQUEST);
+        SCENARIO_QUOTA_MAP.put(AiScenario.EEAT, QuotaResourceType.EEAT_ASSESSMENT);
+        SCENARIO_QUOTA_MAP.put(AiScenario.RECHECK, QuotaResourceType.API_REQUEST);
+        SCENARIO_QUOTA_MAP.put(AiScenario.ASSISTANT, QuotaResourceType.API_REQUEST);
+        SCENARIO_QUOTA_MAP.put(AiScenario.CRAWLER, QuotaResourceType.CRAWLER_TASK);
+        SCENARIO_QUOTA_MAP.put(AiScenario.OPTIMIZER, QuotaResourceType.CONTENT_OPTIMIZER);
     }
 
     public AiGateway(AiProviderConfigService configService,
@@ -275,11 +276,11 @@ public class AiGateway {
         if (tenantId == null || subscriptionService == null) {
             return true;
         }
-        String resourceType = SCENARIO_QUOTA_MAP.get(scenario);
+        QuotaResourceType resourceType = SCENARIO_QUOTA_MAP.get(scenario);
         if (resourceType == null) {
             return true;
         }
-        return subscriptionService.checkAndConsumeQuota(tenantId, resourceType, 1L);
+        return subscriptionService.checkAndConsumeQuota(tenantId, resourceType.getCode(), 1L);
     }
 
     private String buildFailureMessage(List<Throwable> failures, List<AiProviderConfig> candidates) {

@@ -266,20 +266,19 @@ public class RechargeService {
 
     @Transactional
     public void deductBalance(Long tenantId, BigDecimal amount, String orderNo, String description) {
-        TenantWalletEntity wallet = ensureWalletExists(tenantId);
+        if (tenantId == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("扣款参数无效");
+        }
+        ensureWalletExists(tenantId);
 
-        if (wallet.balance.compareTo(amount) < 0) {
+        int affected = walletMapper.atomicDeduct(tenantId, amount);
+        if (affected == 0) {
             throw new BizException("余额不足");
         }
 
-        BigDecimal balanceBefore = wallet.balance;
-        wallet.balance = wallet.balance.subtract(amount);
-        wallet.totalExpense = wallet.totalExpense.add(amount);
-        wallet.updatedAt = OffsetDateTime.now();
-        walletMapper.updateById(wallet);
-
+        TenantWalletEntity wallet = ensureWalletExists(tenantId);
         recordTransaction(tenantId, "SUBSCRIPTION_PURCHASE", amount.negate(),
-            balanceBefore, wallet.balance, orderNo, description);
+            wallet.balance.add(amount), wallet.balance, orderNo, description);
     }
 
     private void completeRechargeOrder(RechargeOrderEntity order, String thirdTradeNo) {
@@ -287,24 +286,40 @@ public class RechargeService {
             return;
         }
 
+        OffsetDateTime payTime = OffsetDateTime.now();
+        int affected = orderMapper.atomicMarkSuccess(order.orderNo, payTime, thirdTradeNo);
+        if (affected == 0) {
+            // 订单已被其他线程/回调处理为成功，直接返回
+            return;
+        }
+
+        // 重新加载订单最新状态用于后续记录
         order.status = STATUS_SUCCESS;
-        order.payTime = OffsetDateTime.now();
+        order.payTime = payTime;
         order.thirdTradeNo = thirdTradeNo;
-        orderMapper.updateById(order);
 
         creditWallet(order.tenantId, order.amount, order.orderNo);
     }
 
+    @Transactional
     public void creditWallet(Long tenantId, BigDecimal amount, String orderNo) {
+        if (tenantId == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("入账参数无效");
+        }
+        ensureWalletExists(tenantId);
+
+        // 幂等：同一订单号只入账一次
+        if (transactionExists(orderNo, "RECHARGE")) {
+            return;
+        }
+
+        int affected = walletMapper.atomicCredit(tenantId, amount);
+        if (affected == 0) {
+            throw new BizException("充值入账失败");
+        }
+
         TenantWalletEntity wallet = ensureWalletExists(tenantId);
-
-        BigDecimal balanceBefore = wallet.balance;
-        wallet.balance = wallet.balance.add(amount);
-        wallet.totalIncome = wallet.totalIncome.add(amount);
-        wallet.updatedAt = OffsetDateTime.now();
-        walletMapper.updateById(wallet);
-
-        recordTransaction(tenantId, "RECHARGE", amount, balanceBefore, wallet.balance, orderNo, "充值入账");
+        recordTransaction(tenantId, "RECHARGE", amount, wallet.balance.subtract(amount), wallet.balance, orderNo, "充值入账");
     }
 
     /**
@@ -312,14 +327,23 @@ public class RechargeService {
      */
     @Transactional
     public void refundWallet(Long tenantId, BigDecimal amount, String orderNo, String description) {
+        if (tenantId == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("退款参数无效");
+        }
+        ensureWalletExists(tenantId);
+
+        // 幂等：同一订单号只退款一次
+        if (transactionExists(orderNo, "REFUND")) {
+            return;
+        }
+
+        int affected = walletMapper.atomicRefund(tenantId, amount);
+        if (affected == 0) {
+            throw new BizException("退款入账失败");
+        }
+
         TenantWalletEntity wallet = ensureWalletExists(tenantId);
-
-        BigDecimal balanceBefore = wallet.balance;
-        wallet.balance = wallet.balance.add(amount);
-        wallet.updatedAt = OffsetDateTime.now();
-        walletMapper.updateById(wallet);
-
-        recordTransaction(tenantId, "REFUND", amount, balanceBefore, wallet.balance, orderNo, description);
+        recordTransaction(tenantId, "REFUND", amount, wallet.balance.subtract(amount), wallet.balance, orderNo, description);
     }
 
     private TenantWalletEntity ensureWalletExists(Long tenantId) {
@@ -340,6 +364,18 @@ public class RechargeService {
         }
 
         return wallet;
+    }
+
+    private boolean transactionExists(String orderNo, String type) {
+        if (!StringUtils.hasText(orderNo)) {
+            return false;
+        }
+        Long count = transactionMapper.selectCount(
+            new LambdaQueryWrapper<TransactionRecordEntity>()
+                .eq(TransactionRecordEntity::getRelatedOrderNo, orderNo)
+                .eq(TransactionRecordEntity::getType, type)
+        );
+        return count != null && count > 0;
     }
 
     private void recordTransaction(Long tenantId, String type, BigDecimal amount,

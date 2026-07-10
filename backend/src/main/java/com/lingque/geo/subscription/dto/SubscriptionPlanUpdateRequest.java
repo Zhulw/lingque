@@ -1,6 +1,7 @@
 package com.lingque.geo.subscription.dto;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 public record SubscriptionPlanUpdateRequest(
     String name,
@@ -19,6 +20,7 @@ public record SubscriptionPlanUpdateRequest(
     Integer maxUsers,
     Long apiRequestQuota,
     Integer priority,
-    String features
+    String features,
+    Map<String, Long> quotas
 ) {
 }

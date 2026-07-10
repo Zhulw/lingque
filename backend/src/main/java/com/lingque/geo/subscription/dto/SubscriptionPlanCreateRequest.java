@@ -3,6 +3,7 @@ package com.lingque.geo.subscription.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.util.Map;
 
 public record SubscriptionPlanCreateRequest(
     @NotBlank(message = "套餐名称不能为空")
@@ -24,6 +25,7 @@ public record SubscriptionPlanCreateRequest(
     Integer maxUsers,
     Long apiRequestQuota,
     Integer priority,
-    String features
+    String features,
+    Map<String, Long> quotas
 ) {
 }
