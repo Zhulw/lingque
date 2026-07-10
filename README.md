@@ -1,0 +1,210 @@
+# 灵雀 GEO — AI 驱动的 GEO 增长平台
+
+灵雀 GEO 是一款面向企业的 **Generative Engine Optimization（生成式引擎优化）** SaaS 平台，帮助企业品牌在 AI 搜索引擎（如 ChatGPT、Perplexity、Google AI Overview）中获得更高的可见度与推荐排名。
+
+## 核心能力
+
+| 模块 | 说明 |
+|------|------|
+| **AI 可见度监测** | 定时检测品牌在各大 AI 引擎中的引用、推荐和排名表现 |
+| **AI 收录抓取** | 主动抓取 AI 引擎收录内容，分析品牌内容被 AI 引用的情况 |
+| **E-E-A-T 评分** | 基于 Google E-E-A-T 框架评估内容质量，给出改进建议 |
+| **自动优化引擎** | AI 驱动的 SEO/GEO 优化建议，一键应用到内容 |
+| **内容工坊** | AI 辅助生成符合 GEO 规范的高质量文章 |
+| **品牌知识库** | 管理品牌核心知识资产，确保 AI 引擎准确引用 |
+| **品牌知识站** | 一键生成面向 AI 引擎优化的品牌知识网站 |
+| **发布闭环** | 内容创建 → 优化 → 发布 → 监测的完整工作流 |
+| **套餐与额度** | SaaS 套餐订阅、钱包充值、原子化额度管控 |
+| **AI 助手** | 集成 DeepSeek / Kimi / 通义千问等多家大模型的智能助手 |
+
+## 技术栈
+
+### 后端
+
+- **Java 21** + **Spring Boot 3.3**
+- **MyBatis Plus 3.5** — ORM 与数据访问
+- **PostgreSQL 16** — 关系型数据库
+- **Flyway** — 数据库版本迁移
+- **Spring Security + JWT (HS384)** — 认证与授权
+- **DeepSeek / Kimi / 通义千问 / 豆包 / 文心 / 混元** — 多厂商 LLM 网关
+- **支付宝 / 微信支付 SDK** — 在线支付集成
+- **Apache POI / PDFBox** — 文档导出
+- **Spring Actuator + Prometheus** — 可观测性
+
+### 前端
+
+- **Vue 3.5** + **TypeScript**
+- **Vite 8** — 构建工具
+- **Pinia** — 状态管理
+- **Vue Router 5** — 路由
+- **Axios** — HTTP 客户端
+- **Element Plus** — UI 组件库
+
+## 项目结构
+
+```
+lingque/
+├── backend/                    # Spring Boot 后端
+│   ├── src/main/java/com/lingque/geo/
+│   │   ├── ai/                 # AI 多厂商网关（DeepSeek/Kimi/Qwen...）
+│   │   ├── article/            # 文章管理
+│   │   ├── assistant/          # AI 助手
+│   │   ├── auth/               # JWT 认证 & 安全配置
+│   │   ├── automation/         # 自动化任务
+│   │   ├── brand/              # 品牌知识库
+│   │   ├── common/             # 通用（API 响应、异常、分页）
+│   │   ├── content/generation/ # AI 内容生成
+│   │   ├── crawler/            # AI 收录抓取
+│   │   ├── dashboard/          # 驾驶舱统计
+│   │   ├── eeat/               # E-E-A-T 评分
+│   │   ├── file/               # 文件上传/下载
+│   │   ├── keyword/            # 关键词管理
+│   │   ├── knowledge/          # 知识资产
+│   │   ├── log/                # 操作日志
+│   │   ├── media/              # 媒体资源
+│   │   ├── monitoring/         # AI 可见度监测
+│   │   ├── notification/       # 通知中心
+│   │   ├── optimizer/          # 自动优化引擎
+│   │   ├── publishing/         # 文章发布
+│   │   ├── recheck/            # 回测诊断
+│   │   ├── search/             # 全局搜索
+│   │   ├── site/               # 品牌知识站
+│   │   ├── subscription/       # 套餐订阅 & 额度 & 充值
+│   │   ├── supplier/           # 第三方供应商对接
+│   │   ├── tenant/             # 多租户管理
+│   │   ├── user/               # 用户管理
+│   │   └── visibility/         # 可见度分析
+│   └── src/main/resources/
+│       ├── db/migration/       # Flyway 迁移脚本
+│       └── application.yml     # 应用配置
+├── frontend/                   # Vue 3 前端
+│   ├── src/
+│   │   ├── api/                # API 请求层
+│   │   ├── components/         # 公共组件
+│   │   ├── layouts/            # 布局组件
+│   │   ├── router/             # 路由配置
+│   │   ├── stores/             # Pinia 状态管理
+│   │   └── views/              # 页面视图
+│   └── vite.config.ts
+├── docker-compose.yml          # 生产环境编排
+├── docker-compose.local.yml    # 本地开发编排
+└── .env.example                # 环境变量模板
+```
+
+## 快速开始
+
+### 前置要求
+
+- **JDK 21+**
+- **Maven 3.9+**
+- **Node.js 20+** & npm
+- **PostgreSQL 16**（本地或远程）
+- **Docker & Docker Compose**（可选，容器化部署时使用）
+
+### 方式一：Docker Compose（推荐）
+
+```bash
+# 1. 复制环境变量并修改
+cp .env.example .env
+# 编辑 .env，填入 DEEPSEEK_API_KEY 等必要配置
+
+# 2. 启动本地开发环境（含 PostgreSQL）
+docker compose -f docker-compose.local.yml up -d
+
+# 3. 启动前端
+cd frontend
+npm install
+npm run dev
+```
+
+前端访问 `http://localhost:3000`，后端 API 在 `http://localhost:4000/api/v1`。
+
+### 方式二：本地手动启动
+
+#### 1. 启动 PostgreSQL
+
+```bash
+# 使用 Docker 快速启动
+docker run -d --name lingque-postgres \
+  -e POSTGRES_USER=lingque \
+  -e POSTGRES_PASSWORD=lingque_dev \
+  -e POSTGRES_DB=lingque_geo \
+  -p 5432:5432 \
+  postgres:16
+```
+
+#### 2. 启动后端
+
+```bash
+cd backend
+
+mvn spring-boot:run \
+  "-Dspring-boot.run.jvmArguments=\
+  -DLINGQUE_JWT_SECRET=your-jwt-secret-at-least-48-bytes-for-hs384 \
+  -DPOSTGRES_HOST=localhost \
+  -DPOSTGRES_PORT=5432 \
+  -DPOSTGRES_USER=lingque \
+  -DPOSTGRES_PASSWORD=lingque_dev \
+  -DPOSTGRES_DB=lingque_geo \
+  -DDEEPSEEK_API_KEY=your-deepseek-api-key \
+  -DLINGQUE_UPLOAD_DIR=./uploads \
+  -DLINGQUE_PAYMENT_SIMULATE_ENABLED=true"
+```
+
+后端启动在 `http://localhost:4000`，Flyway 会自动执行数据库迁移。
+
+#### 3. 启动前端
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+前端访问 `http://localhost:3000`，开发服务器自动代理 `/api` 请求到后端。
+
+## 环境变量
+
+复制 `.env.example` 为 `.env`，按需配置：
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `POSTGRES_HOST` | 数据库地址 | `127.0.0.1` |
+| `POSTGRES_PORT` | 数据库端口 | `5432` |
+| `POSTGRES_DB` | 数据库名 | `lingque_geo` |
+| `POSTGRES_USER` | 数据库用户 | `lingque` |
+| `POSTGRES_PASSWORD` | 数据库密码 | — |
+| `LINGQUE_JWT_SECRET` | JWT 签名密钥（HS384，≥48字节） | — |
+| `DEEPSEEK_API_KEY` | DeepSeek API Key | — |
+| `LINGQUE_UPLOAD_DIR` | 文件上传目录 | `/opt/lingque/uploads` |
+| `LINGQUE_PAYMENT_SIMULATE_ENABLED` | 模拟支付开关 | `false` |
+
+多厂商 AI 配置（Kimi / 通义千问 / 豆包 / 文心 / 混元）详见 `.env.example`。
+
+## API 文档
+
+启动后端后访问 Swagger UI：
+
+```
+http://localhost:4000/api/v1/swagger-ui.html
+```
+
+## 生产部署
+
+```bash
+# 构建并启动所有服务
+docker compose up -d --build
+
+# 查看日志
+docker compose logs -f backend
+```
+
+生产环境**必须**：
+- 配置真实的 `LINGQUE_JWT_SECRET`（≥48 字节随机字符串）
+- 关闭模拟支付 `LINGQUE_PAYMENT_SIMULATE_ENABLED=false`
+- 配置支付宝或微信支付真实密钥
+- 使用外部托管的 PostgreSQL（RDS / Cloud SQL）
+
+## 许可证
+
+私有项目，版权所有。
