@@ -478,3 +478,41 @@ export async function expandKeywords(data: KeywordExpandRequest): Promise<Keywor
   const response = await request.post('/knowledge/keyword-questions/expand', data)
   return unwrap<KeywordExpandCandidate[]>(response)
 }
+
+// ─── 网页采集 ────────────────────────────────────────
+
+export interface WebCrawlExtractResult {
+  url: string
+  pageTitle: string
+  items: {
+    category: string
+    title: string
+    content: string
+    confidenceScore: number
+  }[]
+}
+
+export interface WebCrawlImportItem {
+  category: string
+  title: string
+  content: string
+  sourceName: string
+  confidenceScore: number
+}
+
+export async function extractKnowledgeFromUrls(data: {
+  urls: string[]
+  brandProfileId?: string
+}): Promise<WebCrawlExtractResult[]> {
+  const response = await request.post<ApiResponse<WebCrawlExtractResult[]>>('/knowledge/web-crawl/extract', data)
+  return response.data.data
+}
+
+export async function importCrawledKnowledge(data: {
+  brandProfileId?: string
+  items: WebCrawlImportItem[]
+}): Promise<{ importedCount: number }> {
+  const response = await request.post<ApiResponse<{ importedCount: number }>>('/knowledge/web-crawl/import', data)
+  return response.data.data
+}
+

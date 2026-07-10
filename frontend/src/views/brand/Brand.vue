@@ -30,11 +30,18 @@
       @update:model-value="updateFilters"
       @search="loadItems"
       @refresh="loadAll"
+      @crawl="showCrawlDialog = true"
       @toggle-relations="toggleItemRelations"
       @open-relation="openRelationFile"
       @remove-relation="removeItemRelation"
       @edit="openEditDialog"
       @delete="handleDelete"
+    />
+
+    <WebCrawlDialog
+      v-model:visible="showCrawlDialog"
+      :brand-profile-id="currentProfile?.id"
+      @imported="loadAll"
     />
 
     <BrandProfileDialog
@@ -72,6 +79,7 @@ import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
 import BrandOverviewGrid from './components/BrandOverviewGrid.vue'
 import BrandProfileCard from './components/BrandProfileCard.vue'
 import BrandProfileDialog from './components/BrandProfileDialog.vue'
+import WebCrawlDialog from './components/WebCrawlDialog.vue'
 import { useBrandPage } from './composables/useBrandPage'
 
 const {
@@ -94,6 +102,7 @@ const {
   profileLogoPreviewUrl,
   profileInitialForm,
   profileResetKey,
+  showCrawlDialog,
   filters,
   profileAvatar,
   categoryCards,

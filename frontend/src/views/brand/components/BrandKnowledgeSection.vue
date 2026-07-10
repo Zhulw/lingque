@@ -5,7 +5,10 @@
         <h2>品牌事实库</h2>
         <p>用于约束 AI 输出的事实信息。建议优先完善企业、产品、优势、FAQ 四类内容。</p>
       </div>
-      <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button class="ghost-btn" type="button" @click="$emit('crawl')">网页采集</button>
+        <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
+      </div>
     </div>
 
     <div class="filters">
@@ -113,6 +116,7 @@ const emit = defineEmits<{
   (event: 'update:modelValue', value: BrandKnowledgeFilters): void
   (event: 'search'): void
   (event: 'refresh'): void
+  (event: 'crawl'): void
   (event: 'toggle-relations', item: BrandKnowledgeItem): void
   (event: 'open-relation', relation: BrandKnowledgeAssetRelation): void
   (event: 'remove-relation', itemId: string, relationId: string): void

@@ -11,7 +11,7 @@
 | **E-E-A-T 评分** | 基于 Google E-E-A-T 框架评估内容质量，给出改进建议 |
 | **自动优化引擎** | AI 驱动的 SEO/GEO 优化建议，一键应用到内容 |
 | **内容工坊** | AI 辅助生成符合 GEO 规范的高质量文章 |
-| **品牌知识库** | 管理品牌核心知识资产，确保 AI 引擎准确引用 |
+| **品牌知识库** | 管理品牌核心知识资产，支持**网页智能采集**（AI 自动提取结构化知识） |
 | **品牌知识站** | 一键生成面向 AI 引擎优化的品牌知识网站 |
 | **发布闭环** | 内容创建 → 优化 → 发布 → 监测的完整工作流 |
 | **套餐与额度** | SaaS 套餐订阅、钱包充值、原子化额度管控 |
@@ -27,6 +27,7 @@
 - **Flyway** — 数据库版本迁移
 - **Spring Security + JWT (HS384)** — 认证与授权
 - **DeepSeek / Kimi / 通义千问 / 豆包 / 文心 / 混元** — 多厂商 LLM 网关
+- **Jsoup** — 网页内容抓取与 HTML 清洗
 - **支付宝 / 微信支付 SDK** — 在线支付集成
 - **Apache POI / PDFBox** — 文档导出
 - **Spring Actuator + Prometheus** — 可观测性
@@ -59,7 +60,12 @@ lingque/
 │   │   ├── eeat/               # E-E-A-T 评分
 │   │   ├── file/               # 文件上传/下载
 │   │   ├── keyword/            # 关键词管理
-│   │   ├── knowledge/          # 知识资产
+│   │   ├── knowledge/          # 知识资产 & 网页采集
+│   │   ├── competitor/         # 竞品情报
+│   │   ├── alert/              # AI 预警
+│   │   ├── health/             # 内容健康评分
+│   │   ├── crossborder/        # 跨境 GEO
+│   │   ├── schema/             # Schema 工具
 │   │   ├── log/                # 操作日志
 │   │   ├── media/              # 媒体资源
 │   │   ├── monitoring/         # AI 可见度监测
@@ -208,3 +214,43 @@ docker compose logs -f backend
 ## 许可证
 
 私有项目，版权所有。
+
+## 更新日志
+
+### 2026-07-10
+
+#### 新增：品牌知识库 — 网页智能采集
+
+对标 Jasper / Copy.ai 等主流平台，为品牌知识库新增网页爬虫采集功能，用户输入 URL 即可通过 AI 自动提取结构化知识项。
+
+**功能流程：**
+1. 用户在品牌知识库页面点击「网页采集」按钮
+2. 输入一个或多个 URL（最多 10 个），如官网、产品页、关于我们、FAQ 页面
+3. 后端使用 Java HttpClient 抓取网页内容，Jsoup 清洗 HTML 提取纯文本
+4. 通过 LLM（AiGateway）从网页内容中提取结构化知识项，支持 6 大分类：
+   - `company` — 企业介绍（公司名称、历史、规模、使命等）
+   - `product` — 产品/服务信息
+   - `advantage` — 核心优势/差异化卖点
+   - `case` — 客户案例/成功故事
+   - `faq` — 常见问题与解答
+   - `term` — 行业术语/专有名词解释
+5. 前端展示提取结果预览，用户可勾选/取消/编辑每项
+6. 确认后批量导入品牌知识库，自动更新知识完整度指标
+
+**技术实现：**
+
+| 层次 | 文件 | 说明 |
+|------|------|------|
+| 后端 API | `WebCrawlController.java` | `POST /knowledge/web-crawl/extract`（预览）<br>`POST /knowledge/web-crawl/import`（导入） |
+| 后端服务 | `WebCrawlService.java` | HttpClient 抓取 + Jsoup 清洗 + AiGateway LLM 提取 + 批量入库 |
+| 后端 DTO | `WebCrawlRequest.java` / `WebCrawlResult.java` | 请求/响应数据传输对象 |
+| AI 场景 | `AiScenario.WEB_CRAWL` | 新增 AI 调用场景，复用统一网关限流与成本核算 |
+| 前端 API | `knowledge.ts` | `extractKnowledgeFromUrls` / `importCrawledKnowledge` |
+| 前端组件 | `WebCrawlDialog.vue` | 三步式采集对话框（输入 URL → 预览勾选 → 导入完成） |
+| 前端集成 | `BrandKnowledgeSection.vue` / `Brand.vue` | 新增采集按钮与对话框集成 |
+
+#### 修复：驾驶舱指标数据显示异常
+
+- **问题**：「AI 可见度总分」显示为 `5510%`（实际应为 `55.1%`），品牌提及次数显示不正确
+- **原因**：后端返回的 `recommendRate` 已是百分比值，前端又乘以 100 导致二次换算
+- **修复**：后端 `DashboardService` 新增 `totalMentions` 字段返回；前端 `dashboard.ts` 去掉多余的 `* 100`，改用 `totalMentions` 映射品牌提及次数

@@ -69,6 +69,7 @@ public class AiGateway {
         SCENARIO_QUOTA_MAP.put(AiScenario.ASSISTANT, QuotaResourceType.API_REQUEST);
         SCENARIO_QUOTA_MAP.put(AiScenario.CRAWLER, QuotaResourceType.CRAWLER_TASK);
         SCENARIO_QUOTA_MAP.put(AiScenario.OPTIMIZER, QuotaResourceType.CONTENT_OPTIMIZER);
+        SCENARIO_QUOTA_MAP.put(AiScenario.WEB_CRAWL, QuotaResourceType.API_REQUEST);
     }
 
     public AiGateway(AiProviderConfigService configService,

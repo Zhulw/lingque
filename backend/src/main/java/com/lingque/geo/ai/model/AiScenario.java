@@ -13,5 +13,6 @@ public enum AiScenario {
     RECHECK,
     ASSISTANT,
     CRAWLER,
-    OPTIMIZER
+    OPTIMIZER,
+    WEB_CRAWL
 }

@@ -54,6 +54,8 @@ export function useBrandPage() {
   const profileInitialForm = ref<BrandProfileForm>({ ...defaultProfileForm })
   const profileResetKey = ref(0)
 
+  const showCrawlDialog = ref(false)
+
   const filters = reactive<BrandKnowledgeFilters>({
     keyword: '',
     category: '',
@@ -387,6 +389,7 @@ export function useBrandPage() {
     profileLogoPreviewUrl,
     profileInitialForm,
     profileResetKey,
+    showCrawlDialog,
     filters,
     profileAvatar,
     categoryCards,
