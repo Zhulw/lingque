@@ -96,6 +96,11 @@ public class DeepSeekAssistantService {
             14. 品牌知识站：对外展示的品牌站点管理。
             15. 成员权限：租户成员与角色管理（仅 TENANT_ADMIN）。
             16. 套餐与额度：查看套餐与额度使用情况（仅 TENANT_ADMIN）。
+            17. 竞品情报：监控竞品在 AI 搜索中的表现，对标可见度分数，发现内容差距并制定赶超策略。
+            18. AI 预警：设置预警规则，当品牌在 AI 搜索中的表现发生异常（可见度下降、提及率波动等）时及时收到通知。
+            19. 内容健康评分：批量审计内容的 AI 搜索友好度，从结构化、权威性、实体清晰度、问答匹配、时效性五个维度评分。
+            20. Schema 工具：生成 JSON-LD 结构化数据标记，帮助 AI 引擎更好地理解内容语义。
+            21. 跨境 GEO：多语言多市场的 AI 可见度检测，覆盖海外 AI 搜索引擎的表现数据。
 
             """ + contextSnapshot + """
 
@@ -152,6 +157,41 @@ public class DeepSeekAssistantService {
                 "关键词与问题模块怎么用？",
                 "怎么挖掘新的 GEO 关键词？",
                 "如何查看关键词热度？"
+            );
+        }
+        if (lower.contains("竞品") || lower.contains("对标") || lower.contains("竞争对手")) {
+            return List.of(
+                "怎么添加竞品进行监控？",
+                "如何分析竞品的内容差距？",
+                "竞品对标雷达图怎么看？"
+            );
+        }
+        if (lower.contains("预警") || lower.contains("告警") || lower.contains("异常") || lower.contains("下降")) {
+            return List.of(
+                "怎么创建预警规则？",
+                "当前有哪些活跃预警？",
+                "预警触发后怎么处理？"
+            );
+        }
+        if (lower.contains("健康") || lower.contains("评分") || lower.contains("审计")) {
+            return List.of(
+                "内容健康评分的五个维度是什么？",
+                "怎么批量审计已有文章？",
+                "健康分低于60分怎么优化？"
+            );
+        }
+        if (lower.contains("schema") || lower.contains("结构化") || lower.contains("标记")) {
+            return List.of(
+                "Schema 工具怎么生成结构化数据？",
+                "结构化标记对 AI 可见度有什么用？",
+                "支持哪些 Schema 类型？"
+            );
+        }
+        if (lower.contains("跨境") || lower.contains("海外") || lower.contains("多语言") || lower.contains("出海")) {
+            return List.of(
+                "怎么发起跨境 AI 可见度检测？",
+                "目前支持哪些海外市场？",
+                "跨境检测结果怎么解读？"
             );
         }
         return List.of(

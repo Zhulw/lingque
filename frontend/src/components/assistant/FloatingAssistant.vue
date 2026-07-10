@@ -52,6 +52,18 @@
             </button>
           </div>
 
+          <div v-if="quickCommands.length > 0" class="assistant-quick-commands">
+            <button
+              v-for="cmd in quickCommands"
+              :key="cmd.label"
+              type="button"
+              class="quick-cmd"
+              @click="send(cmd.text)"
+            >
+              {{ cmd.label }}
+            </button>
+          </div>
+
           <div
             v-for="msg in messages"
             :key="msg.id"
@@ -111,7 +123,8 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { sendAssistantMessage } from '@/api/assistant'
 
 interface Message {
@@ -123,18 +136,81 @@ interface Message {
 const STORAGE_KEY = 'lingque_assistant_open'
 const SESSION_KEY = 'lingque_assistant_session'
 
+const route = useRoute()
 const isOpen = ref(false)
 const input = ref('')
 const loading = ref(false)
 const messages = ref<Message[]>([])
 const bodyRef = ref<HTMLElement | null>(null)
 const sessionId = ref('')
-const suggestions = ref<string[]>([
-  '我还有哪些额度？',
-  '帮我看看最近的可见度数据',
-  '内容工坊怎么创建文章？',
-  '如何提升品牌 AI 可见度？'
-])
+const aiSuggestions = ref<string[]>([])
+
+// Page-context-aware suggestions
+const pageSuggestions = computed(() => {
+  const path = route.path
+  if (path.includes('/dashboard')) {
+    return ['帮我分析当前运营数据', '最近的可见度趋势怎么样？', '有哪些待处理的预警？']
+  }
+  if (path.includes('/competitor')) {
+    return ['怎么添加竞品进行监控？', '如何分析竞品的内容差距？', '竞品对标雷达图怎么看？']
+  }
+  if (path.includes('/alert')) {
+    return ['怎么创建预警规则？', '当前有哪些活跃预警？', '预警触发后怎么处理？']
+  }
+  if (path.includes('/content-health')) {
+    return ['内容健康评分的五个维度是什么？', '怎么批量审计已有文章？', '健康分低于 60 分怎么优化？']
+  }
+  if (path.includes('/cross-border')) {
+    return ['怎么发起跨境 AI 可见度检测？', '目前支持哪些海外市场？', '跨境检测结果怎么解读？']
+  }
+  if (path.includes('/schema')) {
+    return ['Schema 工具怎么生成结构化数据？', '结构化标记对 AI 可见度有什么用？', '支持哪些 Schema 类型？']
+  }
+  if (path.includes('/monitoring')) {
+    return ['帮我看看最近的可见度数据', '哪个平台表现最好？', '如何提升品牌推荐率？']
+  }
+  if (path.includes('/articles') || path.includes('/keywords')) {
+    return ['内容工坊怎么创建文章？', '怎么挖掘新的 GEO 关键词？', '如何优化已有文章？']
+  }
+  if (path.includes('/brand')) {
+    return ['品牌知识库怎么添加知识资产？', '知识库对 AI 可见度有什么用？', '如何组织品牌知识结构？']
+  }
+  return ['我还有哪些额度？', '帮我看看最近的可见度数据', '内容工坊怎么创建文章？', '如何提升品牌 AI 可见度？']
+})
+
+// Use AI suggestions when available, otherwise use page-context suggestions
+const suggestions = computed(() => {
+  if (aiSuggestions.value.length > 0) return aiSuggestions.value
+  return pageSuggestions.value
+})
+
+// Quick commands based on current page
+const quickCommands = computed(() => {
+  const path = route.path
+  const commands: { label: string; text: string }[] = []
+  if (path.includes('/dashboard')) {
+    commands.push({ label: '📊 运营概览', text: '帮我分析当前驾驶舱的运营数据' })
+  }
+  if (path.includes('/competitor')) {
+    commands.push({ label: '⚔ 竞品分析', text: '帮我分析当前竞品的表现和差距' })
+  }
+  if (path.includes('/alert')) {
+    commands.push({ label: '⚠ 预警分析', text: '帮我分析当前的预警事件和建议' })
+  }
+  if (path.includes('/content-health')) {
+    commands.push({ label: '❤ 健康审计', text: '帮我分析内容健康评分并给出优化建议' })
+  }
+  if (path.includes('/articles')) {
+    commands.push({ label: '✍ 写作建议', text: '给我一些 GEO 内容写作的建议' })
+  }
+  if (path.includes('/monitoring')) {
+    commands.push({ label: '📈 可见度分析', text: '帮我详细分析品牌的 AI 可见度数据' })
+  }
+  if (path.includes('/cross-border')) {
+    commands.push({ label: '🌐 跨境建议', text: '给我一些跨境 GEO 策略建议' })
+  }
+  return commands.slice(0, 3)
+})
 
 function open() {
   isOpen.value = true
@@ -171,7 +247,9 @@ async function send(text: string) {
       localStorage.setItem(SESSION_KEY, reply.sessionId)
     }
     if (reply.suggestions && reply.suggestions.length > 0) {
-      suggestions.value = reply.suggestions
+      aiSuggestions.value = reply.suggestions
+    } else {
+      aiSuggestions.value = []
     }
   } catch (err) {
     messages.value.push({
@@ -194,6 +272,11 @@ onMounted(() => {
   if (savedSession) {
     sessionId.value = savedSession
   }
+})
+
+// Reset AI suggestions when route changes to show page-context suggestions
+watch(() => route.path, () => {
+  aiSuggestions.value = []
 })
 </script>
 
@@ -412,6 +495,29 @@ onMounted(() => {
 .assistant-suggestions button:hover .arrow {
   color: #29a78f;
   transform: translateX(3px);
+}
+
+.assistant-quick-commands {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-left: 42px;
+}
+
+.assistant-quick-commands .quick-cmd {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(41, 167, 143, 0.25);
+  background: rgba(41, 167, 143, 0.08);
+  color: #29a78f;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.assistant-quick-commands .quick-cmd:hover {
+  background: rgba(41, 167, 143, 0.2);
+  border-color: rgba(41, 167, 143, 0.5);
 }
 
 .message {

@@ -50,6 +50,21 @@ public class AssistantController {
         if (lower.contains("额度") || lower.contains("套餐")) {
             return "你可以去左侧菜单的【套餐与额度】页面查看当前套餐、余额和各项额度使用情况。如果额度不够，可以先充值再升级套餐。";
         }
+        if (lower.contains("竞品") || lower.contains("对标") || lower.contains("竞争对手")) {
+            return "你可以去左侧菜单的【竞品情报】页面添加竞品并进行对标分析。支持查看可见度柱状图对比和多维雷达图，还能用 AI 分析内容差距。";
+        }
+        if (lower.contains("预警") || lower.contains("告警") || lower.contains("异常")) {
+            return "你可以去左侧菜单的【AI 预警】页面创建预警规则。系统会在品牌可见度、提及率等指标异常时自动触发通知，支持 HIGH/MEDIUM/LOW 三个等级。";
+        }
+        if (lower.contains("健康") || lower.contains("评分") || lower.contains("审计")) {
+            return "你可以去左侧菜单的【内容健康】页面审计文章的 AI 搜索友好度。系统会从结构化、权威性、实体清晰度、问答匹配、时效性五个维度给出评分和改进建议。";
+        }
+        if (lower.contains("schema") || lower.contains("结构化") || lower.contains("标记")) {
+            return "你可以去左侧菜单的【Schema 工具】页面生成 JSON-LD 结构化数据标记，帮助 AI 引擎更好地理解您的内容语义，提升被引用的概率。";
+        }
+        if (lower.contains("跨境") || lower.contains("海外") || lower.contains("多语言") || lower.contains("出海")) {
+            return "你可以去左侧菜单的【跨境 GEO】页面配置目标市场并发起多语言 AI 可见度检测，了解品牌在海外 AI 搜索引擎中的表现。";
+        }
         if (lower.contains("知识图谱")) {
             return "知识图谱页汇聚了品牌、产品、客群与关键词之间的关联关系，帮助您快速洞察 GEO 内容策略的切入点。";
         }

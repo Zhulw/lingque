@@ -8,6 +8,19 @@ import com.lingque.geo.keyword.entity.KeywordEntity;
 import com.lingque.geo.keyword.mapper.KeywordMapper;
 import com.lingque.geo.monitoring.entity.MonitoringRecordEntity;
 import com.lingque.geo.monitoring.mapper.MonitoringRecordMapper;
+import com.lingque.geo.alert.entity.AlertEventEntity;
+import com.lingque.geo.alert.entity.AlertRuleEntity;
+import com.lingque.geo.alert.mapper.AlertEventMapper;
+import com.lingque.geo.alert.mapper.AlertRuleMapper;
+import com.lingque.geo.competitor.entity.CompetitorContentGapEntity;
+import com.lingque.geo.competitor.entity.CompetitorProfileEntity;
+import com.lingque.geo.competitor.mapper.CompetitorContentGapMapper;
+import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
+import com.lingque.geo.contenthealth.entity.ContentHealthAuditEntity;
+import com.lingque.geo.contenthealth.mapper.ContentHealthAuditMapper;
+import com.lingque.geo.i18n.entity.GeoLocaleEntity;
+import com.lingque.geo.i18n.mapper.CrossBorderRunMapper;
+import com.lingque.geo.i18n.mapper.GeoLocaleMapper;
 import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.subscription.entity.SubscriptionPlanEntity;
@@ -43,6 +56,13 @@ public class AssistantContextService {
     private final ArticleMapper articleMapper;
     private final KeywordMapper keywordMapper;
     private final PublishingTaskMapper publishingTaskMapper;
+    private final CompetitorProfileMapper competitorProfileMapper;
+    private final CompetitorContentGapMapper competitorContentGapMapper;
+    private final AlertRuleMapper alertRuleMapper;
+    private final AlertEventMapper alertEventMapper;
+    private final ContentHealthAuditMapper contentHealthAuditMapper;
+    private final GeoLocaleMapper geoLocaleMapper;
+    private final CrossBorderRunMapper crossBorderRunMapper;
 
     public AssistantContextService(TenantGuard tenantGuard,
                                    TenantSubscriptionMapper tenantSubscriptionMapper,
@@ -52,7 +72,14 @@ public class AssistantContextService {
                                    MonitoringRecordMapper monitoringRecordMapper,
                                    ArticleMapper articleMapper,
                                    KeywordMapper keywordMapper,
-                                   PublishingTaskMapper publishingTaskMapper) {
+                                   PublishingTaskMapper publishingTaskMapper,
+                                   CompetitorProfileMapper competitorProfileMapper,
+                                   CompetitorContentGapMapper competitorContentGapMapper,
+                                   AlertRuleMapper alertRuleMapper,
+                                   AlertEventMapper alertEventMapper,
+                                   ContentHealthAuditMapper contentHealthAuditMapper,
+                                   GeoLocaleMapper geoLocaleMapper,
+                                   CrossBorderRunMapper crossBorderRunMapper) {
         this.tenantGuard = tenantGuard;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.subscriptionPlanMapper = subscriptionPlanMapper;
@@ -62,6 +89,13 @@ public class AssistantContextService {
         this.articleMapper = articleMapper;
         this.keywordMapper = keywordMapper;
         this.publishingTaskMapper = publishingTaskMapper;
+        this.competitorProfileMapper = competitorProfileMapper;
+        this.competitorContentGapMapper = competitorContentGapMapper;
+        this.alertRuleMapper = alertRuleMapper;
+        this.alertEventMapper = alertEventMapper;
+        this.contentHealthAuditMapper = contentHealthAuditMapper;
+        this.geoLocaleMapper = geoLocaleMapper;
+        this.crossBorderRunMapper = crossBorderRunMapper;
     }
 
     /**
@@ -79,6 +113,10 @@ public class AssistantContextService {
         appendUsageQuotaInfo(sb, tenantId);
         appendMonitoringInfo(sb, tenantId);
         appendContentStats(sb, tenantId);
+        appendCompetitorInfo(sb, tenantId);
+        appendAlertInfo(sb, tenantId);
+        appendContentHealthInfo(sb, tenantId);
+        appendCrossBorderInfo(sb, tenantId);
 
         sb.append("=== 数据摘要结束 ===\n");
         return sb.toString();
@@ -200,6 +238,106 @@ public class AssistantContextService {
         sb.append("  - 文章总数：").append(articleCount).append("，已发布：").append(publishedCount).append("\n");
         sb.append("  - 关键词：").append(keywordCount).append(" 个\n");
         sb.append("  - 发布任务：").append(publishingCount).append(" 条\n");
+    }
+
+    private void appendCompetitorInfo(StringBuilder sb, Long tenantId) {
+        long competitorCount = competitorProfileMapper.selectCount(
+            new LambdaQueryWrapper<CompetitorProfileEntity>()
+                .eq(CompetitorProfileEntity::getTenantId, tenantId)
+                .eq(CompetitorProfileEntity::getDeleted, 0)
+        );
+        long activeCompetitorCount = competitorProfileMapper.selectCount(
+            new LambdaQueryWrapper<CompetitorProfileEntity>()
+                .eq(CompetitorProfileEntity::getTenantId, tenantId)
+                .eq(CompetitorProfileEntity::getIsActive, true)
+                .eq(CompetitorProfileEntity::getDeleted, 0)
+        );
+        long gapCount = competitorContentGapMapper.selectCount(
+            new LambdaQueryWrapper<CompetitorContentGapEntity>()
+                .eq(CompetitorContentGapEntity::getTenantId, tenantId)
+                .eq(CompetitorContentGapEntity::getDeleted, 0)
+        );
+        sb.append("竞品情报：监控竞品 ").append(competitorCount).append(" 个（活跃 ").append(activeCompetitorCount).append(" 个）");
+        if (gapCount > 0) {
+            sb.append("，发现内容差距 ").append(gapCount).append(" 条");
+        }
+        sb.append("\n");
+    }
+
+    private void appendAlertInfo(StringBuilder sb, Long tenantId) {
+        long ruleCount = alertRuleMapper.selectCount(
+            new LambdaQueryWrapper<AlertRuleEntity>()
+                .eq(AlertRuleEntity::getTenantId, tenantId)
+                .eq(AlertRuleEntity::getIsActive, true)
+                .eq(AlertRuleEntity::getDeleted, 0)
+        );
+        long activeEventCount = alertEventMapper.selectCount(
+            new LambdaQueryWrapper<AlertEventEntity>()
+                .eq(AlertEventEntity::getTenantId, tenantId)
+                .eq(AlertEventEntity::getStatus, "ACTIVE")
+                .eq(AlertEventEntity::getDeleted, 0)
+        );
+        sb.append("AI 预警：活跃规则 ").append(ruleCount).append(" 条");
+        if (activeEventCount > 0) {
+            sb.append("，当前有 ").append(activeEventCount).append(" 条未确认预警，建议尽快处理");
+        }
+        sb.append("\n");
+    }
+
+    private void appendContentHealthInfo(StringBuilder sb, Long tenantId) {
+        List<ContentHealthAuditEntity> audits = contentHealthAuditMapper.selectList(
+            new LambdaQueryWrapper<ContentHealthAuditEntity>()
+                .eq(ContentHealthAuditEntity::getTenantId, tenantId)
+                .eq(ContentHealthAuditEntity::getStatus, "COMPLETED")
+                .eq(ContentHealthAuditEntity::getDeleted, 0)
+        );
+        if (audits.isEmpty()) {
+            sb.append("内容健康：尚未审计任何内容，建议进行内容健康评分。\n");
+            return;
+        }
+        double avgScore = audits.stream()
+            .filter(a -> a.getTotalScore() != null)
+            .mapToInt(ContentHealthAuditEntity::getTotalScore)
+            .average()
+            .orElse(0);
+        long lowCount = audits.stream()
+            .filter(a -> a.getTotalScore() != null && a.getTotalScore() < 60)
+            .count();
+        sb.append("内容健康：已审计 ").append(audits.size()).append(" 篇，平均分 ")
+            .append(Math.round(avgScore)).append("/100");
+        if (lowCount > 0) {
+            sb.append("，").append(lowCount).append(" 篇低于 60 分需优化");
+        }
+        sb.append("\n");
+    }
+
+    private void appendCrossBorderInfo(StringBuilder sb, Long tenantId) {
+        long localeCount = geoLocaleMapper.selectCount(
+            new LambdaQueryWrapper<GeoLocaleEntity>()
+                .eq(GeoLocaleEntity::getTenantId, tenantId)
+                .eq(GeoLocaleEntity::getIsActive, true)
+                .eq(GeoLocaleEntity::getDeleted, 0)
+        );
+        if (localeCount == 0) {
+            sb.append("跨境 GEO：尚未配置目标市场。\n");
+            return;
+        }
+        sb.append("跨境 GEO：已配置 ").append(localeCount).append(" 个目标市场");
+        List<GeoLocaleEntity> locales = geoLocaleMapper.selectList(
+            new LambdaQueryWrapper<GeoLocaleEntity>()
+                .eq(GeoLocaleEntity::getTenantId, tenantId)
+                .eq(GeoLocaleEntity::getIsActive, true)
+                .eq(GeoLocaleEntity::getDeleted, 0)
+                .last("LIMIT 5")
+        );
+        if (!locales.isEmpty()) {
+            String regions = locales.stream()
+                .map(l -> l.getRegion() != null ? l.getRegion() : l.getLocale())
+                .distinct()
+                .collect(Collectors.joining("、"));
+            sb.append("（").append(regions).append("）");
+        }
+        sb.append("\n");
     }
 
     private String translateResourceType(String resourceType) {

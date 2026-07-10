@@ -1,8 +1,16 @@
 package com.lingque.geo.dashboard;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.lingque.geo.alert.entity.AlertEventEntity;
+import com.lingque.geo.alert.mapper.AlertEventMapper;
 import com.lingque.geo.article.mapper.ArticleMapper;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.competitor.entity.CompetitorProfileEntity;
+import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
+import com.lingque.geo.contenthealth.entity.ContentHealthAuditEntity;
+import com.lingque.geo.contenthealth.mapper.ContentHealthAuditMapper;
+import com.lingque.geo.i18n.entity.GeoLocaleEntity;
+import com.lingque.geo.i18n.mapper.GeoLocaleMapper;
 import com.lingque.geo.keyword.mapper.KeywordMapper;
 import com.lingque.geo.media.mapper.MediaOutletMapper;
 import com.lingque.geo.monitoring.entity.MonitoringRecordEntity;
@@ -23,6 +31,10 @@ public class DashboardService {
     private final KeywordMapper keywordMapper;
     private final PublishingTaskMapper publishingTaskMapper;
     private final MonitoringRecordMapper monitoringRecordMapper;
+    private final CompetitorProfileMapper competitorProfileMapper;
+    private final AlertEventMapper alertEventMapper;
+    private final ContentHealthAuditMapper contentHealthAuditMapper;
+    private final GeoLocaleMapper geoLocaleMapper;
     private final TenantGuard tenantGuard;
 
     public DashboardService(
@@ -31,6 +43,10 @@ public class DashboardService {
             KeywordMapper keywordMapper,
             PublishingTaskMapper publishingTaskMapper,
             MonitoringRecordMapper monitoringRecordMapper,
+            CompetitorProfileMapper competitorProfileMapper,
+            AlertEventMapper alertEventMapper,
+            ContentHealthAuditMapper contentHealthAuditMapper,
+            GeoLocaleMapper geoLocaleMapper,
             TenantGuard tenantGuard
     ) {
         this.articleMapper = articleMapper;
@@ -38,6 +54,10 @@ public class DashboardService {
         this.keywordMapper = keywordMapper;
         this.publishingTaskMapper = publishingTaskMapper;
         this.monitoringRecordMapper = monitoringRecordMapper;
+        this.competitorProfileMapper = competitorProfileMapper;
+        this.alertEventMapper = alertEventMapper;
+        this.contentHealthAuditMapper = contentHealthAuditMapper;
+        this.geoLocaleMapper = geoLocaleMapper;
         this.tenantGuard = tenantGuard;
     }
 
@@ -87,13 +107,17 @@ public class DashboardService {
         BigDecimal mentionRate = BigDecimal.ZERO;
         BigDecimal recommendRate = BigDecimal.ZERO;
 
+        int totalMentions = 0;
+
         if (latestRecord != null) {
             mentionRate = latestRecord.mentionRate != null ? latestRecord.mentionRate : BigDecimal.ZERO;
             recommendRate = latestRecord.recommendRate != null ? latestRecord.recommendRate : BigDecimal.ZERO;
+            totalMentions = latestRecord.totalMentions != null ? latestRecord.totalMentions : 0;
         }
 
         stats.put("mentionRate", mentionRate);
         stats.put("recommendRate", recommendRate);
+        stats.put("totalMentions", totalMentions);
 
         OffsetDateTime thirtyDaysAgo = OffsetDateTime.now().minusDays(30);
         LambdaQueryWrapper<MonitoringRecordEntity> oldRecordWrapper = new LambdaQueryWrapper<>();
@@ -113,6 +137,46 @@ public class DashboardService {
         }
 
         stats.put("growthRate", growthRate);
+
+        // ---- 新模块聚合指标 ----
+        // 竞品数量
+        long competitorCount = competitorProfileMapper.selectCount(
+            new LambdaQueryWrapper<CompetitorProfileEntity>()
+                .eq(CompetitorProfileEntity::getTenantId, tenantId)
+                .eq(CompetitorProfileEntity::getIsActive, true)
+                .eq(CompetitorProfileEntity::getDeleted, 0));
+        stats.put("competitorCount", competitorCount);
+
+        // 活跃预警数量
+        long activeAlertCount = alertEventMapper.selectCount(
+            new LambdaQueryWrapper<AlertEventEntity>()
+                .eq(AlertEventEntity::getTenantId, tenantId)
+                .eq(AlertEventEntity::getStatus, "ACTIVE")
+                .eq(AlertEventEntity::getDeleted, 0));
+        stats.put("activeAlertCount", activeAlertCount);
+
+        // 内容健康平均分
+        java.util.List<ContentHealthAuditEntity> audits = contentHealthAuditMapper.selectList(
+            new LambdaQueryWrapper<ContentHealthAuditEntity>()
+                .eq(ContentHealthAuditEntity::getTenantId, tenantId)
+                .eq(ContentHealthAuditEntity::getDeleted, 0)
+                .select(ContentHealthAuditEntity::getTotalScore));
+        double contentHealthAvgScore = 0;
+        if (!audits.isEmpty()) {
+            double sum = audits.stream()
+                .mapToInt(a -> a.getTotalScore() != null ? a.getTotalScore() : 0)
+                .sum();
+            contentHealthAvgScore = Math.round(sum / audits.size());
+        }
+        stats.put("contentHealthAvgScore", contentHealthAvgScore);
+
+        // 跨境市场覆盖数
+        long crossBorderLocaleCount = geoLocaleMapper.selectCount(
+            new LambdaQueryWrapper<GeoLocaleEntity>()
+                .eq(GeoLocaleEntity::getTenantId, tenantId)
+                .eq(GeoLocaleEntity::getIsActive, true)
+                .eq(GeoLocaleEntity::getDeleted, 0));
+        stats.put("crossBorderLocaleCount", crossBorderLocaleCount);
 
         return stats;
     }

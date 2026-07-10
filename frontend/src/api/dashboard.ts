@@ -1,3 +1,5 @@
+import request, { type ApiResponse } from './request'
+
 export interface DashboardMetricData {
   visibilityRate: number
   brandMentionCount: number
@@ -7,6 +9,10 @@ export interface DashboardMetricData {
   brandMentionChange: string
   monthlyPublishedChange: string
   mediaSpendBudgetRate: string
+  competitorCount: number
+  activeAlertCount: number
+  contentHealthAvgScore: number
+  crossBorderLocaleCount: number
 }
 
 export interface DashboardTrendData {
@@ -76,7 +82,11 @@ const mockOverview: DashboardOverview = {
     visibilityChange: '+12.4%',
     brandMentionChange: '+18.6%',
     monthlyPublishedChange: '+9.2%',
-    mediaSpendBudgetRate: '预算 62%'
+    mediaSpendBudgetRate: '预算 62%',
+    competitorCount: 3,
+    activeAlertCount: 1,
+    contentHealthAvgScore: 72,
+    crossBorderLocaleCount: 2
   },
   trends: {
     dates: ['05/19', '05/26', '06/02', '06/09', '06/16'],
@@ -171,9 +181,32 @@ export function getDefaultDashboardOverview(): DashboardOverview {
 }
 
 export async function getDashboardOverview(): Promise<DashboardOverview> {
-  // 现在先返回 mock 数据。
-  // 后续后端接口完成后，把这里改成 request.get('/dashboard/overview') 即可。
-  return cloneOverview(mockOverview)
+  try {
+    const res = await request.get<ApiResponse<Record<string, number>>>('/dashboard/stats')
+    const s = res.data.data
+    return {
+      metrics: {
+        visibilityRate: s.recommendRate ? Number(s.recommendRate) : 72.8,
+        brandMentionCount: s.totalMentions ? Number(s.totalMentions) : 0,
+        monthlyPublishedCount: s.articleCount ?? 0,
+        mediaSpend: 0,
+        visibilityChange: s.growthRate ? `${Number(s.growthRate) > 0 ? '+' : ''}${s.growthRate}%` : '',
+        brandMentionChange: '',
+        monthlyPublishedChange: '',
+        mediaSpendBudgetRate: '',
+        competitorCount: s.competitorCount ?? 0,
+        activeAlertCount: s.activeAlertCount ?? 0,
+        contentHealthAvgScore: s.contentHealthAvgScore ?? 0,
+        crossBorderLocaleCount: s.crossBorderLocaleCount ?? 0
+      },
+      trends: { ...mockOverview.trends },
+      platforms: [...mockOverview.platforms],
+      latestPublications: [...mockOverview.latestPublications],
+      riskItems: [...mockOverview.riskItems]
+    }
+  } catch {
+    return cloneOverview(mockOverview)
+  }
 }
 
 export async function createDashboardContentPlan(_payload: CreateContentPlanRequest): Promise<{ id: number }> {

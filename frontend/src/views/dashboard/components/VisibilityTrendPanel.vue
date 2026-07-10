@@ -12,29 +12,121 @@
       </div>
     </div>
 
-    <div class="line-chart">
-      <svg viewBox="0 0 640 220" preserveAspectRatio="none">
-        <line class="grid-line" x1="0" y1="40" x2="640" y2="40"></line>
-        <line class="grid-line" x1="0" y1="90" x2="640" y2="90"></line>
-        <line class="grid-line" x1="0" y1="140" x2="640" y2="140"></line>
-        <line class="grid-line" x1="0" y1="190" x2="640" y2="190"></line>
-        <polyline class="line teal-line" :points="mentionPoints"></polyline>
-        <polyline class="line gold-line" :points="recommendPoints"></polyline>
-      </svg>
-    </div>
-
-    <div class="axis">
-      <span v-for="date in trendDates" :key="date">{{ date }}</span>
-    </div>
+    <VChart :option="chartOption" autoresize style="height: 260px" />
   </section>
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { CanvasRenderer } from 'echarts/renderers'
+import { LineChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
+
+use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent])
+
+const props = defineProps<{
   mentionPoints: string
   recommendPoints: string
   trendDates: string[]
 }>()
+
+function parseValues(points: string): number[] {
+  if (!points) return []
+  return points.split(' ').map(p => {
+    const parts = p.split(',')
+    return parts.length >= 2 ? parseFloat(parts[1]) : 0
+  })
+}
+
+const chartOption = computed(() => {
+  const mentionValues = parseValues(props.mentionPoints)
+  const recommendValues = parseValues(props.recommendPoints)
+  const maxVal = Math.max(...mentionValues, ...recommendValues, 100)
+  const minVal = Math.min(...mentionValues, ...recommendValues, 0)
+  const range = maxVal - minVal || 1
+
+  // Convert pixel y-coords to real values (inverted: higher pixel = lower value)
+  const toReal = (pixelY: number) => Math.round(maxVal - ((pixelY - 24) / (220 - 48)) * range)
+  const mentionReal = mentionValues.map(toReal)
+  const recommendReal = recommendValues.map(toReal)
+
+  return {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#fff',
+      borderColor: '#e2e8f0',
+      textStyle: { color: '#334155', fontSize: 12 },
+      formatter(params: any) {
+        let html = `<b>${params[0].axisValue}</b><br/>`
+        params.forEach((p: any) => {
+          html += `<span style="color:${p.color}">\u25CF</span> ${p.seriesName}: <b>${p.value}%</b><br/>`
+        })
+        return html
+      }
+    },
+    grid: { top: 12, right: 16, bottom: 8, left: 44, containLabel: false },
+    xAxis: {
+      type: 'category',
+      data: props.trendDates,
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#94a3b8', fontSize: 11 }
+    },
+    yAxis: {
+      type: 'value',
+      min: 0,
+      max: 100,
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#94a3b8', fontSize: 11, formatter: '{value}%' }
+    },
+    series: [
+      {
+        name: '提及率',
+        type: 'line',
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        data: mentionReal,
+        lineStyle: { width: 3, color: '#0f766e' },
+        itemStyle: { color: '#0f766e' },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(15, 118, 110, 0.18)' },
+              { offset: 1, color: 'rgba(15, 118, 110, 0.02)' }
+            ]
+          }
+        }
+      },
+      {
+        name: '推荐率',
+        type: 'line',
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        data: recommendReal,
+        lineStyle: { width: 3, color: '#f59e0b' },
+        itemStyle: { color: '#f59e0b' },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(245, 158, 11, 0.15)' },
+              { offset: 1, color: 'rgba(245, 158, 11, 0.02)' }
+            ]
+          }
+        }
+      }
+    ]
+  }
+})
 </script>
 
 <style scoped>
@@ -99,42 +191,5 @@ defineProps<{
 
 .legend .gold {
   background: #f59e0b;
-}
-
-.line-chart {
-  height: 220px;
-  margin-top: 8px;
-}
-
-.line-chart svg {
-  width: 100%;
-  height: 100%;
-}
-
-.grid-line {
-  stroke: #e2e8f0;
-  stroke-width: 1;
-}
-
-.line {
-  fill: none;
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.teal-line {
-  stroke: #0f766e;
-}
-
-.gold-line {
-  stroke: #f59e0b;
-}
-
-.axis {
-  display: flex;
-  justify-content: space-between;
-  color: #94a3b8;
-  font-size: 12px;
 }
 </style>

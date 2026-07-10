@@ -216,6 +216,11 @@ type IconKey =
   | 'records'
   | 'members'
   | 'wallet'
+  | 'competitor'
+  | 'alert'
+  | 'health'
+  | 'schema'
+  | 'globe'
 
 type UserRole = 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_MEMBER' | 'UNKNOWN'
 
@@ -362,6 +367,28 @@ const iconPaths: Record<IconKey, string[]> = {
     'M4 7h16v12H4V7Z',
     'M4 10h16',
     'M15 15h3'
+  ],
+  competitor: [
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
+    'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    'M22 21v-2a4 4 0 0 0-3-3.87',
+    'M16 3.13a4 4 0 0 1 0 7.75'
+  ],
+  alert: [
+    'M10.268 21a2 2 0 0 0 3.464 0',
+    'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'
+  ],
+  health: [
+    'M22 12h-4l-3 9L9 3l-3 9H2'
+  ],
+  schema: [
+    'M16 18l6-6-6-6',
+    'M8 6l-6 6 6 6'
+  ],
+  globe: [
+    'M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10Z',
+    'M2 12h20',
+    'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z'
   ]
 }
 
@@ -396,7 +423,9 @@ const allNavGroups: NavGroup[] = [
       { name: '回测诊断', path: '/workspace/records', icon: 'recheck', badge: '2' },
       { name: '自动优化引擎', path: '/workspace/optimizer', icon: 'advice' },
       { name: 'AI 收录抓取', path: '/workspace/crawler', icon: 'visibility' },
-      { name: 'E-E-A-T 评分', path: '/workspace/eeat', icon: 'advice' }
+      { name: 'E-E-A-T 评分', path: '/workspace/eeat', icon: 'advice' },
+      { name: '竞品情报', path: '/workspace/competitor', icon: 'competitor' },
+      { name: 'AI 预警', path: '/workspace/alert', icon: 'alert' }
     ]
   },
   {
@@ -404,7 +433,9 @@ const allNavGroups: NavGroup[] = [
     items: [
       { name: '品牌知识库', path: '/workspace/brand', icon: 'brand' },
       { name: '关键词与问题', path: '/workspace/keywords', icon: 'keywords' },
-      { name: '内容工坊', path: '/workspace/articles', icon: 'content' }
+      { name: '内容工坊', path: '/workspace/articles', icon: 'content' },
+      { name: '内容健康', path: '/workspace/content-health', icon: 'health' },
+      { name: 'Schema 工具', path: '/workspace/schema', icon: 'schema' }
     ]
   },
   {
@@ -418,7 +449,8 @@ const allNavGroups: NavGroup[] = [
     label: '系统管理',
     items: [
       { name: '成员权限', path: '/workspace/members', icon: 'members', roles: ['TENANT_ADMIN'] },
-      { name: '套餐与额度', path: '/workspace/wallet', icon: 'wallet', roles: ['TENANT_ADMIN'] }
+      { name: '套餐与额度', path: '/workspace/wallet', icon: 'wallet', roles: ['TENANT_ADMIN'] },
+      { name: '跨境 GEO', path: '/workspace/cross-border', icon: 'globe' }
     ]
   }
 ]

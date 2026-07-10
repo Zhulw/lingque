@@ -148,6 +148,41 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '品牌知识站' }
       },
       {
+        path: 'competitor',
+        alias: '/competitor',
+        name: 'Competitor',
+        component: () => import('@/views/competitor/Competitor.vue'),
+        meta: { title: '竞品情报' }
+      },
+      {
+        path: 'alert',
+        alias: '/alert',
+        name: 'Alert',
+        component: () => import('@/views/alert/Alert.vue'),
+        meta: { title: 'AI 实时预警' }
+      },
+      {
+        path: 'content-health',
+        alias: '/content-health',
+        name: 'ContentHealth',
+        component: () => import('@/views/content-health/ContentHealth.vue'),
+        meta: { title: '内容健康评分' }
+      },
+      {
+        path: 'schema',
+        alias: '/schema',
+        name: 'Schema',
+        component: () => import('@/views/schema/Schema.vue'),
+        meta: { title: 'Schema 工具' }
+      },
+      {
+        path: 'cross-border',
+        alias: '/cross-border',
+        name: 'CrossBorder',
+        component: () => import('@/views/cross-border/CrossBorder.vue'),
+        meta: { title: '跨境 GEO' }
+      },
+      {
         path: 'members',
         alias: '/members',
         name: 'Members',
