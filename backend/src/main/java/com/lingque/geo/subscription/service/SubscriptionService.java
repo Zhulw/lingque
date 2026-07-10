@@ -439,7 +439,7 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     }
 
     private Map<QuotaResourceType, Long> resolveQuotas(Map<String, Long> requestQuotas, SubscriptionPlanEntity plan) {
-        Map<QuotaResourceType, Long> quotas = quotaDefinitionService.normalizeQuotas(requestQuotas);
+        Map<QuotaResourceType, Long> quotas = new java.util.HashMap<>(quotaDefinitionService.normalizeQuotas(requestQuotas));
         if (quotas.isEmpty()) {
             // 兼容旧字段：未传入 quotas 时，使用请求中的独立字段
             quotas.put(QuotaResourceType.AI_VISIBILITY_CHECK, plan.aiVisibilityCheckQuota);

@@ -19,6 +19,7 @@ export interface BrandProfileForm {
   competitors: string
   brandTone: string
   forbiddenWords: string
+  brandVoice: string
 }
 
 export const categoryOptions = [
@@ -54,7 +55,8 @@ export const defaultProfileForm: BrandProfileForm = {
   coreAdvantages: '',
   competitors: '',
   brandTone: '',
-  forbiddenWords: ''
+  forbiddenWords: '',
+  brandVoice: ''
 }
 
 export const defaultKnowledgeForm: BrandKnowledgeItemRequest = {

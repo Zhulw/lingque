@@ -57,7 +57,7 @@ public class AlertService {
         entity.setName(req.name());
         entity.setAlertType(req.alertType());
         entity.setThresholdValue(req.thresholdValue());
-        entity.setThresholdOperator(req.thresholdOperator() != null ? req.thresholdOperator() : "GT");
+        entity.setThresholdOperator(normalizeOperator(req.thresholdOperator()));
         entity.setTargetCompetitorId(req.targetCompetitorId());
         entity.setNotifyChannel(req.notifyChannel() != null ? req.notifyChannel() : "IN_APP");
         entity.setIsActive(true);
@@ -82,7 +82,7 @@ public class AlertService {
         entity.setName(req.name());
         entity.setAlertType(req.alertType());
         entity.setThresholdValue(req.thresholdValue());
-        if (req.thresholdOperator() != null) entity.setThresholdOperator(req.thresholdOperator());
+        if (req.thresholdOperator() != null) entity.setThresholdOperator(normalizeOperator(req.thresholdOperator()));
         entity.setTargetCompetitorId(req.targetCompetitorId());
         if (req.notifyChannel() != null) entity.setNotifyChannel(req.notifyChannel());
         if (req.cooldownMinutes() != null) entity.setCooldownMinutes(req.cooldownMinutes());
@@ -240,14 +240,29 @@ public class AlertService {
 
     private boolean compareThreshold(BigDecimal actual, BigDecimal threshold, String operator) {
         if (actual == null || threshold == null) return false;
+        String op = normalizeOperator(operator);
         int cmp = actual.compareTo(threshold);
-        return switch (operator != null ? operator : "GT") {
+        return switch (op) {
             case "GT" -> cmp > 0;
             case "GTE" -> cmp >= 0;
             case "LT" -> cmp < 0;
             case "LTE" -> cmp <= 0;
             case "EQ" -> cmp == 0;
             default -> false;
+        };
+    }
+
+    private String normalizeOperator(String operator) {
+        if (operator == null) {
+            return "GT";
+        }
+        return switch (operator.trim().toUpperCase()) {
+            case "LESS_THAN", "LT" -> "LT";
+            case "LESS_THAN_OR_EQUAL", "LTE" -> "LTE";
+            case "GREATER_THAN", "GT" -> "GT";
+            case "GREATER_THAN_OR_EQUAL", "GTE" -> "GTE";
+            case "EQUAL", "EQ" -> "EQ";
+            default -> operator.trim().toUpperCase();
         };
     }
 }

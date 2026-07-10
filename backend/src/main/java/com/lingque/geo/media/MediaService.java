@@ -198,19 +198,19 @@ public class MediaService extends ServiceImpl<MediaOutletMapper, MediaOutletEnti
     List<String> tagsList = entity.tags != null ? List.of(entity.tags.split(",")) : List.of();
 
     return new MediaOutlet(
-        entity.code,
+        entity.id != null ? entity.id.toString() : null,
         entity.name,
-        entity.category != null ? MediaCategory.valueOf(entity.category) : null,
+        MediaCategory.safeValueOf(entity.category),
         entity.region,
         entity.supplierCode,
         tagsList,
         entity.price,
         entity.deliveryTime,
         entity.notes,
-        entity.isAvailable != null && entity.isAvailable,
         entity.supportsUrl != null && entity.supportsUrl,
         entity.supportsContact != null && entity.supportsContact,
-        entity.isSelfMedia != null && entity.isSelfMedia
+        entity.supportsImage != null && entity.supportsImage,
+        entity.isAvailable != null && entity.isAvailable
     );
   }
 }

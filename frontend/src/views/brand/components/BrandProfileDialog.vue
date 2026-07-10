@@ -79,6 +79,15 @@
         <textarea v-model="form.forbiddenWords" rows="3" placeholder="例如：绝对化承诺、虚假背书、无法证明的数据。" />
       </label>
 
+      <label class="full-field">
+        <span>Brand Voice（品牌声音）</span>
+        <textarea
+          v-model="form.brandVoice"
+          rows="4"
+          placeholder='以 JSON 或自然语言描述品牌声音，例如：{"tone":"专业、可信、简洁","targetAudience":"中小企业市场负责人","forbiddenWords":"第一、唯一、保证","preferredPhrases":"可帮助、建议、适合"}'
+        />
+      </label>
+
       <div class="dialog-actions">
         <button class="secondary-btn" type="button" @click="closeDialog">取消</button>
         <button class="primary-btn" type="button" :disabled="saving" @click="$emit('submit', { ...form })">

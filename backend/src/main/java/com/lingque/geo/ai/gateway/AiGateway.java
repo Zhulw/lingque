@@ -128,6 +128,16 @@ public class AiGateway {
 
         List<AiProviderConfig> candidates = resolveCandidates(tenantId, scenario, preferredProvider);
         if (candidates.isEmpty()) {
+            // 无可用 Provider 时，优先尝试业务降级，避免直接抛出异常导致前端 500/400
+            if (fallbackRegistry.supports(scenario)) {
+                AiChatResponse fallback = fallbackRegistry.fallback(scenario, actualRequest);
+                if (fallback != null) {
+                    usageService.recordSuccess(tenantId, null, scenario, traceId, null, fallback);
+                    metrics.recordCall(fallback.provider(), fallback.model(), scenario, "NO_PROVIDER_FALLBACK", fallback.durationMs() == null ? 0L : fallback.durationMs());
+                    logger.info("AI 调用无可用 Provider，已降级: scenario={}, traceId={}", scenario, traceId);
+                    return fallback;
+                }
+            }
             throw new AiException(
                     "没有可用的 AI Provider，场景=" + scenario,
                     preferredProvider,

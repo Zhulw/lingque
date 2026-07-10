@@ -276,7 +276,7 @@ async function handleDelete(id: number) {
   } catch { /* ignore */ }
 }
 
-async function handleAnalyze(competitorId: number, name: string) {
+async function handleAnalyze(competitorId: number, _name: string) {
   analyzing.value = true
   try {
     await analyzeCompetitorGap(competitorId)

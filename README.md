@@ -10,12 +10,13 @@
 | **AI 收录抓取** | 主动抓取 AI 引擎收录内容，分析品牌内容被 AI 引用的情况 |
 | **E-E-A-T 评分** | 基于 Google E-E-A-T 框架评估内容质量，给出改进建议 |
 | **自动优化引擎** | AI 驱动的 SEO/GEO 优化建议，一键应用到内容 |
-| **内容工坊** | AI 辅助生成符合 GEO 规范的高质量文章 |
-| **品牌知识库** | 管理品牌核心知识资产，支持**网页智能采集**（AI 自动提取结构化知识） |
+| **内容工坊** | AI 辅助生成符合 GEO 规范的高质量文章，支持**内容模板**与 **Brand Voice** 一致性 |
+| **品牌知识库** | 管理品牌核心知识资产，支持**网页智能采集**、**文件导入**（PDF/Word/TXT/CSV/Markdown）与知识项元数据 |
 | **品牌知识站** | 一键生成面向 AI 引擎优化的品牌知识网站 |
 | **发布闭环** | 内容创建 → 优化 → 发布 → 监测的完整工作流 |
 | **套餐与额度** | SaaS 套餐订阅、钱包充值、原子化额度管控 |
 | **AI 助手** | 集成 DeepSeek / Kimi / 通义千问等多家大模型的智能助手 |
+| **多语言生成** | 基于跨境 GEO 一键生成多语言内容变体 |
 
 ## 技术栈
 
@@ -248,6 +249,48 @@ docker compose logs -f backend
 | 前端 API | `knowledge.ts` | `extractKnowledgeFromUrls` / `importCrawledKnowledge` |
 | 前端组件 | `WebCrawlDialog.vue` | 三步式采集对话框（输入 URL → 预览勾选 → 导入完成） |
 | 前端集成 | `BrandKnowledgeSection.vue` / `Brand.vue` | 新增采集按钮与对话框集成 |
+
+#### 新增：内容生成模板化
+
+对标 Jasper / Copy.ai / Writesonic 的模板工作流，在 AI 内容生成中引入 `templateId`，内置 6 个 GEO 内容模板：
+
+| 模板 ID | 名称 | 适用场景 |
+|---------|------|----------|
+| `how-to` | How-to 指南 | 教程、操作步骤 |
+| `comparison` | 对比评测 | 产品/方案对比 |
+| `product-page` | 产品页 | 产品详情与卖点 |
+| `faq` | FAQ 合集 | 常见问题解答 |
+| `listicle` | 清单/Listicle | 要点清单类内容 |
+| `news` | 新闻稿 | 品牌动态发布 |
+
+**前端**：`Articles.vue` 新增模板选择器，生成请求自动携带 `templateId`。
+**后端**：`ContentTemplateService` 内置模板；`ContentGenerationService` 将模板指令注入 System/User Prompt；`GET /content/templates` 返回模板列表。
+
+#### 新增：Brand Voice 一致性
+
+在品牌档案中新增 `brandVoice` 字段，用于描述品牌语气、禁用词、目标受众。内容生成时，系统会自动将 Brand Voice 注入 System Prompt，确保输出风格与品牌一致。
+
+**前端**：`BrandProfileDialog.vue` 新增 Brand Voice 文本域。
+**后端**：`BrandProfileEntity` / DTO 扩展 `brandVoice`；`ContentGenerationService.buildSystemPrompt/buildUserPrompt` 注入 Brand Voice 指令。
+
+#### 新增：知识库文件导入
+
+在网页采集之外，新增 `POST /knowledge/import/file` 文件导入入口，支持：
+
+- PDF（Apache PDFBox）
+- Word（Apache POI）
+- TXT / CSV / Markdown
+
+导入后写入 `brand_knowledge_item`，自动记录 `source_type='file'`、`source_url`、`tags`、`version`、`citation_count` 等元数据。
+
+**前端**：`BrandKnowledgeSection.vue` 可扩展「文件导入」按钮（当前后端 API 已就绪）。
+**后端**：`KnowledgeImportController` / `KnowledgeImportService` 实现文本提取与入库；`KnowledgeBaseService` 返回扩展字段；Flyway `V41__extend_knowledge_item_metadata.sql` 扩展表结构。
+
+#### 新增：多语言内容生成
+
+基于 `CrossBorderController` 扩展 `POST /cross-border/generate-localized`，可选择已有文章与多个目标市场（`localeIds`），一键生成多语言变体并保存为独立文章。
+
+**后端**：`CrossBorderGeoService.generateLocalizedContent` 复用 `ContentGenerationService`，注入目标市场语言与本地化要求。
 
 #### 修复：驾驶舱指标数据显示异常
 

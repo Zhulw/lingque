@@ -65,9 +65,12 @@ export interface BrandKnowledgeItem {
   content: string
   sourceType: string
   sourceName?: string
+  sourceUrl?: string
+  tags?: string
   confidenceScore?: number
   status: string
   sortOrder?: number
+  version?: number
   citationCount?: number
   createdAt?: string
   updatedAt?: string

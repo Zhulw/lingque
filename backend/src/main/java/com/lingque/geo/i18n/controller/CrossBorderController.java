@@ -41,4 +41,11 @@ public class CrossBorderController {
     public ApiResponse<Long> localeCount() {
         return ApiResponse.ok(service.countActiveLocales());
     }
+
+    @PostMapping("/generate-localized")
+    public ApiResponse<CrossBorderGenerateResponse> generateLocalized(
+            @Valid @RequestBody CrossBorderGenerateRequest request
+    ) {
+        return ApiResponse.ok(service.generateLocalizedContent(request));
+    }
 }

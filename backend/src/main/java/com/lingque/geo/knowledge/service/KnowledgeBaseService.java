@@ -79,8 +79,8 @@ public class KnowledgeBaseService {
 
         StringBuilder sql = new StringBuilder("""
                 SELECT id, tenant_id, brand_profile_id, category, title, content,
-                       source_type, source_name, confidence_score, status, sort_order,
-                       citation_count, created_at, updated_at
+                       source_type, source_name, source_url, tags, confidence_score,
+                       status, sort_order, version, citation_count, created_at, updated_at
                 FROM brand_knowledge_item
                 WHERE tenant_id = ? AND deleted = 0
                 """);
@@ -112,9 +112,12 @@ public class KnowledgeBaseService {
                 rs.getString("content"),
                 rs.getString("source_type"),
                 rs.getString("source_name"),
+                rs.getString("source_url"),
+                rs.getString("tags"),
                 rs.getBigDecimal("confidence_score"),
                 rs.getString("status"),
                 rs.getInt("sort_order"),
+                rs.getInt("version"),
                 rs.getLong("citation_count"),
                 String.valueOf(rs.getObject("created_at")),
                 String.valueOf(rs.getObject("updated_at"))
@@ -207,8 +210,8 @@ public class KnowledgeBaseService {
 
         List<BrandKnowledgeItemResponse> rows = jdbcTemplate.query("""
                 SELECT id, tenant_id, brand_profile_id, category, title, content,
-                       source_type, source_name, confidence_score, status, sort_order,
-                       created_at, updated_at
+                       source_type, source_name, source_url, tags, confidence_score,
+                       status, sort_order, version, citation_count, created_at, updated_at
                 FROM brand_knowledge_item
                 WHERE id = ? AND tenant_id = ? AND deleted = 0
                 """, (rs, rowNum) -> new BrandKnowledgeItemResponse(
@@ -220,9 +223,12 @@ public class KnowledgeBaseService {
                 rs.getString("content"),
                 rs.getString("source_type"),
                 rs.getString("source_name"),
+                rs.getString("source_url"),
+                rs.getString("tags"),
                 rs.getBigDecimal("confidence_score"),
                 rs.getString("status"),
                 rs.getInt("sort_order"),
+                rs.getInt("version"),
                 rs.getLong("citation_count"),
                 String.valueOf(rs.getObject("created_at")),
                 String.valueOf(rs.getObject("updated_at"))

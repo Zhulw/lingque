@@ -13,6 +13,7 @@ public record BrandProfileUpdateRequest(
     String competitors,
     String brandTone,
     String forbiddenWords,
+    String brandVoice,
     String status
 ) {
 }

@@ -34,6 +34,9 @@ public class BrandProfileEntity {
 
   public String forbiddenWords;
 
+  @TableField("brand_voice")
+  public String brandVoice;
+
   public String status;
 
   @TableLogic
@@ -73,6 +76,8 @@ public class BrandProfileEntity {
   public void setBrandTone(String brandTone) { this.brandTone = brandTone; }
   public String getForbiddenWords() { return forbiddenWords; }
   public void setForbiddenWords(String forbiddenWords) { this.forbiddenWords = forbiddenWords; }
+  public String getBrandVoice() { return brandVoice; }
+  public void setBrandVoice(String brandVoice) { this.brandVoice = brandVoice; }
   public String getStatus() { return status; }
   public void setStatus(String status) { this.status = status; }
   public Integer getDeleted() { return deleted; }

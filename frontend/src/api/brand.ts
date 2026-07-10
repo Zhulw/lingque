@@ -15,6 +15,7 @@ export interface BrandProfile {
   competitors: string
   brandTone: string
   forbiddenWords: string
+  brandVoice?: string
   status: string
   createdAt: string
   updatedAt: string
@@ -33,6 +34,7 @@ export interface BrandCreateRequest {
   competitors?: string
   brandTone?: string
   forbiddenWords?: string
+  brandVoice?: string
 }
 
 export interface BrandUpdateRequest extends Partial<BrandCreateRequest> {

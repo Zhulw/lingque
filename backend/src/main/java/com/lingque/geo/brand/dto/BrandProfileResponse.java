@@ -18,6 +18,7 @@ public record BrandProfileResponse(
     String competitors,
     String brandTone,
     String forbiddenWords,
+    String brandVoice,
     String status,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt
@@ -38,6 +39,7 @@ public record BrandProfileResponse(
         entity.competitors,
         entity.brandTone,
         entity.forbiddenWords,
+        entity.brandVoice,
         entity.status,
         entity.createdAt,
         entity.updatedAt

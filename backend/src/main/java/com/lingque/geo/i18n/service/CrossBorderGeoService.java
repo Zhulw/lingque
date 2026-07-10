@@ -6,7 +6,12 @@ import com.lingque.geo.ai.gateway.AiGateway;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.article.entity.ArticleEntity;
+import com.lingque.geo.article.mapper.ArticleMapper;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.content.generation.dto.ContentGenerationRequest;
+import com.lingque.geo.content.generation.dto.ContentGenerationResponse;
+import com.lingque.geo.content.generation.service.ContentGenerationService;
 import com.lingque.geo.i18n.dto.*;
 import com.lingque.geo.i18n.entity.CrossBorderRunEntity;
 import com.lingque.geo.i18n.entity.GeoLocaleEntity;
@@ -15,10 +20,13 @@ import com.lingque.geo.i18n.mapper.GeoLocaleMapper;
 import com.lingque.geo.common.exception.BizException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class CrossBorderGeoService {
@@ -28,18 +36,24 @@ public class CrossBorderGeoService {
     private final AiGateway aiGateway;
     private final TenantGuard tenantGuard;
     private final ObjectMapper objectMapper;
+    private final ContentGenerationService contentGenerationService;
+    private final ArticleMapper articleMapper;
 
     public CrossBorderGeoService(
             GeoLocaleMapper localeMapper,
             CrossBorderRunMapper runMapper,
             AiGateway aiGateway,
             TenantGuard tenantGuard,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ContentGenerationService contentGenerationService,
+            ArticleMapper articleMapper) {
         this.localeMapper = localeMapper;
         this.runMapper = runMapper;
         this.aiGateway = aiGateway;
         this.tenantGuard = tenantGuard;
         this.objectMapper = objectMapper;
+        this.contentGenerationService = contentGenerationService;
+        this.articleMapper = articleMapper;
     }
 
     public List<GeoLocaleResponse> listLocales() {
@@ -165,5 +179,112 @@ public class CrossBorderGeoService {
     private int toInt(Object val) {
         if (val instanceof Number n) return n.intValue();
         return 0;
+    }
+
+    @Transactional
+    public CrossBorderGenerateResponse generateLocalizedContent(CrossBorderGenerateRequest request) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        Long articleId;
+        try {
+            articleId = Long.valueOf(request.articleId());
+        } catch (NumberFormatException e) {
+            throw new BizException("文章ID格式不正确");
+        }
+
+        ArticleEntity article = articleMapper.selectById(articleId);
+        if (article == null || !tenantId.equals(article.getTenantId()) || article.getDeleted() != null && article.getDeleted() == 1) {
+            throw new BizException("文章不存在");
+        }
+
+        List<Map<String, Object>> results = new ArrayList<>();
+        for (Long localeId : request.localeIds()) {
+            GeoLocaleEntity locale = localeMapper.selectById(localeId);
+            if (locale == null || !tenantId.equals(locale.getTenantId())) {
+                Map<String, Object> error = new LinkedHashMap<>();
+                error.put("localeId", localeId);
+                error.put("success", false);
+                error.put("message", "目标市场不存在");
+                results.add(error);
+                continue;
+            }
+
+            String language = StringUtils.hasText(locale.getLanguage()) ? locale.getLanguage() : locale.getLocale();
+            String region = StringUtils.hasText(locale.getRegion()) ? locale.getRegion() : "";
+
+            String prompt = String.format("""
+                    请将以下文章翻译并本地化为 %s（%s）市场，生成面向当地 AI 搜索和读者的 GEO 内容资产。
+
+                    要求：
+                    1. 使用 %s 语言输出标题、摘要、正文、FAQ 和 CTA。
+                    2. 结合当地市场特点与搜索习惯，对关键词、案例、表达进行本地化适配。
+                    3. 保留原文核心信息与结构，但不要逐字翻译；优先让内容符合本地读者阅读习惯。
+                    4. 不得编造原文中没有的公司资质、客户案例或数据。
+
+                    原文标题：%s
+                    原文摘要：%s
+                    原文正文：
+                    %s
+                    """,
+                    language, region, language,
+                    StringUtils.hasText(article.getTitle()) ? article.getTitle() : "",
+                    StringUtils.hasText(article.getSummary()) ? article.getSummary() : "",
+                    StringUtils.hasText(article.getContent()) ? article.getContent() : ""
+            );
+
+            List<String> keywords = new ArrayList<>();
+            if (StringUtils.hasText(locale.getKeywordsJson())) {
+                try {
+                    List<String> parsed = objectMapper.readValue(locale.getKeywordsJson(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+                    if (parsed != null) keywords.addAll(parsed);
+                } catch (Exception ignored) {
+                }
+            }
+
+            ContentGenerationRequest generationRequest = new ContentGenerationRequest(
+                    StringUtils.hasText(request.provider()) ? request.provider() : "deepseek",
+                    "LOCALIZED_ARTICLE",
+                    "ARTICLE",
+                    null,
+                    "ARTICLE",
+                    String.valueOf(articleId),
+                    null,
+                    null,
+                    String.format("%s_%s", language, region),
+                    prompt,
+                    keywords,
+                    null,
+                    false,
+                    null,
+                    Map.of("locale", locale.getLocale(), "language", language, "region", region)
+            );
+
+            try {
+                ContentGenerationResponse response = contentGenerationService.generate(generationRequest);
+                Map<String, Object> ok = new LinkedHashMap<>();
+                ok.put("localeId", localeId);
+                ok.put("locale", locale.getLocale());
+                ok.put("language", language);
+                ok.put("region", region);
+                ok.put("recordId", response.recordId());
+                ok.put("title", response.title());
+                ok.put("success", true);
+                results.add(ok);
+            } catch (Exception e) {
+                Map<String, Object> error = new LinkedHashMap<>();
+                error.put("localeId", localeId);
+                error.put("locale", locale.getLocale());
+                error.put("success", false);
+                error.put("message", e.getMessage());
+                results.add(error);
+            }
+        }
+
+        long successCount = results.stream().filter(r -> Boolean.TRUE.equals(r.get("success"))).count();
+        return new CrossBorderGenerateResponse(
+                String.valueOf(articleId),
+                (int) successCount,
+                results
+        );
     }
 }

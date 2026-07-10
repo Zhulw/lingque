@@ -21,6 +21,7 @@ export interface ContentGenerationRequest {
   provider: string
   scene: string
   contentType: string
+  templateId?: string
   sourceType: string
   manualTopic: string
   prompt: string

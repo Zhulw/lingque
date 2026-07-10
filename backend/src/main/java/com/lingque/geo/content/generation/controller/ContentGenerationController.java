@@ -21,6 +21,7 @@ import com.lingque.geo.content.generation.dto.ArticleVersionResponse;
 import com.lingque.geo.content.generation.dto.ArticlePublishRecordResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.lingque.geo.content.generation.service.ContentGenerationService;
+import com.lingque.geo.content.generation.template.ContentTemplateService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -30,9 +31,12 @@ import java.util.List;
 public class ContentGenerationController {
 
     private final ContentGenerationService contentGenerationService;
+    private final ContentTemplateService contentTemplateService;
 
-    public ContentGenerationController(ContentGenerationService contentGenerationService) {
+    public ContentGenerationController(ContentGenerationService contentGenerationService,
+                                       ContentTemplateService contentTemplateService) {
         this.contentGenerationService = contentGenerationService;
+        this.contentTemplateService = contentTemplateService;
     }
 
     @PostMapping("/generations")
@@ -130,5 +134,10 @@ public class ContentGenerationController {
     @PostMapping("/articles/upload")
     public ApiResponse<ArticleUploadResponse> uploadArticle(@RequestParam("file") MultipartFile file) {
         return new ApiResponse<>(0, "success", contentGenerationService.uploadArticle(file));
+    }
+
+    @GetMapping("/templates")
+    public ApiResponse<List<com.lingque.geo.content.generation.template.ContentTemplate>> listTemplates() {
+        return new ApiResponse<>(0, "success", contentTemplateService.listTemplates());
     }
 }

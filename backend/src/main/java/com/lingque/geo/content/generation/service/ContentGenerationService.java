@@ -41,6 +41,8 @@ import com.lingque.geo.content.generation.entity.ContentSourceSnapshotEntity;
 import com.lingque.geo.content.generation.mapper.AiGenerationRecordMapper;
 import com.lingque.geo.content.generation.mapper.ContentQualityCheckMapper;
 import com.lingque.geo.content.generation.mapper.ContentSourceSnapshotMapper;
+import com.lingque.geo.content.generation.template.ContentTemplate;
+import com.lingque.geo.content.generation.template.ContentTemplateService;
 import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
@@ -74,6 +76,7 @@ public class ContentGenerationService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final TenantGuard tenantGuard;
+    private final ContentTemplateService contentTemplateService;
 
     public ContentGenerationService(
             AiGateway aiGateway,
@@ -87,7 +90,8 @@ public class ContentGenerationService {
             PublishingTaskMapper publishingTaskMapper,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            TenantGuard tenantGuard
+            TenantGuard tenantGuard,
+            ContentTemplateService contentTemplateService
     ) {
         this.aiGateway = aiGateway;
         this.generationRecordMapper = generationRecordMapper;
@@ -101,6 +105,7 @@ public class ContentGenerationService {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.tenantGuard = tenantGuard;
+        this.contentTemplateService = contentTemplateService;
     }
 
     public ContentGenerationResponse generate(ContentGenerationRequest request) {
@@ -172,12 +177,14 @@ public class ContentGenerationService {
         String providerCode = normalize(request.provider(), "deepseek");
         String scene = normalize(request.scene(), "GEO_ARTICLE");
         String contentType = normalize(request.contentType(), "ARTICLE");
+        String templateId = normalize(request.templateId(), "");
         String sourceType = normalize(request.sourceType(), "manual");
 
         Long sourceId = parseNullableLong(request.sourceId(), "来源ID格式不正确");
         Long brandProfileId = parseNullableLong(request.brandProfileId(), "品牌ID格式不正确");
 
         BrandProfileResponse brand = loadBrand(brandProfileId);
+        ContentTemplate template = contentTemplateService.findById(templateId).orElse(null);
         Map<String, Object> visibilityRisk = loadVisibilityRisk(tenantId, sourceType, sourceId);
         List<String> keywords = normalizeList(request.targetKeywords());
 
@@ -197,8 +204,8 @@ public class ContentGenerationService {
                 forcedKnowledgeItems,
                 knowledgeContext
         );
-        String systemPrompt = buildSystemPrompt(scene, contentType);
-        String userPrompt = buildUserPrompt(request, scene, contentType, context);
+        String systemPrompt = buildSystemPrompt(scene, contentType, template);
+        String userPrompt = buildUserPrompt(request, scene, contentType, template, context);
 
         AiGenerationRecordEntity record = new AiGenerationRecordEntity();
         record.setTenantId(tenantId);
@@ -212,6 +219,7 @@ public class ContentGenerationService {
         record.setPrompt(request.prompt());
         record.setSystemPrompt(systemPrompt);
         record.setUserPrompt(userPrompt);
+        record.setTemplateId(templateId);
         record.setContextJson(toJson(context));
         record.setOptionsJson(toJson(request.options()));
         record.setStatus("running");
@@ -228,6 +236,8 @@ public class ContentGenerationService {
                 providerCode,
                 scene,
                 contentType,
+                templateId,
+                template,
                 systemPrompt,
                 userPrompt,
                 keywords,
@@ -394,6 +404,8 @@ public class ContentGenerationService {
             String providerCode,
             String scene,
             String contentType,
+            String templateId,
+            ContentTemplate template,
             String systemPrompt,
             String userPrompt,
             List<String> keywords,
@@ -1897,14 +1909,16 @@ public class ContentGenerationService {
             brandMap.put("coreAdvantages", brand.coreAdvantages());
             brandMap.put("brandTone", brand.brandTone());
             brandMap.put("forbiddenWords", brand.forbiddenWords());
+            brandMap.put("brandVoice", parseBrandVoice(brand.brandVoice()));
             context.put("brand", brandMap);
         }
 
         return context;
     }
 
-    private String buildSystemPrompt(String scene, String contentType) {
-        return """
+    private String buildSystemPrompt(String scene, String contentType, ContentTemplate template) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("""
                 你是灵雀 GEO 增长平台的内容生产智能体，负责为企业生成可审核、可发布、可回测的中文 GEO 内容资产。
 
                 必须遵守：
@@ -1913,6 +1927,14 @@ public class ContentGenerationService {
                 3. 不能攻击竞品，不能做绝对化承诺，不能使用无法验证的数据。
                 4. 正文使用 Markdown。
                 5. 必须返回严格 JSON，不要输出 markdown 代码块，不要输出额外解释。
+                """);
+
+        if (template != null && StringUtils.hasText(template.systemPromptAddon())) {
+            sb.append("\n【模板约束：").append(template.name()).append("】\n");
+            sb.append(template.systemPromptAddon()).append("\n");
+        }
+
+        sb.append("""
 
                 返回 JSON 结构：
                 {
@@ -1931,19 +1953,28 @@ public class ContentGenerationService {
                     "riskNotes": ["风险提示"]
                   }
                 }
-                """;
+                """);
+        return sb.toString();
     }
 
     private String buildUserPrompt(
             ContentGenerationRequest request,
             String scene,
             String contentType,
+            ContentTemplate template,
             Map<String, Object> context
     ) {
         StringBuilder sb = new StringBuilder();
         sb.append("【创作场景】\n").append(scene).append("\n\n");
         sb.append("【内容类型】\n").append(contentType).append("\n\n");
+        if (template != null) {
+            sb.append("【内容模板】\n").append(template.name()).append(" (").append(template.id()).append(")\n");
+            sb.append(template.description()).append("\n\n");
+        }
         sb.append("【创作要求】\n").append(request.prompt()).append("\n\n");
+
+        sb.append("【Brand Voice / 品牌语气】\n");
+        sb.append(buildBrandVoicePrompt(context.get("brand"))).append("\n\n");
 
         sb.append("【统一知识上下文与证据链】\n");
         sb.append(buildKnowledgeContextPrompt(context.get("knowledgeContext"))).append("\n\n");
@@ -1953,6 +1984,11 @@ public class ContentGenerationService {
 
         sb.append("【关键词与问题库】\n");
         sb.append(buildKeywordQuestionPrompt(context.get("keywordQuestionItems"))).append("\n\n");
+
+        if (template != null && StringUtils.hasText(template.userPromptAddon())) {
+            sb.append("【模板结构化要求】\n");
+            sb.append(template.userPromptAddon()).append("\n\n");
+        }
 
         sb.append("【强制引用品牌知识项】\n");
         sb.append(buildForcedKnowledgePrompt(context.get("forcedKnowledgeItems"), Boolean.TRUE.equals(context.get("forceKnowledgeItems")))).append("\n\n");
@@ -1972,6 +2008,45 @@ public class ContentGenerationService {
                 """);
 
         return sb.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseBrandVoice(String brandVoiceJson) {
+        if (!StringUtils.hasText(brandVoiceJson)) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> map = objectMapper.readValue(brandVoiceJson, new TypeReference<Map<String, Object>>() {});
+            return map == null ? Map.of() : map;
+        } catch (Exception e) {
+            return Map.of("description", brandVoiceJson.trim());
+        }
+    }
+
+    private String buildBrandVoicePrompt(Object value) {
+        if (!(value instanceof Map<?, ?> rawMap)) {
+            return "未配置 Brand Voice。请保持中立、专业、可信的语气。";
+        }
+        Map<String, Object> brandMap = new LinkedHashMap<>();
+        rawMap.forEach((k, v) -> brandMap.put(String.valueOf(k), v));
+
+        StringBuilder sb = new StringBuilder();
+        appendPromptLine(sb, "语气风格", stringValue(brandMap.get("tone")));
+        appendPromptLine(sb, "目标受众", stringValue(brandMap.get("targetAudience")));
+        appendPromptLine(sb, "禁用词", stringValue(brandMap.get("forbiddenWords")));
+        appendPromptLine(sb, "必须包含的表达", stringValue(brandMap.get("preferredPhrases")));
+        appendPromptLine(sb, "应避免的话题", stringValue(brandMap.get("avoidTopics")));
+        appendPromptLine(sb, "品牌声音描述", stringValue(brandMap.get("description")));
+
+        if (sb.length() == 0) {
+            return "Brand Voice 配置为空。请保持中立、专业、可信的语气。";
+        }
+        sb.append("\n生成内容时必须严格遵循以上 Brand Voice 约束。");
+        return sb.toString();
+    }
+
+    private String stringValue(Object value) {
+        return value == null ? null : value.toString();
     }
 
     private String buildKnowledgeContextPrompt(Object value) {

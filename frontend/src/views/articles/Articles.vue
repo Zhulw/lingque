@@ -35,6 +35,19 @@
         </label>
 
         <label>
+          <span>内容模板</span>
+          <select v-model="form.templateId">
+            <option value="">默认（自由创作）</option>
+            <option value="how-to">How-to 指南</option>
+            <option value="comparison">对比评测</option>
+            <option value="product-page">产品页</option>
+            <option value="faq">FAQ 合集</option>
+            <option value="listicle">清单 / Listicle</option>
+            <option value="news">新闻稿</option>
+          </select>
+        </label>
+
+        <label>
           <span>内容长度</span>
           <select v-model="form.options.length">
             <option value="short">短文</option>
@@ -840,6 +853,7 @@ const form = reactive<ContentGenerationRequest>({
   provider: 'deepseek',
   scene: 'GEO_ARTICLE',
   contentType: 'ARTICLE',
+  templateId: '',
   sourceType: 'manual',
   manualTopic: '企业如何提升 AI 搜索结果中的品牌可见度',
   prompt: '请围绕企业如何提升 AI 搜索结果中的品牌可见度，写一篇适合发布在官网知识库的 GEO 优化文章。内容要专业、可信、结构清晰，并包含 FAQ 和行动引导。',
@@ -973,6 +987,7 @@ function saveDraftToLocal() {
       provider: form.provider,
       scene: form.scene,
       contentType: form.contentType,
+      templateId: form.templateId,
       sourceType: form.sourceType,
       manualTopic: form.manualTopic,
       prompt: form.prompt,

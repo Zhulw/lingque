@@ -43,6 +43,7 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
     entity.competitors = request.competitors();
     entity.brandTone = request.brandTone();
     entity.forbiddenWords = request.forbiddenWords();
+    entity.brandVoice = request.brandVoice();
     entity.status = "ACTIVE";
     entity.deleted = 0;
 
@@ -115,6 +116,7 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
     if (StringUtils.hasText(request.competitors())) entity.competitors = request.competitors();
     if (StringUtils.hasText(request.brandTone())) entity.brandTone = request.brandTone();
     if (StringUtils.hasText(request.forbiddenWords())) entity.forbiddenWords = request.forbiddenWords();
+    if (StringUtils.hasText(request.brandVoice())) entity.brandVoice = request.brandVoice();
     if (StringUtils.hasText(request.status())) entity.status = request.status();
 
     updateById(entity);

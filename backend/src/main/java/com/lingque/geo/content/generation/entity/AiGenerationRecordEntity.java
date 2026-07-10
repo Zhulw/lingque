@@ -17,6 +17,7 @@ public class AiGenerationRecordEntity {
 
     private String scene;
     private String contentType;
+    private String templateId;
     private String sourceType;
     private Long sourceId;
     private Long brandProfileId;
@@ -71,6 +72,9 @@ public class AiGenerationRecordEntity {
 
     public String getContentType() { return contentType; }
     public void setContentType(String contentType) { this.contentType = contentType; }
+
+    public String getTemplateId() { return templateId; }
+    public void setTemplateId(String templateId) { this.templateId = templateId; }
 
     public String getSourceType() { return sourceType; }
     public void setSourceType(String sourceType) { this.sourceType = sourceType; }

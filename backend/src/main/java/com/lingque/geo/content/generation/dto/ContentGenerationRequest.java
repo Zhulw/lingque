@@ -8,6 +8,7 @@ public record ContentGenerationRequest(
         String provider,
         String scene,
         String contentType,
+        String templateId,
         String sourceType,
         String sourceId,
         String brandProfileId,

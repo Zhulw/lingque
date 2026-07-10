@@ -211,7 +211,8 @@ export function useBrandPage() {
       coreAdvantages: currentProfile.value?.coreAdvantages || '',
       competitors: currentProfile.value?.competitors || '',
       brandTone: currentProfile.value?.brandTone || '',
-      forbiddenWords: currentProfile.value?.forbiddenWords || ''
+      forbiddenWords: currentProfile.value?.forbiddenWords || '',
+      brandVoice: currentProfile.value?.brandVoice || ''
     }
     profileResetKey.value += 1
     showProfileDialog.value = true

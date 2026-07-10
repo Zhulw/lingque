@@ -161,7 +161,7 @@ const avgRadarOption = computed(() => {
 function getMiniRadarOption(r: ContentHealthReport) {
   return {
     radar: {
-      indicator: dimensions.map(d => ({ name: '', max: 20 })),
+      indicator: dimensions.map(() => ({ name: '', max: 20 })),
       radius: '62%',
       splitNumber: 3,
       axisName: { show: false },
