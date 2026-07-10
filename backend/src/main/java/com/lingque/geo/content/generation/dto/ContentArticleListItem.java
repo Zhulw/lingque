@@ -15,6 +15,7 @@ public record ContentArticleListItem(
         BigDecimal qualityScore,
         String createdAt,
         List<String> tags,
-        List<String> keywords
+        List<String> keywords,
+        String schemaJsonLd
 ) {
 }

@@ -6,8 +6,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
-import com.lingque.geo.subscription.service.SubscriptionService;
 import com.lingque.geo.common.page.PageResponse;
+import com.lingque.geo.common.progress.TaskProgressService;
 import com.lingque.geo.crawler.dto.CrawlerResultResponse;
 import com.lingque.geo.crawler.dto.CrawlerTaskCreateRequest;
 import com.lingque.geo.crawler.dto.CrawlerTaskResponse;
@@ -19,268 +19,445 @@ import com.lingque.geo.ai.gateway.AiGateway;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.subscription.service.SubscriptionService;
 import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class CrawlerService {
 
-  private static final Logger log = LoggerFactory.getLogger(CrawlerService.class);
+    private static final Logger log = LoggerFactory.getLogger(CrawlerService.class);
 
-  private final CrawlerTaskMapper taskMapper;
-  private final CrawlerResultMapper resultMapper;
-  private final AiGateway aiGateway;
-  private final BrandMentionAnalyzer brandMentionAnalyzer;
-  private final ObjectMapper objectMapper;
-  private final SubscriptionService subscriptionService;
+    // 同时最多向 2 个 provider 并发提问，避免触发限流
+    private static final int CONCURRENT_PROVIDER_LIMIT = 2;
+    // 单个问题失败时最多重试 2 次
+    private static final int MAX_RETRIES = 2;
 
-  public CrawlerService(
-      CrawlerTaskMapper taskMapper,
-      CrawlerResultMapper resultMapper,
-      AiGateway aiGateway,
-      BrandMentionAnalyzer brandMentionAnalyzer,
-      ObjectMapper objectMapper,
-      SubscriptionService subscriptionService) {
-    this.taskMapper = taskMapper;
-    this.resultMapper = resultMapper;
-    this.aiGateway = aiGateway;
-    this.brandMentionAnalyzer = brandMentionAnalyzer;
-    this.objectMapper = objectMapper;
-    this.subscriptionService = subscriptionService;
-  }
+    private final CrawlerTaskMapper taskMapper;
+    private final CrawlerResultMapper resultMapper;
+    private final AiGateway aiGateway;
+    private final BrandMentionAnalyzer brandMentionAnalyzer;
+    private final ObjectMapper objectMapper;
+    private final SubscriptionService subscriptionService;
+    private final TaskProgressService taskProgressService;
 
-  @Transactional
-  public CrawlerTaskResponse createAndRun(CrawlerTaskCreateRequest request) {
-    Long tenantId = UserContext.getTenantId();
-    Long userId = UserContext.getUserId();
-
-    List<String> providers = request.providers();
-    if (providers == null || providers.isEmpty()) {
-      providers = List.of("deepseek");
+    public CrawlerService(
+            CrawlerTaskMapper taskMapper,
+            CrawlerResultMapper resultMapper,
+            AiGateway aiGateway,
+            BrandMentionAnalyzer brandMentionAnalyzer,
+            ObjectMapper objectMapper,
+            SubscriptionService subscriptionService,
+            TaskProgressService taskProgressService) {
+        this.taskMapper = taskMapper;
+        this.resultMapper = resultMapper;
+        this.aiGateway = aiGateway;
+        this.brandMentionAnalyzer = brandMentionAnalyzer;
+        this.objectMapper = objectMapper;
+        this.subscriptionService = subscriptionService;
+        this.taskProgressService = taskProgressService;
     }
 
-    long totalQueries = (long) request.questions().size() * providers.size();
-    if (!subscriptionService.checkAndConsumeQuota("CRAWLER_TASK", totalQueries)) {
-      throw new BizException("爬虫抓取额度不足");
-    }
+    @Transactional
+    public CrawlerTaskResponse createAndRun(CrawlerTaskCreateRequest request) {
+        Long tenantId = UserContext.getTenantId();
+        Long userId = UserContext.getUserId();
 
-    CrawlerTaskEntity task = new CrawlerTaskEntity();
-    task.tenantId = tenantId;
-    task.userId = userId;
-    task.name = request.name();
-    task.brandName = request.brandName();
-    task.brandDomain = request.brandDomain();
-    task.questionsJson = toJson(request.questions());
-    task.providersJson = toJson(providers);
-    task.status = "PENDING";
-    task.totalQueries = request.questions().size() * providers.size();
-    task.indexedCount = 0;
-    task.notIndexedCount = 0;
-    task.deleted = 0;
-    taskMapper.insert(task);
-
-    runCrawl(task, request.questions(), providers);
-
-    return getTask(task.id);
-  }
-
-  public void runCrawl(CrawlerTaskEntity task, List<String> questions, List<String> providers) {
-    try {
-      task.status = "RUNNING";
-      taskMapper.updateById(task);
-
-      int indexedCount = 0;
-      int notIndexedCount = 0;
-
-      for (String providerCode : providers) {
-        for (String question : questions) {
-          CrawlerResultEntity result = crawlSingleQuestion(
-              task, providerCode, question);
-          resultMapper.insert(result);
-
-          if (Boolean.TRUE.equals(result.brandMentioned)) {
-            indexedCount++;
-          } else {
-            notIndexedCount++;
-          }
+        List<String> providers = normalizeProviders(request.providers());
+        List<String> questions = normalizeQuestions(request.questions());
+        if (questions.isEmpty()) {
+            throw new BizException("请至少输入一个问题");
         }
-      }
 
-      int total = indexedCount + notIndexedCount;
-      BigDecimal coverageRate = BigDecimal.ZERO;
-      if (total > 0) {
-        coverageRate = BigDecimal.valueOf(indexedCount)
-            .multiply(BigDecimal.valueOf(100))
-            .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
-      }
+        long totalQueries = (long) questions.size() * providers.size();
+        if (!subscriptionService.checkAndConsumeQuota(tenantId, "CRAWLER_TASK", totalQueries)) {
+            throw new BizException("爬虫抓取额度不足");
+        }
 
-      task.status = "COMPLETED";
-      task.indexedCount = indexedCount;
-      task.notIndexedCount = notIndexedCount;
-      task.coverageRate = coverageRate;
-      taskMapper.updateById(task);
+        CrawlerTaskEntity task = new CrawlerTaskEntity();
+        task.tenantId = tenantId;
+        task.userId = userId;
+        task.name = normalize(request.name(), "未命名抓取任务");
+        task.brandName = normalize(request.brandName(), "");
+        task.brandDomain = request.brandDomain();
+        task.questionsJson = toJson(questions);
+        task.providersJson = toJson(providers);
+        task.status = "PENDING";
+        task.totalQueries = (int) totalQueries;
+        task.completedQueries = 0;
+        task.indexedCount = 0;
+        task.notIndexedCount = 0;
+        task.progress = 0;
+        task.progressStage = "pending";
+        task.deleted = 0;
+        taskMapper.insert(task);
 
-    } catch (Exception e) {
-      log.error("抓取任务执行失败, taskId={}", task.id, e);
-      task.status = "FAILED";
-      task.errorMessage = e.getMessage();
-      taskMapper.updateById(task);
-    }
-  }
+        // 保存上下文并在事务提交后异步执行，避免异步线程查不到新插入的任务记录
+        AsyncContext ctx = AsyncContext.capture();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
+                }
+            });
+        } else {
+            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
+        }
 
-  private CrawlerResultEntity crawlSingleQuestion(
-      CrawlerTaskEntity task, String providerCode, String question) {
-    CrawlerResultEntity result = new CrawlerResultEntity();
-    result.tenantId = task.tenantId;
-    result.taskId = task.id;
-    result.provider = providerCode;
-    result.question = question;
-    result.deleted = 0;
-
-    long startTime = System.currentTimeMillis();
-
-    try {
-      String systemPrompt = """
-          你是一个中文 AI 搜索与问答助手。
-          请像普通用户使用 AI 搜索一样，基于用户问题给出自然、客观的回答。
-          不要说明你正在参与测试。
-          """;
-
-      AiChatResponse chatResult = aiGateway.invoke(
-          task.tenantId,
-          AiScenario.CRAWLER,
-          new AiChatRequest(systemPrompt, question, Map.of()),
-          providerCode
-      );
-
-      String answer = chatResult.answer();
-      result.answer = answer;
-      result.model = chatResult.model();
-      result.answerLength = answer != null ? answer.length() : 0;
-
-      BrandMentionAnalyzer.BrandMentionResult mentionResult =
-          brandMentionAnalyzer.analyze(answer, task.brandName, List.of(), task.brandDomain);
-
-      result.brandMentioned = mentionResult.mentioned();
-      result.mentionCount = mentionResult.mentionCount();
-      result.rankPosition = mentionResult.firstPosition();
-      result.durationMs = System.currentTimeMillis() - startTime;
-      result.status = "SUCCESS";
-
-    } catch (Exception e) {
-      log.error("抓取单个问题失败, provider={}, question={}", providerCode, question, e);
-      result.answer = "";
-      result.brandMentioned = false;
-      result.mentionCount = 0;
-      result.durationMs = System.currentTimeMillis() - startTime;
-      result.status = "FAILED";
-      result.errorMessage = e.getMessage();
+        return getTask(task.id);
     }
 
-    return result;
-  }
+    private void runCrawl(Long taskId, AsyncContext ctx) {
+        ctx.apply();
+        String taskKey = "crawler:" + taskId;
+        try {
+            CrawlerTaskEntity task = taskMapper.selectById(taskId);
+            if (task == null) {
+                log.warn("异步抓取任务不存在, taskId={}", taskId);
+                return;
+            }
 
-  public PageResponse<CrawlerTaskResponse> pageTasks(int pageNo, int pageSize) {
-    Long tenantId = UserContext.getTenantId();
-    LambdaQueryWrapper<CrawlerTaskEntity> wrapper = new LambdaQueryWrapper<>();
-    wrapper.eq(CrawlerTaskEntity::getTenantId, tenantId);
-    wrapper.orderByDesc(CrawlerTaskEntity::getCreatedAt);
+            task.status = "RUNNING";
+            task.progress = 0;
+            task.progressStage = "running";
+            taskMapper.updateById(task);
 
-    Page<CrawlerTaskEntity> page = taskMapper.selectPage(
-        new Page<>(pageNo, pageSize), wrapper);
+            taskProgressService.start(taskKey, "抓取任务开始执行");
 
-    List<CrawlerTaskResponse> records = page.getRecords().stream()
-        .map(this::toResponse)
-        .toList();
+            List<String> questions = fromJson(task.questionsJson);
+            List<String> providers = fromJson(task.providersJson);
 
-    return PageResponse.of(pageNo, pageSize, page.getTotal(), records);
-  }
+            int total = task.totalQueries != null ? task.totalQueries : 1;
+            int completed = 0;
+            int indexedCount = 0;
+            int notIndexedCount = 0;
 
-  public CrawlerTaskResponse getTask(Long id) {
-    Long tenantId = UserContext.getTenantId();
-    CrawlerTaskEntity task = taskMapper.selectById(id);
-    if (task == null || (tenantId != null && !tenantId.equals(task.tenantId))) {
-      throw new BizException("抓取任务不存在");
+            Semaphore semaphore = new Semaphore(CONCURRENT_PROVIDER_LIMIT);
+            List<CompletableFuture<Void>> futures = new ArrayList<>();
+
+            for (String providerCode : providers) {
+                for (String question : questions) {
+                    CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
+                        try {
+                            semaphore.acquire();
+                            CrawlerResultEntity result = crawlSingleQuestionWithRetry(task, providerCode, question);
+                            resultMapper.insert(result);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            log.warn("抓取并发控制被中断");
+                        } finally {
+                            semaphore.release();
+                        }
+                    });
+                    futures.add(future);
+                }
+            }
+
+            // 串行等待并更新进度，确保计数准确
+            for (CompletableFuture<Void> future : futures) {
+                try {
+                    future.get(120, TimeUnit.SECONDS);
+                    completed++;
+                } catch (Exception e) {
+                    log.error("抓取子任务执行失败, taskId={}", taskId, e);
+                    // 失败的查询不扣费，后续统一退还
+                }
+                int percent = (int) ((completed * 100L) / total);
+                task.completedQueries = completed;
+                task.progress = percent;
+                task.progressStage = "running";
+                taskMapper.updateById(task);
+                taskProgressService.stage(taskKey, "running", percent,
+                        "已完成 " + completed + " / " + total + " 次查询");
+            }
+
+            // 重新统计收录数
+            List<CrawlerResultEntity> allResults = resultMapper.selectList(
+                    new LambdaQueryWrapper<CrawlerResultEntity>()
+                            .eq(CrawlerResultEntity::getTaskId, taskId));
+            for (CrawlerResultEntity r : allResults) {
+                if (Boolean.TRUE.equals(r.brandMentioned)) {
+                    indexedCount++;
+                } else {
+                    notIndexedCount++;
+                }
+            }
+
+            int successCount = indexedCount + notIndexedCount;
+            int failedCount = total - successCount;
+            BigDecimal coverageRate = BigDecimal.ZERO;
+            if (successCount > 0) {
+                coverageRate = BigDecimal.valueOf(indexedCount)
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(BigDecimal.valueOf(successCount), 2, RoundingMode.HALF_UP);
+            }
+
+            task.status = "COMPLETED";
+            task.indexedCount = indexedCount;
+            task.notIndexedCount = notIndexedCount;
+            task.coverageRate = coverageRate;
+            task.completedQueries = successCount;
+            task.progress = 100;
+            task.progressStage = "complete";
+            taskMapper.updateById(task);
+
+            taskProgressService.complete(taskKey, "抓取完成，成功 " + successCount + " 次，失败 " + failedCount + " 次");
+
+            // 退还失败查询的额度
+            if (failedCount > 0) {
+                subscriptionService.refundQuota(task.tenantId, "CRAWLER_TASK", failedCount);
+            }
+
+        } catch (Exception e) {
+            log.error("抓取任务执行失败, taskId={}", taskId, e);
+            CrawlerTaskEntity task = taskMapper.selectById(taskId);
+            if (task != null) {
+                task.status = "FAILED";
+                task.errorMessage = e.getMessage();
+                task.progressStage = "failed";
+                taskMapper.updateById(task);
+
+                // 全额退还额度
+                int total = task.totalQueries != null ? task.totalQueries : 0;
+                int completed = task.completedQueries != null ? task.completedQueries : 0;
+                int refundCount = total - completed;
+                if (refundCount > 0) {
+                    subscriptionService.refundQuota(task.tenantId, "CRAWLER_TASK", refundCount);
+                }
+            }
+            taskProgressService.fail(taskKey, e.getMessage());
+        } finally {
+            UserContext.clear();
+        }
     }
-    return toResponse(task);
-  }
 
-  public List<CrawlerResultResponse> getResults(Long taskId) {
-    Long tenantId = UserContext.getTenantId();
-    LambdaQueryWrapper<CrawlerResultEntity> wrapper = new LambdaQueryWrapper<>();
-    wrapper.eq(CrawlerResultEntity::getTaskId, taskId);
-    if (tenantId != null) {
-      wrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+    private CrawlerResultEntity crawlSingleQuestionWithRetry(
+            CrawlerTaskEntity task, String providerCode, String question) {
+        CrawlerResultEntity lastError = null;
+        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+            CrawlerResultEntity result = crawlSingleQuestion(task, providerCode, question);
+            if ("SUCCESS".equals(result.status)) {
+                return result;
+            }
+            lastError = result;
+            if (attempt < MAX_RETRIES) {
+                try {
+                    Thread.sleep(500L * (attempt + 1));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return lastError;
     }
-    wrapper.orderByDesc(CrawlerResultEntity::getCreatedAt);
 
-    return resultMapper.selectList(wrapper).stream()
-        .map(this::toResultResponse)
-        .toList();
-  }
+    private CrawlerResultEntity crawlSingleQuestion(
+            CrawlerTaskEntity task, String providerCode, String question) {
+        CrawlerResultEntity result = new CrawlerResultEntity();
+        result.tenantId = task.tenantId;
+        result.taskId = task.id;
+        result.provider = providerCode;
+        result.question = question;
+        result.deleted = 0;
 
-  private CrawlerTaskResponse toResponse(CrawlerTaskEntity task) {
-    return new CrawlerTaskResponse(
-        task.id,
-        task.name,
-        task.brandName,
-        task.brandDomain,
-        fromJson(task.questionsJson),
-        fromJson(task.providersJson),
-        task.status,
-        task.totalQueries,
-        task.indexedCount,
-        task.notIndexedCount,
-        task.coverageRate,
-        task.errorMessage,
-        task.createdAt,
-        task.updatedAt
-    );
-  }
+        long startTime = System.currentTimeMillis();
 
-  private CrawlerResultResponse toResultResponse(CrawlerResultEntity entity) {
-    return new CrawlerResultResponse(
-        entity.id,
-        entity.taskId,
-        entity.provider,
-        entity.model,
-        entity.question,
-        entity.answer,
-        entity.brandMentioned,
-        entity.mentionCount,
-        entity.rankPosition,
-        entity.answerLength,
-        entity.durationMs,
-        entity.status,
-        entity.errorMessage,
-        entity.createdAt
-    );
-  }
+        try {
+            String systemPrompt = """
+                    你是一个中文 AI 搜索与问答助手。
+                    请像普通用户使用 AI 搜索一样，基于用户问题给出自然、客观的回答。
+                    不要说明你正在参与测试。
+                    """;
 
-  private String toJson(List<String> list) {
-    try {
-      return objectMapper.writeValueAsString(list != null ? list : List.of());
-    } catch (Exception e) {
-      return "[]";
+            AiChatResponse chatResult = aiGateway.invoke(
+                    task.tenantId,
+                    AiScenario.CRAWLER,
+                    new AiChatRequest(systemPrompt, question, Map.of()),
+                    providerCode
+            );
+
+            String answer = chatResult.answer();
+            result.answer = answer;
+            result.model = chatResult.model();
+            result.answerLength = answer != null ? answer.length() : 0;
+
+            BrandMentionAnalyzer.BrandMentionResult mentionResult =
+                    brandMentionAnalyzer.analyze(answer, task.brandName, List.of(), task.brandDomain);
+
+            result.brandMentioned = mentionResult.mentioned();
+            result.mentionCount = mentionResult.mentionCount();
+            result.rankPosition = mentionResult.firstPosition();
+            result.durationMs = System.currentTimeMillis() - startTime;
+            result.status = "SUCCESS";
+
+        } catch (Exception e) {
+            log.error("抓取单个问题失败, provider={}, question={}", providerCode, question, e);
+            result.answer = "";
+            result.brandMentioned = false;
+            result.mentionCount = 0;
+            result.durationMs = System.currentTimeMillis() - startTime;
+            result.status = "FAILED";
+            result.errorMessage = e.getMessage();
+        }
+
+        return result;
     }
-  }
 
-  private List<String> fromJson(String json) {
-    if (json == null || json.isBlank()) {
-      return List.of();
+    public PageResponse<CrawlerTaskResponse> pageTasks(int pageNo, int pageSize) {
+        Long tenantId = UserContext.getTenantId();
+        LambdaQueryWrapper<CrawlerTaskEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CrawlerTaskEntity::getTenantId, tenantId);
+        wrapper.orderByDesc(CrawlerTaskEntity::getCreatedAt);
+
+        Page<CrawlerTaskEntity> page = taskMapper.selectPage(
+                new Page<>(pageNo, pageSize), wrapper);
+
+        List<CrawlerTaskResponse> records = page.getRecords().stream()
+                .map(this::toResponse)
+                .toList();
+
+        return PageResponse.of(pageNo, pageSize, page.getTotal(), records);
     }
-    try {
-      return objectMapper.readValue(json, new TypeReference<List<String>>() {});
-    } catch (Exception e) {
-      return List.of();
+
+    public CrawlerTaskResponse getTask(Long id) {
+        Long tenantId = UserContext.getTenantId();
+        CrawlerTaskEntity task = taskMapper.selectById(id);
+        if (task == null || (tenantId != null && !tenantId.equals(task.tenantId))) {
+            throw new BizException("抓取任务不存在");
+        }
+        return toResponse(task);
     }
-  }
+
+    public List<CrawlerResultResponse> getResults(Long taskId) {
+        Long tenantId = UserContext.getTenantId();
+        LambdaQueryWrapper<CrawlerResultEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CrawlerResultEntity::getTaskId, taskId);
+        if (tenantId != null) {
+            wrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        }
+        wrapper.orderByDesc(CrawlerResultEntity::getCreatedAt);
+
+        return resultMapper.selectList(wrapper).stream()
+                .map(this::toResultResponse)
+                .toList();
+    }
+
+    public List<CrawlerResultResponse> exportResults(Long taskId) {
+        return getResults(taskId);
+    }
+
+    private CrawlerTaskResponse toResponse(CrawlerTaskEntity task) {
+        return new CrawlerTaskResponse(
+                task.id,
+                task.name,
+                task.brandName,
+                task.brandDomain,
+                fromJson(task.questionsJson),
+                fromJson(task.providersJson),
+                task.status,
+                task.totalQueries,
+                task.indexedCount,
+                task.notIndexedCount,
+                task.coverageRate,
+                task.completedQueries,
+                task.progress,
+                task.progressStage,
+                task.errorMessage,
+                task.createdAt,
+                task.updatedAt
+        );
+    }
+
+    private CrawlerResultResponse toResultResponse(CrawlerResultEntity entity) {
+        return new CrawlerResultResponse(
+                entity.id,
+                entity.taskId,
+                entity.provider,
+                entity.model,
+                entity.question,
+                entity.answer,
+                entity.brandMentioned,
+                entity.mentionCount,
+                entity.rankPosition,
+                entity.answerLength,
+                entity.durationMs,
+                entity.status,
+                entity.errorMessage,
+                entity.createdAt
+        );
+    }
+
+    private List<String> normalizeProviders(List<String> providers) {
+        if (providers == null || providers.isEmpty()) {
+            return List.of("deepseek");
+        }
+        return providers.stream().filter(p -> p != null && !p.isBlank()).distinct().toList();
+    }
+
+    private List<String> normalizeQuestions(List<String> questions) {
+        if (questions == null) {
+            return List.of();
+        }
+        return questions.stream().filter(q -> q != null && !q.isBlank()).distinct().toList();
+    }
+
+    private String normalize(String value, String defaultValue) {
+        return value != null && !value.isBlank() ? value.trim() : defaultValue;
+    }
+
+    private String toJson(List<String> list) {
+        try {
+            return objectMapper.writeValueAsString(list != null ? list : List.of());
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
+    private List<String> fromJson(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    /**
+     * 保存当前线程的用户上下文，供异步任务恢复。
+     */
+    private record AsyncContext(Long userId, Long tenantId, String role, String username) {
+        static AsyncContext capture() {
+            return new AsyncContext(
+                    UserContext.getUserId(),
+                    UserContext.getTenantId(),
+                    UserContext.getRole(),
+                    UserContext.getUsername()
+            );
+        }
+
+        void apply() {
+            UserContext.clear();
+            if (userId != null) UserContext.setUserId(userId);
+            if (tenantId != null) UserContext.setTenantId(tenantId);
+            if (role != null) UserContext.setRole(role);
+            if (username != null) UserContext.setUsername(username);
+        }
+    }
 }

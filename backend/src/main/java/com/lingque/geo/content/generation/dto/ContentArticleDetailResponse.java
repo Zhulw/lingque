@@ -18,6 +18,7 @@ public record ContentArticleDetailResponse(
         String createdAt,
         String updatedAt,
         List<String> tags,
-        List<String> keywords
+        List<String> keywords,
+        String schemaJsonLd
 ) {
 }

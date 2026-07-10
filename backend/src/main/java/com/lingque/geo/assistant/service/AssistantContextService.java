@@ -23,6 +23,8 @@ import com.lingque.geo.i18n.mapper.CrossBorderRunMapper;
 import com.lingque.geo.i18n.mapper.GeoLocaleMapper;
 import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
+import com.lingque.geo.schema.entity.SchemaTemplateEntity;
+import com.lingque.geo.schema.mapper.SchemaTemplateMapper;
 import com.lingque.geo.subscription.entity.SubscriptionPlanEntity;
 import com.lingque.geo.subscription.entity.TenantSubscriptionEntity;
 import com.lingque.geo.subscription.entity.TenantWalletEntity;
@@ -63,6 +65,7 @@ public class AssistantContextService {
     private final ContentHealthAuditMapper contentHealthAuditMapper;
     private final GeoLocaleMapper geoLocaleMapper;
     private final CrossBorderRunMapper crossBorderRunMapper;
+    private final SchemaTemplateMapper schemaTemplateMapper;
 
     public AssistantContextService(TenantGuard tenantGuard,
                                    TenantSubscriptionMapper tenantSubscriptionMapper,
@@ -79,7 +82,8 @@ public class AssistantContextService {
                                    AlertEventMapper alertEventMapper,
                                    ContentHealthAuditMapper contentHealthAuditMapper,
                                    GeoLocaleMapper geoLocaleMapper,
-                                   CrossBorderRunMapper crossBorderRunMapper) {
+                                   CrossBorderRunMapper crossBorderRunMapper,
+                                   SchemaTemplateMapper schemaTemplateMapper) {
         this.tenantGuard = tenantGuard;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.subscriptionPlanMapper = subscriptionPlanMapper;
@@ -96,6 +100,7 @@ public class AssistantContextService {
         this.contentHealthAuditMapper = contentHealthAuditMapper;
         this.geoLocaleMapper = geoLocaleMapper;
         this.crossBorderRunMapper = crossBorderRunMapper;
+        this.schemaTemplateMapper = schemaTemplateMapper;
     }
 
     /**
@@ -117,6 +122,7 @@ public class AssistantContextService {
         appendAlertInfo(sb, tenantId);
         appendContentHealthInfo(sb, tenantId);
         appendCrossBorderInfo(sb, tenantId);
+        appendSchemaInfo(sb, tenantId);
 
         sb.append("=== 数据摘要结束 ===\n");
         return sb.toString();
@@ -338,6 +344,29 @@ public class AssistantContextService {
             sb.append("（").append(regions).append("）");
         }
         sb.append("\n");
+    }
+
+    private void appendSchemaInfo(StringBuilder sb, Long tenantId) {
+        long templateCount = schemaTemplateMapper.selectCount(
+            new LambdaQueryWrapper<SchemaTemplateEntity>()
+                .eq(SchemaTemplateEntity::getTenantId, tenantId)
+                .eq(SchemaTemplateEntity::getDeleted, 0));
+
+        long validCount = schemaTemplateMapper.selectCount(
+            new LambdaQueryWrapper<SchemaTemplateEntity>()
+                .eq(SchemaTemplateEntity::getTenantId, tenantId)
+                .eq(SchemaTemplateEntity::getDeleted, 0)
+                .eq(SchemaTemplateEntity::getIsValid, true));
+
+        long articleWithSchemaCount = articleMapper.selectCount(
+            new LambdaQueryWrapper<ArticleEntity>()
+                .eq(ArticleEntity::getTenantId, tenantId)
+                .eq(ArticleEntity::getDeleted, 0)
+                .isNotNull(ArticleEntity::getSchemaJsonLd)
+                .ne(ArticleEntity::getSchemaJsonLd, ""));
+
+        sb.append("Schema 结构化数据：已生成模板 ").append(templateCount).append(" 个（有效 ").append(validCount).append(" 个）");
+        sb.append("，已绑定到文章 ").append(articleWithSchemaCount).append(" 篇\n");
     }
 
     private String translateResourceType(String resourceType) {

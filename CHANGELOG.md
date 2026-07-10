@@ -1,5 +1,71 @@
 # 更新日志
 
+## [未发布] Schema 工具完善与 AI 助手同步
+
+### 概述
+
+增强 Schema 标记生成器，使其不仅可生成 JSON-LD，还能直接绑定到内容工坊文章；同时在 AI 运营小助理中同步 Schema 相关能力与快捷入口。
+
+### 数据库变更
+
+- 新增 Flyway 迁移脚本 [`V45__add_article_schema_json_ld.sql`](backend/src/main/resources/db/migration/V45__add_article_schema_json_ld.sql)：
+  - 为 `article` 表增加 `schema_json_ld` TEXT 字段，用于存储文章绑定的 JSON-LD。
+
+### 后端变更
+
+#### Schema 生成与文章绑定
+
+- 扩展 [`SchemaGeneratorService`](backend/src/main/java/com/lingque/geo/schema/service/SchemaGeneratorService.java)：
+  - 新增 `applyToArticle(articleId, schemaType)`：为指定文章生成 Schema 并保存到 `article.schema_json_ld`。
+  - 新增 `getStats()`：统计当前租户的模板数、有效模板数、已绑定文章数（修复此前传 `null` 导致统计始终为 0 的问题）。
+- 扩展 [`SchemaController`](backend/src/main/java/com/lingque/geo/schema/controller/SchemaController.java)：
+  - `POST /schema/articles/{articleId}/generate`：为文章生成并绑定 Schema。
+  - `GET /schema/stats`：返回当前租户 Schema 使用统计。
+
+#### 内容工坊数据打通
+
+- 改造 [`ContentGenerationService`](backend/src/main/java/com/lingque/geo/content/generation/service/ContentGenerationService.java) 的 `listArticles` / `getArticle`：
+  - SQL 增加 `schema_json_ld` 字段。
+  - RowMapper 将字段映射到 `ContentArticleListItem` / `ContentArticleDetailResponse`。
+- 对应 DTO 增加 `schemaJsonLd` 字段。
+
+#### AI 助手上下文
+
+- 更新 [`AssistantContextService`](backend/src/main/java/com/lingque/geo/assistant/service/AssistantContextService.java)：注入 Schema 统计信息，作为 AI 助手上下文数据。
+- 更新 [`DeepSeekAssistantService`](backend/src/main/java/com/lingque/geo/assistant/service/DeepSeekAssistantService.java) system prompt：增加 Schema 生成、校验、绑定文章的能力描述。
+
+#### 其他
+
+- 修复 `ContentGenerationServiceTest` 中 DTO 构造器参数不匹配的问题。
+- `.env` 增加 `localhost:3002/3003` CORS 支持，适配 Vite 开发服务器动态端口。
+
+### 前端变更
+
+#### 内容工坊
+
+- [`content.ts`](frontend/src/api/content.ts)：`ArticleListItem` / `ContentArticleDetail` 增加 `schemaJsonLd`。
+- [`utils.ts`](frontend/src/views/articles/utils.ts)：`normalizeArticles` 透传 `schemaJsonLd`。
+- [`ArticleTable.vue`](frontend/src/views/articles/components/ArticleTable.vue)：新增“Schema”列与“生成/查看 Schema”按钮，点击跳转 `/schema?articleId=xxx`。
+- [`Articles.vue`](frontend/src/views/articles/Articles.vue)：文章详情页新增 Schema 绑定状态展示与跳转按钮。
+
+#### Schema 页面
+
+- [`schema.ts`](frontend/src/api/schema.ts)：新增 `SchemaStats`、`getSchemaStats`、`applySchemaToArticle`。
+- [`Schema.vue`](frontend/src/views/schema/Schema.vue)：
+  - 新增统计卡片（已生成模板 / 有效模板 / 已绑定文章）。
+  - 新增“绑定到文章”区域，支持选择文章并一键生成绑定。
+  - 支持通过 `?articleId=` 自动预选文章。
+  - 修复覆盖文件导致的重复 `<template>` 构建错误。
+
+#### AI 助手
+
+- [`FloatingAssistant.vue`](frontend/src/components/assistant/FloatingAssistant.vue)：在 Schema 页面增加专属快捷指令与推荐问题，例如“怎么把 Schema 绑定到文章？”。
+
+### 验证
+
+- 后端 `mvn compile` 与前端 `npm run build` 均通过。
+- 浏览器端到端验证通过：登录 → 文章列表 Schema 列 → 生成/绑定 → 状态回显 → 详情页展示 → Schema 统计更新 → AI 助手 Schema 快捷指令。
+
 ## [未发布] 套餐与额度支付充值改造
 
 ### 概述

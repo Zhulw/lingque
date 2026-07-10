@@ -42,4 +42,9 @@ public class CrawlerController {
   public ApiResponse<List<CrawlerResultResponse>> getResults(@PathVariable Long taskId) {
     return ApiResponse.ok(crawlerService.getResults(taskId));
   }
+
+  @GetMapping("/tasks/{taskId}/export")
+  public ApiResponse<List<CrawlerResultResponse>> exportResults(@PathVariable Long taskId) {
+    return ApiResponse.ok(crawlerService.exportResults(taskId));
+  }
 }

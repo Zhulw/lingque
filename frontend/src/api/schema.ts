@@ -24,13 +24,21 @@ export interface SchemaGenerateResponse {
   validationMessage: string
 }
 
+export interface SchemaStats {
+  templateCount: number
+  validTemplateCount: number
+  articleWithSchemaCount: number
+}
+
 export const schemaTypeOptions = [
   { value: 'Article', label: '文章 (Article)' },
   { value: 'Organization', label: '组织 (Organization)' },
   { value: 'Product', label: '产品 (Product)' },
   { value: 'FAQPage', label: '常见问题 (FAQPage)' },
   { value: 'HowTo', label: '教程 (HowTo)' },
-  { value: 'BreadcrumbList', label: '面包屑 (BreadcrumbList)' }
+  { value: 'BreadcrumbList', label: '面包屑 (BreadcrumbList)' },
+  { value: 'WebSite', label: '网站 (WebSite)' },
+  { value: 'LocalBusiness', label: '本地商家 (LocalBusiness)' }
 ]
 
 export async function generateSchema(data: SchemaGenerateRequest): Promise<SchemaGenerateResponse> {
@@ -50,5 +58,24 @@ export async function getSchemaTemplates(): Promise<SchemaTemplate[]> {
 
 export async function getSchemaTemplate(id: number): Promise<SchemaTemplate> {
   const res = await request.get<ApiResponse<SchemaTemplate>>(`/schema/templates/${id}`)
+  return res.data.data
+}
+
+export async function getSchemaStats(): Promise<SchemaStats> {
+  const res = await request.get<ApiResponse<SchemaStats>>('/schema/stats')
+  return res.data.data
+}
+
+/**
+ * 为指定文章生成 Schema 并保存到文章。
+ */
+export async function applySchemaToArticle(
+  articleId: number,
+  schemaType: string
+): Promise<SchemaGenerateResponse> {
+  const res = await request.post<ApiResponse<SchemaGenerateResponse>>(
+    `/schema/articles/${articleId}/generate`,
+    { schemaType }
+  )
   return res.data.data
 }

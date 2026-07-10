@@ -180,7 +180,8 @@ class ContentGenerationServiceTest {
                 "2024-01-01T00:00:00",
                 "2024-01-01T00:00:00",
                 List.of("GEO"),
-                keywords
+                keywords,
+                null
         );
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(ARTICLE_ID), eq(TENANT_ID)))
                 .thenReturn(List.of(article));

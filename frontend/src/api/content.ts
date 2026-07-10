@@ -119,6 +119,7 @@ export interface ArticleListItem {
   createdAt?: string
   tags?: string[]
   keywords?: string[]
+  schemaJsonLd?: string
 }
 
 export interface ContentArticleDetail {
@@ -137,6 +138,7 @@ export interface ContentArticleDetail {
   updatedAt?: string
   tags: string[]
   keywords: string[]
+  schemaJsonLd?: string
 }
 
 export interface ContentArticleUpdateRequest {

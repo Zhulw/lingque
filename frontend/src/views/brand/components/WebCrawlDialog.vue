@@ -4,7 +4,7 @@
       <div class="dialog crawl-dialog">
         <header>
           <h3>网页采集</h3>
-          <button class="close-btn" @click="$emit('update:visible', false)">&times;</button>
+          <button class="close-btn" @click="closeDialog">&times;</button>
         </header>
 
         <div class="crawl-body">
@@ -19,13 +19,31 @@
             <p class="hint">支持官网、产品页、关于我们、FAQ 等页面</p>
             <div class="actions">
               <button class="primary-btn" :disabled="!canExtract || extracting" @click="doExtract">
-                {{ extracting ? '采集中...' : '开始采集' }}
+                {{ extracting ? '提交中...' : '开始采集' }}
               </button>
             </div>
             <p v-if="errorText" class="error">{{ errorText }}</p>
           </div>
 
-          <!-- 步骤2: 预览结果 -->
+          <!-- 步骤2: 采集进度 -->
+          <div v-else-if="step === 'progress'" class="step-progress">
+            <div class="progress-card">
+              <div class="progress-head">
+                <span class="progress-stage">{{ stageLabel }}</span>
+                <span class="progress-percent">{{ progress }}%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" :style="{ width: `${progress}%` }" />
+              </div>
+              <p v-if="progressMessage" class="progress-message">{{ progressMessage }}</p>
+              <p v-else-if="task" class="progress-message">
+                正在采集 {{ task.completedUrls || 0 }} / {{ task.totalUrls }} 个页面
+              </p>
+            </div>
+            <p v-if="errorText" class="error">{{ errorText }}</p>
+          </div>
+
+          <!-- 步骤3: 预览结果 -->
           <div v-else-if="step === 'preview'" class="step-preview">
             <div v-if="results.length === 0" class="empty">未提取到任何知识项</div>
 
@@ -64,9 +82,10 @@
             <p v-if="errorText" class="error">{{ errorText }}</p>
           </div>
 
-          <!-- 步骤3: 完成 -->
+          <!-- 步骤4: 完成 -->
           <div v-else-if="step === 'done'" class="step-done">
             <p>成功导入 <strong>{{ importedCount }}</strong> 条知识项到品牌知识库</p>
+            <p v-if="skippedCount > 0" class="skip-hint">已跳过 {{ skippedCount }} 条重复项</p>
             <div class="actions">
               <button class="primary-btn" @click="close">完成</button>
             </div>
@@ -81,8 +100,11 @@
 import { computed, ref, watch } from 'vue'
 import {
   extractKnowledgeFromUrls,
+  getWebCrawlProgressSseUrl,
+  getWebCrawlTask,
   importCrawledKnowledge,
-  type WebCrawlExtractResult
+  type WebCrawlExtractResult,
+  type WebCrawlTask
 } from '@/api/knowledge'
 
 const props = defineProps<{
@@ -95,27 +117,59 @@ const emit = defineEmits<{
   imported: []
 }>()
 
-const step = ref<'input' | 'preview' | 'done'>('input')
+const step = ref<'input' | 'progress' | 'preview' | 'done'>('input')
 const urlText = ref('')
 const extracting = ref(false)
 const importing = ref(false)
 const errorText = ref('')
 const results = ref<WebCrawlExtractResult[]>([])
 const importedCount = ref(0)
+const skippedCount = ref(0)
+
+const task = ref<WebCrawlTask | null>(null)
+const progress = ref(0)
+const progressStage = ref('')
+const progressMessage = ref('')
+
+let eventSource: EventSource | null = null
+let pollingTimer: number | undefined
 
 // checkedKeys: url:idx -> boolean
 const checkedMap = ref<Record<string, boolean>>({})
 
 watch(() => props.visible, (v) => {
   if (v) {
-    step.value = 'input'
-    urlText.value = ''
-    results.value = []
-    checkedMap.value = {}
-    errorText.value = ''
-    importedCount.value = 0
+    reset()
   }
 })
+
+function reset() {
+  step.value = 'input'
+  urlText.value = ''
+  extracting.value = false
+  importing.value = false
+  errorText.value = ''
+  results.value = []
+  importedCount.value = 0
+  skippedCount.value = 0
+  task.value = null
+  progress.value = 0
+  progressStage.value = ''
+  progressMessage.value = ''
+  checkedMap.value = {}
+  stopTracking()
+}
+
+function stopTracking() {
+  if (eventSource) {
+    eventSource.close()
+    eventSource = null
+  }
+  if (pollingTimer) {
+    window.clearInterval(pollingTimer)
+    pollingTimer = undefined
+  }
+}
 
 const urls = computed(() =>
   urlText.value
@@ -136,6 +190,18 @@ const selectedCount = computed(() => {
   return count
 })
 
+const stageLabel = computed(() => {
+  const labels: Record<string, string> = {
+    start: '准备执行',
+    running: '正在采集',
+    complete: '采集完成',
+    failed: '采集失败',
+    unknown: '等待中',
+    pending: '等待开始'
+  }
+  return labels[progressStage.value] || progressStage.value || '等待中'
+})
+
 function checkKey(url: string, idx: number) {
   return `${url}::${idx}`
 }
@@ -150,26 +216,99 @@ function toggleCheck(url: string, idx: number) {
   checkedMap.value[key] = !isChecked(url, idx)
 }
 
+function startPollingFallback(taskId: number) {
+  pollingTimer = window.setInterval(async () => {
+    try {
+      const updated = await getWebCrawlTask(taskId)
+      task.value = updated
+      progress.value = updated.progress || 0
+      progressStage.value = updated.progressStage || ''
+      if (updated.status === 'COMPLETED' || updated.status === 'FAILED') {
+        stopTracking()
+        onTaskCompleted(updated)
+      }
+    } catch {
+      // ignore
+    }
+  }, 3000)
+}
+
+function trackProgress(taskId: number) {
+  stopTracking()
+  progress.value = 0
+  progressStage.value = 'pending'
+  progressMessage.value = '任务已提交'
+
+  if (typeof EventSource === 'undefined') {
+    startPollingFallback(taskId)
+    return
+  }
+
+  try {
+    eventSource = new EventSource(getWebCrawlProgressSseUrl(taskId))
+
+    eventSource.addEventListener('progress', (e: MessageEvent) => {
+      try {
+        const data = JSON.parse(e.data)
+        progress.value = Math.max(0, Math.min(100, data.percent ?? 0))
+        progressStage.value = data.stage || ''
+        progressMessage.value = data.message || ''
+
+        if (data.status === 'success' || data.status === 'failed') {
+          stopTracking()
+          getWebCrawlTask(taskId).then(onTaskCompleted).catch(() => {})
+        }
+      } catch {
+        // ignore malformed events
+      }
+    })
+
+    eventSource.onerror = () => {
+      stopTracking()
+      startPollingFallback(taskId)
+    }
+  } catch {
+    startPollingFallback(taskId)
+  }
+}
+
+function onTaskCompleted(updated: WebCrawlTask) {
+  task.value = updated
+  progress.value = updated.progress || 0
+  progressStage.value = updated.progressStage || ''
+
+  if (updated.status === 'FAILED') {
+    errorText.value = updated.errorMessage || '采集失败'
+    step.value = 'input'
+    extracting.value = false
+    return
+  }
+
+  results.value = updated.results || []
+  checkedMap.value = {}
+  for (const r of results.value) {
+    for (let i = 0; i < r.items.length; i++) {
+      checkedMap.value[checkKey(r.url, i)] = true
+    }
+  }
+  step.value = 'preview'
+  extracting.value = false
+}
+
 async function doExtract() {
   extracting.value = true
   errorText.value = ''
+  step.value = 'progress'
   try {
-    const res = await extractKnowledgeFromUrls({
+    const created = await extractKnowledgeFromUrls({
       urls: urls.value,
       brandProfileId: props.brandProfileId != null ? String(props.brandProfileId) : undefined
     })
-    results.value = res
-    // 默认全选
-    checkedMap.value = {}
-    for (const r of res) {
-      for (let i = 0; i < r.items.length; i++) {
-        checkedMap.value[checkKey(r.url, i)] = true
-      }
-    }
-    step.value = 'preview'
+    task.value = created
+    trackProgress(created.id)
   } catch (e: any) {
     errorText.value = e?.response?.data?.message || e?.message || '采集失败'
-  } finally {
+    step.value = 'input'
     extracting.value = false
   }
 }
@@ -198,6 +337,7 @@ async function doImport() {
       items
     })
     importedCount.value = res.importedCount
+    skippedCount.value = res.skippedDuplicateCount || 0
     step.value = 'done'
   } catch (e: any) {
     errorText.value = e?.response?.data?.message || e?.message || '导入失败'
@@ -206,7 +346,13 @@ async function doImport() {
   }
 }
 
+function closeDialog() {
+  stopTracking()
+  emit('update:visible', false)
+}
+
 function close() {
+  stopTracking()
   emit('update:visible', false)
   if (importedCount.value > 0) {
     emit('imported')
@@ -312,6 +458,51 @@ textarea {
   font-size: 14px;
 }
 
+.progress-card {
+  padding: 16px 18px;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: #f8fbff;
+}
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.progress-stage {
+  font-weight: 700;
+  color: #1e40af;
+}
+
+.progress-percent {
+  font-size: 14px;
+  color: #3b82f6;
+  font-weight: 800;
+}
+
+.progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #dbeafe;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #2563eb);
+  transition: width 0.4s ease;
+}
+
+.progress-message {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #4b5563;
+}
+
 .result-group {
   margin-bottom: 20px;
 }
@@ -403,6 +594,12 @@ textarea {
 .step-done p {
   font-size: 16px;
   margin-bottom: 20px;
+}
+
+.skip-hint {
+  font-size: 13px;
+  color: #888;
+  margin-top: -12px;
 }
 
 .primary-btn {

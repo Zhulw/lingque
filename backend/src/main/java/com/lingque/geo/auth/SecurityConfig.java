@@ -41,7 +41,8 @@ public class SecurityConfig {
             .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/actuator/health", "/actuator/info", "/health", "/auth/login", "/public/**",
-                "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
+                "/crawler/tasks/*/progress", "/knowledge/web-crawl/tasks/*/progress").permitAll()
             .anyRequest().authenticated())
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

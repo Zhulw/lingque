@@ -27,4 +27,13 @@ public interface UsageQuotaMapper extends BaseMapper<UsageQuotaEntity> {
     int atomicReset(@Param("id") Long id,
                     @Param("now") java.time.OffsetDateTime now,
                     @Param("nextResetAt") java.time.OffsetDateTime nextResetAt);
+
+    /**
+     * 原子性地退还额度。used 不会小于 0。
+     */
+    @Update("UPDATE usage_quota SET used = GREATEST(used - #{amount}, 0), updated_at = NOW() " +
+            "WHERE tenant_id = #{tenantId} AND resource_type = #{resourceType} AND deleted = 0")
+    int atomicRefund(@Param("tenantId") Long tenantId,
+                     @Param("resourceType") String resourceType,
+                     @Param("amount") long amount);
 }

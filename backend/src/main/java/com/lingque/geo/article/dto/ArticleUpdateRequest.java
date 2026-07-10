@@ -9,6 +9,7 @@ public record ArticleUpdateRequest(
     String coverImage,
     String status,
     List<String> tags,
-    List<String> keywords
+    List<String> keywords,
+    String schemaJsonLd
 ) {
 }

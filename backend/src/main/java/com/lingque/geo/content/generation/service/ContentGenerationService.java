@@ -455,7 +455,8 @@ public class ContentGenerationService {
                     quality_score,
                     created_at,
                     tags,
-                    keywords
+                    keywords,
+                    schema_json_ld
                 FROM article
                 WHERE deleted = 0
                 """);
@@ -494,7 +495,8 @@ public class ContentGenerationService {
                 rs.getBigDecimal("quality_score"),
                 rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
                 readPgTextArray(rs.getObject("tags")),
-                readPgTextArray(rs.getObject("keywords"))
+                readPgTextArray(rs.getObject("keywords")),
+                rs.getString("schema_json_ld")
         ), params.toArray());
     }
 
@@ -519,7 +521,8 @@ public class ContentGenerationService {
                     created_at,
                     updated_at,
                     tags,
-                    keywords
+                    keywords,
+                    schema_json_ld
                 FROM article
                 WHERE deleted = 0 AND id = ?
                 """);
@@ -547,7 +550,8 @@ public class ContentGenerationService {
                         rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
                         rs.getObject("updated_at") == null ? null : String.valueOf(rs.getObject("updated_at")),
                         readPgTextArray(rs.getObject("tags")),
-                        readPgTextArray(rs.getObject("keywords"))
+                        readPgTextArray(rs.getObject("keywords")),
+                        rs.getString("schema_json_ld")
                 ),
                 params.toArray()
         );

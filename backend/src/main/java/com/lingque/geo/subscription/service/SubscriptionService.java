@@ -339,6 +339,18 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         return affected > 0;
     }
 
+    @Transactional
+    public void refundQuota(Long tenantId, String resourceType, long amount) {
+        if (tenantId == null || amount <= 0) {
+            return;
+        }
+        QuotaResourceType type = QuotaResourceType.fromCode(resourceType);
+        if (type == null) {
+            return;
+        }
+        usageQuotaMapper.atomicRefund(tenantId, type.getCode(), amount);
+    }
+
     private TenantSubscriptionEntity createDefaultSubscription(Long tenantId) {
         SubscriptionPlanEntity freePlan = baseMapper.selectOne(
             new LambdaQueryWrapper<SubscriptionPlanEntity>()

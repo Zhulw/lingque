@@ -1,4 +1,4 @@
-import request, { type ApiResponse } from './request'
+import request, { getToken, type ApiResponse } from './request'
 
 function unwrap<T>(response: any): T {
   return response?.data?.data ?? response?.data ?? response
@@ -499,6 +499,14 @@ export async function expandKeywords(data: KeywordExpandRequest): Promise<Keywor
 
 // ─── 网页采集 ────────────────────────────────────────
 
+export interface WebCrawlProgressEvent {
+  taskId: string
+  stage: string
+  percent: number
+  status: string
+  message: string
+}
+
 export interface WebCrawlExtractResult {
   url: string
   pageTitle: string
@@ -508,6 +516,25 @@ export interface WebCrawlExtractResult {
     content: string
     confidenceScore: number
   }[]
+}
+
+export interface WebCrawlTask {
+  id: number
+  tenantId: number
+  brandProfileId?: number
+  name: string
+  urls: string[]
+  status: string
+  totalUrls: number
+  completedUrls: number
+  extractedItems: number
+  importedItems: number
+  progress: number
+  progressStage: string
+  results: WebCrawlExtractResult[]
+  errorMessage: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 export interface WebCrawlImportItem {
@@ -521,16 +548,28 @@ export interface WebCrawlImportItem {
 export async function extractKnowledgeFromUrls(data: {
   urls: string[]
   brandProfileId?: string
-}): Promise<WebCrawlExtractResult[]> {
-  const response = await request.post<ApiResponse<WebCrawlExtractResult[]>>('/knowledge/web-crawl/extract', data)
+}): Promise<WebCrawlTask> {
+  const response = await request.post<ApiResponse<WebCrawlTask>>('/knowledge/web-crawl/extract', data)
   return response.data.data
+}
+
+export async function getWebCrawlTask(id: number): Promise<WebCrawlTask> {
+  const response = await request.get<ApiResponse<WebCrawlTask>>(`/knowledge/web-crawl/tasks/${id}`)
+  return response.data.data
+}
+
+export function getWebCrawlProgressSseUrl(taskId: number | string): string {
+  return `/api/v1/knowledge/web-crawl/tasks/${taskId}/progress?access_token=${encodeURIComponent(getToken() || '')}`
 }
 
 export async function importCrawledKnowledge(data: {
   brandProfileId?: string
   items: WebCrawlImportItem[]
-}): Promise<{ importedCount: number }> {
-  const response = await request.post<ApiResponse<{ importedCount: number }>>('/knowledge/web-crawl/import', data)
+}): Promise<{ importedCount: number; skippedDuplicateCount: number }> {
+  const response = await request.post<ApiResponse<{ importedCount: number; skippedDuplicateCount: number }>>(
+    '/knowledge/web-crawl/import',
+    data
+  )
   return response.data.data
 }
 

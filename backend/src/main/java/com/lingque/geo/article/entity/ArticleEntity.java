@@ -26,6 +26,8 @@ public class ArticleEntity {
 
   public String keywords;
 
+  public String schemaJsonLd;
+
   @TableLogic
   public Integer deleted;
 
@@ -55,6 +57,8 @@ public class ArticleEntity {
   public void setTags(String tags) { this.tags = tags; }
   public String getKeywords() { return keywords; }
   public void setKeywords(String keywords) { this.keywords = keywords; }
+  public String getSchemaJsonLd() { return schemaJsonLd; }
+  public void setSchemaJsonLd(String schemaJsonLd) { this.schemaJsonLd = schemaJsonLd; }
   public Integer getDeleted() { return deleted; }
   public void setDeleted(Integer deleted) { this.deleted = deleted; }
   public OffsetDateTime getCreatedAt() { return createdAt; }

@@ -16,6 +16,7 @@ public record ArticleResponse(
     String status,
     List<String> tags,
     List<String> keywords,
+    String schemaJsonLd,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt
 ) {
@@ -34,6 +35,7 @@ public record ArticleResponse(
         entity.status,
         tagsList,
         keywordsList,
+        entity.schemaJsonLd,
         entity.createdAt,
         entity.updatedAt
     );

@@ -46,13 +46,14 @@
             <th>审核状态</th>
             <th>发布状态</th>
             <th>回测状态</th>
+            <th>Schema</th>
             <th>创建时间</th>
             <th>操作</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="articles.length === 0">
-            <td colspan="8" class="empty-cell">
+            <td colspan="9" class="empty-cell">
               暂无文章列表数据。AI 创文保存成功后，后续会统一接入文章列表接口展示。
             </td>
           </tr>
@@ -68,10 +69,17 @@
             <td>{{ reviewLabel(item.reviewStatus) }}</td>
             <td>{{ publishLabel(item.publishStatus) }}</td>
             <td>{{ recheckLabel(item.visibilityRecheckStatus) }}</td>
+            <td>
+              <span v-if="item.schemaJsonLd" class="schema-badge yes">已标记</span>
+              <span v-else class="schema-badge no">未标记</span>
+            </td>
             <td>{{ item.createdAt || '-' }}</td>
             <td>
               <button class="link-btn" type="button" @click="$emit('open', item.id, 'view')">查看</button>
               <button class="link-btn" type="button" @click="$emit('open', item.id, 'edit')">编辑</button>
+              <button class="link-btn" type="button" @click="goToSchema(item)">
+                {{ item.schemaJsonLd ? '查看 Schema' : '生成 Schema' }}
+              </button>
               <button v-if="item.publishStatus === 'published'" class="link-btn" type="button" @click="$emit('recheck', item)">回测</button>
               <button class="link-btn" type="button" @click="$emit('publish', item)">发布</button>
             </td>
@@ -83,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import type { ArticleListItem } from '@/api/content'
 import {
   publishLabel,
@@ -91,6 +100,8 @@ import {
   sourceLabel,
   type ArticleFilters
 } from '../utils'
+
+const router = useRouter()
 
 const props = defineProps<{
   modelValue: ArticleFilters
@@ -111,6 +122,10 @@ function updateFilter(key: keyof ArticleFilters, value: string) {
     ...props.modelValue,
     [key]: value
   })
+}
+
+function goToSchema(item: ArticleListItem) {
+  router.push({ path: '/schema', query: { articleId: item.id } })
 }
 </script>
 
@@ -239,6 +254,24 @@ th {
   margin-right: 8px;
   background: transparent;
   color: #2563eb;
+}
+
+.schema-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schema-badge.yes {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.schema-badge.no {
+  background: #f3f4f6;
+  color: #6b7280;
 }
 
 @media (min-width: 1440px) {

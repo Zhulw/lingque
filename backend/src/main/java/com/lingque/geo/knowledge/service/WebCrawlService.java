@@ -8,18 +8,23 @@ import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
-import com.lingque.geo.knowledge.dto.KnowledgeDtos.BrandKnowledgeItemRequest;
-import com.lingque.geo.knowledge.dto.KnowledgeDtos.BrandKnowledgeItemResponse;
+import com.lingque.geo.common.progress.TaskProgressService;
 import com.lingque.geo.knowledge.dto.WebCrawlRequest;
 import com.lingque.geo.knowledge.dto.WebCrawlResult;
+import com.lingque.geo.knowledge.dto.WebCrawlTaskResponse;
 import com.lingque.geo.knowledge.dto.WebCrawlResult.ExtractedKnowledgeItem;
+import com.lingque.geo.knowledge.entity.WebCrawlTaskEntity;
+import com.lingque.geo.knowledge.mapper.WebCrawlTaskMapper;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
@@ -28,6 +33,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -37,15 +45,44 @@ public class WebCrawlService {
 
     private static final Pattern JSON_ARRAY_PATTERN = Pattern.compile("\\[[\\s\\S]*]");
 
+    private static final int MAX_URLS = 10;
+    private static final int MAX_RETRIES = 2;
+    private static final long RETRY_BASE_MS = 1_000L;
+    private static final int MAX_BODY_LENGTH = 8_000;
+
+    private static final List<String> USER_AGENTS = List.of(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15"
+    );
+
     private final AiGateway aiGateway;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+    private final WebCrawlTaskMapper taskMapper;
+    private final TaskProgressService taskProgressService;
 
-    public WebCrawlService(AiGateway aiGateway, JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
+    // 简单内存缓存：URL -> (timestamp, bodyText, pageTitle)
+    private final Map<String, CacheEntry> contentCache = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, CacheEntry> eldest) {
+            return size() > 100 || eldest.getValue().isExpired();
+        }
+    };
+
+    public WebCrawlService(
+            AiGateway aiGateway,
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            WebCrawlTaskMapper taskMapper,
+            TaskProgressService taskProgressService) {
         this.aiGateway = aiGateway;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
+        this.taskMapper = taskMapper;
+        this.taskProgressService = taskProgressService;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .followRedirects(HttpClient.Redirect.NORMAL)
@@ -53,39 +90,61 @@ public class WebCrawlService {
     }
 
     /**
-     * 抓取多个 URL 并通过 AI 提取结构化知识项（预览，不入库）。
+     * 创建网页采集任务并异步执行抓取。
      */
-    public List<WebCrawlResult> extract(WebCrawlRequest request) {
+    @Transactional
+    public WebCrawlTaskResponse createAndRun(WebCrawlRequest request) {
         Long tenantId = UserContext.getTenantId();
+        Long userId = UserContext.getUserId();
         if (tenantId == null) {
             throw new BizException("请先登录");
         }
 
-        List<String> urls = request.urls();
-        if (urls == null || urls.isEmpty()) {
+        List<String> urls = normalizeUrls(request.urls());
+        if (urls.isEmpty()) {
             throw new BizException("请输入至少一个 URL");
         }
-        if (urls.size() > 10) {
-            throw new BizException("单次最多采集 10 个 URL");
+        if (urls.size() > MAX_URLS) {
+            throw new BizException("单次最多采集 " + MAX_URLS + " 个 URL");
         }
 
-        List<WebCrawlResult> results = new ArrayList<>();
-        for (String url : urls) {
-            if (!StringUtils.hasText(url)) continue;
-            try {
-                WebCrawlResult result = crawlAndExtract(url.trim(), tenantId);
-                results.add(result);
-            } catch (Exception e) {
-                log.warn("抓取 URL 失败: {}", url, e);
-                results.add(new WebCrawlResult(url.trim(), "抓取失败: " + e.getMessage(), List.of()));
-            }
+        Long bpId = parseBrandProfileId(request.brandProfileId());
+
+        WebCrawlTaskEntity task = new WebCrawlTaskEntity();
+        task.tenantId = tenantId;
+        task.userId = userId;
+        task.brandProfileId = bpId;
+        task.name = buildTaskName(urls);
+        task.urlsJson = toJson(urls);
+        task.status = "PENDING";
+        task.totalUrls = urls.size();
+        task.completedUrls = 0;
+        task.extractedItems = 0;
+        task.importedItems = 0;
+        task.progress = 0;
+        task.progressStage = "pending";
+        task.deleted = 0;
+        taskMapper.insert(task);
+
+        AsyncContext ctx = AsyncContext.capture();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
+                }
+            });
+        } else {
+            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
         }
-        return results;
+
+        return toResponse(task, null);
     }
 
     /**
-     * 用户确认后批量导入选中的知识项。
+     * 用户确认后批量导入选中的知识项，跳过重复标题。
      */
+    @Transactional
     public Map<String, Object> importItems(List<ImportItemRequest> items, String brandProfileId) {
         Long tenantId = UserContext.getTenantId();
         if (tenantId == null) {
@@ -95,19 +154,27 @@ public class WebCrawlService {
             throw new BizException("没有可导入的知识项");
         }
 
-        Long bpId = null;
-        if (StringUtils.hasText(brandProfileId)) {
-            try {
-                bpId = Long.parseLong(brandProfileId);
-            } catch (NumberFormatException ignored) {
-            }
-        }
+        Long bpId = parseBrandProfileId(brandProfileId);
+
+        // 查询当前租户/品牌下已存在的知识项标题，用于冲突检测
+        List<String> existingTitles = jdbcTemplate.queryForList("""
+                SELECT LOWER(TRIM(title)) FROM brand_knowledge_item
+                WHERE tenant_id = ? AND brand_profile_id IS NOT DISTINCT FROM ? AND deleted = 0 AND status = 'active'
+                """, String.class, tenantId, bpId);
+        Set<String> existingTitleSet = new HashSet<>(existingTitles);
 
         int imported = 0;
+        int skipped = 0;
         for (ImportItemRequest item : items) {
             if (!StringUtils.hasText(item.title()) || !StringUtils.hasText(item.content())) {
                 continue;
             }
+            String normalizedTitle = item.title().trim().toLowerCase();
+            if (existingTitleSet.contains(normalizedTitle)) {
+                skipped++;
+                continue;
+            }
+
             Long id = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
             jdbcTemplate.update("""
                     INSERT INTO brand_knowledge_item (
@@ -132,56 +199,145 @@ public class WebCrawlService {
                     0,
                     UserContext.getUserId()
             );
+            existingTitleSet.add(normalizedTitle);
             imported++;
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("importedCount", imported);
+        result.put("skippedDuplicateCount", skipped);
         return result;
     }
 
-    // ─────────────── private helpers ───────────────
+    public WebCrawlTaskResponse getTask(Long taskId) {
+        Long tenantId = UserContext.getTenantId();
+        WebCrawlTaskEntity task = taskMapper.selectById(taskId);
+        if (task == null || !Objects.equals(task.tenantId, tenantId)) {
+            throw new BizException("任务不存在");
+        }
+        List<WebCrawlResult> results = parseResults(task.resultJson);
+        return toResponse(task, results);
+    }
+
+    // ─────────────── private async helpers ───────────────
+
+    private void runCrawl(Long taskId, AsyncContext ctx) {
+        ctx.apply();
+        String taskKey = "webcrawl:" + taskId;
+        try {
+            WebCrawlTaskEntity task = taskMapper.selectById(taskId);
+            if (task == null) {
+                log.warn("网页采集任务不存在, taskId={}", taskId);
+                return;
+            }
+
+            task.status = "RUNNING";
+            task.progress = 0;
+            task.progressStage = "running";
+            taskMapper.updateById(task);
+            taskProgressService.start(taskKey, "开始采集网页");
+
+            List<String> urls = fromJson(task.urlsJson);
+            int total = urls.size();
+            List<WebCrawlResult> results = new ArrayList<>();
+            int completed = 0;
+            int extractedItems = 0;
+
+            for (String url : urls) {
+                taskProgressService.stage(taskKey, "running", (completed * 100) / Math.max(1, total),
+                        String.format("正在采集 %d/%d: %s", completed + 1, total, truncate(url, 60)));
+
+                try {
+                    WebCrawlResult result = crawlAndExtractWithRetry(url, task.tenantId);
+                    results.add(result);
+                    extractedItems += result.items().size();
+                } catch (Exception e) {
+                    log.warn("抓取 URL 失败: {}", url, e);
+                    results.add(new WebCrawlResult(url, "抓取失败: " + e.getMessage(), List.of()));
+                }
+
+                completed++;
+                task.completedUrls = completed;
+                task.extractedItems = extractedItems;
+                task.progress = (completed * 100) / Math.max(1, total);
+                task.progressStage = "running";
+                taskMapper.updateById(task);
+            }
+
+            task.status = "COMPLETED";
+            task.progress = 100;
+            task.progressStage = "complete";
+            task.resultJson = toJson(results);
+            taskMapper.updateById(task);
+            taskProgressService.complete(taskKey,
+                    String.format("采集完成，共 %d 个 URL，提取 %d 条知识", total, extractedItems));
+        } catch (Exception e) {
+            log.error("网页采集任务执行失败, taskId={}", taskId, e);
+            try {
+                WebCrawlTaskEntity task = taskMapper.selectById(taskId);
+                if (task != null) {
+                    task.status = "FAILED";
+                    task.errorMessage = e.getMessage();
+                    taskMapper.updateById(task);
+                }
+            } catch (Exception ex) {
+                log.warn("更新任务失败状态失败", ex);
+            }
+            taskProgressService.fail(taskKey, "任务执行失败: " + e.getMessage());
+        }
+    }
+
+    private WebCrawlResult crawlAndExtractWithRetry(String url, Long tenantId) throws Exception {
+        Exception lastError = null;
+        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                return crawlAndExtract(url, tenantId);
+            } catch (Exception e) {
+                lastError = e;
+                log.warn("URL 抓取失败，准备重试, url={}, attempt={}", url, attempt, e);
+                if (attempt < MAX_RETRIES) {
+                    Thread.sleep(RETRY_BASE_MS * (1L << attempt));
+                }
+            }
+        }
+        throw lastError != null ? lastError : new BizException("抓取失败");
+    }
 
     private WebCrawlResult crawlAndExtract(String url, Long tenantId) throws Exception {
-        // 1. 抓取 HTML
-        HttpRequest httpRequest = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(Duration.ofSeconds(30))
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-                .GET()
-                .build();
+        // 缓存命中则复用
+        CacheEntry cached = contentCache.get(url);
+        String bodyText;
+        String pageTitle;
+        if (cached != null && !cached.isExpired()) {
+            bodyText = cached.bodyText;
+            pageTitle = cached.pageTitle;
+        } else {
+            HttpResponse<String> response = fetchHtml(url);
 
-        HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 400) {
+                throw new BizException("HTTP " + response.statusCode());
+            }
 
-        if (response.statusCode() >= 400) {
-            throw new BizException("HTTP " + response.statusCode());
+            String html = response.body();
+            Document doc = Jsoup.parse(html, url);
+            pageTitle = doc.title();
+            if (!StringUtils.hasText(pageTitle)) {
+                pageTitle = url;
+            }
+
+            doc.select("script, style, nav, footer, header, aside, .sidebar, .menu, .nav, .footer, .header").remove();
+            bodyText = doc.body() != null ? doc.body().text() : doc.text();
+            if (!StringUtils.hasText(bodyText)) {
+                return new WebCrawlResult(url, pageTitle, List.of());
+            }
+
+            contentCache.put(url, new CacheEntry(bodyText, pageTitle, System.currentTimeMillis()));
         }
 
-        String html = response.body();
-
-        // 2. Jsoup 清洗，提取纯文本
-        Document doc = Jsoup.parse(html, url);
-        String pageTitle = doc.title();
-        if (!StringUtils.hasText(pageTitle)) {
-            pageTitle = url;
+        if (bodyText.length() > MAX_BODY_LENGTH) {
+            bodyText = bodyText.substring(0, MAX_BODY_LENGTH);
         }
 
-        // 移除 script/style/nav/footer 等无关区域
-        doc.select("script, style, nav, footer, header, aside, .sidebar, .menu, .nav, .footer, .header").remove();
-
-        String bodyText = doc.body() != null ? doc.body().text() : doc.text();
-        if (!StringUtils.hasText(bodyText)) {
-            return new WebCrawlResult(url, pageTitle, List.of());
-        }
-
-        // 截断过长文本（LLM token 限制）
-        if (bodyText.length() > 8000) {
-            bodyText = bodyText.substring(0, 8000);
-        }
-
-        // 3. 调用 AI 提取知识
         String systemPrompt = buildSystemPrompt();
         String userPrompt = buildUserPrompt(url, pageTitle, bodyText);
 
@@ -196,9 +352,101 @@ public class WebCrawlService {
             return new WebCrawlResult(url, pageTitle, List.of());
         }
 
-        // 4. 解析 AI 返回的 JSON
         List<ExtractedKnowledgeItem> items = parseAiResponse(aiResponse.answer());
         return new WebCrawlResult(url, pageTitle, items);
+    }
+
+    private HttpResponse<String> fetchHtml(String url) throws Exception {
+        String userAgent = USER_AGENTS.get((int) (System.currentTimeMillis() % USER_AGENTS.size()));
+        HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(30))
+                .header("User-Agent", userAgent)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                .header("Cache-Control", "max-age=0")
+                .GET()
+                .build();
+        return httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+    }
+
+    // ─────────────── private static helpers ───────────────
+
+    private List<String> normalizeUrls(List<String> urls) {
+        if (urls == null) return List.of();
+        return urls.stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .filter(u -> u.startsWith("http://") || u.startsWith("https://"))
+                .distinct()
+                .toList();
+    }
+
+    private Long parseBrandProfileId(String brandProfileId) {
+        if (!StringUtils.hasText(brandProfileId)) return null;
+        try {
+            return Long.parseLong(brandProfileId);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String buildTaskName(List<String> urls) {
+        if (urls.isEmpty()) return "网页采集任务";
+        String first = urls.get(0);
+        return "网页采集 - " + truncate(first, 50);
+    }
+
+    private List<WebCrawlResult> parseResults(String resultJson) {
+        if (!StringUtils.hasText(resultJson)) return List.of();
+        try {
+            return objectMapper.readValue(resultJson, new TypeReference<List<WebCrawlResult>>() {});
+        } catch (Exception e) {
+            log.warn("解析任务结果 JSON 失败", e);
+            return List.of();
+        }
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            log.warn("JSON 序列化失败", e);
+            return "[]";
+        }
+    }
+
+    private List<String> fromJson(String json) {
+        if (!StringUtils.hasText(json)) return List.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            log.warn("JSON 反序列化失败", e);
+            return List.of();
+        }
+    }
+
+    private WebCrawlTaskResponse toResponse(WebCrawlTaskEntity task, List<WebCrawlResult> results) {
+        List<String> urls = fromJson(task.urlsJson);
+        DateTimeFormatter formatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+        return new WebCrawlTaskResponse(
+                task.id,
+                task.tenantId,
+                task.brandProfileId,
+                task.name,
+                urls,
+                task.status,
+                task.totalUrls,
+                task.completedUrls,
+                task.extractedItems,
+                task.importedItems,
+                task.progress,
+                task.progressStage,
+                results,
+                task.errorMessage,
+                task.createdAt != null ? task.createdAt.format(formatter) : null,
+                task.updatedAt != null ? task.updatedAt.format(formatter) : null
+        );
     }
 
     private String buildSystemPrompt() {
@@ -244,10 +492,8 @@ public class WebCrawlService {
         }
 
         try {
-            // 尝试直接解析 JSON 数组
             String json = answer.trim();
 
-            // 如果 AI 返回了 markdown 代码块，提取其中的 JSON
             if (json.startsWith("```")) {
                 int start = json.indexOf('[');
                 int end = json.lastIndexOf(']');
@@ -256,7 +502,6 @@ public class WebCrawlService {
                 }
             }
 
-            // 用正则兜底提取 JSON 数组
             if (!json.startsWith("[")) {
                 Matcher m = JSON_ARRAY_PATTERN.matcher(answer);
                 if (m.find()) {
@@ -318,6 +563,38 @@ public class WebCrawlService {
             try { return Integer.parseInt(s); } catch (NumberFormatException e) { return defaultValue; }
         }
         return defaultValue;
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null) return "";
+        return value.length() > maxLength ? value.substring(0, maxLength) + "..." : value;
+    }
+
+    private record AsyncContext(Long userId, Long tenantId, String role, String username) {
+        static AsyncContext capture() {
+            return new AsyncContext(
+                    UserContext.getUserId(),
+                    UserContext.getTenantId(),
+                    UserContext.getRole(),
+                    UserContext.getUsername()
+            );
+        }
+
+        void apply() {
+            UserContext.clear();
+            if (userId != null) UserContext.setUserId(userId);
+            if (tenantId != null) UserContext.setTenantId(tenantId);
+            if (role != null) UserContext.setRole(role);
+            if (username != null) UserContext.setUsername(username);
+        }
+    }
+
+    private record CacheEntry(String bodyText, String pageTitle, long timestamp) {
+        private static final long TTL_MS = 5 * 60 * 1000L;
+
+        boolean isExpired() {
+            return System.currentTimeMillis() - timestamp > TTL_MS;
+        }
     }
 
     public record ImportItemRequest(

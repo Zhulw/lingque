@@ -8,6 +8,22 @@
       </div>
     </div>
 
+    <!-- 统计卡片 -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <b>{{ stats.templateCount }}</b>
+        <span>已生成模板</span>
+      </div>
+      <div class="stat-card">
+        <b>{{ stats.validTemplateCount }}</b>
+        <span>有效模板</span>
+      </div>
+      <div class="stat-card">
+        <b>{{ stats.articleWithSchemaCount }}</b>
+        <span>已绑定文章</span>
+      </div>
+    </section>
+
     <div class="two-col">
       <section class="panel">
         <div class="panel-head"><div><h3>生成 Schema</h3><p>选择类型并输入内容，AI 将自动生成 JSON-LD 代码。</p></div></div>
@@ -54,6 +70,27 @@
         <div v-if="validateResult" class="result-section">
           <span class="valid-tag" :class="validateResult.valid ? 'yes' : 'no'">{{ validateResult.validationMessage }}</span>
         </div>
+
+        <div class="panel-head" style="margin-top: 24px;"><div><h3>绑定到文章</h3><p>为内容工坊的文章自动生成并保存 Schema。</p></div></div>
+        <div class="form-field">
+          <label>选择文章</label>
+          <select v-model="selectedArticleId">
+            <option value="">请选择文章</option>
+            <option v-for="article in articles" :key="article.id" :value="article.id">
+              {{ article.title }} {{ article.schemaJsonLd ? '✓' : '' }}
+            </option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Schema 类型</label>
+          <select v-model="articleSchemaType">
+            <option v-for="opt in articleSchemaTypeOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+          </select>
+        </div>
+        <button class="btn btn-dark" :disabled="applying || !selectedArticleId" @click="handleApplyToArticle">
+          {{ applying ? '生成并绑定中...' : '生成并绑定到文章' }}
+        </button>
+        <p v-if="applyMessage" class="apply-msg" :class="applySuccess ? 'success' : 'error'">{{ applyMessage }}</p>
       </section>
     </div>
 
@@ -76,11 +113,13 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
-  generateSchema, validateSchema, getSchemaTemplates,
-  schemaTypeOptions,
-  type SchemaGenerateResponse, type SchemaTemplate
+  generateSchema, validateSchema, getSchemaTemplates, getSchemaStats,
+  applySchemaToArticle, schemaTypeOptions,
+  type SchemaGenerateResponse, type SchemaTemplate, type SchemaStats
 } from '@/api/schema'
+import { getArticles, type Article } from '@/api/article'
 
 const genForm = ref({ schemaType: 'Article', name: '', sourceUrl: '', content: '' })
 const generating = ref(false)
@@ -88,12 +127,49 @@ const result = ref<SchemaGenerateResponse | null>(null)
 const validateInput = ref('')
 const validateResult = ref<SchemaGenerateResponse | null>(null)
 const templates = ref<SchemaTemplate[]>([])
+const stats = ref<SchemaStats>({ templateCount: 0, validTemplateCount: 0, articleWithSchemaCount: 0 })
+
+const articles = ref<Article[]>([])
+const selectedArticleId = ref<number | ''>('')
+const articleSchemaType = ref('Article')
+const applying = ref(false)
+const applyMessage = ref('')
+const applySuccess = ref(false)
+
+const articleSchemaTypeOptions = schemaTypeOptions.filter(
+  opt => ['Article', 'FAQPage', 'HowTo', 'Product', 'Organization'].includes(opt.value)
+)
+
+const route = useRoute()
 
 async function loadTemplates() {
   try { templates.value = await getSchemaTemplates() } catch { /* */ }
 }
 
-onMounted(loadTemplates)
+async function loadStats() {
+  try { stats.value = await getSchemaStats() } catch { /* */ }
+}
+
+async function loadArticles() {
+  try {
+    const res = await getArticles({ pageNo: 1, pageSize: 100 })
+    articles.value = res.records
+  } catch { /* */ }
+}
+
+onMounted(() => {
+  loadTemplates()
+  loadStats()
+  loadArticles().then(() => {
+    const queryArticleId = route.query.articleId
+    if (queryArticleId) {
+      const id = Number(queryArticleId)
+      if (articles.value.some(a => a.id === id)) {
+        selectedArticleId.value = id
+      }
+    }
+  })
+})
 
 async function handleGenerate() {
   if (!genForm.value.content) return
@@ -101,6 +177,7 @@ async function handleGenerate() {
   try {
     result.value = await generateSchema(genForm.value)
     await loadTemplates()
+    await loadStats()
   } catch { /* */ }
   generating.value = false
 }
@@ -108,6 +185,26 @@ async function handleGenerate() {
 async function handleValidate() {
   if (!validateInput.value) return
   try { validateResult.value = await validateSchema(validateInput.value) } catch { /* */ }
+}
+
+async function handleApplyToArticle() {
+  if (!selectedArticleId.value) return
+  applying.value = true
+  applyMessage.value = ''
+  try {
+    const res = await applySchemaToArticle(selectedArticleId.value, articleSchemaType.value)
+    applySuccess.value = res.valid
+    applyMessage.value = res.valid
+      ? '已成功生成 Schema 并绑定到文章'
+      : (res.validationMessage || 'Schema 生成失败')
+    await loadStats()
+    await loadArticles()
+    await loadTemplates()
+  } catch (e: any) {
+    applySuccess.value = false
+    applyMessage.value = e?.response?.data?.message || e?.message || '绑定失败'
+  }
+  applying.value = false
 }
 
 async function copyJsonLd() {
@@ -124,6 +221,11 @@ async function copyTemplate(jsonLd: string) {
 </script>
 
 <style scoped>
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+.stat-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; text-align: center; }
+.stat-card b { display: block; font-size: 28px; color: #0f172a; margin-bottom: 4px; }
+.stat-card span { font-size: 13px; color: #64748b; }
+
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
 @media (max-width: 1280px) { .two-col { grid-template-columns: 1fr; } }
 
@@ -146,4 +248,8 @@ async function copyTemplate(jsonLd: string) {
 .template-card { padding: 16px; border-radius: 12px; background: #f8faf9; }
 .template-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .template-head b { font-size: 14px; }
+
+.apply-msg { margin-top: 10px; font-size: 13px; }
+.apply-msg.success { color: #166534; }
+.apply-msg.error { color: #b91c1c; }
 </style>

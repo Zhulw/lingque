@@ -164,7 +164,7 @@ const pageSuggestions = computed(() => {
     return ['怎么发起跨境 AI 可见度检测？', '目前支持哪些海外市场？', '跨境检测结果怎么解读？']
   }
   if (path.includes('/schema')) {
-    return ['Schema 工具怎么生成结构化数据？', '结构化标记对 AI 可见度有什么用？', '支持哪些 Schema 类型？']
+    return ['Schema 工具怎么生成结构化数据？', '怎么把 Schema 绑定到文章？', '支持哪些 Schema 类型？']
   }
   if (path.includes('/monitoring')) {
     return ['帮我看看最近的可见度数据', '哪个平台表现最好？', '如何提升品牌推荐率？']
@@ -208,6 +208,9 @@ const quickCommands = computed(() => {
   }
   if (path.includes('/cross-border')) {
     commands.push({ label: '🌐 跨境建议', text: '给我一些跨境 GEO 策略建议' })
+  }
+  if (path.includes('/schema')) {
+    commands.push({ label: '🏷 绑定 Schema', text: '帮我为文章生成并绑定合适的 Schema 标记' })
   }
   return commands.slice(0, 3)
 })

@@ -1,4 +1,13 @@
 import request, { type ApiResponse, type PageResponse } from './request'
+import { getToken } from './request'
+
+export interface CrawlerProgressEvent {
+  taskId: string
+  stage: string
+  percent: number
+  status: string
+  message: string
+}
 
 export interface CrawlerResult {
   id: number
@@ -26,9 +35,12 @@ export interface CrawlerTask {
   providers: string[]
   status: string
   totalQueries: number
+  completedQueries?: number
   indexedCount: number
   notIndexedCount: number
   coverageRate: number
+  progress?: number
+  progressStage?: string
   errorMessage: string | null
   createdAt: string
   updatedAt: string
@@ -68,6 +80,17 @@ export async function getCrawlerTask(id: number): Promise<CrawlerTask> {
 export async function getCrawlerResults(taskId: number): Promise<CrawlerResult[]> {
   const response = await request.get<ApiResponse<CrawlerResult[]>>(
     `/crawler/tasks/${taskId}/results`
+  )
+  return response.data.data
+}
+
+export function getCrawlerProgressSseUrl(taskId: number | string): string {
+  return `/api/v1/crawler/tasks/${taskId}/progress?access_token=${encodeURIComponent(getToken() || '')}`
+}
+
+export async function exportCrawlerResults(taskId: number): Promise<CrawlerResult[]> {
+  const response = await request.get<ApiResponse<CrawlerResult[]>>(
+    `/crawler/tasks/${taskId}/export`
   )
   return response.data.data
 }

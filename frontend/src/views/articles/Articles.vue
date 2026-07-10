@@ -405,6 +405,14 @@
               <span v-for="tag in currentArticle.tags" :key="tag">{{ tag }}</span>
             </div>
 
+            <div class="schema-row">
+              <span v-if="currentArticle.schemaJsonLd" class="schema-badge yes">已绑定 Schema</span>
+              <span v-else class="schema-badge no">未绑定 Schema</span>
+              <button class="link-btn" type="button" @click="goToSchemaForCurrent">
+                {{ currentArticle.schemaJsonLd ? '查看 Schema' : '生成 Schema' }}
+              </button>
+            </div>
+
             <div v-if="articleGenerationLoading" class="article-generation-loading">
               生成依据加载中...
             </div>
@@ -1461,6 +1469,11 @@ async function loadArticleGenerationInfo(article: ContentArticleDetail | null) {
   }
 }
 
+function goToSchemaForCurrent() {
+  if (!currentArticle.value) return
+  router.push({ path: '/schema', query: { articleId: currentArticle.value.id } })
+}
+
 async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
   articleDrawerVisible.value = true
   drawerMode.value = mode
@@ -2221,6 +2234,30 @@ textarea {
   background: #f3f4f6;
   color: #374151;
   font-size: 12px;
+}
+
+.schema-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.schema-badge {
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schema-badge.yes {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.schema-badge.no {
+  background: #f3f4f6;
+  color: #6b7280;
 }
 
 .markdown-preview {

@@ -6,7 +6,17 @@
           <h3>{{ task.name }}</h3>
           <p>{{ task.brandName }} · {{ formatDate(task.createdAt) }}</p>
         </div>
-        <button class="btn-close" type="button" @click="$emit('close')">×</button>
+        <div class="drawer-actions">
+          <button
+            v-if="task.status === 'COMPLETED'"
+            class="btn-export"
+            type="button"
+            @click="$emit('export', task.id)"
+          >
+            导出 CSV
+          </button>
+          <button class="btn-close" type="button" @click="$emit('close')">×</button>
+        </div>
       </div>
 
       <div class="drawer-metrics">
@@ -76,6 +86,7 @@ defineProps<{
 
 defineEmits<{
   (event: 'close'): void
+  (event: 'export', taskId: number): void
 }>()
 </script>
 
@@ -116,6 +127,27 @@ defineEmits<{
   margin: 4px 0 0;
   font-size: 13px;
   color: #6d7f7b;
+}
+
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-export {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #e7ebe7;
+  background: #fff;
+  color: #073b36;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.btn-export:hover {
+  background: #f0f8f5;
 }
 
 .btn-close {
