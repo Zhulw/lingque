@@ -8,10 +8,10 @@ import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.recheck.dto.ArticleRecheckResultResponse;
 import com.lingque.geo.recheck.dto.ArticleRecheckRunRequest;
 import com.lingque.geo.recheck.dto.ArticleRecheckRunResponse;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
@@ -24,16 +24,16 @@ import org.springframework.util.StringUtils;
 public class ArticleRecheckService {
 
     private final JdbcTemplate jdbcTemplate;
-    private final AiProviderFactory aiProviderFactory;
+    private final AiGateway aiGateway;
     private final ObjectMapper objectMapper;
 
     public ArticleRecheckService(
             JdbcTemplate jdbcTemplate,
-            AiProviderFactory aiProviderFactory,
+            AiGateway aiGateway,
             ObjectMapper objectMapper
     ) {
         this.jdbcTemplate = jdbcTemplate;
-        this.aiProviderFactory = aiProviderFactory;
+        this.aiGateway = aiGateway;
         this.objectMapper = objectMapper;
     }
 
@@ -319,13 +319,16 @@ public class ArticleRecheckService {
         boolean fallback = false;
 
         try {
-            AiProvider provider = aiProviderFactory.getProvider(providerCode);
-
-            AiChatResult chatResult = provider.chat(new AiChatRequest(
-                    buildRecheckSystemPrompt(articleContent),
-                    buildRecheckUserPrompt(question.text()),
-                    Map.of("temperature", 0.2)
-            ));
+            AiChatResponse chatResult = aiGateway.invoke(
+                    tenantId,
+                    AiScenario.RECHECK,
+                    new AiChatRequest(
+                            buildRecheckSystemPrompt(articleContent),
+                            buildRecheckUserPrompt(question.text()),
+                            Map.of("temperature", 0.2)
+                    ),
+                    providerCode
+            );
 
             answer = chatResult.answer() == null ? "" : chatResult.answer();
             model = chatResult.model();

@@ -35,6 +35,19 @@
         </label>
 
         <label>
+          <span>内容模板</span>
+          <select v-model="form.templateId">
+            <option value="">默认（自由创作）</option>
+            <option value="how-to">How-to 指南</option>
+            <option value="comparison">对比评测</option>
+            <option value="product-page">产品页</option>
+            <option value="faq">FAQ 合集</option>
+            <option value="listicle">清单 / Listicle</option>
+            <option value="news">新闻稿</option>
+          </select>
+        </label>
+
+        <label>
           <span>内容长度</span>
           <select v-model="form.options.length">
             <option value="short">短文</option>
@@ -194,11 +207,22 @@
         </div>
       </section>
 
+      <div v-if="generating" class="generation-progress">
+        <div class="progress-head">
+          <span class="progress-stage">{{ stageLabel(generationStage) }}</span>
+          <span class="progress-percent">{{ generationProgress }}%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" :style="{ width: `${generationProgress}%` }" />
+        </div>
+        <p v-if="generationStatusText" class="progress-message">{{ generationStatusText }}</p>
+      </div>
+
       <div class="panel-actions">
         <button class="primary-btn" type="button" :disabled="generating" @click="handleGenerate">
           {{ generating ? '生成中...' : '开始生成' }}
         </button>
-        <span v-if="generationStatusText" class="success-text">{{ generationStatusText }}</span>
+        <span v-if="!generating && generationStatusText" class="success-text">{{ generationStatusText }}</span>
         <span v-if="generateError" class="error-text">{{ generateError }}</span>
       </div>
     </section>
@@ -381,6 +405,14 @@
               <span v-for="tag in currentArticle.tags" :key="tag">{{ tag }}</span>
             </div>
 
+            <div class="schema-row">
+              <span v-if="currentArticle.schemaJsonLd" class="schema-badge yes">已绑定 Schema</span>
+              <span v-else class="schema-badge no">未绑定 Schema</span>
+              <button class="link-btn" type="button" @click="goToSchemaForCurrent">
+                {{ currentArticle.schemaJsonLd ? '查看 Schema' : '生成 Schema' }}
+              </button>
+            </div>
+
             <div v-if="articleGenerationLoading" class="article-generation-loading">
               生成依据加载中...
             </div>
@@ -437,6 +469,103 @@
                 <span v-if="articleGenerationResult.keywords?.length">
                   覆盖关键词：{{ articleGenerationResult.keywords.join(' / ') }}
                 </span>
+              </div>
+            </section>
+
+            <section class="score-card-panel">
+              <div class="explain-head">
+                <div>
+                  <span class="eyebrow">SCORE CARD</span>
+                  <h3>内容评分卡</h3>
+                </div>
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  :disabled="scoreCardLoading"
+                  @click="loadScoreCard"
+                >
+                  {{ scoreCardLoading ? '计算中...' : '重新评分' }}
+                </button>
+              </div>
+
+              <div v-if="scoreCardLoading" class="score-loading">评分卡计算中...</div>
+              <div v-else-if="scoreCardError" class="score-error">{{ scoreCardError }}</div>
+              <div v-else-if="scoreCard" class="score-grid">
+                <article class="score-card overall">
+                  <span>综合评分</span>
+                  <strong>{{ scoreCard.overallScore ?? '-' }}</strong>
+                </article>
+                <article class="score-card">
+                  <span>品牌一致性</span>
+                  <strong>{{ scoreCard.brandConsistencyScore ?? '-' }}</strong>
+                </article>
+                <article class="score-card">
+                  <span>关键词覆盖</span>
+                  <strong>{{ scoreCard.keywordCoverageScore ?? '-' }}</strong>
+                </article>
+                <article class="score-card">
+                  <span>结构完整性</span>
+                  <strong>{{ scoreCard.structureScore ?? '-' }}</strong>
+                </article>
+                <article class="score-card">
+                  <span>GEO 相关性</span>
+                  <strong>{{ scoreCard.geoRelevanceScore ?? '-' }}</strong>
+                </article>
+                <article class="score-card">
+                  <span>风险控制</span>
+                  <strong>{{ scoreCard.riskScore ?? '-' }}</strong>
+                </article>
+              </div>
+
+              <div v-if="scoreCard?.issues?.length" class="score-issues">
+                <h4>问题</h4>
+                <ul>
+                  <li v-for="(issue, idx) in scoreCard.issues" :key="idx">{{ issue }}</li>
+                </ul>
+              </div>
+
+              <div v-if="scoreCard?.suggestions?.length" class="score-suggestions">
+                <h4>优化建议</h4>
+                <div
+                  v-for="(suggestion, idx) in scoreCard.suggestions"
+                  :key="idx"
+                  class="suggestion-item"
+                >
+                  <label>
+                    <input v-model="selectedSuggestions" type="checkbox" :value="String(idx)" />
+                    <span>{{ suggestion }}</span>
+                  </label>
+                </div>
+                <div class="suggestion-actions">
+                  <button
+                    class="primary-btn"
+                    type="button"
+                    :disabled="optimizeLoading"
+                    @click="handleOptimize(false)"
+                  >
+                    {{ optimizeLoading ? '优化中...' : '应用选中建议' }}
+                  </button>
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    :disabled="optimizeLoading"
+                    @click="handleOptimize(true)"
+                  >
+                    {{ optimizeLoading ? '优化中...' : '一键优化全部' }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="optimizeError" class="optimize-error">{{ optimizeError }}</div>
+
+              <div v-if="optimizeResult" class="optimize-result">
+                <h4>优化结果</h4>
+                <div class="score-compare">
+                  <span>优化前 {{ optimizeResult.beforeScore.overallScore }}</span>
+                  <span>→</span>
+                  <span>优化后 {{ optimizeResult.afterScore.overallScore }}</span>
+                </div>
+                <p>已应用 {{ optimizeResult.appliedSuggestions.length }} 条建议，已保存为新版本。</p>
               </div>
             </section>
 
@@ -786,9 +915,12 @@ import {
   getArticleList,
   getArticleMonitoringTrend,
   getArticleQualityScore,
+  getArticleScoreCard,
   getArticleVersions,
   getContentArticle,
   getContentGenerationTask,
+  getGenerationProgressSseUrl,
+  optimizeArticle,
   publishArticle,
   saveGeneratedArticle,
   startArticleRecheck,
@@ -798,15 +930,19 @@ import {
   type ArticleApprovalRecord,
   type ArticleListItem,
   type ArticleMonitoringTrendResponse,
+  type ArticleOptimizeResponse,
   type ArticlePublishResponse,
   type ArticleQualityScoreResponse,
   type ArticleUploadResponse,
   type ArticleVersion,
   type ContentArticleDetail,
   type ContentGenerationRequest,
-  type ContentGenerationResponse
+  type ContentGenerationResponse,
+  type ContentScoreCard,
+  type GenerationProgressEvent
 } from '@/api/content'
 import { getBrandKnowledgeItems, getKnowledgeContext, type BrandKnowledgeItem, type KnowledgeContext } from '@/api/knowledge'
+import { getToken } from '@/api/request'
 import ArticleStatsGrid from './components/ArticleStatsGrid.vue'
 import ArticleTable from './components/ArticleTable.vue'
 import ArticlesHero from './components/ArticlesHero.vue'
@@ -830,9 +966,12 @@ const activeRecordId = ref('')
 const contextLoading = ref(false)
 const contextError = ref('')
 const knowledgeContext = ref<KnowledgeContext | null>(null)
-
+const generationProgress = ref(0)
+const generationStage = ref('')
+const sseSupported = ref(typeof EventSource !== 'undefined')
 
 let pollingTimer: number | undefined
+let eventSource: EventSource | null = null
 
 const keywordInput = ref('GEO优化, AI可见度, AI搜索优化')
 
@@ -840,6 +979,7 @@ const form = reactive<ContentGenerationRequest>({
   provider: 'deepseek',
   scene: 'GEO_ARTICLE',
   contentType: 'ARTICLE',
+  templateId: '',
   sourceType: 'manual',
   manualTopic: '企业如何提升 AI 搜索结果中的品牌可见度',
   prompt: '请围绕企业如何提升 AI 搜索结果中的品牌可见度，写一篇适合发布在官网知识库的 GEO 优化文章。内容要专业、可信、结构清晰，并包含 FAQ 和行动引导。',
@@ -882,6 +1022,15 @@ const qualityScore = ref<ArticleQualityScoreResponse | null>(null)
 const qualityScoreLoading = ref(false)
 const qualityScoreError = ref('')
 let qualityScoreTimer: number | undefined
+
+const scoreCard = ref<ContentScoreCard | null>(null)
+const scoreCardLoading = ref(false)
+const scoreCardError = ref('')
+
+const optimizeResult = ref<ArticleOptimizeResponse | null>(null)
+const optimizeLoading = ref(false)
+const optimizeError = ref('')
+const selectedSuggestions = ref<string[]>([])
 
 const monitoringTrend = ref<ArticleMonitoringTrendResponse | null>(null)
 const monitoringTrendLoading = ref(false)
@@ -973,6 +1122,7 @@ function saveDraftToLocal() {
       provider: form.provider,
       scene: form.scene,
       contentType: form.contentType,
+      templateId: form.templateId,
       sourceType: form.sourceType,
       manualTopic: form.manualTopic,
       prompt: form.prompt,
@@ -1015,6 +1165,84 @@ function clearPolling() {
   }
 }
 
+function closeEventSource() {
+  if (eventSource) {
+    eventSource.close()
+    eventSource = null
+  }
+}
+
+function clearGenerationTracking() {
+  clearPolling()
+  closeEventSource()
+}
+
+function stageLabel(stage: string): string {
+  const labels: Record<string, string> = {
+    start: '准备生成',
+    retrieve_knowledge: '检索品牌知识',
+    generate_outline: '生成文章大纲',
+    generate_body: '生成正文内容',
+    score: '质量评分',
+    complete: '生成完成',
+    failed: '生成失败',
+    unknown: '等待中'
+  }
+  return labels[stage] || stage
+}
+
+function connectProgressSse(recordId: string) {
+  closeEventSource()
+  if (!sseSupported.value) {
+    startPollingFallback(recordId)
+    return
+  }
+
+  try {
+    const url = getGenerationProgressSseUrl(recordId, getToken())
+    eventSource = new EventSource(url)
+
+    eventSource.onopen = () => {
+      generationStatusText.value = '已建立实时进度连接'
+    }
+
+    eventSource.addEventListener('progress', (e: MessageEvent) => {
+      try {
+        const data: GenerationProgressEvent = JSON.parse(e.data)
+        generationProgress.value = Math.max(0, Math.min(100, data.percent ?? 0))
+        generationStage.value = data.stage || ''
+        if (data.message) {
+          generationStatusText.value = data.message
+        }
+
+        if (data.status === 'success' || data.status === 'failed') {
+          closeEventSource()
+          if (data.status === 'success') {
+            pollGeneration(recordId)
+          } else {
+            generating.value = false
+            generateError.value = data.message || '生成失败，请稍后重试'
+            generationStatusText.value = ''
+            activeRecordId.value = ''
+            localStorage.removeItem(TASK_KEY)
+          }
+        }
+      } catch {
+        // ignore malformed events
+      }
+    })
+
+    eventSource.onerror = () => {
+      closeEventSource()
+      if (generating.value) {
+        startPollingFallback(recordId)
+      }
+    }
+  } catch {
+    startPollingFallback(recordId)
+  }
+}
+
 async function pollGeneration(recordId: string) {
   try {
     const task = await getContentGenerationTask(recordId)
@@ -1022,20 +1250,23 @@ async function pollGeneration(recordId: string) {
     if (task.status === 'success' && task.result) {
       generationResult.value = task.result
       generating.value = false
+      generationProgress.value = 100
+      generationStage.value = 'complete'
       generationStatusText.value = '生成完成，可以预览并保存为草稿'
       activeRecordId.value = ''
       localStorage.removeItem(TASK_KEY)
-      clearPolling()
+      clearGenerationTracking()
       return
     }
 
     if (task.status === 'failed') {
       generating.value = false
+      generationProgress.value = 0
       generateError.value = task.message || '生成失败，请稍后重试'
       generationStatusText.value = ''
       activeRecordId.value = ''
       localStorage.removeItem(TASK_KEY)
-      clearPolling()
+      clearGenerationTracking()
       return
     }
 
@@ -1044,21 +1275,28 @@ async function pollGeneration(recordId: string) {
     generateError.value = error?.message || '查询生成状态失败'
     generating.value = false
     generationStatusText.value = ''
-    clearPolling()
+    clearGenerationTracking()
   }
 }
 
-function startPolling(recordId: string) {
-  clearPolling()
-  activeRecordId.value = recordId
-  localStorage.setItem(TASK_KEY, recordId)
-  generating.value = true
-  generationStatusText.value = '生成任务已提交，正在等待模型返回结果'
-
+function startPollingFallback(recordId: string) {
+  generationStatusText.value = '实时进度推送不可用，已切换为轮询模式'
   pollGeneration(recordId)
   pollingTimer = window.setInterval(() => {
     pollGeneration(recordId)
   }, 3000)
+}
+
+function startPolling(recordId: string) {
+  clearGenerationTracking()
+  activeRecordId.value = recordId
+  localStorage.setItem(TASK_KEY, recordId)
+  generating.value = true
+  generationProgress.value = 0
+  generationStage.value = 'start'
+  generationStatusText.value = '生成任务已提交，正在等待模型返回结果'
+
+  connectProgressSse(recordId)
 }
 
 function contextKeyword() {
@@ -1231,6 +1469,11 @@ async function loadArticleGenerationInfo(article: ContentArticleDetail | null) {
   }
 }
 
+function goToSchemaForCurrent() {
+  if (!currentArticle.value) return
+  router.push({ path: '/schema', query: { articleId: currentArticle.value.id } })
+}
+
 async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
   articleDrawerVisible.value = true
   drawerMode.value = mode
@@ -1245,10 +1488,12 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
 
     if (mode === 'view') {
       await loadArticleGenerationInfo(article)
+      await loadScoreCard()
     } else {
       articleGenerationResult.value = null
       articleGenerationLoading.value = false
       await recalculateQualityScore()
+      await loadScoreCard()
     }
 
     await loadArticleApprovals(article.id)
@@ -1330,6 +1575,46 @@ async function recalculateQualityScore() {
     qualityScore.value = null
   } finally {
     qualityScoreLoading.value = false
+  }
+}
+
+async function loadScoreCard() {
+  if (!currentArticle.value?.id) return
+  scoreCardLoading.value = true
+  scoreCardError.value = ''
+  try {
+    scoreCard.value = await getArticleScoreCard(currentArticle.value.id)
+    selectedSuggestions.value = []
+  } catch (error: any) {
+    scoreCardError.value = error?.message || '评分卡加载失败'
+    scoreCard.value = null
+  } finally {
+    scoreCardLoading.value = false
+  }
+}
+
+async function handleOptimize(optimizeAll = false) {
+  if (!currentArticle.value?.id) return
+  optimizeLoading.value = true
+  optimizeError.value = ''
+  optimizeResult.value = null
+  try {
+    optimizeResult.value = await optimizeArticle(currentArticle.value.id, {
+      suggestionIds: selectedSuggestions.value,
+      optimizeAll,
+      provider: form.provider
+    })
+    await loadScoreCard()
+    await loadArticleVersions(currentArticle.value.id)
+    if (currentArticle.value) {
+      const updated = await getContentArticle(currentArticle.value.id)
+      currentArticle.value = updated
+      fillEditor(updated)
+    }
+  } catch (error: any) {
+    optimizeError.value = error?.message || '优化失败'
+  } finally {
+    optimizeLoading.value = false
   }
 }
 
@@ -1700,7 +1985,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  clearPolling()
+  clearGenerationTracking()
 })
 </script>
 
@@ -1949,6 +2234,30 @@ textarea {
   background: #f3f4f6;
   color: #374151;
   font-size: 12px;
+}
+
+.schema-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.schema-badge {
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schema-badge.yes {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.schema-badge.no {
+  background: #f3f4f6;
+  color: #6b7280;
 }
 
 .markdown-preview {
@@ -2904,6 +3213,183 @@ th {
   font-size: 14px;
   color: #374151;
   line-height: 1.4;
+}
+
+.score-card-panel {
+  margin-top: 24px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+}
+
+.score-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.score-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  background: #f9fafb;
+  border-radius: 12px;
+}
+
+.score-card.overall {
+  grid-column: span 3;
+  background: #111827;
+  color: #ffffff;
+}
+
+.score-card span {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.score-card.overall span {
+  color: #d1d5db;
+}
+
+.score-card strong {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.score-loading,
+.score-error,
+.optimize-error {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.score-error,
+.optimize-error {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.score-issues,
+.score-suggestions,
+.optimize-result {
+  margin-top: 16px;
+}
+
+.score-issues h4,
+.score-suggestions h4,
+.optimize-result h4 {
+  margin-bottom: 10px;
+  font-size: 14px;
+  color: #111827;
+}
+
+.score-issues ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #991b1b;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+  background: #f9fafb;
+  border-radius: 8px;
+}
+
+.suggestion-item label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #374151;
+  line-height: 1.5;
+}
+
+.suggestion-item input[type="checkbox"] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.suggestion-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.optimize-result {
+  padding: 16px;
+  background: #ecfdf5;
+  border-radius: 12px;
+  color: #065f46;
+}
+
+.score-compare {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.generation-progress {
+  margin: 18px 0;
+  padding: 16px 18px;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: #f8fbff;
+}
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.progress-stage {
+  font-weight: 700;
+  color: #1e40af;
+}
+
+.progress-percent {
+  font-size: 14px;
+  color: #3b82f6;
+  font-weight: 800;
+}
+
+.progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #dbeafe;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #2563eb);
+  transition: width 0.4s ease;
+}
+
+.progress-message {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #4b5563;
 }
 
 </style>

@@ -546,7 +546,51 @@ git pull
 
 ---
 
-## 10. 开发原则
+## 10. 新增模块与能力说明
+
+近期为对标 Jasper / Copy.ai / Writesonic 等内容型 GEO 平台，落地了以下内容生成与品牌知识库增强：
+
+### 10.1 内容生成模板化
+
+- 后端内置 6 个 GEO 模板：`how-to`、`comparison`、`product-page`、`faq`、`listicle`、`news`
+- 接口：`GET /api/v1/content/templates` 获取模板列表
+- 生成接口 `POST /api/v1/content/generations` 支持 `templateId` 参数
+- 关键类：`ContentTemplateService`、`ContentGenerationService`
+
+### 10.2 Brand Voice 一致性
+
+- 品牌档案新增 `brandVoice` 字段（JSON 文本）
+- 内容生成时自动注入 System Prompt，控制语气、禁用词、目标受众
+- 关键类：`BrandProfileService`、`ContentGenerationService`
+
+### 10.3 知识库文件导入
+
+- 接口：`POST /api/v1/knowledge/import/file`（multipart/form-data）
+- 支持 PDF、Word（DOC/DOCX）、TXT、CSV、Markdown
+- 关键类：`KnowledgeImportController`、`KnowledgeImportService`
+- 依赖：Apache PDFBox、Apache POI（已包含在 `backend/pom.xml`）
+
+### 10.4 多语言内容生成
+
+- 接口：`POST /api/v1/cross-border/generate-localized`
+- 基于已有文章与目标市场生成多语言变体
+- 关键类：`CrossBorderController`、`CrossBorderGeoService`
+
+### 10.5 冒烟测试脚本
+
+本地回归可执行：
+
+```powershell
+
+.\api-smoke-test.ps1
+
+```
+
+该脚本会验证健康检查、登录以及 20+ 核心模块 GET/POST 接口是否返回 5xx。
+
+---
+
+## 11. 开发原则
 
 1. 本地 IDEA 是开发环境。
 

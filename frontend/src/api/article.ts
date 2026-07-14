@@ -12,6 +12,7 @@ export interface Article {
   status: string
   tags: string[]
   keywords: string[]
+  schemaJsonLd?: string
   createdAt: string
   updatedAt: string
 }
@@ -37,6 +38,7 @@ export interface ArticleUpdateRequest {
   status?: string
   tags?: string[]
   keywords?: string[]
+  schemaJsonLd?: string
 }
 
 // 获取文章列表

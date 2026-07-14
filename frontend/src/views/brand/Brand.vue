@@ -30,11 +30,18 @@
       @update:model-value="updateFilters"
       @search="loadItems"
       @refresh="loadAll"
+      @crawl="showCrawlDialog = true"
       @toggle-relations="toggleItemRelations"
       @open-relation="openRelationFile"
       @remove-relation="removeItemRelation"
       @edit="openEditDialog"
       @delete="handleDelete"
+    />
+
+    <WebCrawlDialog
+      v-model:visible="showCrawlDialog"
+      :brand-profile-id="currentProfile?.id"
+      @imported="loadAll"
     />
 
     <BrandProfileDialog
@@ -64,15 +71,17 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
-import BrandAssetLibrary from '@/components/brand/BrandAssetLibrary.vue'
+import { defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import BrandHero from './components/BrandHero.vue'
-import BrandKnowledgeDialog from './components/BrandKnowledgeDialog.vue'
 import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
 import BrandOverviewGrid from './components/BrandOverviewGrid.vue'
 import BrandProfileCard from './components/BrandProfileCard.vue'
-import BrandProfileDialog from './components/BrandProfileDialog.vue'
 import { useBrandPage } from './composables/useBrandPage'
+
+const BrandAssetLibrary = defineAsyncComponent(() => import('@/components/brand/BrandAssetLibrary.vue'))
+const BrandKnowledgeDialog = defineAsyncComponent(() => import('./components/BrandKnowledgeDialog.vue'))
+const BrandProfileDialog = defineAsyncComponent(() => import('./components/BrandProfileDialog.vue'))
+const WebCrawlDialog = defineAsyncComponent(() => import('./components/WebCrawlDialog.vue'))
 
 const {
   summary,
@@ -94,6 +103,7 @@ const {
   profileLogoPreviewUrl,
   profileInitialForm,
   profileResetKey,
+  showCrawlDialog,
   filters,
   profileAvatar,
   categoryCards,

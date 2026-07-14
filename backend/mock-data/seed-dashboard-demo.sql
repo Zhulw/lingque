@@ -118,12 +118,12 @@ INSERT INTO media_outlet (
     supports_image, is_self_media, supplier_code, deleted, created_at, updated_at
 )
 VALUES
-    (920000000000000031, 1, 'MEDIA-001', '前沿资讯站', 'NEWS', '全国', 680.00, '1-2 个工作日', '适合 GEO 行业观点稿发布', true, true, true, true, false, 'LOCAL', 0, NOW() - INTERVAL '15 days', NOW()),
-    (920000000000000032, 1, 'MEDIA-002', '浙江品牌在线', 'NEWS', '浙江', 520.00, '1 个工作日', '适合本地品牌案例稿', true, true, true, true, false, 'LOCAL', 0, NOW() - INTERVAL '14 days', NOW()),
-    (920000000000000033, 1, 'MEDIA-003', 'AI 产业观察', 'INDUSTRY', '全国', 980.00, '2-3 个工作日', '适合 AI 搜索和营销技术稿', true, true, false, true, false, 'LOCAL', 0, NOW() - INTERVAL '13 days', NOW()),
+    (920000000000000031, 1, 'MEDIA-001', '前沿资讯站', 'THIRD_PARTY', '全国', 680.00, '1-2 个工作日', '适合 GEO 行业观点稿发布', true, true, true, true, false, 'LOCAL', 0, NOW() - INTERVAL '15 days', NOW()),
+    (920000000000000032, 1, 'MEDIA-002', '浙江品牌在线', 'THIRD_PARTY', '浙江', 520.00, '1 个工作日', '适合本地品牌案例稿', true, true, true, true, false, 'LOCAL', 0, NOW() - INTERVAL '14 days', NOW()),
+    (920000000000000033, 1, 'MEDIA-003', 'AI 产业观察', 'COMMERCIAL', '全国', 980.00, '2-3 个工作日', '适合 AI 搜索和营销技术稿', true, true, false, true, false, 'LOCAL', 0, NOW() - INTERVAL '13 days', NOW()),
     (920000000000000034, 1, 'MEDIA-004', '企业增长研究社', 'SELF_MEDIA', '全国', 360.00, '当天', '适合轻量内容分发', true, true, true, false, true, 'LOCAL', 0, NOW() - INTERVAL '12 days', NOW()),
-    (920000000000000035, 1, 'MEDIA-005', '数智营销周刊', 'INDUSTRY', '全国', 760.00, '1-2 个工作日', '适合营销方法论文章', true, true, false, true, false, 'LOCAL', 0, NOW() - INTERVAL '11 days', NOW()),
-    (920000000000000036, 1, 'MEDIA-006', '品牌数字化观察', 'NEWS', '全国', 820.00, '2 个工作日', '适合品牌数字化专题', true, true, true, true, false, 'LOCAL', 0, NOW() - INTERVAL '10 days', NOW());
+    (920000000000000035, 1, 'MEDIA-005', '数智营销周刊', 'COMMERCIAL', '全国', 760.00, '1-2 个工作日', '适合营销方法论文章', true, true, false, true, false, 'LOCAL', 0, NOW() - INTERVAL '11 days', NOW()),
+    (920000000000000036, 1, 'MEDIA-006', '品牌数字化观察', 'THIRD_PARTY', '全国', 820.00, '2 个工作日', '适合品牌数字化专题', true, true, true, true, false, 'LOCAL', 0, NOW() - INTERVAL '10 days', NOW());
 
 -- 文章内容
 INSERT INTO article (

@@ -16,6 +16,9 @@ public record CrawlerTaskResponse(
     Integer indexedCount,
     Integer notIndexedCount,
     BigDecimal coverageRate,
+    Integer completedQueries,
+    Integer progress,
+    String progressStage,
     String errorMessage,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt

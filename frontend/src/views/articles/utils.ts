@@ -57,6 +57,7 @@ export function normalizeArticles(list: any[]): ArticleListItem[] {
     qualityScore: Number(item.qualityScore ?? item.quality_score ?? 0) || undefined,
     createdAt: item.createdAt || item.created_at || '',
     tags: item.tags || [],
-    keywords: item.keywords || []
+    keywords: item.keywords || [],
+    schemaJsonLd: item.schemaJsonLd || item.schema_json_ld
   }))
 }

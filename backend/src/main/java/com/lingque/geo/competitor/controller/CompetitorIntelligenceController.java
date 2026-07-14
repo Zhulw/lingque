@@ -1,0 +1,53 @@
+package com.lingque.geo.competitor.controller;
+
+import com.lingque.geo.common.api.ApiResponse;
+import com.lingque.geo.competitor.dto.*;
+import com.lingque.geo.competitor.service.CompetitorIntelligenceService;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/competitor")
+public class CompetitorIntelligenceController {
+
+    private final CompetitorIntelligenceService service;
+
+    public CompetitorIntelligenceController(CompetitorIntelligenceService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/profiles")
+    public ApiResponse<List<CompetitorProfileResponse>> listProfiles() {
+        return ApiResponse.ok(service.listProfiles());
+    }
+
+    @PostMapping("/profiles")
+    public ApiResponse<CompetitorProfileResponse> createProfile(@Valid @RequestBody CompetitorProfileCreateRequest request) {
+        return ApiResponse.ok(service.createProfile(request));
+    }
+
+    @DeleteMapping("/profiles/{id}")
+    public ApiResponse<Void> deleteProfile(@PathVariable Long id) {
+        service.deleteProfile(id);
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/benchmarks")
+    public ApiResponse<List<CompetitorBenchmarkResponse>> listBenchmarks(
+            @RequestParam(required = false) Long competitorId,
+            @RequestParam(defaultValue = "30") int days) {
+        return ApiResponse.ok(service.listBenchmarks(competitorId, days));
+    }
+
+    @GetMapping("/content-gaps")
+    public ApiResponse<List<CompetitorContentGapResponse>> listContentGaps(
+            @RequestParam(required = false) String status) {
+        return ApiResponse.ok(service.listContentGaps(status));
+    }
+
+    @PostMapping("/analyze")
+    public ApiResponse<List<CompetitorContentGapResponse>> analyzeGap(@RequestParam Long competitorId) {
+        return ApiResponse.ok(service.analyzeGap(competitorId));
+    }
+}

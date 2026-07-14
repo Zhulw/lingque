@@ -1,0 +1,342 @@
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <span>COMPETITOR INTELLIGENCE</span>
+        <h1>竞品情报分析</h1>
+        <p>监控竞品在 AI 搜索引擎中的表现，发现内容差距并制定赶超策略。</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn btn-soft" type="button" @click="$router.push('/workspace/alert')">⚠ 查看预警</button>
+        <button class="btn btn-dark" type="button" @click="showCreateDialog = true">添加竞品</button>
+      </div>
+    </div>
+
+    <div class="metric-cards" v-if="profiles.length > 0">
+      <div class="metric-card">
+        <small>监控竞品数</small>
+        <b>{{ profiles.length }}</b>
+      </div>
+      <div class="metric-card">
+        <small>内容差距</small>
+        <b>{{ contentGaps.length }}</b>
+      </div>
+      <div class="metric-card">
+        <small>高优先级差距</small>
+        <b>{{ highSeverityGaps }}</b>
+      </div>
+    </div>
+
+    <div class="charts-row" v-if="benchmarks.length > 0">
+      <section class="panel chart-panel">
+        <div class="panel-head"><div><h3>竞品可见度对标</h3><p>各竞品最近可见度分数对比</p></div></div>
+        <VChart :option="barOption" autoresize style="height: 280px;" />
+      </section>
+      <section class="panel chart-panel">
+        <div class="panel-head"><div><h3>多维对标雷达</h3><p>从多个维度对比竞品表现</p></div></div>
+        <VChart :option="radarOption" autoresize style="height: 280px;" />
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h3>竞品列表</h3>
+          <p>管理您的竞品档案，查看对标数据和内容差距。</p>
+        </div>
+      </div>
+      <div v-if="loading" class="loading">加载中...</div>
+      <div v-else-if="profiles.length === 0" class="empty">暂无竞品，点击右上角添加</div>
+      <table v-else class="data-table">
+        <thead>
+          <tr>
+            <th>竞品名称</th>
+            <th>域名</th>
+            <th>行业</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="p in profiles" :key="p.id">
+            <td><b>{{ p.name }}</b></td>
+            <td>{{ p.domain || '-' }}</td>
+            <td>{{ p.industry || '-' }}</td>
+            <td><span class="status-tag" :class="p.isActive ? 'active' : ''">{{ p.isActive ? '监控中' : '已停用' }}</span></td>
+            <td>
+              <button class="btn-link" @click="handleAnalyze(p.id, p.name)">AI 分析差距</button>
+              <button class="btn-link danger" @click="handleDelete(p.id)">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel" v-if="contentGaps.length > 0">
+      <div class="panel-head">
+        <div>
+          <h3>内容差距分析</h3>
+          <p>竞品被引用但您的品牌未被引用的话题。</p>
+        </div>
+      </div>
+      <div class="gap-list">
+        <div v-for="gap in contentGaps" :key="gap.id" class="gap-item">
+          <div class="gap-head">
+            <span class="severity-tag" :class="gap.severity.toLowerCase()">{{ gap.severity }}</span>
+            <b>{{ gap.topic }}</b>
+            <small>竞品: {{ gap.competitorName }}</small>
+          </div>
+          <p>{{ gap.aiSuggestion }}</p>
+          <div v-if="gap.relatedKeywords" class="gap-keywords">
+            <span v-for="kw in gap.relatedKeywords.split(',')" :key="kw" class="keyword-tag">{{ kw.trim() }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div v-if="showCreateDialog" class="dialog-overlay" @click.self="showCreateDialog = false">
+      <div class="dialog-card">
+        <h3>添加竞品</h3>
+        <div class="form-field">
+          <label>竞品名称 *</label>
+          <input v-model="form.name" placeholder="如：竞品A" />
+        </div>
+        <div class="form-field">
+          <label>域名</label>
+          <input v-model="form.domain" placeholder="如：competitor.com" />
+        </div>
+        <div class="form-field">
+          <label>行业</label>
+          <input v-model="form.industry" placeholder="如：SaaS" />
+        </div>
+        <div class="form-field">
+          <label>别名（逗号分隔）</label>
+          <input v-model="form.aliases" placeholder="如：竞品A,品牌A" />
+        </div>
+        <div class="form-field">
+          <label>监控关键词（逗号分隔）</label>
+          <input v-model="form.keywords" placeholder="如：AI优化,搜索优化" />
+        </div>
+        <div class="dialog-actions">
+          <button class="btn" @click="showCreateDialog = false">取消</button>
+          <button class="btn btn-dark" :disabled="creating" @click="handleCreate">
+            {{ creating ? '创建中...' : '确认添加' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="analyzing" class="analyzing-overlay">
+      <div class="analyzing-card">
+        <div class="spinner"></div>
+        <p>AI 正在分析内容差距...</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref, computed } from 'vue'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { CanvasRenderer } from 'echarts/renderers'
+import { BarChart, RadarChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, RadarComponent, LegendComponent } from 'echarts/components'
+import {
+  getCompetitorProfiles, createCompetitorProfile, deleteCompetitorProfile,
+  getCompetitorContentGaps, getCompetitorBenchmarks, analyzeCompetitorGap,
+  type CompetitorProfile, type CompetitorContentGap, type CompetitorBenchmark
+} from '@/api/competitor'
+
+use([CanvasRenderer, BarChart, RadarChart, GridComponent, TooltipComponent, RadarComponent, LegendComponent])
+
+const profiles = ref<CompetitorProfile[]>([])
+const contentGaps = ref<CompetitorContentGap[]>([])
+const benchmarks = ref<CompetitorBenchmark[]>([])
+const loading = ref(false)
+const creating = ref(false)
+const analyzing = ref(false)
+const showCreateDialog = ref(false)
+
+const form = ref({ name: '', domain: '', industry: '', aliases: '', keywords: '' })
+
+const highSeverityGaps = computed(() => contentGaps.value.filter(g => g.severity === 'HIGH').length)
+
+const colors = ['#0f766e', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#8b5cf6', '#f97316', '#06b6d4']
+
+const barOption = computed(() => {
+  const grouped = new Map<string, CompetitorBenchmark>()
+  benchmarks.value.forEach(b => { if (!grouped.has(b.competitorName) || b.visibilityScore > grouped.get(b.competitorName)!.visibilityScore) grouped.set(b.competitorName, b) })
+  const items = Array.from(grouped.values())
+  return {
+    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
+    grid: { top: 16, right: 16, bottom: 24, left: 44 },
+    xAxis: {
+      type: 'category',
+      data: items.map(b => b.competitorName),
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisLabel: { color: '#64748b', fontSize: 11 }
+    },
+    yAxis: {
+      type: 'value',
+      max: 100,
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLine: { show: false },
+      axisLabel: { color: '#94a3b8', fontSize: 11 }
+    },
+    series: [{
+      type: 'bar',
+      data: items.map((b, i) => ({ value: b.visibilityScore, itemStyle: { color: colors[i % colors.length], borderRadius: [6, 6, 0, 0] } })),
+      barWidth: '40%',
+      label: { show: true, position: 'top', color: '#475569', fontSize: 12, fontWeight: 'bold' }
+    }]
+  }
+})
+
+const radarOption = computed(() => {
+  const grouped = new Map<string, CompetitorBenchmark>()
+  benchmarks.value.forEach(b => { if (!grouped.has(b.competitorName) || b.visibilityScore > grouped.get(b.competitorName)!.visibilityScore) grouped.set(b.competitorName, b) })
+  const items = Array.from(grouped.values())
+  const maxMention = Math.max(...items.map(b => b.brandMentionRate), 100)
+  const maxRecommend = Math.max(...items.map(b => b.recommendRate), 100)
+  const maxFirst = Math.max(...items.map(b => b.firstPlaceRate), 100)
+  const maxCitation = Math.max(...items.map(b => b.citationCount), 10)
+  return {
+    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
+    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+    radar: {
+      indicator: [
+        { name: '可见度', max: 100 },
+        { name: '提及率', max: maxMention },
+        { name: '推荐率', max: maxRecommend },
+        { name: '首选率', max: maxFirst },
+        { name: '引用数', max: maxCitation }
+      ],
+      radius: '58%',
+      center: ['50%', '46%'],
+      splitNumber: 4,
+      axisName: { color: '#64748b', fontSize: 11 },
+      splitLine: { lineStyle: { color: '#f1f5f9' } },
+      splitArea: { areaStyle: { color: ['rgba(15,118,110,0.02)', 'rgba(15,118,110,0.04)'] } },
+      axisLine: { lineStyle: { color: '#e2e8f0' } }
+    },
+    series: [{
+      type: 'radar',
+      data: items.map((b, i) => ({
+        value: [b.visibilityScore, b.brandMentionRate, b.recommendRate, b.firstPlaceRate, b.citationCount],
+        name: b.competitorName,
+        lineStyle: { width: 2, color: colors[i % colors.length] },
+        itemStyle: { color: colors[i % colors.length] },
+        areaStyle: { color: colors[i % colors.length], opacity: 0.1 }
+      }))
+    }]
+  }
+})
+
+async function loadData() {
+  loading.value = true
+  try {
+    const [p, g, b] = await Promise.all([
+      getCompetitorProfiles(),
+      getCompetitorContentGaps(),
+      getCompetitorBenchmarks()
+    ])
+    profiles.value = p
+    contentGaps.value = g
+    benchmarks.value = b
+  } catch { /* ignore */ }
+  loading.value = false
+}
+
+onMounted(loadData)
+
+async function handleCreate() {
+  if (!form.value.name) return
+  creating.value = true
+  try {
+    await createCompetitorProfile({
+      name: form.value.name,
+      domain: form.value.domain,
+      industry: form.value.industry,
+      aliases: form.value.aliases ? form.value.aliases.split(',').map(s => s.trim()) : [],
+      keywords: form.value.keywords ? form.value.keywords.split(',').map(s => s.trim()) : []
+    })
+    showCreateDialog.value = false
+    form.value = { name: '', domain: '', industry: '', aliases: '', keywords: '' }
+    await loadData()
+  } catch { /* ignore */ }
+  creating.value = false
+}
+
+async function handleDelete(id: number) {
+  if (!confirm('确认删除此竞品？')) return
+  try {
+    await deleteCompetitorProfile(id)
+    await loadData()
+  } catch { /* ignore */ }
+}
+
+async function handleAnalyze(competitorId: number, _name: string) {
+  analyzing.value = true
+  try {
+    await analyzeCompetitorGap(competitorId)
+    await loadData()
+  } catch { /* ignore */ }
+  analyzing.value = false
+}
+</script>
+
+<style scoped>
+.metric-cards { display: flex; gap: 16px; margin-bottom: 20px; }
+.metric-card { flex: 1; padding: 20px; border-radius: 16px; background: #fff; }
+.metric-card small { display: block; color: #64748b; font-size: 13px; margin-bottom: 6px; }
+.metric-card b { font-size: 28px; color: #0f172a; }
+
+.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+@media (max-width: 1024px) { .charts-row { grid-template-columns: 1fr; } }
+.chart-panel { padding: 20px; border-radius: 16px; background: #fff; }
+.chart-panel .panel-head { margin-bottom: 12px; }
+.chart-panel .panel-head h3 { font-size: 16px; margin: 0; }
+.chart-panel .panel-head p { font-size: 12px; color: #64748b; margin: 4px 0 0; }
+
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table th, .data-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #f0f2f0; }
+.data-table th { font-size: 12px; color: #64748b; font-weight: 700; text-transform: uppercase; }
+.data-table td { font-size: 14px; color: #334155; }
+
+.status-tag { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: #f1f5f9; color: #64748b; }
+.status-tag.active { background: #dcfce7; color: #166534; }
+
+.btn-link { border: none; background: none; color: #29a78f; cursor: pointer; font-size: 13px; margin-right: 12px; }
+.btn-link.danger { color: #dc2626; }
+
+.gap-list { display: flex; flex-direction: column; gap: 12px; }
+.gap-item { padding: 16px; border-radius: 12px; background: #f8faf9; }
+.gap-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.gap-head b { font-size: 14px; }
+.gap-head small { color: #64748b; margin-left: auto; }
+.gap-item p { font-size: 13px; color: #475569; margin: 0; line-height: 1.6; }
+
+.severity-tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; font-weight: 700; }
+.severity-tag.high { background: #fef2f2; color: #dc2626; }
+.severity-tag.medium { background: #fef9c3; color: #a16207; }
+.severity-tag.low { background: #f0fdf4; color: #166534; }
+
+.gap-keywords { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.keyword-tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #e0f2fe; color: #0369a1; }
+
+.dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.dialog-card { width: 480px; padding: 28px; border-radius: 20px; background: #fff; }
+.dialog-card h3 { margin: 0 0 20px; }
+.form-field { margin-bottom: 14px; }
+.form-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }
+.form-field input { width: 100%; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 14px; box-sizing: border-box; }
+.dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+.analyzing-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.analyzing-card { padding: 32px; border-radius: 16px; background: #fff; text-align: center; }
+.spinner { width: 36px; height: 36px; border: 3px solid #e2e8f0; border-top-color: #29a78f; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
+</style>

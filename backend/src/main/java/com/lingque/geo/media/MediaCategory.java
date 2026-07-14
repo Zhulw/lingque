@@ -15,4 +15,15 @@ public enum MediaCategory {
   public String label() {
     return label;
   }
+
+  public static MediaCategory safeValueOf(String name) {
+    if (name == null) {
+      return null;
+    }
+    try {
+      return valueOf(name);
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
 }

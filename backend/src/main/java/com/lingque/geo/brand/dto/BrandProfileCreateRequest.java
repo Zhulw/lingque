@@ -15,6 +15,7 @@ public record BrandProfileCreateRequest(
     String coreAdvantages,
     String competitors,
     String brandTone,
-    String forbiddenWords
+    String forbiddenWords,
+    String brandVoice
 ) {
 }

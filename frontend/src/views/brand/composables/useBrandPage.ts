@@ -54,6 +54,8 @@ export function useBrandPage() {
   const profileInitialForm = ref<BrandProfileForm>({ ...defaultProfileForm })
   const profileResetKey = ref(0)
 
+  const showCrawlDialog = ref(false)
+
   const filters = reactive<BrandKnowledgeFilters>({
     keyword: '',
     category: '',
@@ -209,7 +211,8 @@ export function useBrandPage() {
       coreAdvantages: currentProfile.value?.coreAdvantages || '',
       competitors: currentProfile.value?.competitors || '',
       brandTone: currentProfile.value?.brandTone || '',
-      forbiddenWords: currentProfile.value?.forbiddenWords || ''
+      forbiddenWords: currentProfile.value?.forbiddenWords || '',
+      brandVoice: currentProfile.value?.brandVoice || ''
     }
     profileResetKey.value += 1
     showProfileDialog.value = true
@@ -387,6 +390,7 @@ export function useBrandPage() {
     profileLogoPreviewUrl,
     profileInitialForm,
     profileResetKey,
+    showCrawlDialog,
     filters,
     profileAvatar,
     categoryCards,

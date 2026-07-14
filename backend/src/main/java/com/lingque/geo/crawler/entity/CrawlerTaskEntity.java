@@ -36,6 +36,12 @@ public class CrawlerTaskEntity {
 
   public String errorMessage;
 
+  public Integer completedQueries;
+
+  public Integer progress;
+
+  public String progressStage;
+
   @TableLogic
   public Integer deleted;
 
@@ -73,6 +79,12 @@ public class CrawlerTaskEntity {
   public void setCoverageRate(BigDecimal coverageRate) { this.coverageRate = coverageRate; }
   public String getErrorMessage() { return errorMessage; }
   public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+  public Integer getCompletedQueries() { return completedQueries; }
+  public void setCompletedQueries(Integer completedQueries) { this.completedQueries = completedQueries; }
+  public Integer getProgress() { return progress; }
+  public void setProgress(Integer progress) { this.progress = progress; }
+  public String getProgressStage() { return progressStage; }
+  public void setProgressStage(String progressStage) { this.progressStage = progressStage; }
   public Integer getDeleted() { return deleted; }
   public void setDeleted(Integer deleted) { this.deleted = deleted; }
   public OffsetDateTime getCreatedAt() { return createdAt; }

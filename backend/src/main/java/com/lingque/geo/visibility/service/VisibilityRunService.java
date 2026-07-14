@@ -3,6 +3,8 @@ package com.lingque.geo.visibility.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.subscription.service.SubscriptionService;
 import com.lingque.geo.visibility.dto.VisibilityRunCreateRequest;
 import com.lingque.geo.visibility.dto.VisibilityRunResponse;
 import com.lingque.geo.visibility.entity.VisibilityCompetitor;
@@ -32,6 +34,7 @@ public class VisibilityRunService {
     private final VisibilityJsonUtils jsonUtils;
     private final VisibilityJobRunner jobRunner;
     private final TenantGuard tenantGuard;
+    private final SubscriptionService subscriptionService;
 
     public VisibilityRunService(
             VisibilityRunMapper runMapper,
@@ -40,7 +43,8 @@ public class VisibilityRunService {
             VisibilityCompetitorMapper competitorMapper,
             VisibilityJsonUtils jsonUtils,
             VisibilityJobRunner jobRunner,
-            TenantGuard tenantGuard
+            TenantGuard tenantGuard,
+            SubscriptionService subscriptionService
     ) {
         this.runMapper = runMapper;
         this.promptMapper = promptMapper;
@@ -49,6 +53,7 @@ public class VisibilityRunService {
         this.jsonUtils = jsonUtils;
         this.jobRunner = jobRunner;
         this.tenantGuard = tenantGuard;
+        this.subscriptionService = subscriptionService;
     }
 
     @Transactional
@@ -65,6 +70,11 @@ public class VisibilityRunService {
 
         if (prompts.isEmpty()) {
             throw new IllegalArgumentException("检测问题不能为空");
+        }
+
+        long totalJobs = (long) providers.size() * prompts.size();
+        if (!subscriptionService.checkAndConsumeQuota("AI_VISIBILITY_CHECK", totalJobs)) {
+            throw new BizException("AI可见度检测额度不足");
         }
 
         LocalDateTime now = LocalDateTime.now();

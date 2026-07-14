@@ -35,7 +35,7 @@ public record MediaOutletResponse(
         entity.id,
         entity.code,
         entity.name,
-        entity.category != null ? MediaCategory.valueOf(entity.category) : null,
+        MediaCategory.safeValueOf(entity.category),
         entity.region,
         tagsList,
         platformsList,

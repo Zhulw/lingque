@@ -88,6 +88,7 @@ public class ArticleService extends ServiceImpl<ArticleMapper, ArticleEntity> {
     if (StringUtils.hasText(request.status())) entity.status = request.status();
     if (request.tags() != null) entity.tags = String.join(",", request.tags());
     if (request.keywords() != null) entity.keywords = String.join(",", request.keywords());
+    if (request.schemaJsonLd() != null) entity.schemaJsonLd = request.schemaJsonLd();
 
     updateById(entity);
     return ArticleResponse.from(entity);

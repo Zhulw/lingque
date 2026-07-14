@@ -30,6 +30,9 @@ import com.lingque.geo.content.generation.dto.ArticlePublishResponse;
 import com.lingque.geo.content.generation.dto.ArticleQualityScoreRequest;
 import com.lingque.geo.content.generation.dto.ArticleQualityScoreResponse;
 import com.lingque.geo.content.generation.dto.ArticleMonitoringTrendResponse;
+import com.lingque.geo.content.generation.dto.ContentScoreCardResponse;
+import com.lingque.geo.content.generation.dto.ArticleOptimizeRequest;
+import com.lingque.geo.content.generation.dto.ArticleOptimizeResponse;
 import com.lingque.geo.content.generation.dto.ArticleApprovalRequest;
 import com.lingque.geo.content.generation.dto.ArticleApprovalRecordResponse;
 import com.lingque.geo.content.generation.dto.ArticleVersionResponse;
@@ -41,28 +44,33 @@ import com.lingque.geo.content.generation.entity.ContentSourceSnapshotEntity;
 import com.lingque.geo.content.generation.mapper.AiGenerationRecordMapper;
 import com.lingque.geo.content.generation.mapper.ContentQualityCheckMapper;
 import com.lingque.geo.content.generation.mapper.ContentSourceSnapshotMapper;
+import com.lingque.geo.content.generation.template.ContentTemplate;
+import com.lingque.geo.content.generation.template.ContentTemplateService;
 import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
+import com.lingque.geo.knowledge.service.KnowledgeCitationService;
 import com.lingque.geo.knowledge.service.KnowledgeContextService;
-import com.lingque.geo.visibility.dto.AiChatRequest;
-import com.lingque.geo.visibility.dto.AiChatResult;
+import com.lingque.geo.content.generation.service.ContentGenerationProgressService;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.entity.VisibilityResponse;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
-import com.lingque.geo.visibility.provider.AiProvider;
-import com.lingque.geo.visibility.provider.AiProviderFactory;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
 public class ContentGenerationService {
 
-    private final AiProviderFactory aiProviderFactory;
+    private final AiGateway aiGateway;
     private final AiGenerationRecordMapper generationRecordMapper;
     private final ContentSourceSnapshotMapper sourceSnapshotMapper;
     private final ContentQualityCheckMapper qualityCheckMapper;
@@ -74,9 +82,12 @@ public class ContentGenerationService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final TenantGuard tenantGuard;
+    private final ContentTemplateService contentTemplateService;
+    private final KnowledgeCitationService knowledgeCitationService;
+    private final ContentGenerationProgressService progressService;
 
     public ContentGenerationService(
-            AiProviderFactory aiProviderFactory,
+            AiGateway aiGateway,
             AiGenerationRecordMapper generationRecordMapper,
             ContentSourceSnapshotMapper sourceSnapshotMapper,
             ContentQualityCheckMapper qualityCheckMapper,
@@ -87,9 +98,12 @@ public class ContentGenerationService {
             PublishingTaskMapper publishingTaskMapper,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            TenantGuard tenantGuard
+            TenantGuard tenantGuard,
+            ContentTemplateService contentTemplateService,
+            KnowledgeCitationService knowledgeCitationService,
+            ContentGenerationProgressService progressService
     ) {
-        this.aiProviderFactory = aiProviderFactory;
+        this.aiGateway = aiGateway;
         this.generationRecordMapper = generationRecordMapper;
         this.sourceSnapshotMapper = sourceSnapshotMapper;
         this.qualityCheckMapper = qualityCheckMapper;
@@ -101,6 +115,9 @@ public class ContentGenerationService {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.tenantGuard = tenantGuard;
+        this.contentTemplateService = contentTemplateService;
+        this.knowledgeCitationService = knowledgeCitationService;
+        this.progressService = progressService;
     }
 
     public ContentGenerationResponse generate(ContentGenerationRequest request) {
@@ -172,12 +189,14 @@ public class ContentGenerationService {
         String providerCode = normalize(request.provider(), "deepseek");
         String scene = normalize(request.scene(), "GEO_ARTICLE");
         String contentType = normalize(request.contentType(), "ARTICLE");
+        String templateId = normalize(request.templateId(), "");
         String sourceType = normalize(request.sourceType(), "manual");
 
         Long sourceId = parseNullableLong(request.sourceId(), "来源ID格式不正确");
         Long brandProfileId = parseNullableLong(request.brandProfileId(), "品牌ID格式不正确");
 
         BrandProfileResponse brand = loadBrand(brandProfileId);
+        ContentTemplate template = contentTemplateService.findById(templateId).orElse(null);
         Map<String, Object> visibilityRisk = loadVisibilityRisk(tenantId, sourceType, sourceId);
         List<String> keywords = normalizeList(request.targetKeywords());
 
@@ -197,8 +216,8 @@ public class ContentGenerationService {
                 forcedKnowledgeItems,
                 knowledgeContext
         );
-        String systemPrompt = buildSystemPrompt(scene, contentType);
-        String userPrompt = buildUserPrompt(request, scene, contentType, context);
+        String systemPrompt = buildSystemPrompt(scene, contentType, template);
+        String userPrompt = buildUserPrompt(request, scene, contentType, template, context);
 
         AiGenerationRecordEntity record = new AiGenerationRecordEntity();
         record.setTenantId(tenantId);
@@ -212,13 +231,19 @@ public class ContentGenerationService {
         record.setPrompt(request.prompt());
         record.setSystemPrompt(systemPrompt);
         record.setUserPrompt(userPrompt);
+        record.setTemplateId(templateId);
         record.setContextJson(toJson(context));
+        record.setCitedKnowledgeIds(toJson(extractCitedKnowledgeIds(context)));
         record.setOptionsJson(toJson(request.options()));
         record.setStatus("running");
         record.setDeleted(0);
         record.setCreatedAt(LocalDateTime.now());
         record.setUpdatedAt(LocalDateTime.now());
         generationRecordMapper.insert(record);
+
+        String recordIdText = String.valueOf(record.getId());
+        progressService.start(recordIdText);
+        progressService.retrieveKnowledge(recordIdText);
 
         saveSnapshot(record.getId(), tenantId, request, brand, keywords, visibilityRisk);
 
@@ -228,6 +253,8 @@ public class ContentGenerationService {
                 providerCode,
                 scene,
                 contentType,
+                templateId,
+                template,
                 systemPrompt,
                 userPrompt,
                 keywords,
@@ -237,6 +264,7 @@ public class ContentGenerationService {
     }
 
     private ContentGenerationResponse finishGeneration(PreparedGeneration prepared) {
+        String recordIdText = String.valueOf(prepared.recordId());
         AiGenerationRecordEntity record = generationRecordMapper.selectOne(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiGenerationRecordEntity>()
                         .eq(AiGenerationRecordEntity::getId, prepared.recordId())
@@ -248,12 +276,21 @@ public class ContentGenerationService {
         }
 
         try {
-            AiProvider provider = aiProviderFactory.getProvider(prepared.providerCode());
-            AiChatResult chatResult = provider.chat(new AiChatRequest(
-                    prepared.systemPrompt(),
-                    prepared.userPrompt(),
-                    Map.of("temperature", 0.35)
-            ));
+            progressService.generateOutline(recordIdText);
+            progressService.generateBody(recordIdText);
+
+            AiChatResponse chatResult = aiGateway.invoke(
+                    prepared.tenantId(),
+                    AiScenario.CONTENT_GENERATION,
+                    new AiChatRequest(
+                            prepared.systemPrompt(),
+                            prepared.userPrompt(),
+                            Map.of("temperature", 0.35)
+                    ),
+                    prepared.providerCode()
+            );
+
+            progressService.score(recordIdText);
 
             Map<String, Object> parsed = parseGeneratedJson(chatResult.answer());
             Map<String, Object> quality = evaluateQuality(parsed, prepared.brand(), prepared.keywords(), prepared.request());
@@ -292,8 +329,10 @@ public class ContentGenerationService {
             saveQuality(record.getId(), prepared.tenantId(), null, quality);
             saveKnowledgeUsageTracking(prepared.tenantId(), null, record.getId(), readMap(record.getContextJson()));
 
+            progressService.complete(recordIdText);
             return buildResponseFromRecord(record);
         } catch (Exception e) {
+            progressService.fail(recordIdText, e.getMessage());
             record.setStatus("failed");
             record.setErrorMessage(e.getMessage());
             record.setUpdatedAt(LocalDateTime.now());
@@ -390,6 +429,8 @@ public class ContentGenerationService {
             String providerCode,
             String scene,
             String contentType,
+            String templateId,
+            ContentTemplate template,
             String systemPrompt,
             String userPrompt,
             List<String> keywords,
@@ -414,7 +455,8 @@ public class ContentGenerationService {
                     quality_score,
                     created_at,
                     tags,
-                    keywords
+                    keywords,
+                    schema_json_ld
                 FROM article
                 WHERE deleted = 0
                 """);
@@ -453,7 +495,8 @@ public class ContentGenerationService {
                 rs.getBigDecimal("quality_score"),
                 rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
                 readPgTextArray(rs.getObject("tags")),
-                readPgTextArray(rs.getObject("keywords"))
+                readPgTextArray(rs.getObject("keywords")),
+                rs.getString("schema_json_ld")
         ), params.toArray());
     }
 
@@ -478,7 +521,8 @@ public class ContentGenerationService {
                     created_at,
                     updated_at,
                     tags,
-                    keywords
+                    keywords,
+                    schema_json_ld
                 FROM article
                 WHERE deleted = 0 AND id = ?
                 """);
@@ -506,7 +550,8 @@ public class ContentGenerationService {
                         rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
                         rs.getObject("updated_at") == null ? null : String.valueOf(rs.getObject("updated_at")),
                         readPgTextArray(rs.getObject("tags")),
-                        readPgTextArray(rs.getObject("keywords"))
+                        readPgTextArray(rs.getObject("keywords")),
+                        rs.getString("schema_json_ld")
                 ),
                 params.toArray()
         );
@@ -551,6 +596,190 @@ public class ContentGenerationService {
                         "contentLength", content.length()
                 )
         );
+    }
+
+    public ContentScoreCardResponse scoreCard(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        ContentArticleDetailResponse article = getArticle(id);
+        if (!StringUtils.hasText(article.title()) || !StringUtils.hasText(article.content())) {
+            throw new BizException("文章标题和正文不能为空");
+        }
+
+        BrandProfileResponse brand = loadBrand(null);
+        Map<String, Object> quality = evaluateArticleQuality(article.title(), article.content(), article.keywords(), brand);
+
+        return buildScoreCardResponse(String.valueOf(articleId), article.title(), article.content(), article.keywords(), brand, quality);
+    }
+
+    @Transactional
+    public ArticleOptimizeResponse optimizeArticle(String id, ArticleOptimizeRequest request) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        ContentArticleDetailResponse article = getArticle(id);
+        if (!StringUtils.hasText(article.title()) || !StringUtils.hasText(article.content())) {
+            throw new BizException("文章标题和正文不能为空");
+        }
+
+        BrandProfileResponse brand = loadBrand(null);
+        Map<String, Object> beforeQuality = evaluateArticleQuality(article.title(), article.content(), article.keywords(), brand);
+        List<String> allSuggestions = new ArrayList<>((List<String>) beforeQuality.getOrDefault("suggestions", List.of()));
+        List<String> allIssues = new ArrayList<>((List<String>) beforeQuality.getOrDefault("issues", List.of()));
+
+        List<String> appliedSuggestions = new ArrayList<>();
+        if (request.optimizeAll()) {
+            appliedSuggestions.addAll(allSuggestions);
+            appliedSuggestions.addAll(allIssues);
+        } else if (request.suggestionIds() != null && !request.suggestionIds().isEmpty()) {
+            for (String idx : request.suggestionIds()) {
+                try {
+                    int index = Integer.parseInt(idx);
+                    if (index >= 0 && index < allSuggestions.size()) {
+                        appliedSuggestions.add(allSuggestions.get(index));
+                    } else if (index >= allSuggestions.size() && index < allSuggestions.size() + allIssues.size()) {
+                        appliedSuggestions.add(allIssues.get(index - allSuggestions.size()));
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+
+        if (appliedSuggestions.isEmpty()) {
+            appliedSuggestions.addAll(allSuggestions.isEmpty() ? allIssues : allSuggestions);
+        }
+
+        String providerCode = StringUtils.hasText(request.provider()) ? request.provider() : "deepseek";
+        String optimizedContent = rewriteWithSuggestions(
+                article.title(), article.content(), article.keywords(), appliedSuggestions, brand, providerCode
+        );
+
+        String optimizedTitle = article.title();
+        String optimizedSummary = generateSummary(optimizedContent);
+
+        String tagsText = article.tags() != null ? String.join(",", article.tags()) : "";
+        String keywordsText = article.keywords() != null ? String.join(",", article.keywords()) : "";
+
+        saveArticleVersion(tenantId, userId, articleId, article.title(), article.summary(), article.content(), tagsText, keywordsText, article.status());
+
+        jdbcTemplate.update("""
+                UPDATE article
+                SET title = ?, summary = ?, content = ?, updated_at = NOW()
+                WHERE deleted = 0 AND id = ? AND tenant_id = ?
+                """,
+                optimizedTitle,
+                optimizedSummary,
+                optimizedContent,
+                articleId,
+                tenantId
+        );
+
+        Map<String, Object> afterQuality = evaluateArticleQuality(optimizedTitle, optimizedContent, article.keywords(), brand);
+        BigDecimal newQualityScore = BigDecimal.valueOf(((Number) afterQuality.get("overallScore")).intValue());
+        jdbcTemplate.update("""
+                UPDATE article
+                SET quality_score = ?
+                WHERE deleted = 0 AND id = ? AND tenant_id = ?
+                """,
+                newQualityScore,
+                articleId,
+                tenantId
+        );
+
+        Long versionId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+        saveArticleVersion(tenantId, userId, articleId, optimizedTitle, optimizedSummary, optimizedContent, tagsText, keywordsText, article.status());
+
+        ContentArticleDetailResponse updatedArticle = getArticle(id);
+
+        return new ArticleOptimizeResponse(
+                String.valueOf(articleId),
+                String.valueOf(versionId),
+                updatedArticle.title(),
+                updatedArticle.content(),
+                updatedArticle.summary(),
+                buildScoreCardResponse(String.valueOf(articleId), article.title(), article.content(), article.keywords(), brand, beforeQuality),
+                buildScoreCardResponse(String.valueOf(articleId), updatedArticle.title(), updatedArticle.content(), updatedArticle.keywords(), brand, afterQuality),
+                appliedSuggestions.stream().distinct().toList(),
+                Map.of(
+                        "provider", providerCode,
+                        "contentLength", optimizedContent.length(),
+                        "versionCount", listArticleVersions(id).size()
+                )
+        );
+    }
+
+    private ContentScoreCardResponse buildScoreCardResponse(
+            String articleId,
+            String title,
+            String content,
+            List<String> keywords,
+            BrandProfileResponse brand,
+            Map<String, Object> quality
+    ) {
+        return new ContentScoreCardResponse(
+                articleId,
+                clamp((Integer) quality.get("brandConsistencyScore")),
+                clamp((Integer) quality.get("keywordCoverageScore")),
+                clamp((Integer) quality.get("structureScore")),
+                clamp((Integer) quality.get("geoRelevanceScore")),
+                clamp((Integer) quality.get("riskScore")),
+                clamp((Integer) quality.get("overallScore")),
+                (List<String>) quality.get("issues"),
+                (List<String>) quality.get("suggestions"),
+                Map.of(
+                        "keywordCount", keywords != null ? keywords.size() : 0,
+                        "keywordHits", quality.get("keywordHits"),
+                        "brandName", brand != null && brand.brandName() != null ? brand.brandName() : "",
+                        "contentLength", content.length(),
+                        "title", title
+                )
+        );
+    }
+
+    private String rewriteWithSuggestions(
+            String title,
+            String content,
+            List<String> keywords,
+            List<String> suggestions,
+            BrandProfileResponse brand,
+            String providerCode
+    ) {
+        StringBuilder userPrompt = new StringBuilder();
+        userPrompt.append("原标题：").append(title).append("\n\n");
+        userPrompt.append("目标关键词：").append(String.join("、", keywords != null ? keywords : List.of())).append("\n\n");
+        if (brand != null && StringUtils.hasText(brand.brandName())) {
+            userPrompt.append("品牌名称：").append(brand.brandName()).append("\n\n");
+        }
+        userPrompt.append("需要优化的问题：\n");
+        for (int i = 0; i < suggestions.size(); i++) {
+            userPrompt.append(i + 1).append(". ").append(suggestions.get(i)).append("\n");
+        }
+        userPrompt.append("\n请根据以上问题，对原文进行优化改写。保持文章主题和核心信息不变，输出优化后的完整正文（Markdown 格式）。不要输出解释，只输出优化后的正文。\n\n");
+        userPrompt.append("原文：\n").append(content);
+
+        String systemPrompt = """
+                你是一位 GEO 内容优化专家。你的任务是根据给定的优化建议，对文章进行改写。
+                要求：
+                1. 保持原文主题和核心信息不变
+                2. 针对每个问题给出具体改进
+                3. 保持 Markdown 格式
+                4. 输出仅包含优化后的正文，不要额外解释
+                """;
+
+        AiChatResponse chatResult = aiGateway.invoke(
+                tenantGuard.requireTenantId(),
+                AiScenario.CONTENT_GENERATION,
+                new AiChatRequest(systemPrompt, userPrompt.toString(), Map.of("temperature", 0.4)),
+                providerCode
+        );
+
+        String answer = chatResult.answer();
+        if (!StringUtils.hasText(answer)) {
+            return content;
+        }
+        return answer;
     }
 
     public ArticleMonitoringTrendResponse monitoringTrend(String id) {
@@ -1053,6 +1282,26 @@ public class ContentGenerationService {
         task.setDeleted(0);
         publishingTaskMapper.insert(task);
 
+        if (StringUtils.hasText(article.generationRecordId())) {
+            Long generationRecordId = parseNullableLong(article.generationRecordId(), "生成记录ID格式不正确");
+            if (generationRecordId != null) {
+                AiGenerationRecordEntity record = generationRecordMapper.selectOne(
+                        new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiGenerationRecordEntity>()
+                                .eq(AiGenerationRecordEntity::getId, generationRecordId)
+                                .eq(AiGenerationRecordEntity::getTenantId, tenantId)
+                                .eq(AiGenerationRecordEntity::getDeleted, 0)
+                );
+                if (record != null) {
+                    knowledgeCitationService.syncArticleCitations(
+                            tenantId,
+                            articleId,
+                            generationRecordId,
+                            readStringList(record.getCitedKnowledgeIds())
+                    );
+                }
+            }
+        }
+
         return new ArticlePublishResponse(
                 String.valueOf(articleId),
                 "published",
@@ -1316,14 +1565,11 @@ public class ContentGenerationService {
 
         saveQuality(record.getId(), tenantId, articleId, readMap(record.getQualityJson()));
 
-        jdbcTemplate.update("""
-                UPDATE article_knowledge_usage
-                SET article_id = ?
-                WHERE tenant_id = ? AND generation_record_id = ? AND article_id IS NULL AND deleted = 0
-                """,
-                articleId,
+        knowledgeCitationService.syncArticleCitations(
                 tenantId,
-                record.getId()
+                articleId,
+                record.getId(),
+                readStringList(record.getCitedKnowledgeIds())
         );
 
         return new GeneratedArticleSaveResponse(
@@ -1893,14 +2139,50 @@ public class ContentGenerationService {
             brandMap.put("coreAdvantages", brand.coreAdvantages());
             brandMap.put("brandTone", brand.brandTone());
             brandMap.put("forbiddenWords", brand.forbiddenWords());
+            brandMap.put("brandVoice", parseBrandVoice(brand.brandVoice()));
             context.put("brand", brandMap);
         }
 
         return context;
     }
 
-    private String buildSystemPrompt(String scene, String contentType) {
-        return """
+    @SuppressWarnings("unchecked")
+    private List<String> extractCitedKnowledgeIds(Map<String, Object> context) {
+        if (context == null) {
+            return List.of();
+        }
+
+        List<String> ids = new ArrayList<>();
+
+        List<?> forcedItems = context.get("forcedKnowledgeItems") instanceof List<?> list ? list : List.of();
+        for (Object obj : forcedItems) {
+            if (obj instanceof Map<?, ?> item) {
+                String id = textValue(item.get("id"));
+                if (StringUtils.hasText(id) && !ids.contains(id)) {
+                    ids.add(id);
+                }
+            }
+        }
+
+        Object knowledgeContext = context.get("knowledgeContext");
+        if (knowledgeContext instanceof Map<?, ?> ctx) {
+            List<?> contextItems = ctx.get("knowledgeItems") instanceof List<?> list ? list : List.of();
+            for (Object obj : contextItems) {
+                if (obj instanceof Map<?, ?> item) {
+                    String id = textValue(item.get("id"));
+                    if (StringUtils.hasText(id) && !ids.contains(id)) {
+                        ids.add(id);
+                    }
+                }
+            }
+        }
+
+        return ids;
+    }
+
+    private String buildSystemPrompt(String scene, String contentType, ContentTemplate template) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("""
                 你是灵雀 GEO 增长平台的内容生产智能体，负责为企业生成可审核、可发布、可回测的中文 GEO 内容资产。
 
                 必须遵守：
@@ -1909,6 +2191,14 @@ public class ContentGenerationService {
                 3. 不能攻击竞品，不能做绝对化承诺，不能使用无法验证的数据。
                 4. 正文使用 Markdown。
                 5. 必须返回严格 JSON，不要输出 markdown 代码块，不要输出额外解释。
+                """);
+
+        if (template != null && StringUtils.hasText(template.systemPromptAddon())) {
+            sb.append("\n【模板约束：").append(template.name()).append("】\n");
+            sb.append(template.systemPromptAddon()).append("\n");
+        }
+
+        sb.append("""
 
                 返回 JSON 结构：
                 {
@@ -1927,19 +2217,28 @@ public class ContentGenerationService {
                     "riskNotes": ["风险提示"]
                   }
                 }
-                """;
+                """);
+        return sb.toString();
     }
 
     private String buildUserPrompt(
             ContentGenerationRequest request,
             String scene,
             String contentType,
+            ContentTemplate template,
             Map<String, Object> context
     ) {
         StringBuilder sb = new StringBuilder();
         sb.append("【创作场景】\n").append(scene).append("\n\n");
         sb.append("【内容类型】\n").append(contentType).append("\n\n");
+        if (template != null) {
+            sb.append("【内容模板】\n").append(template.name()).append(" (").append(template.id()).append(")\n");
+            sb.append(template.description()).append("\n\n");
+        }
         sb.append("【创作要求】\n").append(request.prompt()).append("\n\n");
+
+        sb.append("【Brand Voice / 品牌语气】\n");
+        sb.append(buildBrandVoicePrompt(context.get("brand"))).append("\n\n");
 
         sb.append("【统一知识上下文与证据链】\n");
         sb.append(buildKnowledgeContextPrompt(context.get("knowledgeContext"))).append("\n\n");
@@ -1949,6 +2248,11 @@ public class ContentGenerationService {
 
         sb.append("【关键词与问题库】\n");
         sb.append(buildKeywordQuestionPrompt(context.get("keywordQuestionItems"))).append("\n\n");
+
+        if (template != null && StringUtils.hasText(template.userPromptAddon())) {
+            sb.append("【模板结构化要求】\n");
+            sb.append(template.userPromptAddon()).append("\n\n");
+        }
 
         sb.append("【强制引用品牌知识项】\n");
         sb.append(buildForcedKnowledgePrompt(context.get("forcedKnowledgeItems"), Boolean.TRUE.equals(context.get("forceKnowledgeItems")))).append("\n\n");
@@ -1968,6 +2272,45 @@ public class ContentGenerationService {
                 """);
 
         return sb.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseBrandVoice(String brandVoiceJson) {
+        if (!StringUtils.hasText(brandVoiceJson)) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> map = objectMapper.readValue(brandVoiceJson, new TypeReference<Map<String, Object>>() {});
+            return map == null ? Map.of() : map;
+        } catch (Exception e) {
+            return Map.of("description", brandVoiceJson.trim());
+        }
+    }
+
+    private String buildBrandVoicePrompt(Object value) {
+        if (!(value instanceof Map<?, ?> rawMap)) {
+            return "未配置 Brand Voice。请保持中立、专业、可信的语气。";
+        }
+        Map<String, Object> brandMap = new LinkedHashMap<>();
+        rawMap.forEach((k, v) -> brandMap.put(String.valueOf(k), v));
+
+        StringBuilder sb = new StringBuilder();
+        appendPromptLine(sb, "语气风格", stringValue(brandMap.get("tone")));
+        appendPromptLine(sb, "目标受众", stringValue(brandMap.get("targetAudience")));
+        appendPromptLine(sb, "禁用词", stringValue(brandMap.get("forbiddenWords")));
+        appendPromptLine(sb, "必须包含的表达", stringValue(brandMap.get("preferredPhrases")));
+        appendPromptLine(sb, "应避免的话题", stringValue(brandMap.get("avoidTopics")));
+        appendPromptLine(sb, "品牌声音描述", stringValue(brandMap.get("description")));
+
+        if (sb.length() == 0) {
+            return "Brand Voice 配置为空。请保持中立、专业、可信的语气。";
+        }
+        sb.append("\n生成内容时必须严格遵循以上 Brand Voice 约束。");
+        return sb.toString();
+    }
+
+    private String stringValue(Object value) {
+        return value == null ? null : value.toString();
     }
 
     private String buildKnowledgeContextPrompt(Object value) {
@@ -2437,64 +2780,16 @@ public class ContentGenerationService {
     }
 
     private void saveKnowledgeUsageTracking(Long tenantId, Long articleId, Long generationRecordId, Map<String, Object> context) {
-        if (tenantId == null || context == null || context.isEmpty()) {
+        if (tenantId == null || articleId == null || context == null || context.isEmpty()) {
             return;
         }
 
-        boolean forceEnabled = Boolean.TRUE.equals(context.get("forceKnowledgeItems"));
-        if (!forceEnabled) {
+        List<String> citedKnowledgeIds = extractCitedKnowledgeIds(context);
+        if (citedKnowledgeIds.isEmpty()) {
             return;
         }
 
-        List<?> forcedItems = context.get("forcedKnowledgeItems") instanceof List<?> list ? list : List.of();
-        if (forcedItems.isEmpty()) {
-            return;
-        }
-
-        for (Object obj : forcedItems) {
-            if (!(obj instanceof Map<?, ?> item)) {
-                continue;
-            }
-            String itemIdText = textValue(item.get("id"));
-            if (!StringUtils.hasText(itemIdText)) {
-                continue;
-            }
-            Long itemId;
-            try {
-                itemId = Long.valueOf(itemIdText);
-            } catch (Exception e) {
-                continue;
-            }
-
-            Long recordId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
-            jdbcTemplate.update("""
-                    INSERT INTO article_knowledge_usage (
-                        id, tenant_id, article_id, generation_record_id,
-                        knowledge_item_id, knowledge_item_title, knowledge_item_category,
-                        usage_type, deleted, created_at, updated_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())
-                    """,
-                    recordId,
-                    tenantId,
-                    articleId,
-                    generationRecordId,
-                    itemId,
-                    textValue(item.get("title")),
-                    textValue(item.get("category")),
-                    "forced"
-            );
-
-            jdbcTemplate.update("""
-                    UPDATE brand_knowledge_item
-                    SET citation_count = citation_count + 1,
-                        updated_at = NOW()
-                    WHERE id = ? AND tenant_id = ? AND deleted = 0
-                    """,
-                    itemId,
-                    tenantId
-            );
-        }
+        knowledgeCitationService.syncArticleCitations(tenantId, articleId, generationRecordId, citedKnowledgeIds);
     }
 
     private String normalize(String value, String defaultValue) {

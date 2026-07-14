@@ -13,20 +13,20 @@ export interface WalletInfo {
   updatedAt: string
 }
 
-// 交易记录
+// 交易记录（已桥接到 transaction_record）
 export interface Transaction {
   id: number
   tenantId: number
-  walletId: number
+  walletId?: number
   type: string
   amount: number
   balanceBefore: number
   balanceAfter: number
   description: string
-  relatedType: string
-  relatedId: number | null
-  status: string
-  createdBy: number
+  relatedType?: string
+  relatedId?: number | null
+  status?: string
+  createdBy?: number
   createdAt: string
 }
 

@@ -9,12 +9,11 @@ export function formatDate(date: string) {
 export function getTypeClass(type: string) {
   const typeMap: Record<string, string> = {
     RECHARGE: 'success',
-    WITHDRAW: 'danger',
-    TRANSFER_OUT: 'danger',
-    TRANSFER_IN: 'success',
-    CONSUME: 'neutral',
-    FREEZE: 'gold',
-    UNFREEZE: 'success'
+    SUBSCRIPTION_PURCHASE: 'neutral',
+    SUBSCRIPTION_UPGRADE: 'neutral',
+    REFUND: 'success',
+    MANUAL_ADJUST: 'gold',
+    LEGACY: 'neutral'
   }
 
   return typeMap[type] || 'neutral'
@@ -23,12 +22,11 @@ export function getTypeClass(type: string) {
 export function getTypeLabel(type: string) {
   const labelMap: Record<string, string> = {
     RECHARGE: '充值',
-    WITHDRAW: '提现',
-    TRANSFER_OUT: '转出',
-    TRANSFER_IN: '转入',
-    CONSUME: '消费',
-    FREEZE: '冻结',
-    UNFREEZE: '解冻'
+    SUBSCRIPTION_PURCHASE: '套餐购买',
+    SUBSCRIPTION_UPGRADE: '套餐升级',
+    REFUND: '退款',
+    MANUAL_ADJUST: '手动调整',
+    LEGACY: '历史记录'
   }
 
   return labelMap[type] || type

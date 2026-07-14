@@ -5,7 +5,10 @@
         <h2>品牌事实库</h2>
         <p>用于约束 AI 输出的事实信息。建议优先完善企业、产品、优势、FAQ 四类内容。</p>
       </div>
-      <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button class="ghost-btn" type="button" @click="$emit('crawl')">网页采集</button>
+        <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
+      </div>
     </div>
 
     <div class="filters">
@@ -50,6 +53,28 @@
         <div class="item-meta">
           <span>{{ item.sourceName || sourceLabel(item.sourceType) }}</span>
           <span>可信度 {{ item.confidenceScore ?? 80 }}</span>
+          <button
+            class="link-btn citation-link"
+            type="button"
+            @click="toggleCitations(item)"
+          >
+            被引用 {{ item.citationCount ?? 0 }} 次
+          </button>
+        </div>
+
+        <div v-if="expandedCitationItemId === item.id" class="item-citations">
+          <div v-if="citationLoadingItemId === item.id" class="citation-empty">引用文章加载中...</div>
+          <div v-else-if="(citations[item.id] || []).length === 0" class="citation-empty">暂无文章引用该知识项</div>
+          <div v-else class="citation-list">
+            <div
+              v-for="article in citations[item.id]"
+              :key="article.id"
+              class="citation-row"
+            >
+              <strong>{{ article.title || '未命名文章' }}</strong>
+              <span>{{ article.status }} · {{ article.sourceType }}</span>
+            </div>
+          </div>
         </div>
 
         <div class="item-evidence">
@@ -90,7 +115,8 @@
 </template>
 
 <script setup lang="ts">
-import type { BrandKnowledgeAssetRelation, BrandKnowledgeItem } from '@/api/knowledge'
+import { getKnowledgeItemCitations, type BrandKnowledgeAssetRelation, type BrandKnowledgeItem, type KnowledgeItemCitation } from '@/api/knowledge'
+import { ref } from 'vue'
 import {
   categoryLabel,
   categoryOptions,
@@ -113,12 +139,38 @@ const emit = defineEmits<{
   (event: 'update:modelValue', value: BrandKnowledgeFilters): void
   (event: 'search'): void
   (event: 'refresh'): void
+  (event: 'crawl'): void
   (event: 'toggle-relations', item: BrandKnowledgeItem): void
   (event: 'open-relation', relation: BrandKnowledgeAssetRelation): void
   (event: 'remove-relation', itemId: string, relationId: string): void
   (event: 'edit', item: BrandKnowledgeItem): void
   (event: 'delete', item: BrandKnowledgeItem): void
 }>()
+
+const expandedCitationItemId = ref<string>('')
+const citationLoadingItemId = ref<string>('')
+const citations = ref<Record<string, KnowledgeItemCitation[]>>({})
+
+async function toggleCitations(item: BrandKnowledgeItem) {
+  const itemId = item.id
+  if (expandedCitationItemId.value === itemId) {
+    expandedCitationItemId.value = ''
+    return
+  }
+  expandedCitationItemId.value = itemId
+  if (citations.value[itemId]) {
+    return
+  }
+  citationLoadingItemId.value = itemId
+  try {
+    citations.value[itemId] = await getKnowledgeItemCitations(itemId)
+  } catch (error: any) {
+    console.warn('加载知识项引用失败', error)
+    citations.value[itemId] = []
+  } finally {
+    citationLoadingItemId.value = ''
+  }
+}
 
 function updateFilter(key: keyof BrandKnowledgeFilters, value: string) {
   emit('update:modelValue', {
@@ -277,6 +329,50 @@ select {
   margin-top: 12px;
   border-top: 1px solid #eef2f7;
   padding-top: 12px;
+}
+
+.citation-link {
+  padding: 0;
+  font-size: 12px;
+}
+
+.item-citations {
+  margin-top: 12px;
+  border-top: 1px solid #eef2f7;
+  padding-top: 12px;
+}
+
+.citation-empty {
+  padding: 12px;
+  background: #f8fafc;
+  border-radius: 12px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.citation-list {
+  display: grid;
+  gap: 8px;
+}
+
+.citation-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.citation-row strong {
+  font-size: 13px;
+  color: #111827;
+}
+
+.citation-row span {
+  font-size: 12px;
+  color: #64748b;
 }
 
 .evidence-toggle {

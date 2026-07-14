@@ -25,19 +25,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
       FilterChain filterChain) throws ServletException, IOException {
-    final String authHeader = request.getHeader("Authorization");
-    final String jwt;
-    final String username;
-
-    if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+    String jwt = resolveToken(request);
+    if (jwt == null) {
       filterChain.doFilter(request, response);
       return;
     }
 
-    jwt = authHeader.substring(7);
-    username = jwtService.extractUsername(jwt);
-
     try {
+      String username = jwtService.extractUsername(jwt);
       if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
         if (jwtService.validateToken(jwt, username)) {
           Long userId = jwtService.extractUserId(jwt);
@@ -63,5 +58,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     } finally {
       UserContext.clear();
     }
+  }
+
+  private String resolveToken(HttpServletRequest request) {
+    String authHeader = request.getHeader("Authorization");
+    if (authHeader != null && authHeader.startsWith("Bearer ")) {
+      return authHeader.substring(7);
+    }
+    String accessToken = request.getParameter("access_token");
+    if (accessToken != null && !accessToken.isBlank()) {
+      return accessToken;
+    }
+    return null;
   }
 }

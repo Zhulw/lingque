@@ -7,6 +7,8 @@
       </div>
     </div>
 
+    <VChart :option="radarOption" autoresize style="height: 220px; margin-bottom: 14px;" />
+
     <div class="platform-list">
       <div v-for="platform in platforms" :key="platform.name" class="platform-item">
         <span class="platform-icon">{{ platform.icon }}</span>
@@ -21,11 +23,54 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { CanvasRenderer } from 'echarts/renderers'
+import { RadarChart } from 'echarts/charts'
+import { RadarComponent, TooltipComponent } from 'echarts/components'
 import type { DashboardPlatformItem } from '@/api/dashboard'
 
-defineProps<{
+use([CanvasRenderer, RadarChart, RadarComponent, TooltipComponent])
+
+const props = defineProps<{
   platforms: DashboardPlatformItem[]
 }>()
+
+const radarOption = computed(() => ({
+  tooltip: {
+    trigger: 'item',
+    backgroundColor: '#fff',
+    borderColor: '#e2e8f0',
+    textStyle: { color: '#334155', fontSize: 12 }
+  },
+  radar: {
+    indicator: props.platforms.map(p => ({ name: p.name, max: 100 })),
+    radius: '68%',
+    center: ['50%', '52%'],
+    splitNumber: 4,
+    axisName: { color: '#64748b', fontSize: 11 },
+    splitLine: { lineStyle: { color: '#f1f5f9' } },
+    splitArea: { areaStyle: { color: ['rgba(15, 118, 110, 0.03)', 'rgba(15, 118, 110, 0.06)'] } },
+    axisLine: { lineStyle: { color: '#e2e8f0' } }
+  },
+  series: [
+    {
+      type: 'radar',
+      data: [
+        {
+          value: props.platforms.map(p => p.score),
+          name: '平台得分',
+          symbol: 'circle',
+          symbolSize: 6,
+          lineStyle: { width: 2, color: '#0f766e' },
+          itemStyle: { color: '#0f766e' },
+          areaStyle: { color: 'rgba(15, 118, 110, 0.15)' }
+        }
+      ]
+    }
+  ]
+}))
 </script>
 
 <style scoped>

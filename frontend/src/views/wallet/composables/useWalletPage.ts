@@ -1,9 +1,9 @@
 import { ref, watch } from 'vue'
-import { getTransactions, getWallet, type Transaction, type WalletInfo } from '@/api/wallet'
+import { getTenantWallet, pageTransactions, type TenantWallet, type TransactionRecord } from '@/api/subscription'
 
 export function useWalletPage() {
-  const wallet = ref<WalletInfo | null>(null)
-  const transactions = ref<Transaction[]>([])
+  const wallet = ref<TenantWallet | null>(null)
+  const transactions = ref<TransactionRecord[]>([])
   const loading = ref(true)
   const filterType = ref('')
 
@@ -13,7 +13,7 @@ export function useWalletPage() {
 
   async function loadWallet() {
     try {
-      wallet.value = await getWallet()
+      wallet.value = await getTenantWallet()
     } catch (error) {
       console.error('钱包加载失败:', error)
       wallet.value = null
@@ -24,7 +24,7 @@ export function useWalletPage() {
     loading.value = true
 
     try {
-      const result = await getTransactions({
+      const result = await pageTransactions({
         pageNo: 1,
         pageSize: 20,
         type: filterType.value || undefined
@@ -49,6 +49,7 @@ export function useWalletPage() {
     loading,
     filterType,
     loadWalletPage,
+    loadWallet,
     loadTransactions
   }
 }

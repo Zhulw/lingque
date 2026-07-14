@@ -1,6 +1,7 @@
 package com.lingque.geo.visibility.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -26,6 +27,10 @@ public class VisibilityProviderConfig {
 
     private String apiKeyMasked;
 
+    private String apiKeyEncrypted;
+
+    private String scenario;
+
     private Integer timeoutSeconds;
 
     private Integer maxRetries;
@@ -33,6 +38,12 @@ public class VisibilityProviderConfig {
     private Integer dailyLimit;
 
     private Integer concurrencyLimit;
+
+    @TableField("cost_per_1k_prompt")
+    private java.math.BigDecimal costPer1kPrompt;
+
+    @TableField("cost_per_1k_completion")
+    private java.math.BigDecimal costPer1kCompletion;
 
     private LocalDateTime lastVerifiedAt;
 
@@ -109,6 +120,22 @@ public class VisibilityProviderConfig {
         this.apiKeyMasked = apiKeyMasked;
     }
 
+    public String getApiKeyEncrypted() {
+        return apiKeyEncrypted;
+    }
+
+    public void setApiKeyEncrypted(String apiKeyEncrypted) {
+        this.apiKeyEncrypted = apiKeyEncrypted;
+    }
+
+    public String getScenario() {
+        return scenario;
+    }
+
+    public void setScenario(String scenario) {
+        this.scenario = scenario;
+    }
+
     public Integer getTimeoutSeconds() {
         return timeoutSeconds;
     }
@@ -139,6 +166,22 @@ public class VisibilityProviderConfig {
 
     public void setConcurrencyLimit(Integer concurrencyLimit) {
         this.concurrencyLimit = concurrencyLimit;
+    }
+
+    public java.math.BigDecimal getCostPer1kPrompt() {
+        return costPer1kPrompt;
+    }
+
+    public void setCostPer1kPrompt(java.math.BigDecimal costPer1kPrompt) {
+        this.costPer1kPrompt = costPer1kPrompt;
+    }
+
+    public java.math.BigDecimal getCostPer1kCompletion() {
+        return costPer1kCompletion;
+    }
+
+    public void setCostPer1kCompletion(java.math.BigDecimal costPer1kCompletion) {
+        this.costPer1kCompletion = costPer1kCompletion;
     }
 
     public LocalDateTime getLastVerifiedAt() {

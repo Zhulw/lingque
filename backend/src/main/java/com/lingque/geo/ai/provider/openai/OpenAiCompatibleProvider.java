@@ -1,0 +1,199 @@
+package com.lingque.geo.ai.provider.openai;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lingque.geo.ai.config.AiProviderConfig;
+import com.lingque.geo.ai.exception.AiException;
+import com.lingque.geo.ai.model.AiChatMessage;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+
+/**
+ * OpenAI 兼容协议 Provider 基类。
+ *
+ * <p>支持 DeepSeek、Kimi、Qwen、Doubao、Baidu、Hunyuan 等遵循 OpenAI API 格式的厂商。
+ */
+public abstract class OpenAiCompatibleProvider {
+
+    private final ObjectMapper objectMapper;
+    private final RestClient.Builder restClientBuilder;
+
+    protected OpenAiCompatibleProvider(ObjectMapper objectMapper, RestClient.Builder restClientBuilder) {
+        this.objectMapper = objectMapper;
+        this.restClientBuilder = restClientBuilder;
+    }
+
+    /**
+     * 执行 OpenAI 兼容协议的 chat/completions 调用。
+     */
+    protected AiChatResponse doChat(AiProviderConfig config, AiChatRequest request) {
+        validateConfig(config);
+
+        RestClient client = buildClient(config);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", config.model());
+
+        List<Map<String, String>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", request.systemPrompt()));
+        for (AiChatMessage msg : request.messages()) {
+            messages.add(Map.of("role", msg.role(), "content", msg.content()));
+        }
+        messages.add(Map.of("role", "user", "content", request.userPrompt()));
+        body.put("messages", messages);
+        body.put("temperature", request.params().getOrDefault("temperature", 0.2));
+        body.put("stream", false);
+
+        Object maxTokens = request.params().get("max_tokens");
+        if (maxTokens instanceof Number number && number.intValue() > 0) {
+            body.put("max_tokens", number.intValue());
+        } else if (config.timeoutSeconds() != null && config.timeoutSeconds() > 0) {
+            // 默认不设置 max_tokens，由厂商决定
+        }
+
+        long start = System.currentTimeMillis();
+        try {
+            Map<String, Object> response = client.post()
+                    .uri("/chat/completions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(new org.springframework.core.ParameterizedTypeReference<>() {
+                    });
+
+            long durationMs = System.currentTimeMillis() - start;
+            return new AiChatResponse(
+                    config.provider(),
+                    config.model(),
+                    extractAnswer(response),
+                    extractUsage(response, "prompt_tokens"),
+                    extractUsage(response, "completion_tokens"),
+                    extractUsage(response, "total_tokens"),
+                    durationMs,
+                    toJson(response),
+                    false
+            );
+        } catch (RestClientResponseException e) {
+            long durationMs = System.currentTimeMillis() - start;
+            throw new AiException(
+                    config.provider() + " 请求失败: " + e.getResponseBodyAsString(),
+                    e,
+                    config.provider(),
+                    request.scenario(),
+                    e.getStatusCode().value(),
+                    isRetryableStatus(e.getStatusCode().value()),
+                    durationMs
+            );
+        } catch (ResourceAccessException e) {
+            long durationMs = System.currentTimeMillis() - start;
+            throw new AiException(
+                    config.provider() + " 连接超时或网络异常",
+                    e,
+                    config.provider(),
+                    request.scenario(),
+                    null,
+                    true,
+                    durationMs
+            );
+        } catch (Exception e) {
+            long durationMs = System.currentTimeMillis() - start;
+            throw new AiException(
+                    config.provider() + " 调用异常: " + e.getMessage(),
+                    e,
+                    config.provider(),
+                    request.scenario(),
+                    null,
+                    false,
+                    durationMs
+            );
+        }
+    }
+
+    private void validateConfig(AiProviderConfig config) {
+        if (!config.available()) {
+            throw new AiException(
+                    config.provider() + " 配置不完整（baseUrl/apiKey/model 缺失）",
+                    config.provider(),
+                    config.scenario(),
+                    null,
+                    false,
+                    0L
+            );
+        }
+    }
+
+    private RestClient buildClient(AiProviderConfig config) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        int timeoutMillis = config.timeoutSeconds() == null || config.timeoutSeconds() <= 0
+                ? 60000
+                : config.timeoutSeconds() * 1000;
+        factory.setConnectTimeout(timeoutMillis);
+        factory.setReadTimeout(timeoutMillis);
+
+        return restClientBuilder.clone()
+                .baseUrl(config.baseUrl())
+                .requestFactory(factory)
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + config.apiKey())
+                .build();
+    }
+
+    private boolean isRetryableStatus(int statusCode) {
+        return statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 504;
+    }
+
+    private String extractAnswer(Map<String, Object> response) {
+        if (response == null) {
+            return "";
+        }
+        Object choicesObj = response.get("choices");
+        if (!(choicesObj instanceof List<?> choices) || choices.isEmpty()) {
+            return "";
+        }
+        Object firstObj = choices.get(0);
+        if (!(firstObj instanceof Map<?, ?> first)) {
+            return "";
+        }
+        Object messageObj = first.get("message");
+        if (!(messageObj instanceof Map<?, ?> message)) {
+            return "";
+        }
+        Object content = message.get("content");
+        return content == null ? "" : String.valueOf(content);
+    }
+
+    private Integer extractUsage(Map<String, Object> response, String key) {
+        if (response == null) {
+            return null;
+        }
+        Object usageObj = response.get("usage");
+        if (!(usageObj instanceof Map<?, ?> usage)) {
+            return null;
+        }
+        Object value = usage.get(key);
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        return null;
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+}

@@ -54,10 +54,10 @@
 </template>
 
 <script setup lang="ts">
-import type { WalletInfo } from '@/api/wallet'
+import type { TenantWallet } from '@/api/subscription'
 import { formatAmount } from '../utils'
 
 defineProps<{
-  wallet: WalletInfo
+  wallet: TenantWallet
 }>()
 </script>
