@@ -94,3 +94,12 @@ export async function exportCrawlerResults(taskId: number): Promise<CrawlerResul
   )
   return response.data.data
 }
+
+// ─── 检测报告 ────────────────────────────────────────
+
+import type { CrawlerReportSummary } from '@/views/crawler/types/CrawlerReportTypes'
+
+export async function getReport(taskId: number): Promise<CrawlerReportSummary> {
+  const response = await request.get<ApiResponse<CrawlerReportSummary>>(`/crawler/tasks/${taskId}/report`)
+  return response.data.data
+}

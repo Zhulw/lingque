@@ -460,4 +460,25 @@ public class CrawlerService {
             if (username != null) UserContext.setUsername(username);
         }
     }
+
+    /** 查找任务（仅供分析报告使用） */
+    @Transactional(readOnly = true)
+    public CrawlerTaskEntity findTaskById(Long taskId, Long tenantId) {
+        return taskMapper.selectOne(
+                new LambdaQueryWrapper<CrawlerTaskEntity>()
+                        .eq(CrawlerTaskEntity::getId, taskId)
+                        .eq(CrawlerTaskEntity::getTenantId, tenantId)
+        );
+    }
+
+    /** 查找结果（仅供分析报告使用） */
+    @Transactional(readOnly = true)
+    public List<CrawlerResultEntity> findResultsByTaskId(Long taskId, Long tenantId) {
+        return resultMapper.selectList(
+                new LambdaQueryWrapper<CrawlerResultEntity>()
+                        .eq(CrawlerResultEntity::getTaskId, taskId)
+                        .eq(CrawlerResultEntity::getTenantId, tenantId)
+                        .orderByDesc(CrawlerResultEntity::getCreatedAt)
+        );
+    }
 }

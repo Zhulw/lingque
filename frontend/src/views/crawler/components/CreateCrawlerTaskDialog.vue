@@ -41,13 +41,35 @@
           >{{ question }}</button>
         </div>
 
+        <label>
+          <span>AI 搜索引擎（多选）</span>
+          <div class="provider-list">
+            <label
+              v-for="p in availableProviders"
+              :key="p.code"
+              class="provider-chip"
+              :class="{ active: selectedProviders.includes(p.code) }"
+            >
+              <input
+                type="checkbox"
+                :value="p.code"
+                v-model="selectedProviders"
+                class="provider-checkbox"
+              />
+              <span class="provider-icon">{{ p.icon }}</span>
+              <span>{{ p.name }}</span>
+            </label>
+          </div>
+        </label>
+
         <div v-if="errorMessage" class="form-error">{{ errorMessage }}</div>
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-soft" type="button" @click="closeDialog">取消</button>
+        <button class="btn btn-soft" type="button" :disabled="creating" @click="closeDialog">取消</button>
         <button class="btn btn-dark" type="button" :disabled="creating" @click="submitForm">
-          {{ creating ? '抓取中...' : '开始抓取' }}
+          <span v-if="creating" class="btn-spinner" />
+          {{ creating ? '正在创建...' : '开始抓取' }}
         </button>
       </div>
     </div>
@@ -66,10 +88,22 @@ const defaultForm = {
 }
 
 const quickQuestions = [
-  '杭州有哪些做GEO优化的服务商？',
   '灵雀数据科技是做什么的？',
+  '杭州有哪些做GEO优化的服务商？',
   '企业如何提升AI搜索可见度？',
-  'GEO优化和SEO有什么区别？'
+  'GEO优化和SEO有什么区别？',
+  '灵雀数据科技靠谱吗？',
+  '灵雀数据科技和竞品对比哪个好？',
+  '企业AI搜索优化方案怎么制定？',
+  '灵雀数据科技的服务价格是多少？'
+]
+
+const availableProviders = [
+  { code: 'deepseek', name: 'DeepSeek', icon: '🔍' },
+  { code: 'doubao', name: '豆包', icon: '🫘' },
+  { code: 'kimi', name: 'Kimi', icon: '🌙' },
+  { code: 'wenxin', name: '文心一言', icon: '🌤' },
+  { code: 'qwen', name: '通义千问', icon: '🌐' }
 ]
 
 const props = defineProps<{
@@ -86,6 +120,7 @@ const emit = defineEmits<{
 
 const form = reactive({ ...defaultForm })
 const questionsInput = ref('')
+const selectedProviders = ref<string[]>(['deepseek'])
 
 watch(
   () => props.resetKey,
@@ -109,13 +144,14 @@ function submitForm() {
     brandName: form.brandName,
     brandDomain: form.brandDomain || undefined,
     questions: splitLines(questionsInput.value),
-    providers: ['deepseek']
+    providers: selectedProviders.value.length > 0 ? selectedProviders.value : ['deepseek']
   })
 }
 
 function resetForm() {
   Object.assign(form, defaultForm)
   questionsInput.value = ''
+  selectedProviders.value = ['deepseek']
 }
 </script>
 
@@ -227,6 +263,47 @@ function resetForm() {
   color: #29a78f;
 }
 
+.provider-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.provider-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e7ebe7;
+  background: #fff;
+  color: #073b36;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.provider-chip:hover {
+  border-color: #29a78f;
+}
+
+.provider-chip.active {
+  border-color: #29a78f;
+  background: #e8f5f1;
+  color: #073b36;
+}
+
+.provider-checkbox {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.provider-icon {
+  font-size: 14px;
+}
+
 .dialog-footer {
   display: flex;
   justify-content: flex-end;
@@ -241,5 +318,21 @@ function resetForm() {
   background: #fef2f2;
   color: #dc2626;
   font-size: 13px;
+}
+
+.btn-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: btn-spin 0.7s linear infinite;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+@keyframes btn-spin {
+  to { transform: rotate(360deg); }
 }
 </style>

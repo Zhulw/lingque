@@ -16,18 +16,31 @@
     <div v-if="errorMessage" class="form-error global-error">{{ errorMessage }}</div>
 
     <!-- 进行中的任务进度 -->
-    <div v-if="creating || (selectedTask && selectedTask.status === 'RUNNING')" class="progress-card">
-      <div class="progress-head">
-        <span class="progress-stage">{{ stageLabel(progressStage || selectedTask?.progressStage || 'pending') }}</span>
+    <div v-if="creating || (selectedTask && (selectedTask.status === 'RUNNING' || selectedTask.status === 'PENDING'))" class="progress-card">
+      <div class="progress-card-header">
+        <div class="progress-card-title">
+          <span class="progress-spinner" />
+          <span class="progress-stage">{{ stageLabel(progressStage || selectedTask?.progressStage || 'pending') }}</span>
+        </div>
         <span class="progress-percent">{{ progress }}%</span>
       </div>
-      <div class="progress-track">
-        <div class="progress-fill" :style="{ width: `${progress}%` }" />
+      <div v-if="selectedTask" class="progress-task-name">
+        任务「{{ selectedTask.name }}」 · 品牌：{{ selectedTask.brandName }}
       </div>
-      <p v-if="progressMessage" class="progress-message">{{ progressMessage }}</p>
-      <p v-else-if="selectedTask" class="progress-message">
-        任务「{{ selectedTask.name }}」正在执行，已完成 {{ selectedTask.completedQueries || 0 }} / {{ selectedTask.totalQueries }} 次查询
-      </p>
+      <div class="progress-track">
+        <div class="progress-fill" :style="{ width: `${progress}%` }">
+          <div class="progress-stripes" />
+        </div>
+      </div>
+      <div class="progress-detail">
+        <p v-if="progressMessage" class="progress-message">{{ progressMessage }}</p>
+        <p v-else-if="selectedTask" class="progress-message">
+          已完成 {{ selectedTask.completedQueries || 0 }} / {{ selectedTask.totalQueries }} 次查询
+        </p>
+        <span v-if="selectedTask" class="progress-query-badge">
+          {{ selectedTask.completedQueries || 0 }} / {{ selectedTask.totalQueries }}
+        </span>
+      </div>
     </div>
 
     <CrawlerMetricCards
@@ -49,6 +62,7 @@
       <CrawlerTaskTable
         :tasks="tasks"
         @view="viewTask"
+        @report="(task: any) => { showReport = true; loadReport(task.id) }"
       />
 
       <div v-if="loading" class="loading">加载中...</div>
@@ -70,14 +84,21 @@
       :reset-key="createResetKey"
       @submit="handleCreate"
     />
+
+    <CrawlerReportDetail 
+      v-model:visible="showReport" 
+      :report="reportData" 
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { CrawlerResult, CrawlerTaskCreateRequest } from '@/api/crawler'
+import { getReport } from '@/api/crawler'
 
 import CrawlerMetricCards from './components/CrawlerMetricCards.vue'
+import CrawlerReportDetail from './components/CrawlerReportDetail.vue'
 import CrawlerTaskDrawer from './components/CrawlerTaskDrawer.vue'
 import CrawlerTaskTable from './components/CrawlerTaskTable.vue'
 import CreateCrawlerTaskDialog from './components/CreateCrawlerTaskDialog.vue'
@@ -85,6 +106,9 @@ import { useCrawlerTasks } from './composables/useCrawlerTasks'
 
 const showCreateDialog = ref(false)
 const createResetKey = ref(0)
+const showReport = ref(false)
+const reportData = ref<any>(null)
+const reportLoading = ref(false)
 const {
   tasks,
   loading,
@@ -97,6 +121,7 @@ const {
   progress,
   progressStage,
   progressMessage,
+  trackedTaskId,
   stageLabel,
   totalIndexed,
   totalNotIndexed,
@@ -147,6 +172,19 @@ function downloadCsv(rows: CrawlerResult[]) {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+async function loadReport(taskId: number) {
+  reportLoading.value = true
+  try {
+    const report = await getReport(taskId)
+    reportData.value = report
+  } catch (error) {
+    console.error('加载报告失败:', error)
+    alert('加载报告失败，请稍后重试')
+  } finally {
+    reportLoading.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -164,48 +202,121 @@ function downloadCsv(rows: CrawlerResult[]) {
 
 .progress-card {
   margin-bottom: 18px;
-  padding: 16px 18px;
-  border: 1px solid #dbeafe;
+  padding: 18px 20px;
+  border: 1px solid #c7dbfe;
   border-radius: 16px;
-  background: #f8fbff;
+  background: linear-gradient(135deg, #f8fbff, #eef5ff);
+  box-shadow: 0 2px 12px rgba(37, 99, 235, 0.08);
 }
 
-.progress-head {
+.progress-card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+}
+
+.progress-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #bfdbfe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 .progress-stage {
   font-weight: 700;
   color: #1e40af;
+  font-size: 15px;
+}
+
+.progress-task-name {
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 12px;
 }
 
 .progress-percent {
-  font-size: 14px;
-  color: #3b82f6;
+  font-size: 18px;
+  color: #2563eb;
   font-weight: 800;
 }
 
 .progress-track {
-  height: 10px;
+  height: 12px;
   border-radius: 999px;
   background: #dbeafe;
   overflow: hidden;
+  position: relative;
 }
 
 .progress-fill {
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, #3b82f6, #2563eb);
-  transition: width 0.4s ease;
+  transition: width 0.5s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.progress-stripes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.2) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.2) 50%,
+    rgba(255, 255, 255, 0.2) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 20px 20px;
+  animation: stripe-move 1s linear infinite;
+}
+
+@keyframes stripe-move {
+  from { background-position: 0 0; }
+  to { background-position: 20px 0; }
+}
+
+.progress-detail {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
 }
 
 .progress-message {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: 13px;
   color: #4b5563;
+}
+
+.progress-query-badge {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .loading,

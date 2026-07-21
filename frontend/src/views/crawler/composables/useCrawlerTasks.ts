@@ -27,6 +27,7 @@ export function useCrawlerTasks() {
   const progress = ref(0)
   const progressStage = ref('')
   const progressMessage = ref('')
+  const trackedTaskId = ref<number | null>(null)
 
   let eventSource: EventSource | null = null
   let pollingTimer: number | undefined
@@ -107,9 +108,10 @@ export function useCrawlerTasks() {
 
   function trackProgress(taskId: number) {
     stopTracking()
+    trackedTaskId.value = taskId
     progress.value = 0
     progressStage.value = 'pending'
-    progressMessage.value = '任务已提交'
+    progressMessage.value = '任务已提交，正在初始化...'
 
     if (typeof EventSource === 'undefined') {
       startPollingFallback(taskId)
@@ -122,13 +124,30 @@ export function useCrawlerTasks() {
       eventSource.addEventListener('progress', (e: MessageEvent) => {
         try {
           const data: CrawlerProgressEvent = JSON.parse(e.data)
-          progress.value = Math.max(0, Math.min(100, data.percent ?? 0))
+          const pct = Math.max(0, Math.min(100, data.percent ?? 0))
+          progress.value = pct
           progressStage.value = data.stage || ''
           progressMessage.value = data.message || ''
+
+          // 同步更新任务列表中的进度，使表格内联进度条实时刷新
+          const idx = tasks.value.findIndex((t) => t.id === taskId)
+          if (idx >= 0) {
+            tasks.value[idx] = {
+              ...tasks.value[idx],
+              progress: pct,
+              progressStage: data.stage || '',
+              status: data.status === 'success' ? 'COMPLETED'
+                : data.status === 'failed' ? 'FAILED' : 'RUNNING'
+            }
+          }
+          if (selectedTask.value?.id === taskId) {
+            selectedTask.value = { ...selectedTask.value, progress: pct, progressStage: data.stage || '' }
+          }
 
           if (data.status === 'success' || data.status === 'failed') {
             closeEventSource()
             clearPolling()
+            trackedTaskId.value = null
             refreshTask(taskId).then(() => loadResults(taskId))
           }
         } catch {
@@ -151,6 +170,13 @@ export function useCrawlerTasks() {
     try {
       const result = await getCrawlerTasks(1, 50)
       tasks.value = result.records
+
+      // 页面加载时自动追踪运行中的任务
+      const runningTask = result.records.find((t) => t.status === 'RUNNING' || t.status === 'PENDING')
+      if (runningTask) {
+        selectedTask.value = runningTask
+        trackProgress(runningTask.id)
+      }
     } catch {
       tasks.value = []
     } finally {
@@ -233,6 +259,7 @@ export function useCrawlerTasks() {
     progress,
     progressStage,
     progressMessage,
+    trackedTaskId,
     stageLabel,
     totalIndexed,
     totalNotIndexed,

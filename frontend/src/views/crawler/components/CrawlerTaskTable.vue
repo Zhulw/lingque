@@ -19,7 +19,22 @@
           <td><b>{{ task.name }}</b></td>
           <td>{{ task.brandName }}</td>
           <td>
-            <span class="status-tag" :class="statusClass(task.status)">
+            <!-- 运行中/待执行：显示内联进度条 -->
+            <div v-if="task.status === 'RUNNING' || task.status === 'PENDING'" class="inline-progress-wrap">
+              <span class="status-tag running">
+                <span class="spinner-dot" />
+                {{ statusLabel(task.status) }}
+              </span>
+              <div class="inline-progress-track">
+                <div
+                  class="inline-progress-fill"
+                  :style="{ width: `${task.progress || 0}%` }"
+                />
+              </div>
+              <span class="inline-progress-percent">{{ task.progress || 0 }}%</span>
+            </div>
+            <!-- 其他状态：显示标签 -->
+            <span v-else class="status-tag" :class="statusClass(task.status)">
               {{ statusLabel(task.status) }}
             </span>
           </td>
@@ -32,8 +47,14 @@
             </span>
           </td>
           <td>{{ formatDate(task.createdAt) }}</td>
-          <td>
+          <td class="action-cell">
             <button class="btn-link" type="button" @click="$emit('view', task)">查看</button>
+            <button
+              v-if="task.status === 'COMPLETED'"
+              class="btn-link btn-report"
+              type="button"
+              @click="$emit('report', task)"
+            >查看报告</button>
           </td>
         </tr>
       </tbody>
@@ -49,9 +70,7 @@ defineProps<{
   tasks: CrawlerTask[]
 }>()
 
-defineEmits<{
-  (event: 'view', task: CrawlerTask): void
-}>()
+defineEmits(['view', 'report'])
 </script>
 
 <style scoped>
@@ -67,6 +86,53 @@ defineEmits<{
 .status-tag.running { background: #e6f0fe; color: #2563eb; }
 .status-tag.completed { background: #e6f8f1; color: #1d8a75; }
 .status-tag.failed { background: #fef2f2; color: #dc2626; }
+
+/* 内联进度条 */
+.inline-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+
+.inline-progress-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 50px;
+}
+
+.inline-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #2563eb);
+  transition: width 0.5s ease;
+}
+
+.inline-progress-percent {
+  font-size: 11px;
+  font-weight: 700;
+  color: #2563eb;
+  min-width: 32px;
+  text-align: right;
+}
+
+.spinner-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2563eb;
+  margin-right: 4px;
+  animation: pulse-dot 1s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
 
 .indexed { color: #1d8a75; font-weight: 800; }
 .not-indexed { color: #dc2626; font-weight: 800; }
@@ -86,6 +152,12 @@ defineEmits<{
 .coverage-pill.middle { background: #fef9e6; color: #b7791f; }
 .coverage-pill.low { background: #fef2f2; color: #dc2626; }
 
+.action-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .btn-link {
   border: none;
   background: transparent;
@@ -93,5 +165,9 @@ defineEmits<{
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
+}
+
+.btn-link.btn-report {
+  color: #6366f1;
 }
 </style>
