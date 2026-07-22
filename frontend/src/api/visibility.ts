@@ -176,3 +176,7 @@ export async function getVisibilityRunReport(id: string): Promise<VisibilityRunR
   const response = await request.get<ApiResponse<VisibilityRunReport>>(`/visibility/runs/${id}/report`)
   return response.data.data
 }
+
+export async function deleteVisibilityRun(id: string): Promise<void> {
+  await request.delete(`/visibility/runs/${id}`)
+}

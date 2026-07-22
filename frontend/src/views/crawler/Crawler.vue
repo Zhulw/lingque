@@ -63,6 +63,7 @@
         :tasks="tasks"
         @view="viewTask"
         @report="(task: any) => { showReport = true; loadReport(task.id) }"
+        @delete="handleDelete"
       />
 
       <div v-if="loading" class="loading">加载中...</div>
@@ -88,6 +89,8 @@
     <CrawlerReportDetail 
       v-model:visible="showReport" 
       :report="reportData" 
+      :loading="reportLoading"
+      :error="reportError"
     />
   </div>
 </template>
@@ -95,7 +98,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { CrawlerResult, CrawlerTaskCreateRequest } from '@/api/crawler'
-import { getReport } from '@/api/crawler'
+import { deleteCrawlerTask, getReport } from '@/api/crawler'
 
 import CrawlerMetricCards from './components/CrawlerMetricCards.vue'
 import CrawlerReportDetail from './components/CrawlerReportDetail.vue'
@@ -103,12 +106,14 @@ import CrawlerTaskDrawer from './components/CrawlerTaskDrawer.vue'
 import CrawlerTaskTable from './components/CrawlerTaskTable.vue'
 import CreateCrawlerTaskDialog from './components/CreateCrawlerTaskDialog.vue'
 import { useCrawlerTasks } from './composables/useCrawlerTasks'
+import type { CrawlerReportSummary } from './types/CrawlerReportTypes'
 
 const showCreateDialog = ref(false)
 const createResetKey = ref(0)
 const showReport = ref(false)
-const reportData = ref<any>(null)
+const reportData = ref<CrawlerReportSummary | null>(null)
 const reportLoading = ref(false)
+const reportError = ref('')
 const {
   tasks,
   loading,
@@ -175,14 +180,29 @@ function downloadCsv(rows: CrawlerResult[]) {
 
 async function loadReport(taskId: number) {
   reportLoading.value = true
+  reportError.value = ''
+  reportData.value = null
   try {
     const report = await getReport(taskId)
     reportData.value = report
-  } catch (error) {
+  } catch (error: any) {
     console.error('加载报告失败:', error)
-    alert('加载报告失败，请稍后重试')
+    const errorMsg = error?.response?.data?.message || '加载报告失败，请稍后重试'
+    reportError.value = errorMsg
   } finally {
     reportLoading.value = false
+  }
+}
+
+async function handleDelete(task: any) {
+  if (!confirm(`确定要删除任务「${task.name}」吗？此操作不可撤销。`)) return
+  try {
+    await deleteCrawlerTask(task.id)
+    await loadTasks()
+  } catch (error: any) {
+    console.error('删除任务失败:', error)
+    const errorMsg = error?.response?.data?.message || '删除任务失败，请稍后重试'
+    alert(errorMsg)
   }
 }
 </script>

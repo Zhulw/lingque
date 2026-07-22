@@ -1,25 +1,52 @@
 <template>
-  <div v-if="visible && report" class="report-overlay" @click.self="$emit('update:visible', false)">
+  <div v-if="visible" class="report-overlay" @click.self="$emit('update:visible', false)">
     <div class="report-container">
+      <!-- 加载中 -->
+      <div v-if="loading" class="report-loading">
+        <div class="loading-spinner" />
+        <p>正在生成检测报告...</p>
+      </div>
+
+      <!-- 加载错误 -->
+      <div v-else-if="error" class="report-error">
+        <div class="error-icon">!</div>
+        <h3>报告加载失败</h3>
+        <p>{{ error }}</p>
+        <button class="retry-btn" @click="$emit('update:visible', false)">关闭</button>
+      </div>
+
+      <!-- 报告内容 -->
+      <template v-else-if="report">
       <!-- 顶部标题 -->
       <header class="report-header">
-        <div class="header-meta">{{ report.taskName }} · {{ formatDate(report.createdAt) }}</div>
-        <h1>{{ report.brandName }} | {{ report.brandDomain }} 可见度分析</h1>
-        <p>{{ report.totalQuestions }} 个独立新问题 · 快速模式 · 全部取得有效回答</p>
+        <div class="header-top">
+          <div class="header-meta">{{ report.taskName }} · {{ formatDate(report.createdAt) }}</div>
+          <div class="header-actions">
+            <button class="close-btn" type="button" @click="$emit('update:visible', false)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <button class="export-pdf-btn" type="button" @click="exportPdf">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              导出 GEO 报告 (PDF)
+            </button>
+          </div>
+        </div>
+        <h1>{{ shortBrandName }} | {{ report.brandDomain || '-' }} 可见度分析</h1>
+        <p>{{ report.totalQuestions }} 个独立新问题 · 多 AI 引擎全网监测模式 · 全部取得有效回答</p>
       </header>
 
       <!-- 核心指标卡片 -->
       <section class="metrics-section">
-        <div class="metric-card geo-score">
+        <div class="metric-card geo-score" :style="geoScoreStyle">
           <div class="metric-label">GEO 总分</div>
           <div class="metric-value large">{{ formatScore(report.geoScore) }}</div>
-          <div class="metric-subtitle">风险等级：<span :class="riskClass(report.geoScore)">{{ riskLabel(report.geoScore) }}</span></div>
+          <div class="metric-subtitle">风险等级：<span :class="'risk-badge ' + riskClass(report.geoScore)">{{ riskLabel(report.geoScore) }}</span></div>
         </div>
 
         <div class="metric-card">
           <div class="metric-label">全国品牌出现率</div>
           <div class="metric-value">{{ report.nationalBrandRate }}%</div>
-          <div class="metric-subtitle">{{ report.nationalBrandMentionCount }} / {{ report.totalQuestions }} 题提及{{ report.brandName }}</div>
+          <div class="metric-subtitle">{{ report.nationalBrandMentionCount }} / {{ report.totalQuestions }} 题提及{{ shortBrandName }}</div>
         </div>
 
         <div class="metric-card">
@@ -35,12 +62,94 @@
         </div>
       </section>
 
+      <!-- GEO 分项得分拆解 -->
+      <section v-if="report.scoreBreakdown" class="score-breakdown-section">
+        <h3 class="section-title">GEO 分项得分拆解</h3>
+        <div class="breakdown-grid">
+          <div class="breakdown-item">
+            <div class="breakdown-label">全国品牌提及率</div>
+            <div class="breakdown-bar">
+              <div class="breakdown-fill brand" :style="{ width: `${(report.scoreBreakdown.nationalScore / 40) * 100}%` }"></div>
+            </div>
+            <div class="breakdown-value">{{ report.scoreBreakdown.nationalScore.toFixed(1) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.nationalLabel }}</span></div>
+          </div>
+          <div class="breakdown-item">
+            <div class="breakdown-label">明确推荐率</div>
+            <div class="breakdown-bar">
+              <div class="breakdown-fill recommend" :style="{ width: `${(report.scoreBreakdown.recommendScore / 40) * 100}%` }"></div>
+            </div>
+            <div class="breakdown-value">{{ report.scoreBreakdown.recommendScore.toFixed(1) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.recommendLabel }}</span></div>
+          </div>
+          <div class="breakdown-item">
+            <div class="breakdown-label">六类问题得分</div>
+            <div class="breakdown-bar">
+              <div class="breakdown-fill category" :style="{ width: `${(report.scoreBreakdown.categoryScore / 20) * 100}%` }"></div>
+            </div>
+            <div class="breakdown-value">{{ report.scoreBreakdown.categoryScore.toFixed(1) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.categoryLabel }}</span></div>
+          </div>
+        </div>
+        <div class="breakdown-total">
+          <span class="total-label">GEO 总分</span>
+          <span class="total-score">{{ formatScore(report.geoScore) }}</span>
+          <span class="total-formula">= {{ report.scoreBreakdown.nationalScore.toFixed(1) }} + {{ report.scoreBreakdown.recommendScore.toFixed(1) }} + {{ report.scoreBreakdown.categoryScore.toFixed(1) }}</span>
+        </div>
+      </section>
+
+      <!-- 多 AI 引擎表现对比 -->
+      <section v-if="report.engineStats && report.engineStats.length > 0" class="engine-section">
+        <div class="section-header">
+          <h3 class="section-title">多 AI 引擎收录矩阵对比</h3>
+          <span class="section-note">涵盖 {{ report.engineStats.length }} 个主流 AI 搜索引擎实测数据</span>
+        </div>
+        <div class="engine-grid">
+          <div v-for="eng in report.engineStats" :key="eng.engineCode" class="engine-card">
+            <div class="engine-card-head">
+              <span class="engine-name">{{ eng.engineName }}</span>
+              <span class="engine-badge">{{ eng.totalQueries }} 题检测</span>
+            </div>
+            <div class="engine-metrics">
+              <div class="engine-metric">
+                <span class="em-label">提及率</span>
+                <span class="em-val mention">{{ eng.mentionRate }}%</span>
+              </div>
+              <div class="engine-metric">
+                <span class="em-label">推荐率</span>
+                <span class="em-val recommend">{{ eng.recommendRate }}%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 核心结论 -->
       <section class="conclusion-section">
         <h3 class="section-title">核心结论</h3>
         <div class="conclusion-box">
           <p class="conclusion-text">{{ report.coreConclusion }}</p>
-          <p class="conclusion-detail">服务需求 + 行业推荐共 {{ getSumCategories(['service_demand', 'industry_recommend']) }} 题，仅{{ countInCategories(['brand_direct', 'competitor_comparison']) }}题提及{{ extractBrandFromConclusion() }}；方案咨询 {{ getSumCategories(['solution_consultation']) }}题全部缺席。</p>
+          <p class="conclusion-detail">{{ conclusionDetailText }}</p>
+        </div>
+      </section>
+
+      <!-- 权威信源引用分布 -->
+      <section v-if="report.domainCitations && report.domainCitations.length > 0" class="citation-section">
+        <div class="section-header">
+          <h3 class="section-title">权威信源与引文域名分布</h3>
+          <span class="section-note">AI 回答采信高频域名</span>
+        </div>
+        <div class="citation-list">
+          <div v-for="cit in report.domainCitations" :key="cit.domain" class="citation-item">
+            <div class="cit-info">
+              <span class="cit-label">{{ cit.domainLabel }}</span>
+              <span class="cit-domain">({{ cit.domain }})</span>
+            </div>
+            <div class="cit-bar">
+              <div class="cit-fill" :style="{ width: `${cit.share}%` }"></div>
+            </div>
+            <div class="cit-stats">
+              <span class="cit-count">{{ cit.count }} 次引用</span>
+              <span class="cit-share">{{ cit.share }}%</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -51,15 +160,41 @@
           <span class="section-note">满分 5 分</span>
         </div>
         <div class="category-list">
-          <div v-for="(score, key) in report.categoryScores" :key="key" class="category-item">
+          <div v-for="(score, key) in report.categoryScores" :key="key" class="category-item" :class="{ dimmed: isCategoryDimmed(key) }">
             <div class="category-name">{{ getCategoryLabel(key) }}</div>
             <div class="category-score">
-              <span class="score-value">{{ score.score.toFixed(2) }}</span>
+              <span class="score-value" :class="{ 'zero': score.score === 0 }">{{ score.score.toFixed(2) }}</span>
               <div class="score-bar">
                 <div class="score-fill" :style="{ width: `${(score.score / 5) * 100}%` }" :class="scoreLevelColor(score.level)"></div>
               </div>
             </div>
-            <div class="category-level">{{ score.level }}</div>
+            <div class="category-stats">
+              <span class="stat-mention">{{ categoryMentionCount(key) }}/{{ categoryQuestionCount(key) }} 提及</span>
+            </div>
+            <div class="category-level" :class="{ dimmed: isCategoryDimmed(key) }">{{ score.level }}</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 逐题分析详情 -->
+      <section v-if="report.questionResults && report.questionResults.length > 0" class="question-results-section">
+        <div class="section-header">
+          <h3 class="section-title">逐题分析详情</h3>
+          <span class="section-note">{{ report.questionResults.length }} 题 · 按品牌出现状态排序</span>
+        </div>
+        <div class="question-results-list">
+          <div v-for="(qr, idx) in sortedQuestionResults" :key="idx" class="question-result-item" :class="questionStatusClass(qr)">
+            <div class="qr-header">
+              <span class="qr-status-icon" :class="questionStatusClass(qr)">{{ questionStatusIcon(qr) }}</span>
+              <span class="qr-category-tag">{{ qr.categoryLabel }}</span>
+              <span class="qr-score">{{ qr.individualScore.toFixed(1) }} 分</span>
+              <span v-if="qr.mentionCount > 0" class="qr-mention">提及 {{ qr.mentionCount }} 次</span>
+            </div>
+            <p class="qr-question">{{ qr.question }}</p>
+            <div v-if="qr.answerPreview" class="qr-preview">
+              <div class="qr-preview-label">AI 回答预览：</div>
+              <p>{{ qr.answerPreview }}</p>
+            </div>
           </div>
         </div>
       </section>
@@ -100,13 +235,18 @@
 
       <!-- 优先优化动作 -->
       <section class="actions-section">
-        <h3 class="section-title">优先优化动作</h3>
+        <h3 class="section-title">优先优化动作与闭环指南</h3>
         <div class="actions-list">
           <div v-for="action in report.optimizationActions" :key="action.priority" class="action-item">
             <div class="action-number">{{ action.priority }}</div>
             <div class="action-content">
               <strong>{{ action.actionTitle }}</strong>
               <p>{{ action.actionDesc }}</p>
+            </div>
+            <div class="action-cta">
+              <button class="cta-btn" type="button" @click="handleActionCta(action.actionTitle)">
+                {{ getCtaText(action.actionTitle) }} →
+              </button>
             </div>
           </div>
         </div>
@@ -117,24 +257,30 @@
         <small>数据来源：{{ providerDisplayText }} {{ report.totalQuestions }} 题独立实测 | 报告口径：0-5 分评分 | 结果受模型版本与时间影响</small>
         <small>GEO 基线分析</small>
       </footer>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { CrawlerReportSummary, CategoryScore, CompetitorCount, OptimizationAction } from '../types/CrawlerReportTypes'
+import { useRouter } from 'vue-router'
+import type { CrawlerReportSummary, CategoryScore, CompetitorCount, OptimizationAction, QuestionResult } from '../types/CrawlerReportTypes'
 
 const props = defineProps<{
   visible: boolean
-  report: CrawlerReportSummary
+  report: CrawlerReportSummary | null
+  loading?: boolean
+  error?: string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   'update:visible': [value: boolean]
 }>()
 
-// 工具函数
+const router = useRouter()
+
+// ── 工具函数 ──
 const formatDate = (dateStr: string) => {
   return new Date(dateStr).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
 }
@@ -155,38 +301,137 @@ const riskLabel = (score: number) => {
   return '高'
 }
 
-const getSumCategories = (keys: string[]) => {
-  let sum = 0
-  for (const key of keys) {
-    const count = props.report.categoryQuestionCounts?.[key]
-    if (count != null) {
-      sum += count
+const exportPdf = () => {
+  window.print()
+}
+
+const getCtaText = (title: string) => {
+  if (title.includes('内容') || title.includes('文章')) return '前往 AI 内容工坊'
+  if (title.includes('门店') || title.includes('信源') || title.includes('知识')) return '前往品牌知识库'
+  if (title.includes('采购') || title.includes('问答')) return '前往关键词管理'
+  return '配置 Schema 结构化数据'
+}
+
+const handleActionCta = (title: string) => {
+  emit('update:visible', false)
+  if (title.includes('内容') || title.includes('文章')) {
+    router.push('/workspace/articles')
+  } else if (title.includes('门店') || title.includes('信源') || title.includes('知识')) {
+    router.push('/workspace/brand')
+  } else if (title.includes('采购') || title.includes('问答')) {
+    router.push('/workspace/keywords')
+  } else {
+    router.push('/workspace/schema')
+  }
+}
+
+// ── 品牌名处理：剥离后缀显示短名 ──
+const BUSINESS_SUFFIXES = [
+  '信息技术', '网络科技', '数据科技', '信息科技', '生物科技',
+  '技术', '科技', '集团', '汽车', '医疗', '教育',
+  '中国', '国际', '控股', '服务', '投资', '金融',
+  '通信', '医药', '餐饮', '实业', '置业', '发展',
+  '数据', '网络', '信息', '智能'
+]
+
+const stripBusinessSuffixes = (name: string): string => {
+  let current = name.trim()
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const suffix of BUSINESS_SUFFIXES) {
+      if (current.endsWith(suffix) && current.length > suffix.length + 1) {
+        const shorter = current.substring(0, current.length - suffix.length).trim()
+        if (shorter.length >= 2) {
+          current = shorter
+          changed = true
+          break
+        }
+      }
     }
   }
-  return sum
+  return current
 }
 
-const countInCategories = (keys: string[]) => {
-  let sum = 0
-  for (const key of keys) {
-    const count = props.report.categoryQuestionCounts?.[key]
-    if (count != null) {
-      sum += count
-    }
-  }
-  return sum
-}
-
-const extractBrandFromConclusion = () => {
-  return props.report.brandName.split(' ')[0]
-}
-
-const providerDisplayText = computed(() => {
-  const names = props.report.providerNames
-  if (!names || names.length === 0) return 'AI'
-  return names.join('/')
+const shortBrandName = computed(() => {
+  if (!props.report) return ''
+  let name = props.report.brandName
+  // 先剥离法律后缀
+  name = name.replace('股份有限公司', '').replace('有限责任公司', '').replace('有限公司', '').trim()
+  // 再剥离业务后缀
+  return stripBusinessSuffixes(name)
 })
 
+// ── GEO 卡片动态颜色 ──
+const geoScoreStyle = computed(() => {
+  if (!props.report) return {}
+  const s = props.report.geoScore
+  if (s >= 60) {
+    return { background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }
+  } else if (s >= 40) {
+    return { background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }
+  } else {
+    return { background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' }
+  }
+})
+
+// ── 动态结论文案 ──
+const conclusionDetailText = computed(() => {
+  if (!props.report) return ''
+  const r = props.report
+  const qCounts = r.categoryQuestionCounts || {}
+  const mCounts = r.categoryMentionCounts || {}
+  
+  const parts: string[] = []
+  
+  const bdQ = qCounts.brand_direct || 0
+  const bdM = mCounts.brand_direct || 0
+  if (bdQ > 0) {
+    const bdRate = Math.round(bdM / bdQ * 100)
+    parts.push(`品牌直搜 ${bdQ} 题中 ${bdM} 题提及${shortBrandName.value}（${bdRate}%）`)
+  }
+  
+  const sdQ = qCounts.service_demand || 0
+  const sdM = mCounts.service_demand || 0
+  if (sdQ > 0) {
+    const sdRate = Math.round(sdM / sdQ * 100)
+    parts.push(`服务需求 ${sdQ} 题中 ${sdM} 题提及（${sdRate}%）`)
+  }
+  
+  const irQ = qCounts.industry_recommend || 0
+  const irM = mCounts.industry_recommend || 0
+  if (irQ > 0) {
+    const irRate = Math.round(irM / irQ * 100)
+    parts.push(`行业推荐 ${irQ} 题中 ${irM} 题提及（${irRate}%）`)
+  }
+  
+  const scQ = qCounts.solution_consultation || 0
+  const scM = mCounts.solution_consultation || 0
+  if (scQ > 0) {
+    const scRate = Math.round(scM / scQ * 100)
+    const scVerb = scRate === 0 ? '全部缺席' : `${scM} 题提及（${scRate}%）`
+    parts.push(`方案咨询 ${scQ} 题${scVerb}`)
+  }
+  
+  const ccQ = qCounts.competitor_comparison || 0
+  const ccM = mCounts.competitor_comparison || 0
+  if (ccQ > 0) {
+    const ccRate = Math.round(ccM / ccQ * 100)
+    parts.push(`竞品对比 ${ccQ} 题中 ${ccM} 题提及（${ccRate}%）`)
+  }
+  
+  const rcQ = qCounts.risk_correction || 0
+  const rcM = mCounts.risk_correction || 0
+  if (rcQ > 0) {
+    const rcRate = Math.round(rcM / rcQ * 100)
+    parts.push(`风险纠错 ${rcQ} 题中 ${rcM} 题提及（${rcRate}%）`)
+  }
+  
+  if (parts.length === 0) return `${r.totalQuestions} 题全部分析完成。`
+  return parts.join('；') + '。'
+})
+
+// ── 分类工具 ──
 const getCategoryLabel = (key: string) => {
   const labels: Record<string, string> = {
     brand_direct: '品牌直搜',
@@ -200,13 +445,31 @@ const getCategoryLabel = (key: string) => {
 }
 
 const scoreLevelColor = (level: string) => {
+  if (level === '未涉及') return 'dimmed'
   if (level.includes('较强') || level.includes('一般')) return 'good'
   if (level.includes('较弱')) return 'middle'
+  if (level.includes('缺席')) return 'bad'
   return 'bad'
 }
 
+const isCategoryDimmed = (key: string) => {
+  if (!props.report?.categoryScores) return false
+  const cat = props.report.categoryScores[key]
+  return cat?.level === '未涉及'
+}
+
+const categoryQuestionCount = (key: string) => {
+  if (!props.report?.categoryQuestionCounts) return 0
+  return props.report.categoryQuestionCounts[key] || 0
+}
+
+const categoryMentionCount = (key: string) => {
+  if (!props.report?.categoryMentionCounts) return 0
+  return props.report.categoryMentionCounts[key] || 0
+}
+
 const maxCompetitorCount = computed(() => {
-  if (!props.report.competitorCounts?.length) return 1
+  if (!props.report?.competitorCounts?.length) return 1
   return Math.max(...props.report.competitorCounts.map((c: CompetitorCount) => c.count))
 })
 
@@ -214,6 +477,31 @@ const getCompetitorClass = (rank: string, index: number) => {
   if (rank === '最强对手') return 'strongest'
   if (index < 3) return 'secondary'
   return 'tertiary'
+}
+
+const providerDisplayText = computed(() => {
+  if (!props.report) return 'AI'
+  const names = props.report.providerNames
+  if (!names || names.length === 0) return 'AI'
+  return names.join('/')
+})
+
+const sortedQuestionResults = computed(() => {
+  if (!props.report?.questionResults) return []
+  return [...props.report.questionResults].sort((a, b) => {
+    if (a.brandMentioned !== b.brandMentioned) return a.brandMentioned ? 1 : -1
+    return a.individualScore - b.individualScore
+  })
+})
+
+const questionStatusIcon = (result: QuestionResult) => {
+  if (result.brandMentioned) return '✓'
+  return '✗'
+}
+
+const questionStatusClass = (result: QuestionResult) => {
+  if (result.brandMentioned) return 'mentioned'
+  return 'not-mentioned'
 }
 </script>
 
@@ -248,10 +536,59 @@ const getCompetitorClass = (rank: string, index: number) => {
   border-top-right-radius: 16px;
 }
 
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
 .header-meta {
   font-size: 13px;
   opacity: 0.9;
-  margin-bottom: 8px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.close-btn {
+  background: rgba(255, 255, 255, 0.15);
+  border: none;
+  border-radius: 8px;
+  color: white;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.close-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.export-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.export-pdf-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .report-header h1 {
@@ -325,7 +662,7 @@ const getCompetitorClass = (rank: string, index: number) => {
   color: rgba(255, 255, 255, 0.8);
 }
 
-.risk-badges {
+.risk-badge {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 10px;
@@ -338,6 +675,234 @@ const getCompetitorClass = (rank: string, index: number) => {
 .risk-badge.medium { background: #fef3c7; color: #d97706; }
 .risk-badge.low { background: #d1fae5; color: #059669; }
 
+/* ── 得分拆解 ── */
+.score-breakdown-section {
+  padding: 24px 40px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eee;
+}
+
+.breakdown-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.breakdown-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.breakdown-label {
+  width: 120px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+.breakdown-bar {
+  flex: 1;
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.breakdown-fill {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.5s ease;
+}
+
+.breakdown-fill.brand { background: linear-gradient(90deg, #3b82f6, #2563eb); }
+.breakdown-fill.recommend { background: linear-gradient(90deg, #8b5cf6, #7c3aed); }
+.breakdown-fill.category { background: linear-gradient(90deg, #10b981, #059669); }
+
+.breakdown-value {
+  width: 140px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.breakdown-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 4px;
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.breakdown-total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f1f5f9;
+  border-radius: 8px;
+}
+
+.total-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.total-score {
+  font-size: 28px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.total-formula {
+  font-size: 13px;
+  color: #64748b;
+  margin-left: auto;
+}
+
+/* ── 多 AI 引擎对比 ── */
+.engine-section {
+  padding: 24px 40px;
+  background: #fff;
+  border-bottom: 1px solid #eee;
+}
+
+.engine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.engine-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  background: #f8fafc;
+}
+
+.engine-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.engine-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.engine-badge {
+  font-size: 11px;
+  background: #e2e8f0;
+  color: #475569;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.engine-metrics {
+  display: flex;
+  gap: 16px;
+}
+
+.engine-metric {
+  display: flex;
+  flex-direction: column;
+}
+
+.em-label {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.em-val {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.em-val.mention { color: #2563eb; }
+.em-val.recommend { color: #7c3aed; }
+
+/* ── 权威信源分布 ── */
+.citation-section {
+  padding: 24px 40px;
+  background: #fafbfc;
+  border-bottom: 1px solid #eee;
+}
+
+.citation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.citation-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.cit-info {
+  width: 200px;
+  flex-shrink: 0;
+
+}
+
+.cit-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  display: block;
+}
+
+.cit-domain {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.cit-bar {
+  flex: 1;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.cit-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #06b6d4, #0891b2);
+  border-radius: 4px;
+}
+
+.cit-stats {
+  width: 120px;
+  text-align: right;
+  flex-shrink: 0;
+
+}
+
+.cit-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0891b2;
+  margin-right: 8px;
+}
+
+.cit-share {
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* ── 结论 ── */
 .conclusion-section {
   padding: 24px 40px;
   background: #fef2f2;
@@ -345,37 +910,28 @@ const getCompetitorClass = (rank: string, index: number) => {
 }
 
 .section-title {
-  margin: 0 0 12px;
-  font-size: 16px;
+  margin: 0 0 16px;
+  font-size: 18px;
   font-weight: 700;
   color: #1e2a3a;
 }
 
-.conclusion-box {
-  background: white;
-  padding: 16px 20px;
-  border-radius: 10px;
-  border-left: 4px solid #dc2626;
-}
-
 .conclusion-text {
-  margin: 0 0 8px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: #dc2626;
+  margin: 0 0 8px;
 }
 
 .conclusion-detail {
   margin: 0;
   font-size: 13px;
-  color: #666;
-  line-height: 1.5;
+  color: #475569;
+  line-height: 1.6;
 }
 
-.category-section,
-.competitors-section,
-.risks-section,
-.actions-section {
+/* ── 六类问题 ── */
+.category-section {
   padding: 24px 40px;
   border-bottom: 1px solid #eee;
 }
@@ -395,16 +951,16 @@ const getCompetitorClass = (rank: string, index: number) => {
 .category-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .category-item {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 12px;
-  background: #fafbfc;
+  padding: 12px 16px;
   border-radius: 8px;
+  background: #fafbfc;
 }
 
 .category-name {
@@ -422,17 +978,16 @@ const getCompetitorClass = (rank: string, index: number) => {
 }
 
 .score-value {
-  width: 50px;
+  width: 40px;
   font-size: 14px;
   font-weight: 700;
   color: #1e2a3a;
-  text-align: right;
 }
 
 .score-bar {
   flex: 1;
   height: 8px;
-  background: #e5e7eb;
+  background: #eee;
   border-radius: 4px;
   overflow: hidden;
 }
@@ -443,29 +998,139 @@ const getCompetitorClass = (rank: string, index: number) => {
   transition: width 0.3s ease;
 }
 
-.score-fill.good { background: linear-gradient(90deg, #10b981, #059669); }
-.score-fill.middle { background: linear-gradient(90deg, #f59e0b, #d97706); }
-.score-fill.bad { background: linear-gradient(90deg, #ef4444, #dc2626); }
+.score-fill.good { background: #10b981; }
+.score-fill.middle { background: #f59e0b; }
+.score-fill.bad { background: #ef4444; }
 
 .category-level {
-  width: 70px;
+  width: 60px;
   font-size: 12px;
   font-weight: 600;
+  color: #666;
   text-align: right;
-  color: #888;
+}
+
+/* ── 逐题分析 ── */
+.question-results-section {
+  padding: 24px 40px;
+  border-bottom: 1px solid #eee;
+}
+
+.question-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+.question-result-item {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fafbfc;
+  border-left: 4px solid #e2e8f0;
+  transition: background 0.2s;
+}
+
+.question-result-item.mentioned {
+  border-left-color: #10b981;
+  background: #f0fdf4;
+}
+
+.question-result-item.not-mentioned {
+  border-left-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.qr-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.qr-status-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.qr-status-icon.mentioned {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.qr-status-icon.not-mentioned {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.qr-category-tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.qr-score {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  margin-left: auto;
+}
+
+.qr-mention {
+  font-size: 11px;
+  color: #3b82f6;
+  font-weight: 500;
+}
+
+.qr-question {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+  line-height: 1.4;
+}
+
+.qr-preview {
+  background: #f1f5f9;
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+
+.qr-preview-label {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.qr-preview p {
+  margin: 0;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+/* ── 竞品 ── */
+.competitors-section {
+  padding: 24px 40px;
+  border-bottom: 1px solid #eee;
 }
 
 .competitor-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.no-competitor {
-  text-align: center;
-  padding: 24px;
-  color: #999;
-  font-size: 13px;
 }
 
 .competitor-item {
@@ -475,74 +1140,84 @@ const getCompetitorClass = (rank: string, index: number) => {
 }
 
 .competitor-name {
-  width: 100px;
+  width: 120px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: #1e2a3a;
 }
 
 .competitor-bar {
   flex: 1;
-  height: 10px;
-  background: #e5e7eb;
-  border-radius: 5px;
+  height: 8px;
+  background: #eee;
+  border-radius: 4px;
   overflow: hidden;
 }
 
 .competitor-fill {
   height: 100%;
-  border-radius: 5px;
-  transition: width 0.3s ease;
+  border-radius: 4px;
 }
 
-.competitor-fill.strongest { background: #dc2626; }
-.competitor-fill.secondary { background: #2563eb; }
-.competitor-fill.tertiary { background: #d97706; }
+.competitor-fill.strongest { background: #ef4444; }
+.competitor-fill.secondary { background: #f59e0b; }
+.competitor-fill.tertiary { background: #94a3b8; }
 
 .competitor-stats {
+  width: 100px;
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.count {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1e2a3a;
+  justify-content: flex-end;
 }
 
 .rank-tag {
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
   font-weight: 600;
 }
 
-.rank-tag.strongest { background: #fee2e2; color: #dc2626; }
+.rank-tag.strongest {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* ── 风险 ── */
+.risks-section {
+  padding: 24px 40px;
+  border-bottom: 1px solid #eee;
+}
 
 .risk-list {
-  list-style: none;
-  padding: 0;
   margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .risk-list li {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
   font-size: 13px;
-  color: #444;
-  line-height: 1.5;
+  color: #475569;
 }
 
 .risk-bullet {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #dc2626;
-  flex-shrink: 0;
+  background: #ef4444;
   margin-top: 6px;
+  flex-shrink: 0;
+}
+
+/* ── 优化动作 ── */
+.actions-section {
+  padding: 24px 40px;
 }
 
 .actions-list {
@@ -553,84 +1228,110 @@ const getCompetitorClass = (rank: string, index: number) => {
 
 .action-item {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
   background: #f8fafc;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
 }
 
 .action-number {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: #2563eb;
   color: white;
   display: flex;
   align-items: center;
   justify-content: center;
+  font-size: 13px;
   font-weight: 700;
-  font-size: 14px;
   flex-shrink: 0;
+}
+
+.action-content {
+  flex: 1;
 }
 
 .action-content strong {
   display: block;
   font-size: 14px;
-  color: #1e2a3a;
-  margin-bottom: 4px;
+  color: #1e293b;
+  margin-bottom: 2px;
 }
 
 .action-content p {
   margin: 0;
   font-size: 12px;
-  color: #666;
-  line-height: 1.4;
+  color: #64748b;
+}
+
+.action-cta {
+  flex-shrink: 0;
+}
+
+.cta-btn {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.cta-btn:hover {
+  background: #2563eb;
+  color: white;
+  border-color: #2563eb;
 }
 
 .report-footer {
-  background: #fafbfc;
   padding: 16px 40px;
+  background: #f1f5f9;
   border-bottom-left-radius: 16px;
   border-bottom-right-radius: 16px;
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
-  color: #888;
+  color: #64748b;
 }
 
-@media (max-width: 768px) {
-  .metrics-section {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.report-loading,
+.report-error {
+  padding: 60px 40px;
+  text-align: center;
+}
 
-  .report-header,
-  .category-section,
-  .competitors-section,
-  .risks-section,
-  .actions-section {
-    padding: 20px;
-  }
+.loading-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #e2e8f0;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 16px;
+}
 
-  .report-footer {
-    padding: 12px 20px;
-  }
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 
-  .category-item {
-    flex-wrap: wrap;
+@media print {
+  .report-overlay {
+    position: static;
+    background: none;
+    padding: 0;
   }
-
-  .category-name {
-    width: auto;
-    min-width: 80px;
+  .report-container {
+    max-height: none;
+    box-shadow: none;
+    width: 100%;
   }
-
-  .category-level {
-    width: auto;
-  }
-
-  .competitor-name {
-    width: auto;
+  .export-pdf-btn, .action-cta {
+    display: none !important;
   }
 }
 </style>

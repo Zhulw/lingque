@@ -77,3 +77,7 @@ export async function updateSuggestionStatus(
 ): Promise<void> {
   await request.put(`/eeat/suggestions/${id}/status`, { status })
 }
+
+export async function deleteEeatAssessment(id: number): Promise<void> {
+  await request.delete(`/eeat/assessments/${id}`)
+}

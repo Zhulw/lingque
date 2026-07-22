@@ -52,4 +52,10 @@ public class OptimizerController {
     optimizerService.updateSuggestionStatus(id, body.get("status"));
     return ApiResponse.ok();
   }
+
+  @DeleteMapping("/tasks/{id}")
+  public ApiResponse<Void> deleteTask(@PathVariable Long id) {
+    optimizerService.deleteTask(id);
+    return ApiResponse.ok();
+  }
 }

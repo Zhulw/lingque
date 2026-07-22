@@ -19,6 +19,28 @@ export interface CrawlerReportSummary {
   createdAt: string
   providerNames: string[]
   categoryQuestionCounts: Record<string, number>
+  categoryMentionCounts: Record<string, number>
+  questionResults: QuestionResult[]
+  scoreBreakdown: ScoreBreakdown | null
+  engineStats?: EngineStat[]
+  domainCitations?: DomainCitation[]
+}
+
+export interface EngineStat {
+  engineCode: string
+  engineName: string
+  totalQueries: number
+  mentionCount: number
+  mentionRate: number
+  recommendedCount: number
+  recommendRate: number
+}
+
+export interface DomainCitation {
+  domain: string
+  domainLabel: string
+  count: number
+  share: number
 }
 
 export interface CategoryScore {
@@ -37,4 +59,25 @@ export interface OptimizationAction {
   priority: number
   actionTitle: string
   actionDesc: string
+}
+
+export interface QuestionResult {
+  question: string
+  category: string
+  categoryLabel: string
+  brandMentioned: boolean
+  mentionCount: number
+  answerLength: number
+  answerPreview: string
+  status: string
+  individualScore: number
+}
+
+export interface ScoreBreakdown {
+  nationalScore: number
+  recommendScore: number
+  categoryScore: number
+  nationalLabel: string
+  recommendLabel: string
+  categoryLabel: string
 }

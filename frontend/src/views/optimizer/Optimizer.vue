@@ -35,6 +35,7 @@
       <OptimizerTaskTable
         :tasks="tasks"
         @view="viewTask"
+        @delete="handleDelete"
       />
 
       <div v-if="loading" class="loading">加载中...</div>
@@ -60,7 +61,8 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import type { OptimizerTaskCreateRequest } from '@/api/optimizer'
+import type { OptimizerTask, OptimizerTaskCreateRequest } from '@/api/optimizer'
+import { deleteOptimizerTask } from '@/api/optimizer'
 
 import CreateOptimizerTaskDialog from './components/CreateOptimizerTaskDialog.vue'
 import OptimizerMetricCards from './components/OptimizerMetricCards.vue'
@@ -96,6 +98,17 @@ async function handleCreate(payload: OptimizerTaskCreateRequest) {
 
   showCreateDialog.value = false
   createResetKey.value += 1
+}
+
+async function handleDelete(task: OptimizerTask) {
+  if (!confirm(`确定要删除优化任务「${task.name}」吗？此操作不可撤销。`)) return
+  try {
+    await deleteOptimizerTask(task.id)
+    await loadTasks()
+  } catch (error) {
+    console.error('删除优化任务失败:', error)
+    alert('删除优化任务失败，请稍后重试')
+  }
 }
 </script>
 

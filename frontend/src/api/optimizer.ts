@@ -72,3 +72,7 @@ export async function updateSuggestionStatus(
 ): Promise<void> {
   await request.put(`/optimizer/suggestions/${id}/status`, { status })
 }
+
+export async function deleteOptimizerTask(id: number): Promise<void> {
+  await request.delete(`/optimizer/tasks/${id}`)
+}

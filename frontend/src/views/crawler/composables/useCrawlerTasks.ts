@@ -171,10 +171,9 @@ export function useCrawlerTasks() {
       const result = await getCrawlerTasks(1, 50)
       tasks.value = result.records
 
-      // 页面加载时自动追踪运行中的任务
+      // 页面加载时自动追踪运行中的任务，但不自动打开抽屉
       const runningTask = result.records.find((t) => t.status === 'RUNNING' || t.status === 'PENDING')
       if (runningTask) {
-        selectedTask.value = runningTask
         trackProgress(runningTask.id)
       }
     } catch {

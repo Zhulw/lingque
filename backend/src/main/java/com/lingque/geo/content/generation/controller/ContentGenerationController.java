@@ -152,6 +152,13 @@ public class ContentGenerationController {
         return new ApiResponse<>(0, "success", contentGenerationService.uploadArticle(file));
     }
 
+    /** 删除文章（软删除） */
+    @DeleteMapping("/articles/{id}")
+    public ApiResponse<Void> deleteArticle(@PathVariable String id) {
+        contentGenerationService.deleteArticle(id);
+        return new ApiResponse<>(0, "success", null);
+    }
+
     @GetMapping("/templates")
     public ApiResponse<List<com.lingque.geo.content.generation.template.ContentTemplate>> listTemplates() {
         return new ApiResponse<>(0, "success", contentTemplateService.listTemplates());

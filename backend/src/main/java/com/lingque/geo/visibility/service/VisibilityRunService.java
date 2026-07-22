@@ -272,4 +272,15 @@ public class VisibilityRunService {
                 run.getCompletedAt()
         );
     }
+
+    @Transactional
+    public void deleteRun(Long id) {
+        VisibilityRun run = loadRunForCurrentTenant(id);
+
+        runMapper.deleteById(id);
+
+        LambdaQueryWrapper<VisibilityJob> jobWrapper = new LambdaQueryWrapper<>();
+        jobWrapper.eq(VisibilityJob::getRunId, id);
+        jobMapper.delete(jobWrapper);
+    }
 }

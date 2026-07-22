@@ -563,6 +563,22 @@ public class ContentGenerationService {
         return rows.get(0);
     }
 
+    /** 软删除文章（设置 deleted = 1） */
+    @Transactional
+    public void deleteArticle(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long articleId = parseRequiredLong(id, "文章ID格式不正确");
+
+        int updated = jdbcTemplate.update(
+            "UPDATE article SET deleted = 1, updated_at = NOW() WHERE id = ? AND tenant_id = ? AND deleted = 0",
+            articleId,
+            tenantId
+        );
+        if (updated == 0) {
+            throw new BizException("文章不存在或无权限删除");
+        }
+    }
+
     public ArticleQualityScoreResponse qualityScore(String id, ArticleQualityScoreRequest request) {
         Long tenantId = tenantGuard.requireTenantId();
         Long articleId = parseRequiredLong(id, "文章ID格式不正确");

@@ -34,6 +34,7 @@
       <EeatAssessmentTable
         :assessments="assessments"
         @view="viewAssessment"
+        @delete="handleDelete"
       />
 
       <div v-if="loading" class="loading">加载中...</div>
@@ -60,7 +61,8 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import type { EeatAssessmentCreateRequest } from '@/api/eeat'
+import type { EeatAssessment, EeatAssessmentCreateRequest } from '@/api/eeat'
+import { deleteEeatAssessment } from '@/api/eeat'
 
 import CreateEeatAssessmentDialog from './components/CreateEeatAssessmentDialog.vue'
 import EeatAssessmentDrawer from './components/EeatAssessmentDrawer.vue'
@@ -97,6 +99,17 @@ async function handleCreate(payload: EeatAssessmentCreateRequest) {
 
   showCreateDialog.value = false
   createResetKey.value += 1
+}
+
+async function handleDelete(assessment: EeatAssessment) {
+  if (!confirm(`确定要删除评估任务「${assessment.name}」吗？此操作不可撤销。`)) return
+  try {
+    await deleteEeatAssessment(assessment.id)
+    await loadAssessments()
+  } catch (error) {
+    console.error('删除评估任务失败:', error)
+    alert('删除评估任务失败，请稍后重试')
+  }
 }
 </script>
 

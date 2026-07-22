@@ -28,7 +28,31 @@ public final class CrawlReportDtos {
         List<OptimizationAction> optimizationActions,  // 优先优化动作
         String createdAt,  // 报告生成时间
         List<String> providerNames,  // 使用的 AI 引擎列表
-        Map<String, Integer> categoryQuestionCounts  // 各分类问题数量
+        Map<String, Integer> categoryQuestionCounts,  // 各分类问题数量
+        Map<String, Integer> categoryMentionCounts,  // 各分类品牌提及数量
+        List<QuestionResult> questionResults,  // 逐题详细结果
+        ScoreBreakdown scoreBreakdown,  // GEO 分项得分拆解
+        List<EngineStat> engineStats,  // 多 AI 引擎统计对比
+        List<DomainCitation> domainCitations  // 权威信源与引用分布
+    ) {}
+
+    /** AI 引擎表现统计 */
+    public record EngineStat(
+        String engineCode,  // deepseek/qwen/zhipu/openai/perplexity
+        String engineName,  // DeepSeek-R1 / 通义千问 / 智谱清言 / ChatGPT
+        Integer totalQueries,  // 总查询题数
+        Integer mentionCount,  // 品牌提及题数
+        Double mentionRate,  // 提及率 (%)
+        Integer recommendedCount,  // 明确推荐题数
+        Double recommendRate  // 明确推荐率 (%)
+    ) {}
+
+    /** 权威信源引用统计 */
+    public record DomainCitation(
+        String domain,  // baike.baidu.com / zhihu.com / csdn.net / official
+        String domainLabel,  // 百度百科 / 知乎 / CSDN / 品牌官网
+        Integer count,  // 被引频次
+        Double share  // 占总信源百分比 (%)
     ) {}
 
     /** 分类问题得分 */
@@ -50,5 +74,28 @@ public final class CrawlReportDtos {
         Integer priority,  // 优先级 1-3
         String actionTitle,  // 统一真实口径/建设门店信源/抢占采购问题
         String actionDesc  // 详细描述
+    ) {}
+
+    /** 逐题详细结果 */
+    public record QuestionResult(
+        String question,  // 问题文本
+        String category,  // 问题分类
+        String categoryLabel,  // 分类中文名
+        Boolean brandMentioned,  // 品牌是否被提及
+        Integer mentionCount,  // 提及次数
+        Integer answerLength,  // 回答长度
+        String answerPreview,  // 回答预览（前150字）
+        String status,  // SUCCESS/FAILED
+        Double individualScore  // 单题得分（0-5）
+    ) {}
+
+    /** GEO 分项得分拆解 */
+    public record ScoreBreakdown(
+        Double nationalScore,  // 全国提及率贡献 (0-40)
+        Double recommendScore,  // 推荐率贡献 (0-40)
+        Double categoryScore,  // 分类得分贡献 (0-20)
+        String nationalLabel,  // 全国提及率标签
+        String recommendLabel,  // 推荐率标签
+        String categoryLabel  // 分类得分标签
     ) {}
 }

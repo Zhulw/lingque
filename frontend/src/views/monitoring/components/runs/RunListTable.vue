@@ -48,6 +48,10 @@
               >
                 {{ startingIds.includes(run.id) ? '启动中...' : '启动' }}
               </button>
+
+              <button type="button" class="btn-delete" @click.stop="emit('delete', run)">
+                删除
+              </button>
             </div>
           </td>
         </tr>
@@ -74,5 +78,6 @@ defineProps<{
 const emit = defineEmits<{
   (event: 'detail', id: string): void
   (event: 'start', id: string): void
+  (event: 'delete', run: VisibilityRun): void
 }>()
 </script>

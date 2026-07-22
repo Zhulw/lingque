@@ -55,6 +55,11 @@
               type="button"
               @click="$emit('report', task)"
             >查看报告</button>
+            <button
+              class="btn-link btn-delete"
+              type="button"
+              @click="$emit('delete', task)"
+            >删除</button>
           </td>
         </tr>
       </tbody>
@@ -70,7 +75,7 @@ defineProps<{
   tasks: CrawlerTask[]
 }>()
 
-defineEmits(['view', 'report'])
+defineEmits(['view', 'report', 'delete'])
 </script>
 
 <style scoped>
@@ -169,5 +174,9 @@ defineEmits(['view', 'report'])
 
 .btn-link.btn-report {
   color: #6366f1;
+}
+
+.btn-link.btn-delete {
+  color: #ef4444;
 }
 </style>

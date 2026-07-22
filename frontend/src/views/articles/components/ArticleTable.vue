@@ -82,6 +82,7 @@
               </button>
               <button v-if="item.publishStatus === 'published'" class="link-btn" type="button" @click="$emit('recheck', item)">回测</button>
               <button class="link-btn" type="button" @click="$emit('publish', item)">发布</button>
+              <button class="link-btn btn-delete" type="button" @click="$emit('delete', item)">删除</button>
             </td>
           </tr>
         </tbody>
@@ -115,6 +116,7 @@ const emit = defineEmits<{
   (event: 'open', id: string, mode: 'view' | 'edit'): void
   (event: 'recheck', item: ArticleListItem): void
   (event: 'publish', item: ArticleListItem): void
+  (event: 'delete', item: ArticleListItem): void
 }>()
 
 function updateFilter(key: keyof ArticleFilters, value: string) {
@@ -254,6 +256,10 @@ th {
   margin-right: 8px;
   background: transparent;
   color: #2563eb;
+}
+
+.link-btn.btn-delete {
+  color: #ef4444;
 }
 
 .schema-badge {

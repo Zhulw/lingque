@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
@@ -53,6 +54,7 @@ public class CrawlerService {
     private final ObjectMapper objectMapper;
     private final SubscriptionService subscriptionService;
     private final TaskProgressService taskProgressService;
+    private final TenantGuard tenantGuard;
 
     public CrawlerService(
             CrawlerTaskMapper taskMapper,
@@ -61,7 +63,8 @@ public class CrawlerService {
             BrandMentionAnalyzer brandMentionAnalyzer,
             ObjectMapper objectMapper,
             SubscriptionService subscriptionService,
-            TaskProgressService taskProgressService) {
+            TaskProgressService taskProgressService,
+            TenantGuard tenantGuard) {
         this.taskMapper = taskMapper;
         this.resultMapper = resultMapper;
         this.aiGateway = aiGateway;
@@ -69,12 +72,13 @@ public class CrawlerService {
         this.objectMapper = objectMapper;
         this.subscriptionService = subscriptionService;
         this.taskProgressService = taskProgressService;
+        this.tenantGuard = tenantGuard;
     }
 
     @Transactional
     public CrawlerTaskResponse createAndRun(CrawlerTaskCreateRequest request) {
-        Long tenantId = UserContext.getTenantId();
-        Long userId = UserContext.getUserId();
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
 
         List<String> providers = normalizeProviders(request.providers());
         List<String> questions = normalizeQuestions(request.questions());
@@ -319,9 +323,10 @@ public class CrawlerService {
     }
 
     public PageResponse<CrawlerTaskResponse> pageTasks(int pageNo, int pageSize) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         LambdaQueryWrapper<CrawlerTaskEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(CrawlerTaskEntity::getTenantId, tenantId);
+        wrapper.eq(CrawlerTaskEntity::getDeleted, 0);
         wrapper.orderByDesc(CrawlerTaskEntity::getCreatedAt);
 
         Page<CrawlerTaskEntity> page = taskMapper.selectPage(
@@ -335,21 +340,20 @@ public class CrawlerService {
     }
 
     public CrawlerTaskResponse getTask(Long id) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         CrawlerTaskEntity task = taskMapper.selectById(id);
-        if (task == null || (tenantId != null && !tenantId.equals(task.tenantId))) {
+        if (task == null || !tenantId.equals(task.tenantId) || task.deleted == 1) {
             throw new BizException("抓取任务不存在");
         }
         return toResponse(task);
     }
 
     public List<CrawlerResultResponse> getResults(Long taskId) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         LambdaQueryWrapper<CrawlerResultEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(CrawlerResultEntity::getTaskId, taskId);
-        if (tenantId != null) {
-            wrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
-        }
+        wrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        wrapper.eq(CrawlerResultEntity::getDeleted, 0);
         wrapper.orderByDesc(CrawlerResultEntity::getCreatedAt);
 
         return resultMapper.selectList(wrapper).stream()
@@ -359,6 +363,22 @@ public class CrawlerService {
 
     public List<CrawlerResultResponse> exportResults(Long taskId) {
         return getResults(taskId);
+    }
+
+    @Transactional
+    public void deleteTask(Long id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        CrawlerTaskEntity task = taskMapper.selectById(id);
+        if (task == null || !tenantId.equals(task.tenantId)) {
+            throw new BizException("抓取任务不存在");
+        }
+
+        taskMapper.deleteById(id);
+
+        LambdaQueryWrapper<CrawlerResultEntity> resultWrapper = new LambdaQueryWrapper<>();
+        resultWrapper.eq(CrawlerResultEntity::getTaskId, id);
+        resultWrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        resultMapper.delete(resultWrapper);
     }
 
     private CrawlerTaskResponse toResponse(CrawlerTaskEntity task) {

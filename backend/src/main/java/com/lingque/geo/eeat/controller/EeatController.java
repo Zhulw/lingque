@@ -52,4 +52,10 @@ public class EeatController {
     eeatService.updateSuggestionStatus(id, body.get("status"));
     return ApiResponse.ok();
   }
+
+  @DeleteMapping("/assessments/{id}")
+  public ApiResponse<Void> deleteAssessment(@PathVariable Long id) {
+    eeatService.deleteAssessment(id);
+    return ApiResponse.ok();
+  }
 }

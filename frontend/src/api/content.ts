@@ -428,6 +428,10 @@ export async function getArticleVersions(id: string): Promise<ArticleVersion[]> 
   return unwrap<ArticleVersion[]>(response)
 }
 
+export async function deleteContentArticle(id: string): Promise<void> {
+  await request.delete(`/content/articles/${id}`)
+}
+
 export interface ArticleRecheckRunRequest {
   publishRecordId?: string
   questionSource?: string

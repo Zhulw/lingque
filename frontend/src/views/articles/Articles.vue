@@ -374,6 +374,7 @@
       @open="openArticleDrawer"
       @recheck="handleRecheck"
       @publish="handlePublish"
+      @delete="handleDeleteArticle"
     />
   </div>
 
@@ -911,6 +912,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRouter } from 'vue-router'
 import {
   approveArticle,
+  deleteContentArticle,
   getArticleApprovals,
   getArticleList,
   getArticleMonitoringTrend,
@@ -1972,6 +1974,18 @@ watch(() => editor.title, scheduleQualityScoreUpdate)
 watch(() => editor.content, scheduleQualityScoreUpdate)
 watch(() => editor.keywordsInput, scheduleQualityScoreUpdate)
 watch(() => editor.tagsInput, scheduleQualityScoreUpdate)
+
+async function handleDeleteArticle(item: ArticleListItem) {
+  if (!confirm(`确定要删除文章「${item.title}」吗？此操作不可撤销。`)) return
+  try {
+    await deleteContentArticle(item.id)
+    await loadArticles()
+  } catch (error: any) {
+    console.error('删除文章失败:', error)
+    const errorMsg = error?.response?.data?.message || '删除文章失败，请稍后重试'
+    alert(errorMsg)
+  }
+}
 
 onMounted(() => {
   restoreDraftFromLocal()

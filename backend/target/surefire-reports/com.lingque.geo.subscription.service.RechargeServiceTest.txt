@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.lingque.geo.subscription.service.RechargeServiceTest
+-------------------------------------------------------------------------------
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.138 s -- in com.lingque.geo.subscription.service.RechargeServiceTest

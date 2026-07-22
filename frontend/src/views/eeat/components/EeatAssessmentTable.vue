@@ -36,8 +36,9 @@
           <td><span class="dim-sm" :class="scoreClass(item.trustScore)">{{ formatDimScore(item.trustScore) }}</span></td>
           <td>{{ item.suggestionCount }}</td>
           <td>{{ formatDate(item.createdAt) }}</td>
-          <td>
+          <td class="action-cell">
             <button class="btn-link" type="button" @click="$emit('view', item)">查看</button>
+            <button class="btn-link btn-delete" type="button" @click="$emit('delete', item)">删除</button>
           </td>
         </tr>
       </tbody>
@@ -62,6 +63,7 @@ defineProps<{
 
 defineEmits<{
   (event: 'view', assessment: EeatAssessment): void
+  (event: 'delete', assessment: EeatAssessment): void
 }>()
 </script>
 
@@ -116,5 +118,15 @@ defineEmits<{
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
+}
+
+.btn-link.btn-delete {
+  color: #ef4444;
+}
+
+.action-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 </style>

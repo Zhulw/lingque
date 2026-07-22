@@ -58,4 +58,10 @@ public class CrawlerController {
   public ApiResponse<CrawlerReportSummary> generateReport(@PathVariable Long taskId) {
     return ApiResponse.ok(reportAnalysisService.generateReport(taskId));
   }
+
+  @DeleteMapping("/tasks/{id}")
+  public ApiResponse<Void> deleteTask(@PathVariable Long id) {
+    crawlerService.deleteTask(id);
+    return ApiResponse.ok();
+  }
 }

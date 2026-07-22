@@ -259,6 +259,7 @@ public class OptimizerService {
     Long tenantId = UserContext.getTenantId();
     LambdaQueryWrapper<OptimizerTaskEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(OptimizerTaskEntity::getTenantId, tenantId);
+    wrapper.eq(OptimizerTaskEntity::getDeleted, 0);
     wrapper.orderByDesc(OptimizerTaskEntity::getCreatedAt);
 
     Page<OptimizerTaskEntity> page = taskMapper.selectPage(
@@ -274,7 +275,7 @@ public class OptimizerService {
   public OptimizerTaskResponse getTask(Long id) {
     Long tenantId = UserContext.getTenantId();
     OptimizerTaskEntity task = taskMapper.selectById(id);
-    if (task == null || (tenantId != null && !tenantId.equals(task.tenantId))) {
+    if (task == null || (tenantId != null && !tenantId.equals(task.tenantId)) || task.deleted == 1) {
       throw new BizException("优化任务不存在");
     }
 
@@ -303,6 +304,21 @@ public class OptimizerService {
     }
     entity.status = status;
     suggestionMapper.updateById(entity);
+  }
+
+  @Transactional
+  public void deleteTask(Long id) {
+    Long tenantId = UserContext.getTenantId();
+    OptimizerTaskEntity task = taskMapper.selectById(id);
+    if (task == null || (tenantId != null && !tenantId.equals(task.tenantId))) {
+      throw new BizException("优化任务不存在");
+    }
+
+    taskMapper.deleteById(id);
+
+    LambdaQueryWrapper<OptimizerSuggestionEntity> suggestionWrapper = new LambdaQueryWrapper<>();
+    suggestionWrapper.eq(OptimizerSuggestionEntity::getTaskId, id);
+    suggestionMapper.delete(suggestionWrapper);
   }
 
   private OptimizerTaskResponse toResponse(OptimizerTaskEntity task) {

@@ -35,8 +35,9 @@
             <span v-else>-</span>
           </td>
           <td>{{ formatDate(task.createdAt) }}</td>
-          <td>
+          <td class="action-cell">
             <button class="btn-link" type="button" @click="$emit('view', task)">查看</button>
+            <button class="btn-link btn-delete" type="button" @click="$emit('delete', task)">删除</button>
           </td>
         </tr>
       </tbody>
@@ -54,6 +55,7 @@ defineProps<{
 
 defineEmits<{
   (event: 'view', task: OptimizerTask): void
+  (event: 'delete', task: OptimizerTask): void
 }>()
 </script>
 
@@ -98,5 +100,15 @@ defineEmits<{
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
+}
+
+.btn-link.btn-delete {
+  color: #ef4444;
+}
+
+.action-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 </style>

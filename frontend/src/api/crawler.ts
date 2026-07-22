@@ -103,3 +103,7 @@ export async function getReport(taskId: number): Promise<CrawlerReportSummary> {
   const response = await request.get<ApiResponse<CrawlerReportSummary>>(`/crawler/tasks/${taskId}/report`)
   return response.data.data
 }
+
+export async function deleteCrawlerTask(id: number): Promise<void> {
+  await request.delete(`/crawler/tasks/${id}`)
+}

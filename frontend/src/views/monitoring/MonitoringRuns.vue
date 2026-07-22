@@ -34,6 +34,7 @@
         :starting-ids="startingIds"
         @detail="goDetail"
         @start="startRun"
+        @delete="handleDelete"
       />
 
       <div v-if="loading" class="empty">加载中...</div>
@@ -55,6 +56,8 @@
 <script setup lang="ts">
 import { onMounted,ref } from 'vue'
 import { useRouter } from 'vue-router'
+import type { VisibilityRun } from '@/api/visibility'
+import { deleteVisibilityRun } from '@/api/visibility'
 
 import RunListTable from './components/runs/RunListTable.vue'
 import RunStatusTabs from './components/runs/RunStatusTabs.vue'
@@ -91,6 +94,17 @@ async function createRun(payload: CreateRunPayload) {
 
 function goDetail(id: string) {
   router.push(`/workspace/monitoring/runs/${id}`)
+}
+
+async function handleDelete(run: VisibilityRun) {
+  if (!confirm(`确定要删除检测任务「${run.name}」吗？此操作不可撤销。`)) return
+  try {
+    await deleteVisibilityRun(run.id)
+    await loadRuns()
+  } catch (error) {
+    console.error('删除检测任务失败:', error)
+    alert('删除检测任务失败，请稍后重试')
+  }
 }
 </script>
 
