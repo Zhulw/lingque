@@ -4,6 +4,8 @@ export interface CrawlerReportSummary {
   brandName: string
   brandDomain: string
   totalQuestions: number
+  totalUniqueQuestions?: number
+  totalEngineQueries?: number
   geoScore: number
   nationalBrandMentionCount: number
   nationalBrandRate: number

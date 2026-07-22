@@ -14,6 +14,8 @@ public final class CrawlReportDtos {
         String brandName,
         String brandDomain,
         Integer totalQuestions,
+        Integer totalUniqueQuestions,  // 独立问题数
+        Integer totalEngineQueries,   // AI 引擎检索总次数
         Double geoScore,  // GEO 总分 (0-100)
         Integer nationalBrandMentionCount,  // 全国品牌提及数
         Double nationalBrandRate,  // 全国品牌出现率 (%)

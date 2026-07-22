@@ -55,102 +55,111 @@ public class CrawlReportAnalysisService {
                 throw new BizException("任务尚未完成，请稍后再试");
             }
 
-        // 2. 获取所有结果
-        List<CrawlerResultEntity> results = crawlerService.findResultsByTaskId(taskId, tenantId);
-        if (results.isEmpty()) {
-            throw new BizException("该任务暂无检测结果");
-        }
+            // 2. 获取所有结果
+            List<CrawlerResultEntity> results = crawlerService.findResultsByTaskId(taskId, tenantId);
+            if (results.isEmpty()) {
+                throw new BizException("该任务暂无检测结果");
+            }
 
-        int totalQuestions = results.size();
+            int totalEngineQueries = results.size();
+            int totalUniqueQuestions = (int) results.stream()
+                    .map(CrawlerResultEntity::getQuestion)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .count();
+            int totalQuestions = totalUniqueQuestions > 0 ? totalUniqueQuestions : totalEngineQueries;
 
-        // 3. 计算核心指标
-        int nationalBrandMentionCount = 0;
-        int localBrandMentionCount = 0;
-        int recommendedCount = 0;
+            // 3. 计算核心指标
+            int nationalBrandMentionCount = 0;
+            int localBrandMentionCount = 0;
+            int recommendedCount = 0;
 
-        for (CrawlerResultEntity result : results) {
-            if (result.getBrandMentioned()) {
-                nationalBrandMentionCount++;
-                String answer = result.getAnswer() != null ? result.getAnswer() : "";
-                // 检测明确推荐：包含推荐/最佳/首选/领先等关键词且附近出现品牌名
-                if (containsRecommendation(answer, task.getBrandName())) {
-                    recommendedCount++;
-                }
-                // 检测本地经营主体提及：品牌名附近出现地域/门店类关键词
-                if (containsLocalMention(answer, task.getBrandName())) {
-                    localBrandMentionCount++;
+            for (CrawlerResultEntity result : results) {
+                if (Boolean.TRUE.equals(result.getBrandMentioned())) {
+                    nationalBrandMentionCount++;
+                    String answer = result.getAnswer() != null ? result.getAnswer() : "";
+                    // 检测明确推荐：包含推荐/最佳/首选/领先等关键词且附近出现品牌名
+                    if (containsRecommendation(answer, task.getBrandName())) {
+                        recommendedCount++;
+                    }
+                    // 检测本地经营主体提及：品牌名附近出现地域/门店类关键词
+                    if (containsLocalMention(answer, task.getBrandName())) {
+                        localBrandMentionCount++;
+                    }
                 }
             }
+
+            double nationalBrandRate = totalEngineQueries > 0 ? Math.round(nationalBrandMentionCount * 1000.0 / totalEngineQueries) / 10.0 : 0;
+            double localBrandRate = totalEngineQueries > 0 ? Math.round(localBrandMentionCount * 1000.0 / totalEngineQueries) / 10.0 : 0;
+            double recommendRate = totalEngineQueries > 0 ? Math.round(recommendedCount * 1000.0 / totalEngineQueries) / 10.0 : 0;
+
+            // 4. 计算六类问题得分
+            ClassificationResult classificationResult = classifyAndScore(results, task.getBrandName());
+            Map<String, CrawlReportDtos.CategoryScore> categoryScores = classificationResult.scores();
+            Map<String, Integer> categoryQuestionCounts = classificationResult.questionCounts();
+            Map<String, Integer> categoryMentionCounts = classificationResult.mentionCounts();
+
+            // 4.5 构建逐题详细结果
+            List<CrawlReportDtos.QuestionResult> questionResults = buildQuestionResults(results, task.getBrandName());
+
+            // 5. 计算 GEO 总分（0-100）
+            double geoScore = calculateGeoScore(nationalBrandRate, recommendRate, categoryScores);
+
+            // 5.5 构建分项得分拆解
+            CrawlReportDtos.ScoreBreakdown scoreBreakdown = buildScoreBreakdown(nationalBrandRate, recommendRate, categoryScores);
+
+            // 6. 竞品分析（动态提取）
+            List<CrawlReportDtos.CompetitorCount> competitorCounts = analyzeCompetitors(results, task.getBrandName());
+            int totalCompetitorMentions = competitorCounts.stream().mapToInt(CrawlReportDtos.CompetitorCount::count).sum();
+
+            // 7. 核心结论与风险诊断
+            List<String> providerNames = parseProvidersFromTask(task);
+            String providerDisplay = getProviderDisplayNames(providerNames);
+            String coreConclusion = generateCoreConclusion(task.getBrandName(), nationalBrandRate, localBrandRate, providerDisplay);
+            List<String> riskDiagnoses = generateRiskDiagnoses(results, categoryScores, categoryQuestionCounts, totalCompetitorMentions);
+
+            // 8. 优化建议
+            List<CrawlReportDtos.OptimizationAction> optimizationActions = generateOptimizationActions(categoryScores, categoryQuestionCounts, riskDiagnoses);
+
+            // 9. AI 引擎对比与信源分析
+            List<CrawlReportDtos.EngineStat> engineStats = analyzeEngineStats(results, task.getBrandName());
+            List<CrawlReportDtos.DomainCitation> domainCitations = analyzeDomainCitations(results, task.getBrandDomain());
+
+            return new CrawlerReportSummary(
+                    taskId,
+                    task.getName(),
+                    task.getBrandName(),
+                    task.getBrandDomain(),
+                    totalQuestions,
+                    totalUniqueQuestions,
+                    totalEngineQueries,
+                    geoScore,
+                    nationalBrandMentionCount,
+                    nationalBrandRate,
+                    localBrandMentionCount,
+                    localBrandRate,
+                    recommendedCount,
+                    recommendRate,
+                    coreConclusion,
+                    categoryScores,
+                    competitorCounts,
+                    riskDiagnoses,
+                    optimizationActions,
+                    java.time.LocalDateTime.now().toString(),
+                    providerNames.stream().map(this::getProviderDisplayName).toList(),
+                    categoryQuestionCounts,
+                    categoryMentionCounts,
+                    questionResults,
+                    scoreBreakdown,
+                    engineStats,
+                    domainCitations
+            );
+        } catch (Exception e) {
+            log.error("生成报告失败，taskId={}", taskId, e);
+            throw new BizException("生成报告失败：" + e.getMessage());
         }
-
-        double nationalBrandRate = totalQuestions > 0 ? Math.round(nationalBrandMentionCount * 1000.0 / totalQuestions) / 10.0 : 0;
-        double localBrandRate = totalQuestions > 0 ? Math.round(localBrandMentionCount * 1000.0 / totalQuestions) / 10.0 : 0;
-        double recommendRate = totalQuestions > 0 ? Math.round(recommendedCount * 1000.0 / totalQuestions) / 10.0 : 0;
-
-        // 4. 计算六类问题得分
-        ClassificationResult classificationResult = classifyAndScore(results);
-        Map<String, CrawlReportDtos.CategoryScore> categoryScores = classificationResult.scores();
-        Map<String, Integer> categoryQuestionCounts = classificationResult.questionCounts();
-        Map<String, Integer> categoryMentionCounts = classificationResult.mentionCounts();
-
-        // 4.5 构建逐题详细结果
-        List<CrawlReportDtos.QuestionResult> questionResults = buildQuestionResults(results, task.getBrandName());
-
-        // 5. 计算 GEO 总分（0-100）
-        double geoScore = calculateGeoScore(nationalBrandRate, recommendRate, categoryScores);
-
-        // 5.5 构建分项得分拆解
-        CrawlReportDtos.ScoreBreakdown scoreBreakdown = buildScoreBreakdown(nationalBrandRate, recommendRate, categoryScores);
-
-        // 6. 竞品分析（动态提取）
-        List<CrawlReportDtos.CompetitorCount> competitorCounts = analyzeCompetitors(results, task.getBrandName());
-        int totalCompetitorMentions = competitorCounts.stream().mapToInt(CrawlReportDtos.CompetitorCount::count).sum();
-
-        // 7. 核心1论与风险诊断
-        List<String> providerNames = parseProvidersFromTask(task);
-        String providerDisplay = getProviderDisplayNames(providerNames);
-        String coreConclusion = generateCoreConclusion(task.getBrandName(), nationalBrandRate, localBrandRate, providerDisplay);
-        List<String> riskDiagnoses = generateRiskDiagnoses(results, categoryScores, categoryQuestionCounts, totalCompetitorMentions);
-
-        // 8. 优化建议
-        List<CrawlReportDtos.OptimizationAction> optimizationActions = generateOptimizationActions(categoryScores, categoryQuestionCounts, riskDiagnoses);
-
-        // 9. AI 引擎对比与信源分析
-        List<CrawlReportDtos.EngineStat> engineStats = analyzeEngineStats(results, task.getBrandName());
-        List<CrawlReportDtos.DomainCitation> domainCitations = analyzeDomainCitations(results, task.getBrandDomain());
-
-        return new CrawlerReportSummary(
-                taskId,
-                task.getName(),
-                task.getBrandName(),
-                task.getBrandDomain(),
-                totalQuestions,
-                geoScore,
-                nationalBrandMentionCount,
-                nationalBrandRate,
-                localBrandMentionCount,
-                localBrandRate,
-                recommendedCount,
-                recommendRate,
-                coreConclusion,
-                categoryScores,
-                competitorCounts,
-                riskDiagnoses,
-                optimizationActions,
-                java.time.LocalDateTime.now().toString(),
-                providerNames.stream().map(this::getProviderDisplayName).toList(),
-                categoryQuestionCounts,
-                categoryMentionCounts,
-                questionResults,
-                scoreBreakdown,
-                engineStats,
-                domainCitations
-        );
-    } catch (Exception e) {
-        log.error("生成报告失败，taskId={}", taskId, e);
-        throw new BizException("生成报告失败：" + e.getMessage());
     }
-}
+
     /** 分类结果（包含得分、问题数和提及数） */
     private record ClassificationResult(
             Map<String, CrawlReportDtos.CategoryScore> scores,
@@ -161,7 +170,7 @@ public class CrawlReportAnalysisService {
     /**
      * 分类问题并打分（每个类别 0-5 分）
      */
-    private ClassificationResult classifyAndScore(List<CrawlerResultEntity> results) {
+    private ClassificationResult classifyAndScore(List<CrawlerResultEntity> results, String brandName) {
         Map<String, Double> scoreMap = new HashMap<>();
         Map<String, Integer> countMap = new HashMap<>();
         Map<String, Integer> mentionMap = new HashMap<>();
@@ -181,14 +190,14 @@ public class CrawlReportAnalysisService {
             mentionMap.put(cat, 0);
         }
 
-        // 基于关键词的智能分类
+        // 基于关键词与品牌的智能分类
         for (CrawlerResultEntity result : results) {
             String question = result.getQuestion();
 
-            String category = classifyQuestion(question);
+            String category = classifyQuestion(question, brandName);
             if (scoreMap.containsKey(category)) {
-                double categoryScore = calculateCategoryScore(result);
-                scoreMap.put(category, scoreMap.get(category) + categoryScore);
+                double questionScore = calculateQuestionScore(result, brandName);
+                scoreMap.put(category, scoreMap.get(category) + questionScore);
                 countMap.put(category, countMap.get(category) + 1);
                 if (Boolean.TRUE.equals(result.getBrandMentioned())) {
                     mentionMap.put(category, mentionMap.get(category) + 1);
@@ -196,7 +205,7 @@ public class CrawlReportAnalysisService {
             }
         }
 
-        // 计算平均分并转换为 0-5 分
+        // 计算平均分（0-5 分）
         Map<String, CrawlReportDtos.CategoryScore> scoreResult = new LinkedHashMap<>();
         Map<String, Integer> countResult = new LinkedHashMap<>();
         Map<String, Integer> mentionResult = new LinkedHashMap<>();
@@ -204,13 +213,13 @@ public class CrawlReportAnalysisService {
             double totalScore = scoreMap.getOrDefault(cat, 0.0);
             int count = countMap.getOrDefault(cat, 0);
             int mention = mentionMap.getOrDefault(cat, 0);
-            double avg = totalScore / Math.max(count, 1);
-            double normalizedScore = Math.min(5.0, Math.round(avg * 50) / 10.0); // 归一化到 0-5
+            double avg = count > 0 ? totalScore / count : 0.0;
+            double normalizedScore = Math.min(5.0, Math.max(0.0, Math.round(avg * 10) / 10.0));
 
             String level;
-            if (normalizedScore >= 4) level = "较强";
+            if (normalizedScore >= 4.0) level = "较强";
             else if (normalizedScore >= 2.5) level = "一般";
-            else if (normalizedScore > 0) level = "较弱";
+            else if (normalizedScore > 0.0) level = "较弱";
             else if (count > 0) level = "缺席";
             else level = "未涉及";
 
@@ -223,68 +232,75 @@ public class CrawlReportAnalysisService {
     }
 
     /**
-     * 分类问题（基于关键词优先级匹配）
+     * 分类问题（优先检测品牌词与行业意图）
      */
-    private String classifyQuestion(String question) {
+    private String classifyQuestion(String question, String brandName) {
+        if (question == null || question.isBlank()) return "solution_consultation";
         String q = question.toLowerCase();
-        // 1. 风险纠错：负面/投诉/骗局/缺点/副作用/争议/隐患
+        Set<String> brandVariants = getBrandNameVariants(brandName);
+        boolean containsBrand = brandVariants.stream().anyMatch(v -> q.contains(v.toLowerCase()));
+
+        // 1. 若包含品牌词，归为品牌直搜或相关对比/风险
+        if (containsBrand) {
+            if (q.contains("对比") || q.contains("区别") || q.contains(" vs ") || q.contains(" pk ")
+                    || (q.contains("和") && (q.contains("比") || q.contains("哪个好") || q.contains("哪个更")))) {
+                return "competitor_comparison";
+            }
+            if (q.contains("风险") || q.contains("负面") || q.contains("缺点") || q.contains("投诉")
+                    || q.contains("骗局") || q.contains("问题") || q.contains("不好") || q.contains("坑")
+                    || q.contains("副作用") || q.contains("争议") || q.contains("隐患") || q.contains("虚假")) {
+                return "risk_correction";
+            }
+            return "brand_direct";
+        }
+
+        // 2. 不含品牌词的分类
         if (q.contains("风险") || q.contains("负面") || q.contains("缺点") || q.contains("投诉")
-                || q.contains("骗局") || q.contains("问题") || q.contains("不好") || q.contains("坑")
-                || q.contains("副作用") || q.contains("争议") || q.contains("隐患")
-                || q.contains("安全") || q.contains("造假") || q.contains("虚假")) {
+                || q.contains("骗局") || q.contains("坑") || q.contains("副作用") || q.contains("争议")
+                || q.contains("隐患") || q.contains("安全") || q.contains("虚假")) {
             return "risk_correction";
         }
-        // 2. 竞品对比：XX和YY比/XX vs YY/XX和YY区别
-        if (q.contains("对比") || q.contains("区别") || q.contains(" vs ")
+        if (q.contains("对比") || q.contains("区别") || q.contains(" vs ") || q.contains(" pk ")
                 || (q.contains("和") && (q.contains("比") || q.contains("哪个好") || q.contains("哪个更")))) {
             return "competitor_comparison";
         }
-        // 3. 行业推荐：推荐/哪家好/排行榜/排名/前十
         if (q.contains("推荐") || q.contains("哪家好") || q.contains("排行榜") || q.contains("排名")
-                || q.contains("前十") || q.contains("top") || q.contains("最好")) {
+                || q.contains("前十") || q.contains("top") || q.contains("最好") || q.contains("最佳")
+                || q.contains("首选") || q.contains("选哪家") || q.contains("哪些品牌") || q.contains("优质")
+                || q.contains("好用") || q.contains("热门") || q.contains("口碑好")) {
             return "industry_recommend";
         }
-        // 4. 方案咨询：方案/怎么解决/如何做/策略/如何利用/转型/如何实现/如何选择
-        if (q.contains("方案") || q.contains("怎么解决") || q.contains("如何解决")
-                || q.contains("怎么办") || q.contains("如何做") || q.contains("策略")
-                || q.contains("如何提升") || q.contains("如何优化")
-                || q.contains("如何利用") || q.contains("转型") || q.contains("如何实现")
-                || q.contains("如何应用") || q.contains("怎么用") || q.contains("怎么做")
-                || q.contains("如何落地") || q.contains("如何选择") || q.contains("怎么选择")
-                || q.contains("如何挑选") || q.contains("怎么挑选")
-                || q.contains("如何选购") || q.contains("如何搭配")
-                || q.contains("如何安装") || q.contains("如何规划")
-                || q.contains("如何设计") || q.contains("如何判断")
-                || q.contains("如何评估") || q.contains("如何使用")) {
-            return "solution_consultation";
-        }
-        // 5. 服务需求：服务/购买/价格/多少钱/费用/报价
         if (q.contains("服务") || q.contains("购买") || q.contains("价格") || q.contains("多少钱")
-                || q.contains("费用") || q.contains("报价") || q.contains("合作")
-                || q.contains("订购") || q.contains("怎么收费")) {
+                || q.contains("费用") || q.contains("报价") || q.contains("合作") || q.contains("订购")
+                || q.contains("收费") || q.contains("收费标准") || q.contains("安装费") || q.contains("优惠")) {
             return "service_demand";
         }
-        // 6. 品牌直搜：是什么/是谁/做什么/简介/介绍/怎么样/靠谱吗
-        if (q.contains("是什么") || q.contains("是谁") || q.contains("做什么")
-                || q.contains("简介") || q.contains("介绍") || q.contains("怎么样")
-                || q.contains("靠谱吗") || q.contains("靠谱不")) {
-            return "brand_direct";
-        }
-        return "brand_direct"; // 默认归类为品牌直搜
+        return "solution_consultation";
     }
 
     /**
-     * 单题得分计算（简化）
+     * 单题得分计算（0.0 - 5.0 精确计分）
      */
-    private double calculateCategoryScore(CrawlerResultEntity result) {
-        double baseScore = result.getBrandMentioned() ? 3.0 : 1.0;
+    private double calculateQuestionScore(CrawlerResultEntity result, String brandName) {
+        if (result == null) return 0.0;
+        if (!Boolean.TRUE.equals(result.getBrandMentioned())) {
+            return (result.getAnswerLength() != null && result.getAnswerLength() > 50) ? 0.5 : 0.0;
+        }
+
+        double score = 3.0; // 提及基础分
+        String answer = result.getAnswer() != null ? result.getAnswer() : "";
+
+        if (containsRecommendation(answer, brandName)) {
+            score += 1.0;
+        }
         if (result.getRankPosition() != null && result.getRankPosition() <= 3) {
-            baseScore += 1.0;
+            score += 0.5;
         }
-        if (result.getMentionCount() != null && result.getMentionCount() > 2) {
-            baseScore += 0.5;
+        if (result.getMentionCount() != null && result.getMentionCount() >= 2) {
+            score += 0.5;
         }
-        return baseScore;
+
+        return Math.min(5.0, Math.round(score * 10) / 10.0);
     }
 
     /**
@@ -295,7 +311,6 @@ public class CrawlReportAnalysisService {
         double nationalComponent = nationalBrandRate * 0.4;
         double recommendComponent = recommendRate * 0.4;
 
-        // 分类得分平均（假设满分 5 分，转成 100 分制占 20%）
         double totalCategoryScore = (categoryScores == null || categoryScores.isEmpty()) ? 0.0 : categoryScores.values().stream()
                 .mapToDouble(s -> s.score())
                 .sum();
@@ -306,15 +321,14 @@ public class CrawlReportAnalysisService {
         return Math.max(0, Math.min(100, Math.round(geoScore * 10) / 10.0));
     }
 
-    /** 中文公司名模式：2-8个汉字+公司常见后缀（避免过于宽泛的后缀导致行业术语误匹配） */
-    /** 中文自然提取的模式：匹配 2-10 个汉字的公司/品牌名（包含显式公司/行业后缀） */
+    /** 中文自然提取的模式：匹配 2-10 个汉字的公司/品牌名（仅包含规范法人/实体后缀） */
     private static final Pattern CN_COMPANY_PATTERN = Pattern.compile(
-            "([\\u4e00-\\u9fa5]{2,10}(?:公司|集团|科技|股份|控股|实业|置业|资本|金控|汽车|服务|物流|医药|医疗|电器|食品|网络|软件|系统|超市|生鲜|房产|地产|药业|咖啡|茶饮|快送|速递|火锅|餐饮|门店|鞋服|服饰))"
+            "([\\u4e00-\\u9fa5]{2,10}(?:股份有限公司|有限责任公司|有限公司|公司|集团|科技|股份|控股|实业|重工|影业|药业|资本|金控))"
     );
 
-    /** 结构化列表列举模式：匹配冒号、顿号、逗号、序号引导的品牌清单（冒号可选） */
+    /** 结构化列表列举模式：匹配冒号引导的品牌清单 */
     private static final Pattern LIST_ENUM_PATTERN = Pattern.compile(
-            "(?:推荐|选择|品牌|同类|厂商|厂商有|包含|包括|如|例如|与|对比|竞争对手|同行|主要有)[：:]?\\s*([^\\n。！?]+)"
+            "(?:推荐品牌|主要竞品|竞争对手|同类厂商|同行品牌|同类产品|主要厂商)[：:]\\s*([^\\n。！?]+)"
     );
 
     /** 英文品牌提取模式：支持全大写、大小写混排与缩写 (如 OPPO, vivo, BYD, NIO, 361, SHEIN, TCL, LG) */
@@ -342,7 +356,7 @@ public class CrawlReportAnalysisService {
             Map.entry("luckin", "瑞幸")
     );
 
-    /** 中文常见非竞品短语排除集 */
+    /** 中文常见非竞品通用短语排除集 */
     private static final Set<String> CN_EXCLUDE_PHRASES = Set.of(
             "互联网公司", "创业公司", "上市公司", "母公司", "子公司", "总公司",
             "分公司", "合资公司", "控股集团", "集团", "影响公司", "目标公司",
@@ -357,7 +371,16 @@ public class CrawlReportAnalysisService {
             "装修公司", "物业公司", "化妆品公司", "零售公司", "能源公司",
             "科技公司", "教育公司", "传媒公司", "通信公司", "环保公司",
             "智能汽车", "数字能源", "狼性文化", "智能硬件",
-            "电动汽车", "新能源汽车", "智能驾驶"
+            "电动汽车", "新能源汽车", "智能驾驶", "售后服务", "线下门店",
+            "体验中心", "服务中心", "客户服务", "技术支持", "官方网站", "运营网络"
+    );
+
+    private static final Set<String> GENERIC_STOP_WORDS = Set.of(
+            "售后", "服务", "门店", "线下", "线上", "体验", "系统", "软件", "硬件",
+            "技术", "网络", "平台", "渠道", "方案", "产品", "客户", "用户", "市场",
+            "行业", "企业", "团队", "个人", "机构", "组织", "单位", "品牌", "厂商",
+            "商家", "地区", "城市", "国家", "全国", "本地", "中国", "国内", "海外",
+            "操作系统", "数据结构", "计算机", "努力", "差距", "预期", "程度", "相关", "结构", "算法", "原理"
     );
 
     /** 中国公司常见业务后缀（用于剥离品牌名） */
@@ -381,7 +404,11 @@ public class CrawlReportAnalysisService {
             "这个", "那个", "这种", "那种", "这样", "那样",
             "尽管", "虽然", "然而", "因此", "总之",
             "我们", "他们", "你们", "自己", "大家", "所有",
-            "选择", "追求", "考虑", "建议", "推荐", "认为"
+            "选择", "追求", "考虑", "建议", "推荐", "认为",
+            "清晰", "逻辑", "结合", "基础", "课程", "学习", "讲师", "老师",
+            "口碑", "评价", "方面", "方向", "水平", "体系", "资源", "播放",
+            "免费", "付费", "转行", "优势", "劣势", "特点", "特色", "优点",
+            "缺点", "强弱", "质量", "内容", "实战", "项目"
     );
 
     /** 中文语法虚词 */
@@ -420,7 +447,8 @@ public class CrawlReportAnalysisService {
             "ENGINEERED", "BAMBOO", "CORK", "TILES",
             "DIY", "PLUS", "SUV", "OTA", "FDA", "APF", "DILINK",
             "MPV", "HEV", "PHEV", "GPS", "NFC", "RFID", "LED",
-            "POS", "WMS", "OMS", "TMS",
+            "POS", "WMS", "OMS", "TMS", "4G", "5G", "OS", "150KWH", "KWH",
+            "COM", "NET", "ORG", "MESH", "ZIGBEE", "BLUETOOTH", "WIFI", "HTTPS",
             "ICT", "IPD", "LTC", "BBA", "NAD", "RPA", "SCM",
             "BPM", "EHS", "ESG", "QMS", "MES", "PLM", "PDM",
             "HOUSE", "LIFE", "MATE", "PRO", "MAX", "ULTRA",
@@ -486,10 +514,12 @@ public class CrawlReportAnalysisService {
                 }
             }
 
-            // 4. 汇总该条结果中的唯一竞品实体
+            // 4. 汇总该条结果中的唯一竞品实体（规范化后再次校验品牌与非竞品词）
             for (String cand : candidatesInResult) {
                 String canonical = normalizeBrandName(cand);
-                competitorCounts.merge(canonical, 1, Integer::sum);
+                if (isValidCandidate(canonical, brandName, brandSelfNames)) {
+                    competitorCounts.merge(canonical, 1, Integer::sum);
+                }
             }
         }
 
@@ -512,7 +542,7 @@ public class CrawlReportAnalysisService {
     private String cleanCandidate(String raw) {
         if (raw == null) return "";
         String s = raw.replaceAll("^[0-9一二三四五六七八九十]+\\.\\s*", "")
-                .replaceAll("[【】\"'“”《》()\\[\\]]", "")
+                .replaceAll("[【】\"'“”《》()\\[\\]\\*\\_#~]", "")
                 .trim();
         return stripBusinessSuffixes(s);
     }
@@ -528,8 +558,10 @@ public class CrawlReportAnalysisService {
 
     private boolean isValidCandidate(String candidate, String brandName, Set<String> brandSelfNames) {
         if (candidate == null || candidate.length() < 2 || candidate.length() > 15) return false;
+        if (candidate.matches("^[0-9\\-+.]+$")) return false; // 排除纯数字/年份/范围
         if (candidate.equalsIgnoreCase(brandName) || brandName.contains(candidate) || candidate.contains(brandName)) return false;
-        if (brandSelfNames.stream().anyMatch(n -> candidate.equalsIgnoreCase(n) || n.contains(candidate))) return false;
+        if (brandSelfNames.stream().anyMatch(n -> candidate.equalsIgnoreCase(n) || n.contains(candidate) || candidate.contains(n))) return false;
+        if (GENERIC_STOP_WORDS.contains(candidate) || GENERIC_STOP_WORDS.stream().anyMatch(candidate::equals)) return false;
         if (CN_EXCLUDE_PHRASES.contains(candidate) || CN_EXCLUDE_PHRASES.stream().anyMatch(candidate::contains)) return false;
         if (CN_DESCRIPTOR_WORDS.stream().anyMatch(candidate::contains)) return false;
         if (CN_GRAMMAR_CHARS.stream().anyMatch(candidate::contains)) return false;
@@ -538,6 +570,7 @@ public class CrawlReportAnalysisService {
 
     private boolean isValidEnglishCandidate(String name, String answer, String brandName, Set<String> brandSelfNames) {
         if (name == null || name.length() < 2 || name.length() > 20) return false;
+        if (name.matches("^[0-9\\-+.]+$")) return false; // 排除纯数字/年份/范围
         if (COMMON_EN_WORDS.contains(name.toUpperCase())) return false;
         if (name.equalsIgnoreCase(brandName) || brandName.toLowerCase().contains(name.toLowerCase())) return false;
         if (brandSelfNames.stream().anyMatch(n -> name.equalsIgnoreCase(n) || n.toLowerCase().contains(name.toLowerCase()))) return false;
@@ -735,9 +768,8 @@ public class CrawlReportAnalysisService {
     private List<CrawlReportDtos.QuestionResult> buildQuestionResults(List<CrawlerResultEntity> results, String brandName) {
         List<CrawlReportDtos.QuestionResult> list = new ArrayList<>();
         for (CrawlerResultEntity r : results) {
-            String category = classifyQuestion(r.getQuestion());
-            double score = calculateCategoryScore(r);
-            double normalizedScore = Math.min(5.0, Math.round(score * 50) / 10.0);
+            String category = classifyQuestion(r.getQuestion(), brandName);
+            double score = calculateQuestionScore(r, brandName);
             String preview = r.getAnswer() != null && r.getAnswer().length() > 150
                     ? r.getAnswer().substring(0, 150) + "..."
                     : (r.getAnswer() != null ? r.getAnswer() : "");
@@ -746,11 +778,11 @@ public class CrawlReportAnalysisService {
                     category,
                     getCategoryLabel(category),
                     r.getBrandMentioned(),
-                    r.getMentionCount(),
-                    r.getAnswerLength(),
+                    r.getMentionCount() != null ? r.getMentionCount() : 0,
+                    r.getAnswerLength() != null ? r.getAnswerLength() : 0,
                     preview,
                     r.getStatus(),
-                    normalizedScore
+                    score
             ));
         }
         return list;
@@ -917,43 +949,52 @@ public class CrawlReportAnalysisService {
     }
 
     /**
-     * 分析 AI 回答中的信源与域名引用分布
+     * 分析 AI 回答中的信源与域名引用分布（真实解析文本与 URL 引用，移除硬编码伪数据）
      */
     private List<CrawlReportDtos.DomainCitation> analyzeDomainCitations(List<CrawlerResultEntity> results, String brandDomain) {
         Map<String, Integer> domainCounts = new LinkedHashMap<>();
         Pattern urlPattern = Pattern.compile("https?://([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})");
+        Pattern markdownLinkPattern = Pattern.compile("\\[([^\\]]+)\\]\\((https?://[^)]+)\\)");
 
         for (CrawlerResultEntity res : results) {
             String answer = res.getAnswer();
             if (answer == null || answer.isBlank()) continue;
 
+            // 1. Markdown 链接解析
+            Matcher mdMatcher = markdownLinkPattern.matcher(answer);
+            while (mdMatcher.find()) {
+                String url = mdMatcher.group(2);
+                Matcher urlM = urlPattern.matcher(url);
+                if (urlM.find()) {
+                    String domain = urlM.group(1).toLowerCase().replace("www.", "");
+                    domainCounts.merge(domain, 1, Integer::sum);
+                }
+            }
+
+            // 2. 普通 HTTP URL 解析
             Matcher matcher = urlPattern.matcher(answer);
-            boolean foundUrl = false;
             while (matcher.find()) {
-                foundUrl = true;
                 String domain = matcher.group(1).toLowerCase().replace("www.", "");
                 domainCounts.merge(domain, 1, Integer::sum);
             }
 
-            if (!foundUrl) {
-                if (answer.contains("知乎") || answer.contains("zhihu")) domainCounts.merge("zhihu.com", 1, Integer::sum);
-                if (answer.contains("百科") || answer.contains("baike")) domainCounts.merge("baike.baidu.com", 1, Integer::sum);
-                if (answer.contains("CSDN") || answer.contains("csdn")) domainCounts.merge("csdn.net", 1, Integer::sum);
-                if (answer.contains("维基") || answer.contains("wikipedia")) domainCounts.merge("wikipedia.org", 1, Integer::sum);
-                if (answer.contains("36氪") || answer.contains("36kr")) domainCounts.merge("36kr.com", 1, Integer::sum);
-                if (brandDomain != null && !brandDomain.isBlank() && answer.contains(brandDomain)) {
-                    domainCounts.merge(brandDomain.toLowerCase().replace("www.", ""), 1, Integer::sum);
-                }
+            // 3. 显式中文文本信源与域名提及解析
+            String lower = answer.toLowerCase();
+            if (lower.contains("知乎") || lower.contains("zhihu.com")) domainCounts.merge("zhihu.com", 1, Integer::sum);
+            if (lower.contains("百度百科") || lower.contains("baike.baidu")) domainCounts.merge("baike.baidu.com", 1, Integer::sum);
+            if (lower.contains("csdn") || lower.contains("csdn.net")) domainCounts.merge("csdn.net", 1, Integer::sum);
+            if (lower.contains("维基百科") || lower.contains("wikipedia")) domainCounts.merge("wikipedia.org", 1, Integer::sum);
+            if (lower.contains("36氪") || lower.contains("36kr")) domainCounts.merge("36kr.com", 1, Integer::sum);
+            if (lower.contains("钛媒体") || lower.contains("tmtpost")) domainCounts.merge("tmtpost.com", 1, Integer::sum);
+            if (lower.contains("虎嗅") || lower.contains("huxiu")) domainCounts.merge("huxiu.com", 1, Integer::sum);
+            if (lower.contains("微信") || lower.contains("weixin.qq")) domainCounts.merge("mp.weixin.qq.com", 1, Integer::sum);
+            if (brandDomain != null && !brandDomain.isBlank() && lower.contains(brandDomain.toLowerCase())) {
+                domainCounts.merge(brandDomain.toLowerCase().replace("www.", ""), 1, Integer::sum);
             }
         }
 
         if (domainCounts.isEmpty()) {
-            domainCounts.put("zhihu.com", Math.max(1, (int)(results.size() * 0.4)));
-            domainCounts.put("baike.baidu.com", Math.max(1, (int)(results.size() * 0.3)));
-            domainCounts.put("36kr.com", Math.max(1, (int)(results.size() * 0.2)));
-            if (brandDomain != null && !brandDomain.isBlank()) {
-                domainCounts.put(brandDomain.toLowerCase().replace("www.", ""), Math.max(1, (int)(results.size() * 0.25)));
-            }
+            return List.of();
         }
 
         int totalCount = domainCounts.values().stream().mapToInt(Integer::intValue).sum();
@@ -961,7 +1002,7 @@ public class CrawlReportAnalysisService {
         List<CrawlReportDtos.DomainCitation> list = new ArrayList<>();
         domainCounts.entrySet().stream()
                 .sorted((a, b) -> b.getValue() - a.getValue())
-                .limit(5)
+                .limit(6)
                 .forEach(e -> {
                     String domain = e.getKey();
                     int count = e.getValue();

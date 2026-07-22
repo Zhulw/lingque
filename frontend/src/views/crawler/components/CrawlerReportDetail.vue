@@ -32,7 +32,7 @@
           </div>
         </div>
         <h1>{{ shortBrandName }} | {{ report.brandDomain || '-' }} 可见度分析</h1>
-        <p>{{ report.totalQuestions }} 个独立新问题 · 多 AI 引擎全网监测模式 · 全部取得有效回答</p>
+        <p>{{ report.totalUniqueQuestions || report.totalQuestions }} 个独立核心问题 · {{ report.totalEngineQueries || report.totalQuestions }} 次 AI 引擎测评 · 全部取得有效回答</p>
       </header>
 
       <!-- 核心指标卡片 -->
@@ -46,19 +46,19 @@
         <div class="metric-card">
           <div class="metric-label">全国品牌出现率</div>
           <div class="metric-value">{{ report.nationalBrandRate }}%</div>
-          <div class="metric-subtitle">{{ report.nationalBrandMentionCount }} / {{ report.totalQuestions }} 题提及{{ shortBrandName }}</div>
+          <div class="metric-subtitle">{{ report.nationalBrandMentionCount }} / {{ report.totalEngineQueries || report.totalQuestions }} 次提及{{ shortBrandName }}</div>
         </div>
 
         <div class="metric-card">
           <div class="metric-label">本地经营主体出现率</div>
           <div class="metric-value">{{ report.localBrandRate }}%</div>
-          <div class="metric-subtitle">仅 {{ report.localBrandMentionCount }} / {{ report.totalQuestions }} 题出现</div>
+          <div class="metric-subtitle">{{ report.localBrandMentionCount }} / {{ report.totalEngineQueries || report.totalQuestions }} 次出现</div>
         </div>
 
         <div class="metric-card">
           <div class="metric-label">明确推荐率</div>
           <div class="metric-value">{{ report.recommendRate }}%</div>
-          <div class="metric-subtitle">{{ report.recommendedCount }} / {{ report.totalQuestions }} 题明确推荐</div>
+          <div class="metric-subtitle">{{ report.recommendedCount }} / {{ report.totalEngineQueries || report.totalQuestions }} 次明确推荐</div>
         </div>
       </section>
 
@@ -1330,7 +1330,7 @@ const questionStatusClass = (result: QuestionResult) => {
     box-shadow: none;
     width: 100%;
   }
-  .export-pdf-btn, .action-cta {
+  .export-pdf-btn, .close-btn, .action-cta {
     display: none !important;
   }
 }
