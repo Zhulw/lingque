@@ -526,7 +526,9 @@ public class CrawlerService {
                 entity.durationMs,
                 entity.status,
                 entity.errorMessage,
-                entity.createdAt
+                entity.createdAt,
+                entity.sentimentType,
+                entity.isCoreRecommendation
         );
     }
 

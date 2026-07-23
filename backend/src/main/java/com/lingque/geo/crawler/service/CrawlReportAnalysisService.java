@@ -891,22 +891,46 @@ public class CrawlReportAnalysisService {
 
     /**
      * 检测回答中是否包含品牌的本地经营主体提及
+     * 采用邻近性匹配策略，要求品牌名与本地关键词在80字符范围内同时出现
      */
     private boolean containsLocalMention(String answer, String brandName) {
+        if (answer == null || answer.isBlank() || brandName == null || brandName.isBlank()) {
+            return false;
+        }
+        
         String lower = answer.toLowerCase();
         Set<String> brandVariants = getBrandNameVariants(brandName);
-        String[] localKeywords = {"门店", "实体店", "本地", "线下", "地址", "电话", "营业厅", "办事处", "分公司"};
-        for (String kw : localKeywords) {
-            int idx = lower.indexOf(kw);
-            if (idx >= 0) {
-                int start = Math.max(0, idx - 50);
-                int end = Math.min(lower.length(), idx + kw.length() + 50);
-                String context = lower.substring(start, end);
+        
+        String[] strongLocalKeywords = {"门店", "网点", "营业厅", "分公司", "地址", "电话", 
+                                        "周边", "附近", "分店", "旗舰店", "实体店", "线下", 
+                                        "办事处", "加盟店", "连锁店"};
+        String[] weakRegionalKeywords = {"城市", "地区", "区域", "省市", "城乡", "县域"};
+        
+        return containsKeywordNearBrand(lower, brandVariants, strongLocalKeywords, 80) 
+            || containsKeywordNearBrand(lower, brandVariants, weakRegionalKeywords, 80);
+    }
+    
+    /**
+     * 检测是否有任何关键词在指定距离内与品牌变体同时出现
+     */
+    private boolean containsKeywordNearBrand(String lowerAnswer, Set<String> brandVariants, 
+                                             String[] keywords, int proximity) {
+        for (String kw : keywords) {
+            int searchFrom = 0;
+            while (true) {
+                int kwIdx = lowerAnswer.indexOf(kw, searchFrom);
+                if (kwIdx < 0) {
+                    break;
+                }
+                int start = Math.max(0, kwIdx - proximity);
+                int end = Math.min(lowerAnswer.length(), kwIdx + kw.length() + proximity);
+                String context = lowerAnswer.substring(start, end);
                 for (String variant : brandVariants) {
                     if (context.contains(variant.toLowerCase())) {
                         return true;
                     }
                 }
+                searchFrom = kwIdx + kw.length();
             }
         }
         return false;

@@ -58,4 +58,9 @@ public class EeatController {
     eeatService.deleteAssessment(id);
     return ApiResponse.ok();
   }
+
+  @PostMapping("/assessments/{id}/auto-enhance")
+  public ApiResponse<EeatAssessmentResponse> autoEnhance(@PathVariable Long id) {
+    return ApiResponse.ok(eeatService.autoEnhance(id));
+  }
 }

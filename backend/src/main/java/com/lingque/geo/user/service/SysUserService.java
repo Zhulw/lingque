@@ -84,11 +84,15 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
   }
 
   public PageResponse<UserResponse> page(long pageNo, long pageSize, String keyword) {
-    Long tenantId = tenantGuard.requireTenantId();
-
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SysUserEntity::getDeleted, 0);
-    wrapper.eq(SysUserEntity::getTenantId, tenantId);
+
+    if (tenantGuard.isPlatformAdmin()) {
+      
+    } else {
+      Long tenantId = tenantGuard.requireTenantId();
+      wrapper.eq(SysUserEntity::getTenantId, tenantId);
+    }
 
     if (StringUtils.hasText(keyword)) {
       wrapper.and(w -> w
@@ -159,14 +163,28 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     return getOne(wrapper);
   }
 
+  public UserResponse getCurrentUser(Long userId) {
+    LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
+    wrapper.eq(SysUserEntity::getId, userId);
+    wrapper.eq(SysUserEntity::getDeleted, 0);
+    SysUserEntity entity = getOne(wrapper);
+    if (entity == null) {
+      throw new BizException("用户不存在");
+    }
+    return UserResponse.from(entity);
+  }
+
   private SysUserEntity loadForCurrentTenant(String id) {
     Long userId = parseUserId(id);
-    Long tenantId = tenantGuard.requireTenantId();
 
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SysUserEntity::getId, userId);
-    wrapper.eq(SysUserEntity::getTenantId, tenantId);
     wrapper.eq(SysUserEntity::getDeleted, 0);
+
+    if (!tenantGuard.isPlatformAdmin()) {
+      Long tenantId = tenantGuard.requireTenantId();
+      wrapper.eq(SysUserEntity::getTenantId, tenantId);
+    }
 
     SysUserEntity entity = getOne(wrapper);
     if (entity == null) {

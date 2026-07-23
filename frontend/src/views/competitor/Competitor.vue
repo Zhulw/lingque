@@ -18,12 +18,20 @@
         <b>{{ profiles.length }}</b>
       </div>
       <div class="metric-card">
-        <small>内容差距</small>
+        <small>内容差距总数</small>
         <b>{{ contentGaps.length }}</b>
       </div>
-      <div class="metric-card">
+      <div class="metric-card accent-danger">
         <small>高优先级差距</small>
         <b>{{ highSeverityGaps }}</b>
+      </div>
+      <div class="metric-card accent-warning">
+        <small>中优先级差距</small>
+        <b>{{ mediumSeverityGaps }}</b>
+      </div>
+      <div class="metric-card">
+        <small>低优先级差距</small>
+        <b>{{ lowSeverityGaps }}</b>
       </div>
     </div>
 
@@ -87,6 +95,10 @@
             <small>竞品: {{ gap.competitorName }}</small>
           </div>
           <p>{{ gap.aiSuggestion }}</p>
+          <div class="gap-meta">
+            <span>{{ formatDate(gap.createdAt) }}</span>
+            <span>{{ gap.gapType ? gap.gapType : '内容差距' }}</span>
+          </div>
           <div v-if="gap.relatedKeywords" class="gap-keywords">
             <span v-for="kw in gap.relatedKeywords.split(',')" :key="kw" class="keyword-tag">{{ kw.trim() }}</span>
           </div>
@@ -161,6 +173,26 @@ const showCreateDialog = ref(false)
 const form = ref({ name: '', domain: '', industry: '', aliases: '', keywords: '' })
 
 const highSeverityGaps = computed(() => contentGaps.value.filter(g => g.severity === 'HIGH').length)
+const mediumSeverityGaps = computed(() => contentGaps.value.filter(g => g.severity === 'MEDIUM').length)
+const lowSeverityGaps = computed(() => contentGaps.value.filter(g => g.severity === 'LOW').length)
+
+function formatDate(date?: string) {
+  if (!date) return '-'
+  try {
+    const d = new Date(date)
+    if (isNaN(d.getTime())) {
+      return date.replace('T', ' ').slice(0, 16)
+    }
+    const year = d.getFullYear()
+    const month = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    const hours = String(d.getHours()).padStart(2, '0')
+    const minutes = String(d.getMinutes()).padStart(2, '0')
+    return `${year}-${month}-${day} ${hours}:${minutes}`
+  } catch {
+    return date.replace('T', ' ').slice(0, 16)
+  }
+}
 
 const colors = ['#0f766e', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#8b5cf6', '#f97316', '#06b6d4']
 
@@ -307,6 +339,9 @@ async function handleAnalyze(competitorId: number, _name: string) {
 .status-tag { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: #f1f5f9; color: #64748b; }
 .status-tag.active { background: #dcfce7; color: #166534; }
 
+.metric-card.accent-danger { background: #fef2f2; }
+.metric-card.accent-warning { background: #fef9c3; }
+
 .btn-link { border: none; background: none; color: #29a78f; cursor: pointer; font-size: 13px; margin-right: 12px; }
 .btn-link.danger { color: #dc2626; }
 
@@ -324,6 +359,9 @@ async function handleAnalyze(competitorId: number, _name: string) {
 
 .gap-keywords { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .keyword-tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #e0f2fe; color: #0369a1; }
+
+.gap-meta { display: flex; gap: 12px; margin-top: 6px; }
+.gap-meta span { font-size: 11px; color: #94a3b8; }
 
 .dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .dialog-card { width: 480px; padding: 28px; border-radius: 20px; background: #fff; }

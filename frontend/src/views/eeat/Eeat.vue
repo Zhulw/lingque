@@ -47,6 +47,7 @@
       @close="closeAssessment"
       @adopt="adoptSuggestion"
       @ignore="ignoreSuggestion"
+      @enhanced="handleEnhanced"
     />
 
     <CreateEeatAssessmentDialog
@@ -109,6 +110,14 @@ async function handleDelete(assessment: EeatAssessment) {
   } catch (error) {
     console.error('删除评估任务失败:', error)
     alert('删除评估任务失败，请稍后重试')
+  }
+}
+
+function handleEnhanced(assessment: EeatAssessment) {
+  selectedAssessment.value = assessment
+  const index = assessments.value.findIndex(a => a.id === assessment.id)
+  if (index >= 0) {
+    assessments.value[index] = assessment
   }
 }
 </script>

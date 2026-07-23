@@ -31,11 +31,13 @@ public class TenantController {
 
   @GetMapping("/{id}")
   public ApiResponse<TenantResponse> getById(@PathVariable String id) {
-    Long currentTenantId = tenantGuard.requireTenantId();
-    Long requestedTenantId = parseTenantId(id);
+    if (!tenantGuard.isPlatformAdmin()) {
+      Long currentTenantId = tenantGuard.requireTenantId();
+      Long requestedTenantId = parseTenantId(id);
 
-    if (!currentTenantId.equals(requestedTenantId)) {
-      throw new BizException("无权访问该企业");
+      if (!currentTenantId.equals(requestedTenantId)) {
+        throw new BizException("无权访问该企业");
+      }
     }
 
     return ApiResponse.ok(tenantService.getById(id));
@@ -43,7 +45,10 @@ public class TenantController {
 
   @PostMapping
   public ApiResponse<TenantResponse> create(@Valid @RequestBody TenantCreateRequest request) {
-    throw new BizException("企业创建仅限平台后台操作");
+    if (!tenantGuard.isPlatformAdmin()) {
+      throw new BizException("企业创建仅限平台后台操作");
+    }
+    return ApiResponse.ok(tenantService.create(request));
   }
 
   @GetMapping
@@ -52,7 +57,10 @@ public class TenantController {
       @RequestParam(defaultValue = "10") long pageSize,
       @RequestParam(required = false) String keyword
   ) {
-    throw new BizException("企业列表仅限平台后台查看");
+    if (!tenantGuard.isPlatformAdmin()) {
+      throw new BizException("企业列表仅限平台后台查看");
+    }
+    return ApiResponse.ok(tenantService.page(pageNo, pageSize, keyword));
   }
 
   @PutMapping("/{id}")
@@ -60,12 +68,19 @@ public class TenantController {
       @PathVariable String id,
       @Valid @RequestBody TenantUpdateRequest request
   ) {
-    throw new BizException("企业修改仅限平台后台操作");
+    if (!tenantGuard.isPlatformAdmin()) {
+      throw new BizException("企业修改仅限平台后台操作");
+    }
+    return ApiResponse.ok(tenantService.update(id, request));
   }
 
   @DeleteMapping("/{id}")
   public ApiResponse<Void> delete(@PathVariable String id) {
-    throw new BizException("企业删除仅限平台后台操作");
+    if (!tenantGuard.isPlatformAdmin()) {
+      throw new BizException("企业删除仅限平台后台操作");
+    }
+    tenantService.delete(id);
+    return ApiResponse.ok();
   }
 
   private Long parseTenantId(String id) {

@@ -7,9 +7,11 @@ import com.lingque.geo.alert.entity.AlertRuleEntity;
 import com.lingque.geo.alert.mapper.AlertEventMapper;
 import com.lingque.geo.alert.mapper.AlertRuleMapper;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.competitor.entity.CompetitorProfileEntity;
 import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.notification.NotificationService;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
 import java.math.BigDecimal;
@@ -26,18 +28,21 @@ public class AlertService {
     private final VisibilityRunMapper visibilityRunMapper;
     private final CompetitorProfileMapper competitorProfileMapper;
     private final TenantGuard tenantGuard;
+    private final NotificationService notificationService;
 
     public AlertService(
             AlertRuleMapper ruleMapper,
             AlertEventMapper eventMapper,
             VisibilityRunMapper visibilityRunMapper,
             CompetitorProfileMapper competitorProfileMapper,
-            TenantGuard tenantGuard) {
+            TenantGuard tenantGuard,
+            NotificationService notificationService) {
         this.ruleMapper = ruleMapper;
         this.eventMapper = eventMapper;
         this.visibilityRunMapper = visibilityRunMapper;
         this.competitorProfileMapper = competitorProfileMapper;
         this.tenantGuard = tenantGuard;
+        this.notificationService = notificationService;
     }
 
     public List<AlertRuleResponse> listRules() {
@@ -235,6 +240,22 @@ public class AlertService {
             rule.setLastTriggeredAt(LocalDateTime.now());
             rule.setUpdatedAt(LocalDateTime.now());
             ruleMapper.updateById(rule);
+
+            Long userId = UserContext.getUserId();
+            if (userId != null) {
+                String level = event.getSeverity().equals("HIGH") ? "HIGH" : "MEDIUM";
+                notificationService.pushNotification(
+                    tenantId,
+                    userId,
+                    "ALERT",
+                    "[预警] " + title,
+                    content,
+                    level,
+                    "ALERT_EVENT",
+                    event.getId(),
+                    "/workspace/alert"
+                );
+            }
         }
     }
 

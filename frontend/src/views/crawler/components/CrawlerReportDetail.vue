@@ -25,6 +25,10 @@
             <button class="close-btn" type="button" @click="$emit('update:visible', false)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
+            <button class="assistant-btn" type="button" @click="openAssistant">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              让小助理分析
+            </button>
             <button class="export-pdf-btn" type="button" @click="exportPdf">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               导出 GEO 报告 (PDF)
@@ -267,9 +271,50 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import type { CrawlerReportSummary, CategoryScore, CompetitorCount, OptimizationAction, QuestionResult } from '../types/CrawlerReportTypes'
+import type { PageData } from '@/api/assistant'
+
+const registerPageDataProvider = inject<(callback: () => PageData | null) => void>('registerPageDataProvider')
+
+function getPageData(): PageData | null {
+  if (!props.report) return null
+  const r = props.report
+  return {
+    type: 'crawler_report',
+    data: {
+      taskName: r.taskName,
+      brandName: r.brandName,
+      brandDomain: r.brandDomain,
+      geoScore: r.geoScore,
+      nationalBrandRate: r.nationalBrandRate,
+      localBrandRate: r.localBrandRate,
+      recommendRate: r.recommendRate,
+      totalQuestions: r.totalQuestions,
+      totalUniqueQuestions: r.totalUniqueQuestions,
+      scoreBreakdown: r.scoreBreakdown,
+      categoryScores: r.categoryScores,
+      engineStats: r.engineStats,
+      riskDiagnoses: r.riskDiagnoses,
+      optimizationActions: r.optimizationActions,
+      competitorCounts: r.competitorCounts,
+      createdAt: r.createdAt
+    }
+  }
+}
+
+onMounted(() => {
+  if (registerPageDataProvider) {
+    registerPageDataProvider(getPageData)
+  }
+})
+
+watch(() => props.report, () => {
+  if (registerPageDataProvider) {
+    registerPageDataProvider(getPageData)
+  }
+})
 
 const props = defineProps<{
   visible: boolean
@@ -318,7 +363,93 @@ const riskLabel = (score: number) => {
 }
 
 const exportPdf = () => {
-  window.print()
+  const printWindow = window.open('', '_blank')
+  if (!printWindow) {
+    window.print()
+    return
+  }
+  
+  const reportContent = document.querySelector('.report-container')?.innerHTML || ''
+  const styles = document.querySelectorAll('style')
+  let styleContent = ''
+  styles.forEach(style => {
+    styleContent += style.textContent || ''
+  })
+  
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html lang="zh-CN">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>${props.report?.taskName || 'GEO 报告'} - PDF 导出</title>
+      <style>
+        ${styleContent}
+        @page {
+          size: A4;
+          margin: 20mm 15mm;
+          @top-center {
+            content: "${props.report?.taskName || 'GEO 报告'}";
+            font-size: 10px;
+            color: #666;
+          }
+          @bottom-center {
+            content: "第 " counter(page) " 页 / 共 " counter(pages) " 页";
+            font-size: 10px;
+            color: #666;
+          }
+        }
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+          background: white;
+          margin: 0;
+          padding: 0;
+        }
+        .report-container {
+          max-height: none !important;
+          box-shadow: none !important;
+          width: 100% !important;
+          border-radius: 0 !important;
+        }
+        .report-overlay {
+          position: static !important;
+          background: none !important;
+          padding: 0 !important;
+          display: block !important;
+        }
+        .export-pdf-btn, .close-btn, .action-cta {
+          display: none !important;
+        }
+        .question-results-list {
+          max-height: none !important;
+          overflow-y: visible !important;
+        }
+        section {
+          page-break-inside: avoid;
+        }
+        h3 {
+          page-break-after: avoid;
+        }
+        .metrics-section {
+          page-break-inside: avoid;
+        }
+      </style>
+    </head>
+    <body>
+      <div class="report-overlay">
+        <div class="report-container">
+          ${reportContent}
+        </div>
+      </div>
+    </body>
+    </html>
+  `)
+  
+  printWindow.document.close()
+  setTimeout(() => {
+    printWindow.print()
+    printWindow.close()
+  }, 500)
 }
 
 const getCtaText = (title: string) => {
@@ -340,6 +471,17 @@ const handleActionCta = (action: OptimizationAction) => {
   } else {
     router.push({ path: '/workspace/schema', query: { action: 'create_schema', title: title, prompt: action.actionDesc } })
   }
+}
+
+const openAssistant = () => {
+  const pageData = getPageData()
+  if (!pageData) {
+    return
+  }
+  const event = new CustomEvent<{ type: string; data: PageData }>('open-assistant-analyze', {
+    detail: { type: 'crawler_report', data: pageData }
+  })
+  window.dispatchEvent(event)
 }
 
 // ── 品牌名处理：剥离后缀显示短名 ──
@@ -628,6 +770,26 @@ const questionStatusClass = (result: QuestionResult) => {
 
 .export-pdf-btn:hover {
   background: rgba(255, 255, 255, 0.25);
+}
+
+.assistant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(41, 167, 143, 0.2);
+  color: #29a78f;
+  border: 1px solid rgba(41, 167, 143, 0.4);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.assistant-btn:hover {
+  background: rgba(41, 167, 143, 0.3);
+  border-color: rgba(41, 167, 143, 0.6);
 }
 
 .report-header h1 {

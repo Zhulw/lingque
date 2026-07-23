@@ -73,7 +73,7 @@
               <span v-if="item.schemaJsonLd" class="schema-badge yes">已标记</span>
               <span v-else class="schema-badge no">未标记</span>
             </td>
-            <td>{{ item.createdAt || '-' }}</td>
+            <td>{{ formatDate(item.createdAt) }}</td>
             <td>
               <button class="link-btn" type="button" @click="$emit('open', item.id, 'view')">查看</button>
               <button class="link-btn" type="button" @click="$emit('open', item.id, 'edit')">编辑</button>
@@ -81,7 +81,7 @@
                 {{ item.schemaJsonLd ? '查看 Schema' : '生成 Schema' }}
               </button>
               <button v-if="item.publishStatus === 'published'" class="link-btn" type="button" @click="$emit('recheck', item)">回测</button>
-              <button class="link-btn" type="button" @click="$emit('publish', item)">发布</button>
+              <button v-if="item.publishStatus !== 'published'" class="link-btn" type="button" @click="$emit('publish', item)">发布</button>
               <button class="link-btn btn-delete" type="button" @click="$emit('delete', item)">删除</button>
             </td>
           </tr>
@@ -95,6 +95,7 @@
 import { useRouter } from 'vue-router'
 import type { ArticleListItem } from '@/api/content'
 import {
+  formatDate,
   publishLabel,
   recheckLabel,
   reviewLabel,

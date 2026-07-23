@@ -1083,7 +1083,7 @@ const approvalActionHint = computed(() => {
 const stats = computed(() => {
   const total = articles.value.length
   const ai = articles.value.filter(item => item.sourceType === 'AI_GENERATION').length
-  const pending = articles.value.filter(item => item.reviewStatus === 'pending').length
+  const pending = articles.value.filter(item => item.reviewStatus === 'not_submitted').length
   const published = articles.value.filter(item => item.publishStatus === 'published').length
 
   return {
@@ -1427,7 +1427,7 @@ async function handleSaveDraft() {
       qualityScore: generationResult.value.quality?.overallScore,
       tags: generationResult.value.tags,
       keywords: generationResult.value.keywords,
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     })
   } catch (error: any) {
     saveError.value = error?.message || '保存草稿失败，请稍后重试'

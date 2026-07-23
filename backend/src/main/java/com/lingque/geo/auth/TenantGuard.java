@@ -28,4 +28,12 @@ public class TenantGuard {
       throw new BizException("无权访问该资源");
     }
   }
+
+  public boolean isPlatformAdmin() {
+    return "platform-admin".equalsIgnoreCase(UserContext.getRole());
+  }
+
+  public Long getTenantIdOrNull() {
+    return UserContext.getTenantId();
+  }
 }

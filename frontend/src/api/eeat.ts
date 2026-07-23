@@ -81,3 +81,8 @@ export async function updateSuggestionStatus(
 export async function deleteEeatAssessment(id: number): Promise<void> {
   await request.delete(`/eeat/assessments/${id}`)
 }
+
+export async function autoEnhanceEeatAssessment(id: number): Promise<EeatAssessment> {
+  const response = await request.post<ApiResponse<EeatAssessment>>(`/eeat/assessments/${id}/auto-enhance`)
+  return response.data.data
+}

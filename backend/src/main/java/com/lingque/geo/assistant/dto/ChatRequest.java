@@ -33,6 +33,7 @@ public class ChatRequest {
 
     private String pageUrl;
     private String pageTitle;
+    private java.util.Map<String, Object> pageData;
 
     public String getPageUrl() {
         return pageUrl;
@@ -48,5 +49,13 @@ public class ChatRequest {
 
     public void setPageTitle(String pageTitle) {
         this.pageTitle = pageTitle;
+    }
+
+    public java.util.Map<String, Object> getPageData() {
+        return pageData;
+    }
+
+    public void setPageData(java.util.Map<String, Object> pageData) {
+        this.pageData = pageData;
     }
 }

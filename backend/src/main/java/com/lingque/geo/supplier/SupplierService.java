@@ -126,7 +126,7 @@ public class SupplierService extends ServiceImpl<SupplierMapper, SupplierEntity>
             entity.apiSecret != null && !entity.apiSecret.isBlank(),
             entity.description
         ))
-        .toList();
+        .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
 
     suppliers.add(meijieheziSupplier());
     return suppliers;

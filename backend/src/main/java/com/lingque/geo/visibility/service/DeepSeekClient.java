@@ -133,10 +133,14 @@ public class DeepSeekClient {
             String model,
             List<ChatMessage> messages,
             boolean stream,
-            ResponseFormat response_format
+            ResponseFormat response_format,
+            Integer max_tokens
     ) {
         public ChatCompletionRequest(String model, List<ChatMessage> messages, boolean stream) {
-            this(model, messages, stream, null);
+            this(model, messages, stream, null, 2000);
+        }
+        public ChatCompletionRequest(String model, List<ChatMessage> messages, boolean stream, ResponseFormat response_format) {
+            this(model, messages, stream, response_format, 2000);
         }
     }
 

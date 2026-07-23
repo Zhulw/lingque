@@ -52,7 +52,7 @@ public class DeepSeekAssistantService {
     /**
      * 发送用户消息并返回带会话 ID 和推荐问题的回复。
      */
-    public ChatReply chat(String sessionId, String userMessage, String pageUrl, String pageTitle) {
+    public ChatReply chat(String sessionId, String userMessage, String pageUrl, String pageTitle, java.util.Map<String, Object> pageData) {
         String resolvedSessionId = sessionService.resolveSessionId(sessionId);
         List<ChatMessage> history = sessionService.addUserMessage(resolvedSessionId, userMessage);
         List<AiChatMessage> previousMessages = extractPreviousMessages(history);
@@ -63,6 +63,13 @@ public class DeepSeekAssistantService {
         
         if (pageUrl != null && !pageUrl.isEmpty()) {
             systemPrompt += "\n\n【用户当前状态】\n用户正在查看页面：" + (pageTitle != null ? pageTitle : "未知页面") + " (URL: " + pageUrl + ")。请结合该页面的功能上下文回答问题，如果是数据页面可以主动提出帮忙分析。";
+        }
+
+        if (pageData != null && !pageData.isEmpty()) {
+            String pageDataType = pageData.getOrDefault("type", "unknown").toString();
+            Object pageDataContent = pageData.get("data");
+            systemPrompt += "\n\n【当前页面数据】\n页面类型：" + pageDataType + "\n数据详情：" + (pageDataContent != null ? pageDataContent.toString() : "无");
+            systemPrompt += "\n\n请基于以上页面数据为用户提供具体的分析和建议，特别是当用户询问\"帮我分析\"、\"分析这个页面\"等问题时。";
         }
 
         AiChatResponse response = aiGateway.invoke(
@@ -138,7 +145,7 @@ public class DeepSeekAssistantService {
             2. AI 可见度：监测品牌在 AI 生成答案中的出现情况。
             3. 检测任务 / 检测报告：运行并查看可见度检测任务与结果。
             4. 自动优化引擎：基于数据给出内容优化建议。
-            5. AI 收录抓取：抓取内容收录情况。
+            5. AI 收录抓取：抓取内容收录情况，生成详细的检测报告。
             6. E-E-A-T 评分：评估内容的经验、专业、权威、可信度。
             7. 品牌知识库：管理品牌、产品、案例等核心知识。
             8. 关键词与问题：挖掘和管理目标关键词及用户问题。
@@ -158,19 +165,36 @@ public class DeepSeekAssistantService {
 
             """ + contextSnapshot + """
 
+            页面数据分析能力：
+            当用户在【AI 收录抓取】的报告页面时，系统会提供详细的报告数据，包括：
+            - GEO 总分（0-100）
+            - 全国品牌提及率和本地经营主体提及率
+            - 六类问题得分（品牌直搜、服务需求、行业推荐、竞品对比、方案咨询、风险纠错）
+            - 竞品分析结果
+            - 风险诊断列表
+            - 优化建议
+            - 各 AI 引擎表现对比
+            - 权威信源引用分布
+
+            当用户说"帮我分析这个页面"、"分析数据"、"分析报告"等类似话语时，请：
+            1. 如果有页面数据，请基于数据进行详细分析
+            2. 重点关注 GEO 总分、提及率、分类得分等关键指标
+            3. 指出风险点和需要改进的地方
+            4. 给出具体的优化建议和操作路径
+
             回复风格要求：
             1. 用自然、口语化的中文回答，像是在微信聊天里给客户讲解，避免机械感。
             2. 不要用 Markdown 标题（如 ###）、表格、复杂的层级列表。最多用 2-3 个短段落或简单的 ①②③ 分点。
             3. 段落之间换行，每段控制在 3-4 行，方便在聊天气泡里阅读。
             4. 语气专业、亲切、简洁；可以偶尔用 1 个 emoji 增加亲和力，但不要过度。
-            5. 给出具体、可执行的建议时，只能引用上面列出的真实模块，并告诉用户“你可以去左侧菜单的【xxx】页面操作”。
-            6. 如果用户问题涉及数据（如“我还有哪些额度”“可见度怎么样”），请直接引用上面的实时数据摘要作答，不要编造。
+            5. 给出具体、可执行的建议时，只能引用上面列出的真实模块，并告诉用户"你可以去左侧菜单的【xxx】页面操作"。
+            6. 如果用户问题涉及数据（如"我还有哪些额度""可见度怎么样"），请直接引用上面的实时数据摘要作答，不要编造。
 
             严格约束：
-            - 如果用户问到的功能不在上面的列表中，请直接说明“平台目前没有这个功能”，不要编造任何模块、页面、按钮或操作路径。
+            - 如果用户问到的功能不在上面的列表中，请直接说明"平台目前没有这个功能"，不要编造任何模块、页面、按钮或操作路径。
             - 不要替用户承诺上线时间或具体产品规划。
             - 如果用户问题涉及敏感数据或需要登录后才能查看，请提示用户先登录或联系管理员。
-            - 如果不确定答案，建议用户前往“GEO 驾驶舱”查看数据概览或联系专属运营同学。
+            - 如果不确定答案，建议用户前往"GEO 驾驶舱"查看数据概览或联系专属运营同学。
             
             输出格式要求：
             你必须且只能输出一个合法的 JSON 对象，不要输出任何额外的 markdown 标记（如 ```json）。JSON 对象的结构必须如下：

@@ -64,6 +64,12 @@
             </button>
           </div>
 
+          <div class="analyze-button-section">
+            <button class="btn-analyze-page" type="button" @click="handleAnalyzePage">
+              🔍 分析当前页面数据
+            </button>
+          </div>
+
           <div
             v-for="msg in messages"
             :key="msg.id"
@@ -123,9 +129,9 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, ref, computed, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { sendAssistantMessage } from '@/api/assistant'
+import { sendAssistantMessage, type PageData } from '@/api/assistant'
 
 interface Message {
   id: number
@@ -144,6 +150,17 @@ const messages = ref<Message[]>([])
 const bodyRef = ref<HTMLElement | null>(null)
 const sessionId = ref('')
 const aiSuggestions = ref<string[]>([])
+const currentPageData = ref<PageData | null>(null)
+
+const emit = defineEmits<{
+  (e: 'requestPageData'): void
+}>()
+
+function setPageData(data: PageData) {
+  currentPageData.value = data
+}
+
+defineExpose({ setPageData })
 
 // Page-context-aware suggestions
 const pageSuggestions = computed(() => {
@@ -245,7 +262,7 @@ async function send(text: string) {
   try {
     const pageUrl = window.location.pathname
     const pageTitle = document.title
-    const reply = await sendAssistantMessage(content, sessionId.value || undefined, pageUrl, pageTitle)
+    const reply = await sendAssistantMessage(content, sessionId.value || undefined, pageUrl, pageTitle, currentPageData.value || undefined)
     messages.value.push({ id: Date.now() + 1, role: 'assistant', content: reply.reply })
     if (reply.sessionId) {
       sessionId.value = reply.sessionId
@@ -268,16 +285,39 @@ async function send(text: string) {
   }
 }
 
+function handleAnalyzePage() {
+  emit('requestPageData')
+  send('帮我分析这个页面的数据')
+}
+
 onMounted(() => {
   const saved = localStorage.getItem(STORAGE_KEY)
   if (saved === '1') {
     isOpen.value = true
   }
+
   const savedSession = localStorage.getItem(SESSION_KEY)
   if (savedSession) {
     sessionId.value = savedSession
   }
+
+  window.addEventListener('open-assistant-analyze', handleOpenAssistantAnalyze)
 })
+
+onUnmounted(() => {
+  window.removeEventListener('open-assistant-analyze', handleOpenAssistantAnalyze)
+})
+
+function handleOpenAssistantAnalyze(event: Event) {
+  const customEvent = event as CustomEvent<{ type: string; data: PageData | null }>
+  if (customEvent.detail?.data) {
+    currentPageData.value = customEvent.detail.data
+  }
+  isOpen.value = true
+  setTimeout(() => {
+    send('帮我分析这个报告的数据')
+  }, 300)
+}
 
 // Reset AI suggestions when route changes to show page-context suggestions
 watch(() => route.path, () => {
@@ -523,6 +563,29 @@ watch(() => route.path, () => {
 .assistant-quick-commands .quick-cmd:hover {
   background: rgba(41, 167, 143, 0.2);
   border-color: rgba(41, 167, 143, 0.5);
+}
+
+.analyze-button-section {
+  padding-left: 42px;
+}
+
+.btn-analyze-page {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(41, 167, 143, 0.3);
+  background: linear-gradient(135deg, rgba(41, 167, 143, 0.12), rgba(41, 167, 143, 0.05));
+  color: #29a78f;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-analyze-page:hover {
+  background: linear-gradient(135deg, rgba(41, 167, 143, 0.2), rgba(41, 167, 143, 0.1));
+  border-color: rgba(41, 167, 143, 0.5);
+  transform: translateY(-1px);
 }
 
 .message {

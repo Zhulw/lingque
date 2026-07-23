@@ -33,12 +33,15 @@
       </div>
 
       <div class="quick-enhance-card">
-        <div class="enhance-info">
-          <strong>✨ E-E-A-T 权威得分一键提升</strong>
-          <p>自动填充行业专家署名声明、ISO/权威认证说明与 JSON-LD 结构化标签，预计提升得分 +35 分。</p>
-        </div>
-        <button class="btn-enhance" type="button" @click="autoEnhance">一键自动优化</button>
+      <div class="enhance-info">
+        <strong>✨ E-E-A-T 权威得分一键提升</strong>
+        <p>自动填充行业专家署名声明、ISO/权威认证说明与 JSON-LD 结构化标签，预计提升得分 +35 分。</p>
       </div>
+      <button class="btn-enhance" type="button" @click="autoEnhance" :disabled="enhancing">
+        {{ enhancing ? '优化中...' : '一键自动优化' }}
+      </button>
+    </div>
+    <div v-if="enhanceError" class="enhance-error">{{ enhanceError }}</div>
 
       <div class="dimension-grid">
         <div class="dim-card" v-for="dim in dimensions" :key="dim.key">
@@ -116,7 +119,9 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import type { EeatAssessment, EeatSuggestion } from '@/api/eeat'
+import { autoEnhanceEeatAssessment } from '@/api/eeat'
 import {
   dimensions,
   dimensionLabel,
@@ -138,18 +143,34 @@ const props = defineProps<{
   dimensionDetails: Record<string, string> | null
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (event: 'close'): void
   (event: 'adopt', suggestion: EeatSuggestion): void
   (event: 'ignore', suggestion: EeatSuggestion): void
+  (event: 'enhanced', assessment: EeatAssessment): void
 }>()
+
+const enhancing = ref(false)
+const enhanceError = ref('')
 
 function getDimScore(key: EeatDimension['key']): number | null {
   return props.assessment?.[key] ?? null
 }
 
-function autoEnhance() {
-  alert('✨ 已为您自动应用 E-E-A-T 权威优化方案：\n1. 已补齐【资深行业专家/CTO 权威署名】与真实资质履历；\n2. 已生成 ISO/SaaS 安全认证数据标注；\n3. 已同步注入 Schema (Author/Organization) 结构化代码。')
+async function autoEnhance() {
+  if (!props.assessment?.id || enhancing.value) return
+  
+  enhancing.value = true
+  enhanceError.value = ''
+  
+  try {
+    const result = await autoEnhanceEeatAssessment(props.assessment.id)
+    emit('enhanced', result)
+  } catch (error: any) {
+    enhanceError.value = error?.message || '自动优化失败，请稍后重试'
+  } finally {
+    enhancing.value = false
+  }
 }
 </script>
 
@@ -194,6 +215,22 @@ function autoEnhance() {
 
 .btn-enhance:hover {
   background: #2c7a7b;
+}
+
+.btn-enhance:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.enhance-error {
+  margin: 0 24px 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .overlay {
