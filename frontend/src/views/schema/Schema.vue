@@ -175,6 +175,9 @@ onMounted(() => {
     if (route.query.title) {
       genForm.value.name = route.query.title as string
     }
+    if (route.query.prompt) {
+      genForm.value.content = route.query.prompt as string
+    }
     router.replace({ path: route.path })
   }
 })

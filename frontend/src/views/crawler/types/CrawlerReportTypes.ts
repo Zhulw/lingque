@@ -73,6 +73,8 @@ export interface QuestionResult {
   answerPreview: string
   status: string
   individualScore: number
+  sentimentType?: string
+  isCoreRecommendation?: boolean
 }
 
 export interface ScoreBreakdown {

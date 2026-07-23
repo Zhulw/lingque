@@ -219,6 +219,7 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
      * 向特定用户推送通知（内部方法，供其他服务调用）
      */
     public void pushNotification(
+            Long tenantId,
             Long userId,
             String type,
             String title,
@@ -228,16 +229,20 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             Long relatedId,
             String actionUrl
     ) {
-        NotificationCreateRequest request = new NotificationCreateRequest(
-                userId,
-                type,
-                title,
-                content,
-                level,
-                relatedType,
-                relatedId,
-                actionUrl
-        );
-        create(request);
+        NotificationEntity entity = new NotificationEntity();
+        entity.tenantId = tenantId;
+        entity.userId = userId;
+        entity.type = type;
+        entity.title = title;
+        entity.content = content;
+        entity.level = level;
+        entity.isRead = false;
+        entity.readAt = null;
+        entity.relatedType = relatedType;
+        entity.relatedId = relatedId;
+        entity.actionUrl = actionUrl;
+        entity.deleted = 0;
+
+        save(entity);
     }
 }

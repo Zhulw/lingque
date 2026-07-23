@@ -52,7 +52,7 @@ public class DeepSeekAssistantService {
     /**
      * 发送用户消息并返回带会话 ID 和推荐问题的回复。
      */
-    public ChatReply chat(String sessionId, String userMessage) {
+    public ChatReply chat(String sessionId, String userMessage, String pageUrl, String pageTitle) {
         String resolvedSessionId = sessionService.resolveSessionId(sessionId);
         List<ChatMessage> history = sessionService.addUserMessage(resolvedSessionId, userMessage);
         List<AiChatMessage> previousMessages = extractPreviousMessages(history);
@@ -60,6 +60,10 @@ public class DeepSeekAssistantService {
         Long tenantId = UserContext.getTenantId();
         String contextSnapshot = contextService.buildContextSnapshot(tenantId);
         String systemPrompt = buildSystemPrompt(contextSnapshot);
+        
+        if (pageUrl != null && !pageUrl.isEmpty()) {
+            systemPrompt += "\n\n【用户当前状态】\n用户正在查看页面：" + (pageTitle != null ? pageTitle : "未知页面") + " (URL: " + pageUrl + ")。请结合该页面的功能上下文回答问题，如果是数据页面可以主动提出帮忙分析。";
+        }
 
         AiChatResponse response = aiGateway.invoke(
             tenantId,

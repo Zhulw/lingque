@@ -1,9 +1,0 @@
-com\lingque\geo\subscription\service\RechargeServiceTest.class
-com\lingque\geo\ai\usage\AiCostCalculatorTest.class
-com\lingque\geo\content\generation\ContentGenerationServiceTest.class
-com\lingque\geo\crawler\service\CrawlReportAnalysisServiceTest$1IndustryCase.class
-com\lingque\geo\subscription\service\SubscriptionServiceTest$FakeRechargeService.class
-com\lingque\geo\subscription\service\SubscriptionServiceTest.class
-com\lingque\geo\ai\config\AiProviderPropertiesTest.class
-com\lingque\geo\crawler\service\CrawlReportAnalysisServiceTest.class
-com\lingque\geo\ai\model\AiChatRequestTest.class

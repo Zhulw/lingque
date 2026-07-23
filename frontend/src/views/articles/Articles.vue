@@ -2003,6 +2003,12 @@ onMounted(() => {
     if (route.query.topic) {
       form.manualTopic = route.query.topic as string
     }
+    if (route.query.prompt) {
+      form.prompt = route.query.prompt as string
+    }
+    setTimeout(() => {
+      createPanelRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 100)
     router.replace({ path: route.path })
   }
 })

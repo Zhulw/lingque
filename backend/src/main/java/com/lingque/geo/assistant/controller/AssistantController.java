@@ -29,7 +29,7 @@ public class AssistantController {
     @PostMapping("/chat")
     public ApiResponse<ChatReply> chat(@Valid @RequestBody ChatRequest request) {
         if (assistantService.available()) {
-            ChatReply reply = assistantService.chat(request.getSessionId(), request.getMessage());
+            ChatReply reply = assistantService.chat(request.getSessionId(), request.getMessage(), request.getPageUrl(), request.getPageTitle());
             return ApiResponse.ok(reply);
         }
         String fallbackReply = generateReply(request.getMessage());

@@ -189,6 +189,10 @@
               <span class="qr-category-tag">{{ qr.categoryLabel }}</span>
               <span class="qr-score">{{ safeToFixed(qr.individualScore) }} 分</span>
               <span v-if="qr.mentionCount > 0" class="qr-mention">提及 {{ qr.mentionCount }} 次</span>
+              <span v-if="qr.sentimentType === 'POSITIVE'" class="qr-sentiment positive">正面情感</span>
+              <span v-else-if="qr.sentimentType === 'NEGATIVE'" class="qr-sentiment negative">负面情感</span>
+              <span v-else-if="qr.sentimentType === 'NEUTRAL'" class="qr-sentiment neutral">中立情感</span>
+              <span v-if="qr.isCoreRecommendation" class="qr-recommendation">核心推荐</span>
             </div>
             <p class="qr-question">{{ qr.question }}</p>
             <div v-if="qr.answerPreview" class="qr-preview">
@@ -244,7 +248,7 @@
               <p>{{ action.actionDesc }}</p>
             </div>
             <div class="action-cta">
-              <button class="cta-btn" type="button" @click="handleActionCta(action.actionTitle)">
+              <button class="cta-btn" type="button" @click="handleActionCta(action)">
                 {{ getCtaText(action.actionTitle) }} →
               </button>
             </div>
@@ -324,16 +328,17 @@ const getCtaText = (title: string) => {
   return '配置 Schema 结构化数据'
 }
 
-const handleActionCta = (title: string) => {
+const handleActionCta = (action: OptimizationAction) => {
   emit('update:visible', false)
+  const title = action.actionTitle
   if (title.includes('内容') || title.includes('文章')) {
-    router.push({ path: '/workspace/articles', query: { action: 'create_from_report', topic: title } })
+    router.push({ path: '/workspace/articles', query: { action: 'create_from_report', topic: title, prompt: action.actionDesc } })
   } else if (title.includes('门店') || title.includes('信源') || title.includes('知识')) {
-    router.push({ path: '/workspace/brand', query: { action: 'create_knowledge', title: title } })
+    router.push({ path: '/workspace/brand', query: { action: 'create_knowledge', title: title, prompt: action.actionDesc } })
   } else if (title.includes('采购') || title.includes('问答')) {
-    router.push({ path: '/workspace/keywords', query: { action: 'create_keyword', title: title } })
+    router.push({ path: '/workspace/keywords', query: { action: 'create_keyword', title: title, prompt: action.actionDesc } })
   } else {
-    router.push({ path: '/workspace/schema', query: { action: 'create_schema', title: title } })
+    router.push({ path: '/workspace/schema', query: { action: 'create_schema', title: title, prompt: action.actionDesc } })
   }
 }
 
@@ -1143,6 +1148,36 @@ const questionStatusClass = (result: QuestionResult) => {
   font-weight: 600;
   color: #1e293b;
   line-height: 1.4;
+}
+
+.qr-sentiment {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 6px;
+}
+.qr-sentiment.positive {
+  background: #dcfce7;
+  color: #166534;
+}
+.qr-sentiment.negative {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.qr-sentiment.neutral {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.qr-recommendation {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #fef08a;
+  color: #854d0e;
+  margin-left: 6px;
 }
 
 .qr-preview {

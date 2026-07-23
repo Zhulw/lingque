@@ -22,6 +22,7 @@ import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.subscription.service.SubscriptionService;
 import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
+import com.lingque.geo.notification.NotificationService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -56,6 +57,8 @@ public class CrawlerService {
     private final TaskProgressService taskProgressService;
     private final TenantGuard tenantGuard;
 
+    private final NotificationService notificationService;
+
     public CrawlerService(
             CrawlerTaskMapper taskMapper,
             CrawlerResultMapper resultMapper,
@@ -64,7 +67,8 @@ public class CrawlerService {
             ObjectMapper objectMapper,
             SubscriptionService subscriptionService,
             TaskProgressService taskProgressService,
-            TenantGuard tenantGuard) {
+            TenantGuard tenantGuard,
+            NotificationService notificationService) {
         this.taskMapper = taskMapper;
         this.resultMapper = resultMapper;
         this.aiGateway = aiGateway;
@@ -73,13 +77,18 @@ public class CrawlerService {
         this.subscriptionService = subscriptionService;
         this.taskProgressService = taskProgressService;
         this.tenantGuard = tenantGuard;
+        this.notificationService = notificationService;
     }
 
     @Transactional
     public CrawlerTaskResponse createAndRun(CrawlerTaskCreateRequest request) {
         Long tenantId = tenantGuard.requireTenantId();
         Long userId = tenantGuard.requireUserId();
+        return createAndRunInternal(request, tenantId, userId);
+    }
 
+    @Transactional
+    public CrawlerTaskResponse createAndRunInternal(CrawlerTaskCreateRequest request, Long tenantId, Long userId) {
         List<String> providers = normalizeProviders(request.providers());
         List<String> questions = normalizeQuestions(request.questions());
         if (questions.isEmpty()) {
@@ -122,7 +131,7 @@ public class CrawlerService {
             CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
         }
 
-        return getTask(task.id);
+        return toResponse(task);
     }
 
     private void runCrawl(Long taskId, AsyncContext ctx) {
@@ -219,6 +228,37 @@ public class CrawlerService {
             task.progressStage = "complete";
             taskMapper.updateById(task);
 
+            // 检查提及率是否下跌（防跌预警）
+            try {
+                CrawlerTaskEntity previousTask = taskMapper.selectOne(
+                        new LambdaQueryWrapper<CrawlerTaskEntity>()
+                                .eq(CrawlerTaskEntity::getTenantId, task.tenantId)
+                                .eq(CrawlerTaskEntity::getBrandName, task.brandName)
+                                .eq(CrawlerTaskEntity::getStatus, "COMPLETED")
+                                .lt(CrawlerTaskEntity::getId, task.id)
+                                .orderByDesc(CrawlerTaskEntity::getCreatedAt)
+                                .last("LIMIT 1")
+                );
+                
+                if (previousTask != null && previousTask.coverageRate != null && task.coverageRate != null) {
+                    if (task.coverageRate.compareTo(previousTask.coverageRate) < 0) {
+                        notificationService.pushNotification(
+                                task.tenantId,
+                                task.userId,
+                                "VISIBILITY_DROP",
+                                "可见度下跌预警",
+                                "您关注的品牌【" + task.brandName + "】在最新一次监控中提及率由 " + previousTask.coverageRate + "% 下跌至 " + task.coverageRate + "%，请及时关注。",
+                                "WARNING",
+                                "CRAWLER_TASK",
+                                task.id,
+                                "/dashboard/crawler/tasks/" + task.id
+                        );
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("防跌预警检查失败", e);
+            }
+
             taskProgressService.complete(taskKey, "抓取完成，成功 " + successCount + " 次，失败 " + failedCount + " 次");
 
             // 退还失败查询的额度
@@ -306,6 +346,34 @@ public class CrawlerService {
             result.brandMentioned = mentionResult.mentioned();
             result.mentionCount = mentionResult.mentionCount();
             result.rankPosition = mentionResult.firstPosition();
+            result.sentimentType = "NEUTRAL";
+            result.isCoreRecommendation = false;
+            
+            if (result.brandMentioned) {
+                try {
+                    String evalSystemPrompt = "你是一个专业的品牌情感分析专家。请分析以下搜索回答中对品牌【" + task.brandName + "】的情感倾向（POSITIVE/NEUTRAL/NEGATIVE），以及是否将其作为核心推荐（true/false）。请返回严格的 JSON 格式：{\"sentimentType\": \"...\", \"isCoreRecommendation\": ...}";
+                    AiChatResponse evalResult = aiGateway.invoke(
+                            task.tenantId,
+                            AiScenario.ASSISTANT,
+                            new AiChatRequest(evalSystemPrompt, answer, Map.of()),
+                            "deepseek"
+                    );
+                    String evalJson = evalResult.answer();
+                    if (evalJson != null) {
+                        // extract json manually to avoid format errors
+                        if (evalJson.contains("\"sentimentType\"")) {
+                            if (evalJson.contains("POSITIVE")) result.sentimentType = "POSITIVE";
+                            else if (evalJson.contains("NEGATIVE")) result.sentimentType = "NEGATIVE";
+                        }
+                        if (evalJson.contains("\"isCoreRecommendation\"")) {
+                            if (evalJson.contains("true")) result.isCoreRecommendation = true;
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("情感分析失败，降级为默认值", e);
+                }
+            }
+
             result.durationMs = System.currentTimeMillis() - startTime;
             result.status = "SUCCESS";
 

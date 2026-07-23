@@ -88,7 +88,9 @@ public final class CrawlReportDtos {
         Integer answerLength,  // 回答长度
         String answerPreview,  // 回答预览（前150字）
         String status,  // SUCCESS/FAILED
-        Double individualScore  // 单题得分（0-5）
+        Double individualScore,  // 单题得分（0-5）
+        String sentimentType, // 情感倾向 POSITIVE/NEUTRAL/NEGATIVE
+        Boolean isCoreRecommendation // 是否核心推荐
     ) {}
 
     /** GEO 分项得分拆解 */

@@ -18,10 +18,12 @@ export interface AssistantMessage {
  * @param message 用户输入的问题
  * @param sessionId 会话 ID，首次可为空
  */
-export async function sendAssistantMessage(message: string, sessionId?: string): Promise<ChatReply> {
+export async function sendAssistantMessage(message: string, sessionId?: string, pageUrl?: string, pageTitle?: string): Promise<ChatReply> {
   const response = await request.post<ApiResponse<ChatReply>>('/assistant/chat', {
     message,
-    sessionId
+    sessionId,
+    pageUrl,
+    pageTitle
   })
   return response.data.data
 }

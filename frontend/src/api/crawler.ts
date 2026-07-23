@@ -22,6 +22,8 @@ export interface CrawlerResult {
   answerLength: number
   durationMs: number
   status: string
+  sentimentType: string
+  isCoreRecommendation: boolean
   errorMessage: string | null
   createdAt: string
 }

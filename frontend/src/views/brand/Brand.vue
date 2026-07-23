@@ -138,6 +138,9 @@ onMounted(() => {
     if (route.query.title) {
       knowledgeInitialForm.value.title = route.query.title as string
     }
+    if (route.query.prompt) {
+      knowledgeInitialForm.value.content = route.query.prompt as string
+    }
     router.replace({ path: route.path })
   }
 })

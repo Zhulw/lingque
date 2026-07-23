@@ -73,4 +73,13 @@ public class CrawlerResultEntity {
   public void setDeleted(Integer deleted) { this.deleted = deleted; }
   public OffsetDateTime getCreatedAt() { return createdAt; }
   public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }
+
+  public String sentimentType;
+  public Boolean isCoreRecommendation;
+
+  public String getSentimentType() { return sentimentType; }
+  public void setSentimentType(String sentimentType) { this.sentimentType = sentimentType; }
+
+  public Boolean getIsCoreRecommendation() { return isCoreRecommendation; }
+  public void setIsCoreRecommendation(Boolean isCoreRecommendation) { this.isCoreRecommendation = isCoreRecommendation; }
 }

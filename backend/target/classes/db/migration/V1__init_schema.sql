@@ -1,2 +1,0 @@
--- Lingque GEO initial schema.
--- The first migration only verifies that Flyway and PostgreSQL are connected.

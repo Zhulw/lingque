@@ -243,7 +243,9 @@ async function send(text: string) {
   nextTick(scrollToBottom)
 
   try {
-    const reply = await sendAssistantMessage(content, sessionId.value || undefined)
+    const pageUrl = window.location.pathname
+    const pageTitle = document.title
+    const reply = await sendAssistantMessage(content, sessionId.value || undefined, pageUrl, pageTitle)
     messages.value.push({ id: Date.now() + 1, role: 'assistant', content: reply.reply })
     if (reply.sessionId) {
       sessionId.value = reply.sessionId

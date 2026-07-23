@@ -1,1 +1,14 @@
-node_modules
+node_modules/
+.DS_Store
+
+# Backend (Java/Maven)
+backend/target/
+*.class
+*.jar
+*.war
+.idea/
+*.iml
+.vscode/
+
+# Temp scripts
+e2e_test.js

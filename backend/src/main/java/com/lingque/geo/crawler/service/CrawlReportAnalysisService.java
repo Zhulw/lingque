@@ -80,13 +80,12 @@ public class CrawlReportAnalysisService {
             for (CrawlerResultEntity result : results) {
                 if (Boolean.TRUE.equals(result.getBrandMentioned())) {
                     nationalBrandMentionCount++;
-                    String answer = result.getAnswer() != null ? result.getAnswer() : "";
-                    // 检测明确推荐：包含推荐/最佳/首选/领先等关键词且附近出现品牌名
-                    if (containsRecommendation(answer, task.getBrandName())) {
+                    // 使用大模型精准判定的核心推荐字段
+                    if (Boolean.TRUE.equals(result.getIsCoreRecommendation())) {
                         recommendedCount++;
                     }
                     // 检测本地经营主体提及：品牌名附近出现地域/门店类关键词
-                    if (containsLocalMention(answer, task.getBrandName())) {
+                    if (containsLocalMention(result.getAnswer() != null ? result.getAnswer() : "", task.getBrandName())) {
                         localBrandMentionCount++;
                     }
                 }
@@ -829,7 +828,9 @@ public class CrawlReportAnalysisService {
                     best.getAnswerLength() != null ? best.getAnswerLength() : answer.length(),
                     preview,
                     best.getStatus(),
-                    score
+                    score,
+                    best.getSentimentType(),
+                    Boolean.TRUE.equals(best.getIsCoreRecommendation())
             ));
         }
         return list;
@@ -979,8 +980,7 @@ public class CrawlReportAnalysisService {
             for (CrawlerResultEntity r : list) {
                 if (Boolean.TRUE.equals(r.getBrandMentioned())) {
                     mentions++;
-                    String ans = r.getAnswer() != null ? r.getAnswer() : "";
-                    if (containsRecommendation(ans, brandName)) {
+                    if (Boolean.TRUE.equals(r.getIsCoreRecommendation())) {
                         recommends++;
                     }
                 }
