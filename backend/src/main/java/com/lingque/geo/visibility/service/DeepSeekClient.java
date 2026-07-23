@@ -74,6 +74,43 @@ public class DeepSeekClient {
         return firstChoice.message().content();
     }
 
+    public String chatWithSystemPrompt(String systemPrompt, String userPrompt, boolean jsonMode) {
+        if (!StringUtils.hasText(apiKey)) {
+            throw new IllegalStateException("DEEPSEEK_API_KEY 未配置");
+        }
+
+        ResponseFormat format = jsonMode ? new ResponseFormat("json_object") : null;
+
+        ChatCompletionRequest request = new ChatCompletionRequest(
+                model,
+                List.of(
+                        new ChatMessage("system", systemPrompt),
+                        new ChatMessage("user", userPrompt)
+                ),
+                false,
+                format
+        );
+
+        ChatCompletionResponse response = restClient.post()
+                .uri("/chat/completions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + apiKey)
+                .body(request)
+                .retrieve()
+                .body(ChatCompletionResponse.class);
+
+        if (response == null || response.choices() == null || response.choices().isEmpty()) {
+            throw new IllegalStateException("DeepSeek 返回为空");
+        }
+
+        ChatChoice firstChoice = response.choices().getFirst();
+        if (firstChoice.message() == null || !StringUtils.hasText(firstChoice.message().content())) {
+            throw new IllegalStateException("DeepSeek 回答内容为空");
+        }
+
+        return firstChoice.message().content();
+    }
+
     private String buildUserPrompt(String question, String industry) {
         if (StringUtils.hasText(industry)) {
             return "行业背景：" + industry.trim() + "\n用户问题：" + question.trim();
@@ -95,9 +132,15 @@ public class DeepSeekClient {
     private record ChatCompletionRequest(
             String model,
             List<ChatMessage> messages,
-            boolean stream
+            boolean stream,
+            ResponseFormat response_format
     ) {
+        public ChatCompletionRequest(String model, List<ChatMessage> messages, boolean stream) {
+            this(model, messages, stream, null);
+        }
     }
+
+    private record ResponseFormat(String type) {}
 
     private record ChatMessage(
             String role,

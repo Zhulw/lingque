@@ -91,6 +91,7 @@
 
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import CsvImportDialog from './components/CsvImportDialog.vue'
 import KeywordClusterCard from './components/KeywordClusterCard.vue'
 import KeywordExpandDialog from './components/KeywordExpandDialog.vue'
@@ -167,7 +168,19 @@ const {
   handleDelete
 } = useKeywordsPage()
 
-onMounted(loadAll)
+const route = useRoute()
+const router = useRouter()
+
+onMounted(() => {
+  loadAll()
+  if (route.query.action === 'create_keyword') {
+    showDialog.value = true
+    if (route.query.title) {
+      keywordInitialForm.value.question = route.query.title as string
+    }
+    router.replace({ path: route.path })
+  }
+})
 </script>
 
 <style scoped>

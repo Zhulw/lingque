@@ -8,6 +8,8 @@ import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.assistant.dto.ChatReply;
 import com.lingque.geo.assistant.service.AssistantSessionService.ChatMessage;
 import com.lingque.geo.auth.UserContext;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -25,13 +27,16 @@ public class DeepSeekAssistantService {
     private final AiGateway aiGateway;
     private final AssistantContextService contextService;
     private final AssistantSessionService sessionService;
+    private final ObjectMapper objectMapper;
 
     public DeepSeekAssistantService(AiGateway aiGateway,
                                     AssistantContextService contextService,
-                                    AssistantSessionService sessionService) {
+                                    AssistantSessionService sessionService,
+                                    ObjectMapper objectMapper) {
         this.aiGateway = aiGateway;
         this.contextService = contextService;
         this.sessionService = sessionService;
+        this.objectMapper = objectMapper;
     }
 
     public boolean available() {
@@ -62,17 +67,38 @@ public class DeepSeekAssistantService {
             new AiChatRequest(
                 systemPrompt,
                 userMessage,
-                Map.of("temperature", 0.4),
+                Map.of(
+                    "temperature", 0.4,
+                    "response_format", Map.of("type", "json_object")
+                ),
                 previousMessages
             ),
             "deepseek"
         );
 
         String answer = response.answer();
-        sessionService.addAssistantMessage(resolvedSessionId, answer);
+        String parsedReply = answer;
+        List<String> suggestions;
 
-        List<String> suggestions = generateSuggestions(userMessage, answer);
-        return new ChatReply(answer, resolvedSessionId, suggestions);
+        try {
+            JsonNode root = objectMapper.readTree(answer);
+            parsedReply = root.path("answer").asText(answer);
+            suggestions = new java.util.ArrayList<>();
+            JsonNode suggestionsNode = root.path("suggestions");
+            if (suggestionsNode.isArray()) {
+                for (JsonNode node : suggestionsNode) {
+                    suggestions.add(node.asText());
+                }
+            }
+            if (suggestions.isEmpty()) {
+                suggestions = generateFallbackSuggestions(userMessage);
+            }
+        } catch (Exception e) {
+            suggestions = generateFallbackSuggestions(userMessage);
+        }
+
+        sessionService.addAssistantMessage(resolvedSessionId, parsedReply);
+        return new ChatReply(parsedReply, resolvedSessionId, suggestions);
     }
 
     private String buildSystemPrompt(String contextSnapshot) {
@@ -117,6 +143,14 @@ public class DeepSeekAssistantService {
             - 不要替用户承诺上线时间或具体产品规划。
             - 如果用户问题涉及敏感数据或需要登录后才能查看，请提示用户先登录或联系管理员。
             - 如果不确定答案，建议用户前往“GEO 驾驶舱”查看数据概览或联系专属运营同学。
+            
+            输出格式要求：
+            你必须且只能输出一个合法的 JSON 对象，不要输出任何额外的 markdown 标记（如 ```json）。JSON 对象的结构必须如下：
+            {
+              "answer": "你对用户的对话答复（遵循上述回复风格要求）",
+              "suggestions": ["推荐问题1", "推荐问题2", "推荐问题3"]
+            }
+            注意："suggestions" 必须是 3 个与当前对话上下文紧密相关、有引导性、用户最可能接着问的问题（每个不超过20字）。
             """;
     }
 
@@ -129,7 +163,7 @@ public class DeepSeekAssistantService {
             .collect(Collectors.toList());
     }
 
-    private List<String> generateSuggestions(String userMessage, String answer) {
+    private List<String> generateFallbackSuggestions(String userMessage) {
         String lower = userMessage.toLowerCase();
         if (lower.contains("额度") || lower.contains("套餐") || lower.contains("余额")) {
             return List.of(

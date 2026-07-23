@@ -17,6 +17,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static java.util.stream.Collectors.toSet;
+import com.lingque.geo.visibility.service.DeepSeekClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -29,10 +30,12 @@ public class CrawlReportAnalysisService {
 
     private final CrawlerService crawlerService;
     private final ObjectMapper objectMapper;
+    private final DeepSeekClient deepSeekClient;
 
-    public CrawlReportAnalysisService(CrawlerService crawlerService, ObjectMapper objectMapper) {
+    public CrawlReportAnalysisService(CrawlerService crawlerService, ObjectMapper objectMapper, DeepSeekClient deepSeekClient) {
         this.crawlerService = crawlerService;
         this.objectMapper = objectMapper;
+        this.deepSeekClient = deepSeekClient;
     }
 
     /**
@@ -108,18 +111,32 @@ public class CrawlReportAnalysisService {
             // 5.5 构建分项得分拆解
             CrawlReportDtos.ScoreBreakdown scoreBreakdown = buildScoreBreakdown(nationalBrandRate, recommendRate, categoryScores);
 
-            // 6. 竞品分析（动态提取）
-            List<CrawlReportDtos.CompetitorCount> competitorCounts = analyzeCompetitors(results, task.getBrandName());
-            int totalCompetitorMentions = competitorCounts.stream().mapToInt(CrawlReportDtos.CompetitorCount::count).sum();
-
-            // 7. 核心结论与风险诊断
+            // 6-8. 高级分析：竞品分析、核心结论、风险诊断、优化建议
             List<String> providerNames = parseProvidersFromTask(task);
             String providerDisplay = getProviderDisplayNames(providerNames);
-            String coreConclusion = generateCoreConclusion(task.getBrandName(), nationalBrandRate, localBrandRate, providerDisplay);
-            List<String> riskDiagnoses = generateRiskDiagnoses(results, categoryScores, categoryQuestionCounts, totalCompetitorMentions);
+            
+            List<CrawlReportDtos.CompetitorCount> competitorCounts;
+            String coreConclusion;
+            List<String> riskDiagnoses;
+            List<CrawlReportDtos.OptimizationAction> optimizationActions;
 
-            // 8. 优化建议
-            List<CrawlReportDtos.OptimizationAction> optimizationActions = generateOptimizationActions(categoryScores, categoryQuestionCounts, riskDiagnoses);
+            try {
+                LlmAnalysisResult llmResult = analyzeWithLlm(results, task.getBrandName(), nationalBrandRate, localBrandRate, categoryScores, providerDisplay);
+                competitorCounts = llmResult.competitors() != null ? llmResult.competitors() : new ArrayList<>();
+                coreConclusion = llmResult.coreConclusion() != null ? llmResult.coreConclusion() : "品牌在 AI 中可见度分析完成。";
+                riskDiagnoses = llmResult.riskDiagnoses() != null ? llmResult.riskDiagnoses() : new ArrayList<>();
+                optimizationActions = llmResult.optimizationActions() != null ? llmResult.optimizationActions() : new ArrayList<>();
+            } catch (Exception e) {
+                log.warn("大语言模型深度分析失败，降级使用启发式规则，原因：{}", e.getMessage());
+                // Fallback 6. 竞品分析
+                competitorCounts = analyzeCompetitors(results, task.getBrandName());
+                int totalCompetitorMentions = competitorCounts.stream().mapToInt(CrawlReportDtos.CompetitorCount::count).sum();
+                // Fallback 7. 核心结论与风险诊断
+                coreConclusion = generateCoreConclusion(task.getBrandName(), nationalBrandRate, localBrandRate, providerDisplay);
+                riskDiagnoses = generateRiskDiagnoses(results, categoryScores, categoryQuestionCounts, totalCompetitorMentions);
+                // Fallback 8. 优化建议
+                optimizationActions = generateOptimizationActions(categoryScores, categoryQuestionCounts, riskDiagnoses);
+            }
 
             // 9. AI 引擎对比与信源分析
             List<CrawlReportDtos.EngineStat> engineStats = analyzeEngineStats(results, task.getBrandName());
@@ -145,7 +162,7 @@ public class CrawlReportAnalysisService {
                     competitorCounts,
                     riskDiagnoses,
                     optimizationActions,
-                    java.time.LocalDateTime.now().toString(),
+                    java.time.OffsetDateTime.now().toString(),
                     providerNames.stream().map(this::getProviderDisplayName).toList(),
                     categoryQuestionCounts,
                     categoryMentionCounts,
@@ -706,8 +723,8 @@ public class CrawlReportAnalysisService {
         }
 
         // 品牌未被提及的题数占比过高
-        long notMentionedCount = results.stream().filter(r -> !r.getBrandMentioned()).count();
-        if (results.size() > 0 && notMentionedCount * 100 / results.size() >= 50) {
+        long notMentionedCount = results.stream().filter(r -> !Boolean.TRUE.equals(r.getBrandMentioned())).count();
+        if (!results.isEmpty() && notMentionedCount * 100 / results.size() >= 50) {
             risks.add("品牌可见度不足：超过一半问题中 AI 未提及品牌。");
         }
 
@@ -764,24 +781,54 @@ public class CrawlReportAnalysisService {
 
     // ==================== 辅助方法 ====================
 
-    /** 构建逐题详细结果 */
+    /**
+     * 构建逐题详细结果（按独立问题聚合，多 provider 同一题目合并）
+     * 聚合策略：取提及次数最多（或 brandMentioned=true）的那条 provider 结果代表该题
+     */
     private List<CrawlReportDtos.QuestionResult> buildQuestionResults(List<CrawlerResultEntity> results, String brandName) {
-        List<CrawlReportDtos.QuestionResult> list = new ArrayList<>();
+        // 按问题文本分组
+        Map<String, List<CrawlerResultEntity>> byQuestion = new LinkedHashMap<>();
         for (CrawlerResultEntity r : results) {
-            String category = classifyQuestion(r.getQuestion(), brandName);
-            double score = calculateQuestionScore(r, brandName);
-            String preview = r.getAnswer() != null && r.getAnswer().length() > 150
-                    ? r.getAnswer().substring(0, 150) + "..."
-                    : (r.getAnswer() != null ? r.getAnswer() : "");
+            String q = r.getQuestion() != null ? r.getQuestion().trim() : "";
+            if (!q.isBlank()) {
+                byQuestion.computeIfAbsent(q, k -> new ArrayList<>()).add(r);
+            }
+        }
+
+        List<CrawlReportDtos.QuestionResult> list = new ArrayList<>();
+        for (Map.Entry<String, List<CrawlerResultEntity>> entry : byQuestion.entrySet()) {
+            String question = entry.getKey();
+            List<CrawlerResultEntity> group = entry.getValue();
+
+            // 选出最优代表：优先 brandMentioned=true 且 mentionCount 最大的
+            CrawlerResultEntity best = group.stream()
+                    .max(Comparator.comparingInt(r -> {
+                        int score = Boolean.TRUE.equals(r.getBrandMentioned()) ? 1000 : 0;
+                        score += r.getMentionCount() != null ? r.getMentionCount() : 0;
+                        return score;
+                    }))
+                    .orElse(group.get(0));
+
+            // 聚合提及次数（跨所有 provider 的最大值，而非求和）
+            int maxMentionCount = group.stream()
+                    .mapToInt(r -> r.getMentionCount() != null ? r.getMentionCount() : 0)
+                    .max().orElse(0);
+            boolean anyMentioned = group.stream().anyMatch(r -> Boolean.TRUE.equals(r.getBrandMentioned()));
+
+            String category = classifyQuestion(question, brandName);
+            double score = calculateQuestionScore(best, brandName);
+            String answer = best.getAnswer() != null ? best.getAnswer() : "";
+            String preview = answer.length() > 200 ? answer.substring(0, 200) + "..." : answer;
+
             list.add(new CrawlReportDtos.QuestionResult(
-                    r.getQuestion(),
+                    question,
                     category,
                     getCategoryLabel(category),
-                    r.getBrandMentioned(),
-                    r.getMentionCount() != null ? r.getMentionCount() : 0,
-                    r.getAnswerLength() != null ? r.getAnswerLength() : 0,
+                    anyMentioned,
+                    maxMentionCount,
+                    best.getAnswerLength() != null ? best.getAnswerLength() : answer.length(),
                     preview,
-                    r.getStatus(),
+                    best.getStatus(),
                     score
             ));
         }
@@ -1025,5 +1072,69 @@ public class CrawlReportAnalysisService {
         if (lower.contains("weixin") || lower.contains("qq")) return "微信公众号/腾讯信源";
         if (lower.contains("weibo")) return "微博新媒体";
         return domain + " (品牌/行业信源)";
+    }
+    // ==================== LLM 高级分析 ====================
+
+    private record LlmAnalysisResult(
+            List<CrawlReportDtos.CompetitorCount> competitors,
+            String coreConclusion,
+            List<String> riskDiagnoses,
+            List<CrawlReportDtos.OptimizationAction> optimizationActions
+    ) {}
+
+    private LlmAnalysisResult analyzeWithLlm(List<CrawlerResultEntity> results, String brandName, double nationalRate, double localRate, Map<String, CrawlReportDtos.CategoryScore> categoryScores, String providerDisplay) throws Exception {
+        StringBuilder qnaContext = new StringBuilder();
+        int count = 0;
+        for (CrawlerResultEntity r : results) {
+            if (count >= 20) break; // 限制上下文大小，最多20题
+            String q = r.getQuestion();
+            String a = r.getAnswer();
+            if (q == null || a == null) continue;
+            // 截断超长回答
+            String shortA = a.length() > 250 ? a.substring(0, 250) + "..." : a;
+            qnaContext.append("Q: ").append(q).append("\n");
+            qnaContext.append("A: ").append(shortA).append("\n\n");
+            count++;
+        }
+
+        String systemPrompt = """
+                你是一个资深的GEO/SEO数据分析专家。请根据给定的搜索引擎AI抓取结果，分析竞品、输出核心结论、识别主要风险，并给出优先优化动作。
+                输出格式必须为不带任何 markdown 包裹的纯 JSON，结构如下：
+                {
+                  "competitors": [
+                    {"competitorName": "竞品A", "count": 3, "rank": "最强对手"},
+                    {"competitorName": "竞品B", "count": 1, "rank": "次要对手"}
+                  ],
+                  "coreConclusion": "品牌的整体 AI 可见度...",
+                  "riskDiagnoses": [
+                    "风险1描述",
+                    "风险2描述"
+                  ],
+                  "optimizationActions": [
+                    {"priority": 1, "actionTitle": "动作1标题", "actionDesc": "动作1详细描述"},
+                    {"priority": 2, "actionTitle": "动作2标题", "actionDesc": "动作2详细描述"}
+                  ]
+                }
+                
+                规则：
+                1. competitors: 从问答中提取真正的商业竞品，排除自身品牌和通用词。最多5个，按相关性或提及次数降序。
+                2. coreConclusion: 基于品牌提及率、行业评价给出50-100字的精炼总结。
+                3. riskDiagnoses: 指出AI回答中对品牌不利或信息缺失的2-3个核心风险点。
+                4. optimizationActions: 给出针对性的优化动作（最多3个）。
+                """;
+
+        String userPrompt = String.format("""
+                品牌名称：%s
+                评估指标：全国提及率 %.1f%%，本地提及率 %.1f%%
+                AI引擎池：%s
+                
+                以下是抽样的AI引擎问答记录：
+                %s
+                
+                请按JSON格式返回深度分析结果。
+                """, brandName, nationalRate, localRate, providerDisplay, qnaContext.toString());
+
+        String jsonResponse = deepSeekClient.chatWithSystemPrompt(systemPrompt, userPrompt, true);
+        return objectMapper.readValue(jsonResponse, LlmAnalysisResult.class);
     }
 }

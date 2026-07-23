@@ -69,29 +69,29 @@
           <div class="breakdown-item">
             <div class="breakdown-label">全国品牌提及率</div>
             <div class="breakdown-bar">
-              <div class="breakdown-fill brand" :style="{ width: `${(report.scoreBreakdown.nationalScore / 40) * 100}%` }"></div>
+              <div class="breakdown-fill brand" :style="{ width: `${Math.min(100, (report.scoreBreakdown.nationalScore / 40) * 100)}%` }"></div>
             </div>
-            <div class="breakdown-value">{{ report.scoreBreakdown.nationalScore.toFixed(1) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.nationalLabel }}</span></div>
+            <div class="breakdown-value">{{ safeToFixed(report.scoreBreakdown.nationalScore) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.nationalLabel }}</span></div>
           </div>
           <div class="breakdown-item">
             <div class="breakdown-label">明确推荐率</div>
             <div class="breakdown-bar">
-              <div class="breakdown-fill recommend" :style="{ width: `${(report.scoreBreakdown.recommendScore / 40) * 100}%` }"></div>
+              <div class="breakdown-fill recommend" :style="{ width: `${Math.min(100, (report.scoreBreakdown.recommendScore / 40) * 100)}%` }"></div>
             </div>
-            <div class="breakdown-value">{{ report.scoreBreakdown.recommendScore.toFixed(1) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.recommendLabel }}</span></div>
+            <div class="breakdown-value">{{ safeToFixed(report.scoreBreakdown.recommendScore) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.recommendLabel }}</span></div>
           </div>
           <div class="breakdown-item">
             <div class="breakdown-label">六类问题得分</div>
             <div class="breakdown-bar">
-              <div class="breakdown-fill category" :style="{ width: `${(report.scoreBreakdown.categoryScore / 20) * 100}%` }"></div>
+              <div class="breakdown-fill category" :style="{ width: `${Math.min(100, (report.scoreBreakdown.categoryScore / 20) * 100)}%` }"></div>
             </div>
-            <div class="breakdown-value">{{ report.scoreBreakdown.categoryScore.toFixed(1) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.categoryLabel }}</span></div>
+            <div class="breakdown-value">{{ safeToFixed(report.scoreBreakdown.categoryScore) }} 分 <span class="breakdown-tag">{{ report.scoreBreakdown.categoryLabel }}</span></div>
           </div>
         </div>
         <div class="breakdown-total">
           <span class="total-label">GEO 总分</span>
           <span class="total-score">{{ formatScore(report.geoScore) }}</span>
-          <span class="total-formula">= {{ report.scoreBreakdown.nationalScore.toFixed(1) }} + {{ report.scoreBreakdown.recommendScore.toFixed(1) }} + {{ report.scoreBreakdown.categoryScore.toFixed(1) }}</span>
+          <span class="total-formula">= {{ safeToFixed(report.scoreBreakdown.nationalScore) }} + {{ safeToFixed(report.scoreBreakdown.recommendScore) }} + {{ safeToFixed(report.scoreBreakdown.categoryScore) }}</span>
         </div>
       </section>
 
@@ -122,10 +122,10 @@
       </section>
 
       <!-- 核心结论 -->
-      <section class="conclusion-section">
+      <section class="conclusion-section" :style="conclusionSectionStyle">
         <h3 class="section-title">核心结论</h3>
         <div class="conclusion-box">
-          <p class="conclusion-text">{{ report.coreConclusion }}</p>
+          <p class="conclusion-text" :style="conclusionTextStyle">{{ report.coreConclusion }}</p>
           <p class="conclusion-detail">{{ conclusionDetailText }}</p>
         </div>
       </section>
@@ -160,18 +160,18 @@
           <span class="section-note">满分 5 分</span>
         </div>
         <div class="category-list">
-          <div v-for="(score, key) in report.categoryScores" :key="key" class="category-item" :class="{ dimmed: isCategoryDimmed(key) }">
-            <div class="category-name">{{ getCategoryLabel(key) }}</div>
+          <div v-for="(score, key) in report.categoryScores" :key="key" class="category-item" :class="isCategoryDimmed(String(key)) ? 'dimmed-item' : ''">
+            <div class="category-name">{{ getCategoryLabel(String(key)) }}</div>
             <div class="category-score">
-              <span class="score-value" :class="{ 'zero': score.score === 0 }">{{ score.score.toFixed(2) }}</span>
+              <span class="score-value" :class="{ 'zero': score.score === 0 }">{{ safeToFixed(score.score, 2) }}</span>
               <div class="score-bar">
                 <div class="score-fill" :style="{ width: `${(score.score / 5) * 100}%` }" :class="scoreLevelColor(score.level)"></div>
               </div>
             </div>
             <div class="category-stats">
-              <span class="stat-mention">{{ categoryMentionCount(key) }}/{{ categoryQuestionCount(key) }} 提及</span>
+              <span class="stat-mention">{{ categoryMentionCount(String(key)) }}/{{ categoryQuestionCount(String(key)) }} 提及</span>
             </div>
-            <div class="category-level" :class="{ dimmed: isCategoryDimmed(key) }">{{ score.level }}</div>
+            <div class="category-level" :class="isCategoryDimmed(String(key)) ? 'level-dimmed' : ''">{{ score.level }}</div>
           </div>
         </div>
       </section>
@@ -187,7 +187,7 @@
             <div class="qr-header">
               <span class="qr-status-icon" :class="questionStatusClass(qr)">{{ questionStatusIcon(qr) }}</span>
               <span class="qr-category-tag">{{ qr.categoryLabel }}</span>
-              <span class="qr-score">{{ qr.individualScore.toFixed(1) }} 分</span>
+              <span class="qr-score">{{ safeToFixed(qr.individualScore) }} 分</span>
               <span v-if="qr.mentionCount > 0" class="qr-mention">提及 {{ qr.mentionCount }} 次</span>
             </div>
             <p class="qr-question">{{ qr.question }}</p>
@@ -282,11 +282,23 @@ const router = useRouter()
 
 // ── 工具函数 ──
 const formatDate = (dateStr: string) => {
-  return new Date(dateStr).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+  if (!dateStr) return '-'
+  try {
+    return new Date(dateStr).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+  } catch {
+    return dateStr
+  }
 }
 
-const formatScore = (score: number) => {
-  return score.toFixed(1)
+const formatScore = (score: number | null | undefined) => {
+  if (score == null || isNaN(Number(score))) return '0.0'
+  return Number(score).toFixed(1)
+}
+
+// 安全的 toFixed，避免 null/undefined 报错
+const safeToFixed = (val: number | null | undefined, digits = 1) => {
+  if (val == null || isNaN(Number(val))) return (0).toFixed(digits)
+  return Number(val).toFixed(digits)
 }
 
 const riskClass = (score: number) => {
@@ -315,13 +327,13 @@ const getCtaText = (title: string) => {
 const handleActionCta = (title: string) => {
   emit('update:visible', false)
   if (title.includes('内容') || title.includes('文章')) {
-    router.push('/workspace/articles')
+    router.push({ path: '/workspace/articles', query: { action: 'create_from_report', topic: title } })
   } else if (title.includes('门店') || title.includes('信源') || title.includes('知识')) {
-    router.push('/workspace/brand')
+    router.push({ path: '/workspace/brand', query: { action: 'create_knowledge', title: title } })
   } else if (title.includes('采购') || title.includes('问答')) {
-    router.push('/workspace/keywords')
+    router.push({ path: '/workspace/keywords', query: { action: 'create_keyword', title: title } })
   } else {
-    router.push('/workspace/schema')
+    router.push({ path: '/workspace/schema', query: { action: 'create_schema', title: title } })
   }
 }
 
@@ -373,6 +385,27 @@ const geoScoreStyle = computed(() => {
   } else {
     return { background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' }
   }
+})
+
+// ── 核心结论区块动态样式（根据 GEO 分数变化背景色） ──
+const conclusionSectionStyle = computed(() => {
+  if (!props.report) return {}
+  const s = props.report.geoScore
+  if (s >= 60) {
+    return { background: '#f0fdf4', borderBottom: '1px solid #bbf7d0' }
+  } else if (s >= 40) {
+    return { background: '#fffbeb', borderBottom: '1px solid #fde68a' }
+  } else {
+    return { background: '#fef2f2', borderBottom: '1px solid #fed7d7' }
+  }
+})
+
+const conclusionTextStyle = computed(() => {
+  if (!props.report) return {}
+  const s = props.report.geoScore
+  if (s >= 60) return { color: '#059669' }
+  if (s >= 40) return { color: '#d97706' }
+  return { color: '#dc2626' }
 })
 
 // ── 动态结论文案 ──
@@ -488,9 +521,10 @@ const providerDisplayText = computed(() => {
 
 const sortedQuestionResults = computed(() => {
   if (!props.report?.questionResults) return []
+  // 未提及的排前面（让用户先看到问题），提及的排后面；同组内按得分从低到高
   return [...props.report.questionResults].sort((a, b) => {
-    if (a.brandMentioned !== b.brandMentioned) return a.brandMentioned ? 1 : -1
-    return a.individualScore - b.individualScore
+    if (a.brandMentioned !== b.brandMentioned) return a.brandMentioned ? 1 : -1 // false(未提及)=前
+    return a.individualScore - b.individualScore // 得分低的排前
   })
 })
 
@@ -905,8 +939,8 @@ const questionStatusClass = (result: QuestionResult) => {
 /* ── 结论 ── */
 .conclusion-section {
   padding: 24px 40px;
-  background: #fef2f2;
-  border-bottom: 1px solid #fed7d7;
+  border-bottom: 1px solid #eee;
+  transition: background 0.3s ease;
 }
 
 .section-title {
@@ -1001,6 +1035,7 @@ const questionStatusClass = (result: QuestionResult) => {
 .score-fill.good { background: #10b981; }
 .score-fill.middle { background: #f59e0b; }
 .score-fill.bad { background: #ef4444; }
+.score-fill.dimmed { background: #cbd5e1; }
 
 .category-level {
   width: 60px;
@@ -1008,6 +1043,15 @@ const questionStatusClass = (result: QuestionResult) => {
   font-weight: 600;
   color: #666;
   text-align: right;
+}
+
+.category-level.level-dimmed {
+  color: #cbd5e1;
+}
+
+.category-item.dimmed-item {
+  opacity: 0.55;
+  filter: grayscale(0.6);
 }
 
 /* ── 逐题分析 ── */

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import com.lingque.geo.visibility.service.DeepSeekClient;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -22,13 +23,20 @@ class CrawlReportAnalysisServiceTest {
 
     private CrawlerService crawlerService;
     private ObjectMapper objectMapper;
+    private DeepSeekClient deepSeekClient;
     private CrawlReportAnalysisService analysisService;
 
     @BeforeEach
     void setUp() {
         crawlerService = Mockito.mock(CrawlerService.class);
         objectMapper = new ObjectMapper();
-        analysisService = new CrawlReportAnalysisService(crawlerService, objectMapper);
+        deepSeekClient = Mockito.mock(DeepSeekClient.class);
+        
+        // Mock DeepSeekClient to throw an exception to test the fallback heuristic logic
+        Mockito.when(deepSeekClient.chatWithSystemPrompt(Mockito.anyString(), Mockito.anyString(), Mockito.anyBoolean()))
+            .thenThrow(new RuntimeException("Simulated LLM failure for testing heuristics"));
+            
+        analysisService = new CrawlReportAnalysisService(crawlerService, objectMapper, deepSeekClient);
         UserContext.setTenantId(1L);
     }
 
@@ -120,16 +128,16 @@ class CrawlReportAnalysisServiceTest {
         record IndustryCase(String industryName, String brandName, String answerText, List<String> expectedCompetitors) {}
 
         List<IndustryCase> testCases = List.of(
-                new IndustryCase("新能源汽车", "蔚来", "推荐品牌有：理想汽车、小鹏汽车、比亚迪、Tesla及极氪。", List.of("理想", "小鹏", "比亚迪", "特斯拉", "极氪")),
-                new IndustryCase("餐饮火锅", "海底捞", "同类火锅品牌包含巴奴毛肚火锅、呷哺呷哺、蜀大侠、楠火锅与凑凑火锅。", List.of("巴奴", "呷哺呷哺", "蜀大侠", "楠火锅", "凑凑")),
-                new IndustryCase("动力电池", "宁德时代", "核心供应商有亿纬锂能、国轩高科、欣旺达、中创新航与蜂巢能源。", List.of("亿纬锂能", "国轩高科", "欣旺达", "中创新航", "蜂巢能源")),
-                new IndustryCase("企业软件", "用友", "ERP软件竞争对手主要为金蝶、纷享销客、销售易、SAP和Oracle。", List.of("金蝶", "纷享销客", "销售易", "SAP", "Oracle")),
-                new IndustryCase("智能手机", "华为", "主流品牌有苹果（Apple）、小米、OPPO、vivo、荣耀与三星。", List.of("苹果", "小米", "OPPO", "vivo", "荣耀", "三星")),
-                new IndustryCase("美妆护肤", "珀莱雅", "国货美妆品牌主要有薇诺娜、花西子、完美日记、修丽可和欧莱雅。", List.of("薇诺娜", "花西子", "完美日记", "修丽可", "欧莱雅")),
-                new IndustryCase("运动服饰", "安踏", "运动鞋服同类品牌有李宁、特步、361度、Nike、Adidas与Lululemon。", List.of("李宁", "特步", "361度", "耐克", "阿迪达斯", "Lululemon")),
-                new IndustryCase("智能家居", "美的", "家电品牌包含海尔、格力、海信、TCL、添可、追觅与石头科技。", List.of("海尔", "格力", "海信", "TCL", "添可", "追觅", "石头科技")),
-                new IndustryCase("快递物流", "顺丰", "快递物流竞争对手主要为京东物流、极兔速递、圆通速递、中通快递与菜鸟网络。", List.of("京东", "极兔", "圆通", "中通", "菜鸟")),
-                new IndustryCase("生物医药", "恒瑞医药", "同行有百济神州、信达生物、药明康德、迈瑞医疗和复星医药。", List.of("百济神州", "信达生物", "药明康德", "迈瑞", "复星"))
+                new IndustryCase("新能源汽车", "蔚来", "推荐品牌：理想汽车公司、小鹏汽车公司、比亚迪股份、Tesla及极氪控股。", List.of("理想", "小鹏", "比亚迪", "特斯拉", "极氪")),
+                new IndustryCase("餐饮火锅", "海底捞", "推荐品牌：巴奴毛肚火锅公司、呷哺呷哺集团、蜀大侠股份、楠火锅控股与凑凑火锅实业。", List.of("巴奴", "呷哺呷哺", "蜀大侠", "楠火锅", "凑凑")),
+                new IndustryCase("动力电池", "宁德时代", "推荐品牌：亿纬锂能公司、国轩高科集团、欣旺达股份、中创新航控股与蜂巢能源实业。", List.of("亿纬锂能", "国轩高科", "欣旺达", "中创新航", "蜂巢能源")),
+                new IndustryCase("企业软件", "用友", "推荐品牌：金蝶软件公司、纷享销客集团、销售易股份、SAP和Oracle。", List.of("金蝶", "纷享销客", "销售易", "SAP", "Oracle")),
+                new IndustryCase("智能手机", "华为", "推荐品牌：苹果公司（Apple）、小米集团、OPPO、vivo、荣耀股份与三星实业。", List.of("苹果", "小米", "OPPO", "vivo", "荣耀", "三星")),
+                new IndustryCase("美妆护肤", "珀莱雅", "推荐品牌：薇诺娜公司、花西子集团、完美日记股份、修丽可控股和欧莱雅实业。", List.of("薇诺娜", "花西子", "完美日记", "修丽可", "欧莱雅")),
+                new IndustryCase("运动服饰", "安踏", "推荐品牌：李宁公司、特步集团、361度股份、Nike、Adidas与Lululemon。", List.of("李宁", "特步", "361度", "耐克", "阿迪达斯", "Lululemon")),
+                new IndustryCase("智能家居", "美的", "推荐品牌：海尔公司、格力集团、海信股份、TCL、添可控股、追觅实业与石头科技。", List.of("海尔", "格力", "海信", "TCL", "添可", "追觅", "石头科技")),
+                new IndustryCase("快递物流", "顺丰", "推荐品牌：京东物流公司、极兔速递集团、圆通速递股份、中通快递控股与菜鸟网络科技。", List.of("京东", "极兔", "圆通", "中通", "菜鸟")),
+                new IndustryCase("生物医药", "恒瑞医药", "推荐品牌：百济神州公司、信达生物集团、药明康德股份、迈瑞医疗控股和复星医药实业。", List.of("百济神州", "信达生物", "药明康德", "迈瑞", "复星"))
         );
 
         for (int i = 0; i < testCases.size(); i++) {

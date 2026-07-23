@@ -909,7 +909,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import {
   approveArticle,
   deleteContentArticle,
@@ -951,6 +951,7 @@ import ArticlesHero from './components/ArticlesHero.vue'
 import { normalizeArticles, type ArticleFilters } from './utils'
 
 const router = useRouter()
+const route = useRoute()
 
 const DRAFT_KEY = 'lingque_content_generation_draft'
 const TASK_KEY = 'lingque_content_generation_task'
@@ -1995,6 +1996,14 @@ onMounted(() => {
   if (unfinishedTask) {
     showCreatePanel.value = true
     startPolling(unfinishedTask)
+  }
+
+  if (route.query.action === 'create_from_report') {
+    showCreatePanel.value = true
+    if (route.query.topic) {
+      form.manualTopic = route.query.topic as string
+    }
+    router.replace({ path: route.path })
   }
 })
 

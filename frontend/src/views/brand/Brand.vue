@@ -72,6 +72,7 @@
 
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import BrandHero from './components/BrandHero.vue'
 import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
 import BrandOverviewGrid from './components/BrandOverviewGrid.vue'
@@ -127,7 +128,19 @@ const {
   cleanup
 } = useBrandPage()
 
-onMounted(loadAll)
+const route = useRoute()
+const router = useRouter()
+
+onMounted(() => {
+  loadAll()
+  if (route.query.action === 'create_knowledge') {
+    showDialog.value = true
+    if (route.query.title) {
+      knowledgeInitialForm.value.title = route.query.title as string
+    }
+    router.replace({ path: route.path })
+  }
+})
 onUnmounted(cleanup)
 </script>
 

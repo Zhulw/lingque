@@ -407,6 +407,7 @@ com\lingque\geo\subscription\dto\TransactionRecordResponse.class
 com\lingque\geo\knowledge\fallback\WebCrawlFallbackStrategy.class
 com\lingque\geo\media\dto\MediaOutletCreateRequest.class
 com\lingque\geo\content\generation\service\ContentGenerationProgressService.class
+com\lingque\geo\visibility\service\DeepSeekClient$ResponseFormat.class
 com\lingque\geo\content\generation\service\ContentGenerationProgressService$ProgressState.class
 com\lingque\geo\visibility\entity\VisibilityApiUsage.class
 com\lingque\geo\crawler\dto\CrawlReportDtos$CategoryScore.class
@@ -511,4 +512,5 @@ com\lingque\geo\crawler\entity\CrawlerResultEntity.class
 com\lingque\geo\publishing\entity\PublishingTaskEntity.class
 com\lingque\geo\knowledge\dto\KnowledgeImportRequest.class
 com\lingque\geo\alert\dto\AlertRuleCreateRequest.class
+com\lingque\geo\crawler\service\CrawlReportAnalysisService$LlmAnalysisResult.class
 com\lingque\geo\supplier\mapper\SupplierMapper.class

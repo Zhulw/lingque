@@ -64,6 +64,11 @@ public abstract class OpenAiCompatibleProvider {
             // 默认不设置 max_tokens，由厂商决定
         }
 
+        Object responseFormat = request.params().get("response_format");
+        if (responseFormat != null) {
+            body.put("response_format", responseFormat);
+        }
+
         long start = System.currentTimeMillis();
         try {
             Map<String, Object> response = client.post()

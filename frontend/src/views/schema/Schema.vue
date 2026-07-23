@@ -113,7 +113,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   generateSchema, validateSchema, getSchemaTemplates, getSchemaStats,
   applySchemaToArticle, schemaTypeOptions,
@@ -141,6 +141,7 @@ const articleSchemaTypeOptions = schemaTypeOptions.filter(
 )
 
 const route = useRoute()
+const router = useRouter()
 
 async function loadTemplates() {
   try { templates.value = await getSchemaTemplates() } catch { /* */ }
@@ -169,6 +170,13 @@ onMounted(() => {
       }
     }
   })
+
+  if (route.query.action === 'create_schema') {
+    if (route.query.title) {
+      genForm.value.name = route.query.title as string
+    }
+    router.replace({ path: route.path })
+  }
 })
 
 async function handleGenerate() {
