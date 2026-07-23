@@ -43,6 +43,9 @@ public class CrawlerService {
 
     private static final Logger log = LoggerFactory.getLogger(CrawlerService.class);
 
+    // 爬虫专用线程池，使用 CachedThreadPool 防止父子任务同池阻塞导致的线程池饥饿死锁
+    private final java.util.concurrent.ExecutorService crawlerExecutor = java.util.concurrent.Executors.newCachedThreadPool();
+
     // 同时最多向 2 个 provider 并发提问，避免触发限流
     private static final int CONCURRENT_PROVIDER_LIMIT = 2;
     // 单个问题失败时最多重试 2 次
@@ -78,6 +81,29 @@ public class CrawlerService {
         this.taskProgressService = taskProgressService;
         this.tenantGuard = tenantGuard;
         this.notificationService = notificationService;
+    }
+
+    /**
+     * 服务启动时清理历史遗留的僵尸/孤儿 RUNNING/PENDING 任务
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void cleanOrphanedTasksOnStartup() {
+        try {
+            log.info("检查并清理因历史服务异常中断或重启残留的 RUNNING/PENDING 爬虫任务...");
+            List<CrawlerTaskEntity> orphaned = taskMapper.selectList(
+                    new LambdaQueryWrapper<CrawlerTaskEntity>()
+                            .in(CrawlerTaskEntity::getStatus, "RUNNING", "PENDING")
+            );
+            for (CrawlerTaskEntity task : orphaned) {
+                task.status = "FAILED";
+                task.errorMessage = "服务重启导致任务中断";
+                task.progressStage = "failed";
+                taskMapper.updateById(task);
+                log.info("已完成僵尸任务状态清理, taskId={}, taskName={}", task.id, task.name);
+            }
+        } catch (Exception e) {
+            log.warn("清理历史僵尸任务失败", e);
+        }
     }
 
     @Transactional
@@ -124,11 +150,11 @@ public class CrawlerService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
+                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerExecutor);
                 }
             });
         } else {
-            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
+            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerExecutor);
         }
 
         return toResponse(task);
@@ -175,38 +201,46 @@ public class CrawlerService {
                         } finally {
                             semaphore.release();
                         }
-                    });
+                    }, crawlerExecutor);
                     futures.add(future);
                 }
             }
 
-            // 串行等待并更新进度，确保计数准确
+            // 异步并发更新进度
+            java.util.concurrent.atomic.AtomicInteger completedCounter = new java.util.concurrent.atomic.AtomicInteger(0);
             for (CompletableFuture<Void> future : futures) {
-                try {
-                    future.get(120, TimeUnit.SECONDS);
-                    completed++;
-                } catch (Exception e) {
-                    log.error("抓取子任务执行失败, taskId={}", taskId, e);
-                    // 失败的查询不扣费，后续统一退还
-                }
-                int percent = (int) ((completed * 100L) / total);
-                task.completedQueries = completed;
-                task.progress = percent;
-                task.progressStage = "running";
-                taskMapper.updateById(task);
-                taskProgressService.stage(taskKey, "running", percent,
-                        "已完成 " + completed + " / " + total + " 次查询");
+                future.whenComplete((res, ex) -> {
+                    int c = completedCounter.incrementAndGet();
+                    int percent = (int) ((c * 100L) / total);
+                    synchronized (task) {
+                        task.completedQueries = c;
+                        task.progress = percent;
+                        task.progressStage = "running";
+                        taskMapper.updateById(task);
+                    }
+                    taskProgressService.stage(taskKey, "running", percent,
+                            "已完成 " + c + " / " + total + " 次查询");
+                });
             }
 
-            // 重新统计收录数
+            // 总体等待所有任务完成，最大等待 30 分钟，不再受单次 120 秒超时累加影响
+            try {
+                CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).get(30, TimeUnit.MINUTES);
+            } catch (Exception e) {
+                log.error("抓取总体任务执行异常或超时, taskId={}", taskId, e);
+            }
+
+            // 重新统计收录数（仅统计 SUCCESS 状态的结果）
             List<CrawlerResultEntity> allResults = resultMapper.selectList(
                     new LambdaQueryWrapper<CrawlerResultEntity>()
                             .eq(CrawlerResultEntity::getTaskId, taskId));
             for (CrawlerResultEntity r : allResults) {
-                if (Boolean.TRUE.equals(r.brandMentioned)) {
-                    indexedCount++;
-                } else {
-                    notIndexedCount++;
+                if ("SUCCESS".equals(r.status)) {
+                    if (Boolean.TRUE.equals(r.brandMentioned)) {
+                        indexedCount++;
+                    } else {
+                        notIndexedCount++;
+                    }
                 }
             }
 
@@ -219,13 +253,19 @@ public class CrawlerService {
                         .divide(BigDecimal.valueOf(successCount), 2, RoundingMode.HALF_UP);
             }
 
-            task.status = "COMPLETED";
+            if (successCount > 0) {
+                task.status = "COMPLETED";
+                task.progressStage = "complete";
+            } else {
+                task.status = "FAILED";
+                task.errorMessage = "所有 AI 搜索引擎查询均失败，已退还额度";
+                task.progressStage = "failed";
+            }
             task.indexedCount = indexedCount;
             task.notIndexedCount = notIndexedCount;
             task.coverageRate = coverageRate;
             task.completedQueries = successCount;
             task.progress = 100;
-            task.progressStage = "complete";
             taskMapper.updateById(task);
 
             // 检查提及率是否下跌（防跌预警）

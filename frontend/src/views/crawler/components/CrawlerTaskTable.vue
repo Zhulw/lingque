@@ -34,7 +34,12 @@
               <span class="inline-progress-percent">{{ task.progress || 0 }}%</span>
             </div>
             <!-- 其他状态：显示标签 -->
-            <span v-else class="status-tag" :class="statusClass(task.status)">
+            <span
+              v-else
+              class="status-tag"
+              :class="statusClass(task.status)"
+              :title="task.errorMessage || undefined"
+            >
               {{ statusLabel(task.status) }}
             </span>
           </td>

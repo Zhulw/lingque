@@ -6,7 +6,11 @@
         <h1>AI 收录抓取</h1>
         <p>向多个 AI 搜索引擎发送品牌相关问题，检测品牌是否被 AI 收录及在回答中的出现情况。</p>
       </div>
-      <div class="page-actions">
+      <div class="page-actions" style="display: flex; align-items: center; gap: 12px;">
+        <div class="auto-monitoring-tag">
+          <span class="status-dot"></span>
+          <span>自动监控防护中 (每日02:00)</span>
+        </div>
         <button class="btn btn-dark" type="button" @click="showCreateDialog = true">
           新建抓取任务
         </button>
@@ -97,6 +101,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessageBox, ElMessage } from 'element-plus'
 import type { CrawlerResult, CrawlerTaskCreateRequest } from '@/api/crawler'
 import { deleteCrawlerTask, getReport } from '@/api/crawler'
 
@@ -114,6 +119,8 @@ const showReport = ref(false)
 const reportData = ref<CrawlerReportSummary | null>(null)
 const reportLoading = ref(false)
 const reportError = ref('')
+const deleting = ref(false)
+
 const {
   tasks,
   loading,
@@ -141,7 +148,7 @@ const {
 } = useCrawlerTasks()
 
 onMounted(loadTasks)
-onBeforeUnmount(stopTracking)
+onBeforeUnmount(() => stopTracking())
 
 async function handleCreate(payload: CrawlerTaskCreateRequest) {
   const task = await createTask(payload)
@@ -187,22 +194,36 @@ async function loadReport(taskId: number) {
     reportData.value = report
   } catch (error: any) {
     console.error('加载报告失败:', error)
-    const errorMsg = error?.response?.data?.message || '加载报告失败，请稍后重试'
-    reportError.value = errorMsg
+    reportError.value = error?.response?.data?.message || '加载报告失败，请稍后重试'
   } finally {
     reportLoading.value = false
   }
 }
 
 async function handleDelete(task: any) {
-  if (!confirm(`确定要删除任务「${task.name}」吗？此操作不可撤销。`)) return
+  if (deleting.value) return
   try {
+    await ElMessageBox.confirm(
+      `确定要删除任务「${task.name}」吗？此操作不可撤销。`,
+      '删除确认',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    deleting.value = true
+    stopTracking(task.id)
     await deleteCrawlerTask(task.id)
+    ElMessage.success('任务已删除')
     await loadTasks()
   } catch (error: any) {
+    if (error === 'cancel' || error?.message === 'cancel') return
     console.error('删除任务失败:', error)
     const errorMsg = error?.response?.data?.message || '删除任务失败，请稍后重试'
-    alert(errorMsg)
+    ElMessage.error(errorMsg)
+  } finally {
+    deleting.value = false
   }
 }
 </script>
@@ -344,5 +365,33 @@ async function handleDelete(task: any) {
   padding: 24px;
   text-align: center;
   color: #6d7f7b;
+}
+
+.auto-monitoring-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
 }
 </style>

@@ -67,7 +67,7 @@
 
       <div class="dialog-footer">
         <button class="btn btn-soft" type="button" :disabled="creating" @click="closeDialog">取消</button>
-        <button class="btn btn-dark" type="button" :disabled="creating" @click="submitForm">
+        <button class="btn btn-dark" type="button" :disabled="creating || !isValid" @click="submitForm" :style="!isValid ? 'opacity: 0.5; cursor: not-allowed;' : ''">
           <span v-if="creating" class="btn-spinner" />
           {{ creating ? '正在创建...' : '开始抓取' }}
         </button>
@@ -77,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { reactive, ref, watch, computed } from 'vue'
 import type { CrawlerTaskCreateRequest } from '@/api/crawler'
 import { splitLines } from '../utils'
 
@@ -122,6 +122,13 @@ const form = reactive({ ...defaultForm })
 const questionsInput = ref('')
 const selectedProviders = ref<string[]>(['deepseek'])
 
+const isValid = computed(() => {
+  return form.name.trim() !== '' &&
+         form.brandName.trim() !== '' &&
+         questionsInput.value.trim() !== '' &&
+         selectedProviders.value.length > 0
+})
+
 watch(
   () => props.resetKey,
   () => {
@@ -135,7 +142,10 @@ function closeDialog() {
 
 function addQuickQuestion(question: string) {
   const current = questionsInput.value.trim()
-  questionsInput.value = current ? `${current}\n${question}` : question
+  const lines = current ? current.split('\n').map(l => l.trim()) : []
+  if (!lines.includes(question)) {
+    questionsInput.value = current ? `${current}\n${question}` : question
+  }
 }
 
 function submitForm() {

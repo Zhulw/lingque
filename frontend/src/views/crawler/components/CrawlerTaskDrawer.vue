@@ -50,6 +50,14 @@
           <div class="result-head">
             <span class="provider-tag">{{ result.provider }}</span>
             <span
+              v-if="result.status === 'FAILED'"
+              class="mention-tag failed"
+              :title="result.errorMessage || undefined"
+            >
+              抓取失败
+            </span>
+            <span
+              v-else
               class="mention-tag"
               :class="result.brandMentioned ? 'mentioned' : 'not-mentioned'"
             >
@@ -63,7 +71,10 @@
             </span>
           </div>
           <div class="question-box">{{ result.question }}</div>
-          <pre class="answer-box">{{ result.answer }}</pre>
+          <div v-if="result.status === 'FAILED'" class="error-box">
+            {{ result.errorMessage || 'AI 引擎接口调用失败' }}
+          </div>
+          <pre v-else class="answer-box">{{ result.answer }}</pre>
           <div class="result-meta">
             <span>耗时 {{ formatDurationSeconds(result.durationMs) }}s</span>
             <span>回答长度 {{ result.answerLength || 0 }} 字</span>
@@ -237,7 +248,19 @@ defineEmits<{
 }
 
 .mention-tag.mentioned { background: #e6f8f1; color: #1d8a75; }
-.mention-tag.not-mentioned { background: #fef2f2; color: #dc2626; }
+.mention-tag.not-mentioned { background: #f3f4f6; color: #6b7280; }
+.mention-tag.failed { background: #fef2f2; color: #dc2626; }
+
+.error-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #dc2626;
+  margin-bottom: 10px;
+  line-height: 1.6;
+}
 
 .mention-count, .rank-pos {
   font-size: 12px;

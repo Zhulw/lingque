@@ -176,7 +176,7 @@ onMounted(() => {
   if (route.query.action === 'create_keyword') {
     showDialog.value = true
     if (route.query.title) {
-      keywordInitialForm.value.question = route.query.title as string
+      keywordInitialForm.value.text = route.query.title as string
     }
     if (route.query.prompt) {
       keywordInitialForm.value.intent = route.query.prompt as string

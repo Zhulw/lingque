@@ -19,7 +19,7 @@ public class CrawlerProgressController {
         this.taskProgressService = taskProgressService;
     }
 
-    @GetMapping(value = "/{id}/progress", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @GetMapping(value = "/{id}/progress", produces = "text/event-stream;charset=UTF-8")
     public SseEmitter progress(@PathVariable String id) {
         String taskKey = "crawler:" + id;
         return SseProgressEmitter.create(id, () -> taskProgressService.get(taskKey));

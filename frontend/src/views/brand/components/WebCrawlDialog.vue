@@ -10,6 +10,10 @@
         <div class="crawl-body">
           <!-- 步骤1: 输入 URL -->
           <div v-if="step === 'input'" class="step-input">
+            <div class="crawl-notice">
+              <span class="notice-icon">💡</span>
+              <span>温馨提示：支持常见公开网页采集。如目标网站设置了强防护机制，您可随时通过【知识库-添加项】切换为直接文本粘贴模式。</span>
+            </div>
             <label>输入网页地址（每行一个 URL，最多 10 个）</label>
             <textarea
               v-model="urlText"
@@ -625,4 +629,22 @@ textarea {
   cursor: pointer;
   font-size: 14px;
 }
-</style>
+
+.crawl-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ebf8ff;
+  border: 1px solid #bee3f8;
+  color: #2b6cb0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin-bottom: 14px;
+  line-height: 1.4;
+}
+
+.crawl-notice .notice-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}

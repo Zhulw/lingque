@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, onBeforeUnmount } from 'vue'
 import {
   createCrawlerTask,
   exportCrawlerResults,
@@ -15,6 +15,9 @@ import {
 const POLLING_INTERVAL_MS = 3_000
 
 export function useCrawlerTasks() {
+  onBeforeUnmount(() => {
+    stopTracking()
+  })
   const tasks = ref<CrawlerTask[]>([])
   const loading = ref(true)
   const errorMessage = ref('')
@@ -29,8 +32,8 @@ export function useCrawlerTasks() {
   const progressMessage = ref('')
   const trackedTaskId = ref<number | null>(null)
 
-  let eventSource: EventSource | null = null
-  let pollingTimer: number | undefined
+  const eventSources = new Map<number, EventSource>()
+  const pollingTimers = new Map<number, number>()
 
   const totalIndexed = computed(() =>
     tasks.value.reduce((acc, task) => acc + (task.indexedCount || 0), 0)
@@ -48,23 +51,32 @@ export function useCrawlerTasks() {
     return (sum / valid.length).toFixed(1)
   })
 
-  function closeEventSource() {
-    if (eventSource) {
-      eventSource.close()
-      eventSource = null
+  function closeEventSource(taskId: number) {
+    const es = eventSources.get(taskId)
+    if (es) {
+      es.close()
+      eventSources.delete(taskId)
     }
   }
 
-  function clearPolling() {
-    if (pollingTimer) {
-      window.clearInterval(pollingTimer)
-      pollingTimer = undefined
+  function clearPolling(taskId: number) {
+    const pt = pollingTimers.get(taskId)
+    if (pt !== undefined) {
+      window.clearInterval(pt)
+      pollingTimers.delete(taskId)
     }
   }
 
-  function stopTracking() {
-    closeEventSource()
-    clearPolling()
+  function stopTracking(taskId?: number) {
+    if (typeof taskId === 'number') {
+      closeEventSource(taskId)
+      clearPolling(taskId)
+    } else {
+      const eKeys = Array.from(eventSources.keys())
+      for (const id of eKeys) closeEventSource(id)
+      const pKeys = Array.from(pollingTimers.keys())
+      for (const id of pKeys) clearPolling(id)
+    }
   }
 
   function stageLabel(stage: string): string {
@@ -96,22 +108,26 @@ export function useCrawlerTasks() {
   }
 
   function startPollingFallback(taskId: number) {
-    clearPolling()
-    pollingTimer = window.setInterval(async () => {
+    clearPolling(taskId)
+    const timer = window.setInterval(async () => {
       const updated = await refreshTask(taskId)
       if (updated && (updated.status === 'COMPLETED' || updated.status === 'FAILED')) {
-        clearPolling()
+        clearPolling(taskId)
         await loadResults(taskId)
       }
     }, POLLING_INTERVAL_MS)
+    pollingTimers.set(taskId, timer)
   }
 
-  function trackProgress(taskId: number) {
-    stopTracking()
-    trackedTaskId.value = taskId
-    progress.value = 0
-    progressStage.value = 'pending'
-    progressMessage.value = '任务已提交，正在初始化...'
+  function trackProgress(taskId: number, isMainFocus = true) {
+    stopTracking(taskId)
+    
+    if (isMainFocus) {
+      trackedTaskId.value = taskId
+      progress.value = 0
+      progressStage.value = 'pending'
+      progressMessage.value = '任务已提交，正在初始化...'
+    }
 
     if (typeof EventSource === 'undefined') {
       startPollingFallback(taskId)
@@ -119,15 +135,19 @@ export function useCrawlerTasks() {
     }
 
     try {
-      eventSource = new EventSource(getCrawlerProgressSseUrl(taskId))
+      const es = new EventSource(getCrawlerProgressSseUrl(taskId))
+      eventSources.set(taskId, es)
 
-      eventSource.addEventListener('progress', (e: MessageEvent) => {
+      es.addEventListener('progress', (e: MessageEvent) => {
         try {
           const data: CrawlerProgressEvent = JSON.parse(e.data)
           const pct = Math.max(0, Math.min(100, data.percent ?? 0))
-          progress.value = pct
-          progressStage.value = data.stage || ''
-          progressMessage.value = data.message || ''
+          
+          if (trackedTaskId.value === taskId || isMainFocus) {
+            progress.value = pct
+            progressStage.value = data.stage || ''
+            progressMessage.value = data.message || ''
+          }
 
           // 同步更新任务列表中的进度，使表格内联进度条实时刷新
           const idx = tasks.value.findIndex((t) => t.id === taskId)
@@ -145,18 +165,26 @@ export function useCrawlerTasks() {
           }
 
           if (data.status === 'success' || data.status === 'failed') {
-            closeEventSource()
-            clearPolling()
-            trackedTaskId.value = null
-            refreshTask(taskId).then(() => loadResults(taskId))
+            stopTracking(taskId)
+            if (trackedTaskId.value === taskId) {
+              trackedTaskId.value = null
+              progress.value = data.status === 'success' ? 100 : 0
+              progressStage.value = data.status === 'success' ? 'complete' : 'failed'
+            }
+            // 刷新任务状态，completed 的任务不再追踪
+            refreshTask(taskId).then((updated) => {
+              if (updated && updated.status === 'COMPLETED') {
+                loadResults(taskId)
+              }
+            })
           }
         } catch {
           // ignore malformed events
         }
       })
 
-      eventSource.onerror = () => {
-        closeEventSource()
+      es.onerror = () => {
+        closeEventSource(taskId)
         startPollingFallback(taskId)
       }
     } catch {
@@ -171,11 +199,16 @@ export function useCrawlerTasks() {
       const result = await getCrawlerTasks(1, 50)
       tasks.value = result.records
 
-      // 页面加载时自动追踪运行中的任务，但不自动打开抽屉
-      const runningTask = result.records.find((t) => t.status === 'RUNNING' || t.status === 'PENDING')
-      if (runningTask) {
-        trackProgress(runningTask.id)
-      }
+      // 先清理所有旧的 SSE/轮询，避免重复监听
+      stopTracking()
+
+      // 只对真正运行中/等待中的任务开 SSE，已完成/失败的不需要监听
+      const runningTasks = result.records.filter(
+        (t) => t.status === 'RUNNING' || t.status === 'PENDING'
+      )
+      runningTasks.forEach((t, index) => {
+        trackProgress(t.id, index === 0)
+      })
     } catch {
       tasks.value = []
     } finally {

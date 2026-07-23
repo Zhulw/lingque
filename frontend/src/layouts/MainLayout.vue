@@ -425,7 +425,7 @@ const allNavGroups: NavGroup[] = [
       { name: 'AI 收录抓取', path: '/workspace/crawler', icon: 'visibility' },
       { name: 'E-E-A-T 评分', path: '/workspace/eeat', icon: 'advice' },
       { name: '竞品情报', path: '/workspace/competitor', icon: 'competitor' },
-      { name: 'AI 预警', path: '/workspace/alert', icon: 'alert' }
+      { name: 'AI 自动监控与预警', path: '/workspace/alert', icon: 'alert' }
     ]
   },
   {

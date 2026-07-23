@@ -21,7 +21,7 @@ export function useMonitoringDashboard() {
       })
 
       runs.value = page.records || []
-      total.value = page.total || 0
+      total.value = Number(page.total || 0)
     } finally {
       loading.value = false
     }

@@ -7,6 +7,7 @@ import com.lingque.geo.visibility.dto.AiChatResult;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.util.LinkedHashMap;
@@ -41,9 +42,14 @@ public abstract class OpenAiCompatibleProvider implements AiProvider {
             throw new IllegalStateException(providerCode + " Model 未配置");
         }
 
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10000);
+        factory.setReadTimeout(60000);
+
         RestClient client = RestClient.builder()
                 .baseUrl(baseUrl)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                .requestFactory(factory)
                 .build();
 
         Map<String, Object> body = new LinkedHashMap<>();
