@@ -68,8 +68,7 @@ public class DeepSeekAssistantService {
                 systemPrompt,
                 userMessage,
                 Map.of(
-                    "temperature", 0.4,
-                    "response_format", Map.of("type", "json_object")
+                    "temperature", 0.4
                 ),
                 previousMessages
             ),
@@ -77,24 +76,49 @@ public class DeepSeekAssistantService {
         );
 
         String answer = response.answer();
-        String parsedReply = answer;
+        System.out.println("====== DEEPSEEK RAW ANSWER ======");
+        System.out.println(answer);
+        System.out.println("=================================");
+        
+        String parsedReply;
         List<String> suggestions;
 
-        try {
-            JsonNode root = objectMapper.readTree(answer);
-            parsedReply = root.path("answer").asText(answer);
-            suggestions = new java.util.ArrayList<>();
-            JsonNode suggestionsNode = root.path("suggestions");
-            if (suggestionsNode.isArray()) {
-                for (JsonNode node : suggestionsNode) {
-                    suggestions.add(node.asText());
+        if (response.fallback()) {
+            parsedReply = answer;
+            suggestions = generateFallbackSuggestions(userMessage);
+        } else {
+            try {
+                String jsonStr = answer == null ? "" : answer.trim();
+                if (jsonStr.startsWith("```json")) {
+                    jsonStr = jsonStr.substring(7);
+                } else if (jsonStr.startsWith("```")) {
+                    jsonStr = jsonStr.substring(3);
                 }
-            }
-            if (suggestions.isEmpty()) {
+                if (jsonStr.endsWith("```")) {
+                    jsonStr = jsonStr.substring(0, jsonStr.length() - 3);
+                }
+                jsonStr = jsonStr.trim();
+                
+                JsonNode root = objectMapper.readTree(jsonStr);
+                parsedReply = root.path("answer").asText(answer);
+                suggestions = new java.util.ArrayList<>();
+                JsonNode suggestionsNode = root.path("suggestions");
+                if (suggestionsNode.isArray()) {
+                    for (JsonNode node : suggestionsNode) {
+                        suggestions.add(node.asText());
+                    }
+                }
+                if (suggestions.isEmpty()) {
+                    suggestions = generateFallbackSuggestions(userMessage);
+                }
+            } catch (Exception e) {
+                if (answer == null || answer.trim().isEmpty()) {
+                    parsedReply = "抱歉，小助理开小差了，没有生成有效的回复。请您重新提问。";
+                } else {
+                    parsedReply = answer;
+                }
                 suggestions = generateFallbackSuggestions(userMessage);
             }
-        } catch (Exception e) {
-            suggestions = generateFallbackSuggestions(userMessage);
         }
 
         sessionService.addAssistantMessage(resolvedSessionId, parsedReply);

@@ -254,8 +254,8 @@ public class AiGateway {
                             config.provider(), scenario, e.statusCode(), e.retryable());
                     return null;
                 }
-                logger.warn("AI 调用失败，将重试: provider={}, scenario={}, attempt={}/{}",
-                        config.provider(), scenario, attempt, totalAttempts);
+                logger.warn("AI 调用失败，将重试: provider={}, scenario={}, attempt={}/{}, error={}",
+                        config.provider(), scenario, attempt, totalAttempts, e.getMessage());
             } catch (Exception e) {
                 failures.add(e);
                 long durationMs = System.currentTimeMillis() - callStart;

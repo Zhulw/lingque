@@ -78,6 +78,10 @@ public abstract class OpenAiCompatibleProvider {
                     .retrieve()
                     .body(new org.springframework.core.ParameterizedTypeReference<>() {
                     });
+            
+            System.out.println("====== RAW PROVIDER RESPONSE ======");
+            System.out.println(toJson(response));
+            System.out.println("===================================");
 
             long durationMs = System.currentTimeMillis() - start;
             return new AiChatResponse(
