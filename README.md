@@ -8,6 +8,8 @@
 |------|------|
 | **AI 可见度监测** | 定时检测品牌在各大 AI 引擎中的引用、推荐和排名表现 |
 | **AI 收录抓取** | 主动抓取 AI 引擎收录内容，分析品牌内容被 AI 引用的情况 |
+| **AI 情感与推荐分析** | 利用大模型深度阅读结果，全自动打上正面/中性/负面情感标签及核心推荐标识 |
+| **自动化防跌闭环** | 全自动化的每日监控调度任务，一旦品牌可见度下跌，即刻通过站内信触发预警 |
 | **E-E-A-T 评分** | 基于 Google E-E-A-T 框架评估内容质量，给出改进建议 |
 | **自动优化引擎** | AI 驱动的 SEO/GEO 优化建议，一键应用到内容 |
 | **内容工坊** | AI 辅助生成符合 GEO 规范的高质量文章，支持**内容模板**与 **Brand Voice** 一致性 |
@@ -27,7 +29,7 @@
 - **PostgreSQL 16** — 关系型数据库
 - **Flyway** — 数据库版本迁移
 - **Spring Security + JWT (HS384)** — 认证与授权
-- **DeepSeek / Kimi / 通义千问 / 豆包 / 文心 / 混元** — 多厂商 LLM 网关
+- **DeepSeek / ChatGPT / Claude / Perplexity / Kimi / 通义千问** — 多厂商 LLM 网关
 - **Jsoup** — 网页内容抓取与 HTML 清洗
 - **支付宝 / 微信支付 SDK** — 在线支付集成
 - **Apache POI / PDFBox** — 文档导出
@@ -56,7 +58,7 @@ lingque/
 │   │   ├── brand/              # 品牌知识库
 │   │   ├── common/             # 通用（API 响应、异常、分页）
 │   │   ├── content/generation/ # AI 内容生成
-│   │   ├── crawler/            # AI 收录抓取
+│   │   ├── crawler/            # AI 收录抓取及 AI 情感推荐判定
 │   │   ├── dashboard/          # 驾驶舱统计
 │   │   ├── eeat/               # E-E-A-T 评分
 │   │   ├── file/               # 文件上传/下载
@@ -69,8 +71,8 @@ lingque/
 │   │   ├── schema/             # Schema 工具
 │   │   ├── log/                # 操作日志
 │   │   ├── media/              # 媒体资源
-│   │   ├── monitoring/         # AI 可见度监测
-│   │   ├── notification/       # 通知中心
+│   │   ├── monitoring/         # AI 可见度自动化调度
+│   │   ├── notification/       # 通知中心 (支持可见度暴跌告警)
 │   │   ├── optimizer/          # 自动优化引擎
 │   │   ├── publishing/         # 文章发布
 │   │   ├── recheck/            # 回测诊断
@@ -170,58 +172,28 @@ npm run dev
 
 前端访问 `http://localhost:3000`，开发服务器自动代理 `/api` 请求到后端。
 
-## 环境变量
-
-复制 `.env.example` 为 `.env`，按需配置：
-
-| 变量 | 说明 | 默认值 |
-|------|------|--------|
-| `POSTGRES_HOST` | 数据库地址 | `127.0.0.1` |
-| `POSTGRES_PORT` | 数据库端口 | `5432` |
-| `POSTGRES_DB` | 数据库名 | `lingque_geo` |
-| `POSTGRES_USER` | 数据库用户 | `lingque` |
-| `POSTGRES_PASSWORD` | 数据库密码 | — |
-| `LINGQUE_JWT_SECRET` | JWT 签名密钥（HS384，≥48字节） | — |
-| `DEEPSEEK_API_KEY` | DeepSeek API Key | — |
-| `LINGQUE_UPLOAD_DIR` | 文件上传目录 | `/opt/lingque/uploads` |
-| `LINGQUE_PAYMENT_SIMULATE_ENABLED` | 模拟支付开关 | `false` |
-
-多厂商 AI 配置（Kimi / 通义千问 / 豆包 / 文心 / 混元）详见 `.env.example`。
-
-## API 文档
-
-启动后端后访问 Swagger UI：
-
-```
-http://localhost:4000/api/v1/swagger-ui.html
-```
-
-## 生产部署
-
-```bash
-# 构建并启动所有服务
-docker compose up -d --build
-
-# 查看日志
-docker compose logs -f backend
-```
-
-生产环境**必须**：
-- 配置真实的 `LINGQUE_JWT_SECRET`（≥48 字节随机字符串）
-- 关闭模拟支付 `LINGQUE_PAYMENT_SIMULATE_ENABLED=false`
-- 配置支付宝或微信支付真实密钥
-- 使用外部托管的 PostgreSQL（RDS / Cloud SQL）
-
 ## 许可证
 
 私有项目，版权所有。
 
 ## 更新日志
 
+### 2026-07-23 (最新更新)
+
+#### 新增：智能情感与核心推荐分析 (Phase 2)
+在爬虫诊断结果中，全面抛弃了原有的“字符串匹配”机制，改为让 AI 深度阅读大模型平台的内容并进行评估。
+- **字段级智能更新**：引入了 `sentimentType` (正面/中性/负面) 和 `isCoreRecommendation` (核心推荐位) 两个深度的 AI 分析维度。
+- **界面焕新**：前端报告详情页实时展示视觉高亮标签，品牌在各大模型中的口碑表现一目了然。
+- **模型生态扩展**：底座全面支持 DeepSeek, ChatGPT, Claude, Perplexity 等多款国际主流大模型接入，为跨境 GEO 奠定基础。
+
+#### 新增：自动化防跌预警闭环 (Phase 3)
+让平台由纯被动的检测工具升级为“自动化的运营小助理”。
+- **定时调度引擎**：新增 `VisibilityMonitorScheduler`，在后台静默为系统已录入的品牌每天凌晨自动发起最新一轮抓取任务，全自动复用历史查询与供应商配置。
+- **可见度暴跌预警**：在 `CrawlerService` 成功完成抓取后，系统将自动对比该品牌上一期的测试可见度。一旦侦测到推荐率大幅下跌，立马调度 `NotificationService` 实时发出站内告警（VISIBILITY_DROP），打通了业务流的闭环。
+
 ### 2026-07-10
 
 #### 新增：品牌知识库 — 网页智能采集
-
 对标 Jasper / Copy.ai 等主流平台，为品牌知识库新增网页爬虫采集功能，用户输入 URL 即可通过 AI 自动提取结构化知识项。
 
 **功能流程：**
@@ -238,62 +210,18 @@ docker compose logs -f backend
 5. 前端展示提取结果预览，用户可勾选/取消/编辑每项
 6. 确认后批量导入品牌知识库，自动更新知识完整度指标
 
-**技术实现：**
-
-| 层次 | 文件 | 说明 |
-|------|------|------|
-| 后端 API | `WebCrawlController.java` | `POST /knowledge/web-crawl/extract`（预览）<br>`POST /knowledge/web-crawl/import`（导入） |
-| 后端服务 | `WebCrawlService.java` | HttpClient 抓取 + Jsoup 清洗 + AiGateway LLM 提取 + 批量入库 |
-| 后端 DTO | `WebCrawlRequest.java` / `WebCrawlResult.java` | 请求/响应数据传输对象 |
-| AI 场景 | `AiScenario.WEB_CRAWL` | 新增 AI 调用场景，复用统一网关限流与成本核算 |
-| 前端 API | `knowledge.ts` | `extractKnowledgeFromUrls` / `importCrawledKnowledge` |
-| 前端组件 | `WebCrawlDialog.vue` | 三步式采集对话框（输入 URL → 预览勾选 → 导入完成） |
-| 前端集成 | `BrandKnowledgeSection.vue` / `Brand.vue` | 新增采集按钮与对话框集成 |
-
 #### 新增：内容生成模板化
-
 对标 Jasper / Copy.ai / Writesonic 的模板工作流，在 AI 内容生成中引入 `templateId`，内置 6 个 GEO 内容模板：
-
-| 模板 ID | 名称 | 适用场景 |
-|---------|------|----------|
-| `how-to` | How-to 指南 | 教程、操作步骤 |
-| `comparison` | 对比评测 | 产品/方案对比 |
-| `product-page` | 产品页 | 产品详情与卖点 |
-| `faq` | FAQ 合集 | 常见问题解答 |
-| `listicle` | 清单/Listicle | 要点清单类内容 |
-| `news` | 新闻稿 | 品牌动态发布 |
-
-**前端**：`Articles.vue` 新增模板选择器，生成请求自动携带 `templateId`。
-**后端**：`ContentTemplateService` 内置模板；`ContentGenerationService` 将模板指令注入 System/User Prompt；`GET /content/templates` 返回模板列表。
+- `how-to`, `comparison`, `product-page`, `faq`, `listicle`, `news`
 
 #### 新增：Brand Voice 一致性
-
 在品牌档案中新增 `brandVoice` 字段，用于描述品牌语气、禁用词、目标受众。内容生成时，系统会自动将 Brand Voice 注入 System Prompt，确保输出风格与品牌一致。
 
-**前端**：`BrandProfileDialog.vue` 新增 Brand Voice 文本域。
-**后端**：`BrandProfileEntity` / DTO 扩展 `brandVoice`；`ContentGenerationService.buildSystemPrompt/buildUserPrompt` 注入 Brand Voice 指令。
-
 #### 新增：知识库文件导入
-
-在网页采集之外，新增 `POST /knowledge/import/file` 文件导入入口，支持：
-
-- PDF（Apache PDFBox）
-- Word（Apache POI）
-- TXT / CSV / Markdown
-
-导入后写入 `brand_knowledge_item`，自动记录 `source_type='file'`、`source_url`、`tags`、`version`、`citation_count` 等元数据。
-
-**前端**：`BrandKnowledgeSection.vue` 可扩展「文件导入」按钮（当前后端 API 已就绪）。
-**后端**：`KnowledgeImportController` / `KnowledgeImportService` 实现文本提取与入库；`KnowledgeBaseService` 返回扩展字段；Flyway `V41__extend_knowledge_item_metadata.sql` 扩展表结构。
+在网页采集之外，新增 `POST /knowledge/import/file` 文件导入入口，支持 PDF、Word、TXT、CSV、Markdown。
 
 #### 新增：多语言内容生成
-
-基于 `CrossBorderController` 扩展 `POST /cross-border/generate-localized`，可选择已有文章与多个目标市场（`localeIds`），一键生成多语言变体并保存为独立文章。
-
-**后端**：`CrossBorderGeoService.generateLocalizedContent` 复用 `ContentGenerationService`，注入目标市场语言与本地化要求。
+基于 `CrossBorderController` 扩展 `POST /cross-border/generate-localized`，可选择已有文章与多个目标市场，一键生成多语言变体并保存为独立文章。
 
 #### 修复：驾驶舱指标数据显示异常
-
-- **问题**：「AI 可见度总分」显示为 `5510%`（实际应为 `55.1%`），品牌提及次数显示不正确
-- **原因**：后端返回的 `recommendRate` 已是百分比值，前端又乘以 100 导致二次换算
-- **修复**：后端 `DashboardService` 新增 `totalMentions` 字段返回；前端 `dashboard.ts` 去掉多余的 `* 100`，改用 `totalMentions` 映射品牌提及次数
+修复了「AI 可见度总分」与品牌提及次数计算逻辑的显示错误。
