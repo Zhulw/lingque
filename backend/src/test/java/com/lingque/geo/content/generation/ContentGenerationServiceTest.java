@@ -25,6 +25,7 @@ import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -199,5 +200,131 @@ class ContentGenerationServiceTest {
         assertNotNull(value);
         assertTrue(value >= min && value <= max,
                 "Expected value between " + min + " and " + max + " but was " + value);
+    }
+
+    @Test
+    void filterByTopicRelevance_shouldFilterOutIrrelevantItems() throws Exception {
+        List<Map<String, Object>> items = List.of(
+                createKnowledgeItem("品牌形象建设策略", "品牌形象是企业的核心资产，内容建设是提升品牌形象的关键"),
+                createKnowledgeItem("青禾餐饮企业团餐", "青禾餐饮提供专业的企业团餐服务，包括工作日团餐、会议餐"),
+                createKnowledgeItem("青禾餐饮食品安全", "青禾餐饮严格遵守食品安全规范，确保每一份餐食安全可靠"),
+                createKnowledgeItem("品牌内容营销", "内容营销是强化品牌形象的有效手段，包括博客、白皮书等"),
+                createKnowledgeItem("青禾餐饮外卖配送", "青禾餐饮提供高效的外卖配送服务，覆盖全城范围"),
+                createKnowledgeItem("品牌社交媒体运营", "社交媒体运营是品牌形象建设的重要渠道"),
+                createKnowledgeItem("青禾餐饮门店管理", "青禾餐饮拥有完善的门店管理体系"),
+                createKnowledgeItem("品牌危机公关", "危机公关是维护品牌形象的重要环节"),
+                createKnowledgeItem("青禾餐饮定制菜单", "青禾餐饮支持企业客户定制专属菜单"),
+                createKnowledgeItem("品牌视觉设计", "视觉设计是品牌形象的直观体现"),
+                createKnowledgeItem("青禾餐饮员工培训", "青禾餐饮注重员工培训，提升服务质量"),
+                createKnowledgeItem("品牌客户关系管理", "客户关系管理有助于增强品牌忠诚度")
+        );
+
+        List<Map<String, Object>> filtered = invokeFilterByTopicRelevance(items, "品牌形象", 10, 5);
+
+        assertEquals(9, filtered.size());
+        assertEquals("品牌形象建设策略", filtered.get(0).get("title"));
+        assertEquals("品牌内容营销", filtered.get(1).get("title"));
+        assertEquals("品牌社交媒体运营", filtered.get(2).get("title"));
+        assertEquals("品牌危机公关", filtered.get(3).get("title"));
+
+        assertEquals("青禾餐饮企业团餐", filtered.get(4).get("title"));
+        assertEquals("青禾餐饮食品安全", filtered.get(5).get("title"));
+        assertEquals("青禾餐饮外卖配送", filtered.get(6).get("title"));
+        assertEquals("青禾餐饮门店管理", filtered.get(7).get("title"));
+        assertEquals("青禾餐饮定制菜单", filtered.get(8).get("title"));
+    }
+
+    @Test
+    void filterByTopicRelevance_shouldReturnAllItemsWhenTopicIsNull() throws Exception {
+        List<Map<String, Object>> items = List.of(
+                createKnowledgeItem("品牌形象建设", "内容"),
+                createKnowledgeItem("青禾餐饮", "内容")
+        );
+
+        List<Map<String, Object>> filtered = invokeFilterByTopicRelevance(items, null, 10, 5);
+
+        assertEquals(2, filtered.size());
+    }
+
+    @Test
+    void filterByTopicRelevance_shouldReturnAllItemsWhenTopicIsEmpty() throws Exception {
+        List<Map<String, Object>> items = List.of(
+                createKnowledgeItem("品牌形象建设", "内容"),
+                createKnowledgeItem("青禾餐饮", "内容")
+        );
+
+        List<Map<String, Object>> filtered = invokeFilterByTopicRelevance(items, "", 10, 5);
+
+        assertEquals(2, filtered.size());
+    }
+
+    @Test
+    void filterByTopicRelevance_shouldRespectMaxRelevantAndMaxFallbackLimits() throws Exception {
+        List<Map<String, Object>> items = List.of(
+                createKnowledgeItem("品牌形象1", "品牌形象相关内容"),
+                createKnowledgeItem("品牌形象2", "品牌形象相关内容"),
+                createKnowledgeItem("品牌形象3", "品牌形象相关内容"),
+                createKnowledgeItem("品牌形象4", "品牌形象相关内容"),
+                createKnowledgeItem("品牌形象5", "品牌形象相关内容"),
+                createKnowledgeItem("无关1", "无关内容"),
+                createKnowledgeItem("无关2", "无关内容"),
+                createKnowledgeItem("无关3", "无关内容"),
+                createKnowledgeItem("无关4", "无关内容"),
+                createKnowledgeItem("无关5", "无关内容"),
+                createKnowledgeItem("无关6", "无关内容"),
+                createKnowledgeItem("无关7", "无关内容")
+        );
+
+        List<Map<String, Object>> filtered = invokeFilterByTopicRelevance(items, "品牌形象", 3, 2);
+
+        assertEquals(5, filtered.size());
+        assertEquals("品牌形象1", filtered.get(0).get("title"));
+        assertEquals("品牌形象2", filtered.get(1).get("title"));
+        assertEquals("品牌形象3", filtered.get(2).get("title"));
+        assertEquals("无关1", filtered.get(3).get("title"));
+        assertEquals("无关2", filtered.get(4).get("title"));
+    }
+
+    @Test
+    void filterByTopicRelevance_shouldMatchContentAndTextFields() throws Exception {
+        List<Map<String, Object>> items = List.of(
+                createKnowledgeItem("某个主题", "这篇内容提到了品牌形象建设的重要性"),
+                createKnowledgeItem("另一个主题", "这篇内容没有相关关键词"),
+                createKeywordItem("品牌形象如何提升", "如何提升品牌形象？")
+        );
+
+        List<Map<String, Object>> filtered = invokeFilterByTopicRelevance(items, "品牌形象", 10, 0);
+
+        assertEquals(2, filtered.size());
+        assertEquals("某个主题", filtered.get(0).get("title"));
+        assertEquals("品牌形象如何提升", filtered.get(1).get("title"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> invokeFilterByTopicRelevance(
+            List<Map<String, Object>> items, String topic, int maxRelevant, int maxFallback) throws Exception {
+        java.lang.reflect.Method method = ContentGenerationService.class.getDeclaredMethod(
+                "filterByTopicRelevance",
+                List.class, String.class, int.class, int.class);
+        method.setAccessible(true);
+        return (List<Map<String, Object>>) method.invoke(service, items, topic, maxRelevant, maxFallback);
+    }
+
+    private Map<String, Object> createKnowledgeItem(String title, String content) {
+        Map<String, Object> item = new java.util.LinkedHashMap<>();
+        item.put("id", "1");
+        item.put("title", title);
+        item.put("content", content);
+        item.put("text", "");
+        return item;
+    }
+
+    private Map<String, Object> createKeywordItem(String text, String content) {
+        Map<String, Object> item = new java.util.LinkedHashMap<>();
+        item.put("id", "1");
+        item.put("title", text);
+        item.put("content", content);
+        item.put("text", text);
+        return item;
     }
 }

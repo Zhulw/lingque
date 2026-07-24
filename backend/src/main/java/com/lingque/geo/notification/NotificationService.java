@@ -6,10 +6,11 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
-import com.lingque.geo.notification.dto.*;
+import com.lingque.geo.notification.dto.NotificationCreateRequest;
+import com.lingque.geo.notification.dto.NotificationResponse;
 import com.lingque.geo.notification.entity.NotificationEntity;
 import com.lingque.geo.notification.mapper.NotificationMapper;
-import java.time.OffsetDateTime;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,33 +18,27 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NotificationService extends ServiceImpl<NotificationMapper, NotificationEntity> {
 
-    /**
-     * 创建通知
-     */
     public NotificationResponse create(NotificationCreateRequest request) {
         Long tenantId = UserContext.getTenantId();
 
         NotificationEntity entity = new NotificationEntity();
-        entity.tenantId = tenantId;
-        entity.userId = request.userId();
-        entity.type = request.type();
-        entity.title = request.title();
-        entity.content = request.content();
-        entity.level = request.level();
-        entity.isRead = false;
-        entity.readAt = null;
-        entity.relatedType = request.relatedType();
-        entity.relatedId = request.relatedId();
-        entity.actionUrl = request.actionUrl();
-        entity.deleted = 0;
+        entity.setTenantId(tenantId);
+        entity.setUserId(request.userId());
+        entity.setType(request.type());
+        entity.setTitle(request.title());
+        entity.setContent(request.content());
+        entity.setLevel(request.level());
+        entity.setIsRead(false);
+        entity.setReadAt(null);
+        entity.setRelatedType(request.relatedType());
+        entity.setRelatedId(request.relatedId());
+        entity.setActionUrl(request.actionUrl());
+        entity.setDeleted(0);
 
         save(entity);
-        return NotificationResponse.from(entity);
+        return buildResponse(entity);
     }
 
-    /**
-     * 批量创建通知（用于系统批量推送）
-     */
     @Transactional
     public List<NotificationResponse> createBatch(List<NotificationCreateRequest> requests) {
         Long tenantId = UserContext.getTenantId();
@@ -51,18 +46,18 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         List<NotificationEntity> entities = requests.stream()
                 .map(request -> {
                     NotificationEntity entity = new NotificationEntity();
-                    entity.tenantId = tenantId;
-                    entity.userId = request.userId();
-                    entity.type = request.type();
-                    entity.title = request.title();
-                    entity.content = request.content();
-                    entity.level = request.level();
-                    entity.isRead = false;
-                    entity.readAt = null;
-                    entity.relatedType = request.relatedType();
-                    entity.relatedId = request.relatedId();
-                    entity.actionUrl = request.actionUrl();
-                    entity.deleted = 0;
+                    entity.setTenantId(tenantId);
+                    entity.setUserId(request.userId());
+                    entity.setType(request.type());
+                    entity.setTitle(request.title());
+                    entity.setContent(request.content());
+                    entity.setLevel(request.level());
+                    entity.setIsRead(false);
+                    entity.setReadAt(null);
+                    entity.setRelatedType(request.relatedType());
+                    entity.setRelatedId(request.relatedId());
+                    entity.setActionUrl(request.actionUrl());
+                    entity.setDeleted(0);
                     return entity;
                 })
                 .toList();
@@ -70,13 +65,10 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         saveBatch(entities);
 
         return entities.stream()
-                .map(NotificationResponse::from)
+                .map(this::buildResponse)
                 .toList();
     }
 
-    /**
-     * 获取用户的通知列表
-     */
     public PageResponse<NotificationResponse> getUserNotifications(
             Long userId,
             long pageNo,
@@ -107,7 +99,7 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
 
         List<NotificationResponse> records = resultPage.getRecords()
                 .stream()
-                .map(NotificationResponse::from)
+                .map(this::buildResponse)
                 .toList();
 
         return PageResponse.of(
@@ -118,9 +110,6 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         );
     }
 
-    /**
-     * 标记通知为已读
-     */
     @Transactional
     public NotificationResponse markAsRead(String id) {
         Long notificationId;
@@ -131,25 +120,22 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         }
 
         NotificationEntity entity = getById(notificationId);
-        if (entity == null || entity.deleted == 1) {
+        if (entity == null || entity.getDeleted() == 1) {
             throw new BizException("通知不存在");
         }
 
         Long currentUserId = UserContext.getUserId();
-        if (currentUserId != null && !currentUserId.equals(entity.userId)) {
+        if (currentUserId != null && !currentUserId.equals(entity.getUserId())) {
             throw new BizException("无权操作该通知");
         }
 
-        entity.isRead = true;
-        entity.readAt = OffsetDateTime.now();
+        entity.setIsRead(true);
+        entity.setReadAt(LocalDateTime.now());
         updateById(entity);
 
-        return NotificationResponse.from(entity);
+        return buildResponse(entity);
     }
 
-    /**
-     * 批量标记通知为已读
-     */
     @Transactional
     public void markAllAsRead(Long userId) {
         LambdaQueryWrapper<NotificationEntity> wrapper = new LambdaQueryWrapper<>();
@@ -163,19 +149,16 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         }
 
         List<NotificationEntity> entities = list(wrapper);
-        OffsetDateTime now = OffsetDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
 
         entities.forEach(entity -> {
-            entity.isRead = true;
-            entity.readAt = now;
+            entity.setIsRead(true);
+            entity.setReadAt(now);
         });
 
         updateBatchById(entities);
     }
 
-    /**
-     * 获取未读通知数量
-     */
     public long getUnreadCount(Long userId) {
         LambdaQueryWrapper<NotificationEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationEntity::getDeleted, 0)
@@ -190,9 +173,6 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         return count(wrapper);
     }
 
-    /**
-     * 删除通知
-     */
     public void delete(String id) {
         Long notificationId;
         try {
@@ -202,22 +182,19 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         }
 
         NotificationEntity entity = getById(notificationId);
-        if (entity == null || entity.deleted == 1) {
+        if (entity == null || entity.getDeleted() == 1) {
             throw new BizException("通知不存在");
         }
 
         Long currentUserId = UserContext.getUserId();
-        if (currentUserId != null && !currentUserId.equals(entity.userId)) {
+        if (currentUserId != null && !currentUserId.equals(entity.getUserId())) {
             throw new BizException("无权删除该通知");
         }
 
-        entity.deleted = 1;
+        entity.setDeleted(1);
         updateById(entity);
     }
 
-    /**
-     * 向特定用户推送通知（内部方法，供其他服务调用）
-     */
     public void pushNotification(
             Long tenantId,
             Long userId,
@@ -230,19 +207,96 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             String actionUrl
     ) {
         NotificationEntity entity = new NotificationEntity();
-        entity.tenantId = tenantId;
-        entity.userId = userId;
-        entity.type = type;
-        entity.title = title;
-        entity.content = content;
-        entity.level = level;
-        entity.isRead = false;
-        entity.readAt = null;
-        entity.relatedType = relatedType;
-        entity.relatedId = relatedId;
-        entity.actionUrl = actionUrl;
-        entity.deleted = 0;
+        entity.setTenantId(tenantId);
+        entity.setUserId(userId);
+        entity.setType(type);
+        entity.setTitle(title);
+        entity.setContent(content);
+        entity.setLevel(level);
+        entity.setIsRead(false);
+        entity.setReadAt(null);
+        entity.setRelatedType(relatedType);
+        entity.setRelatedId(relatedId);
+        entity.setActionUrl(actionUrl);
+        entity.setDeleted(0);
 
         save(entity);
+    }
+
+    /**
+     * 模拟可见度变化通知（用于测试验证），直接写入数据库不依赖 UserContext
+     */
+    public NotificationResponse simulateVisibilityChange(Long tenantId, Long userId,
+                                                         String brandName, String changeType,
+                                                         double oldValue, double newValue,
+                                                         String keyword, String competitorName) {
+        String title = switch (changeType.toLowerCase()) {
+            case "increase" -> "品牌可见度上升";
+            case "decrease" -> "品牌可见度下降";
+            case "replaced" -> "品牌被竞品替代";
+            default -> "品牌可见度变化";
+        };
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format("品牌「%s」在关键词「%s」的可见度发生变化：从 %.1f%% %s %.1f%%。",
+            brandName, keyword, oldValue,
+            (changeType.equalsIgnoreCase("decrease") || changeType.equalsIgnoreCase("replaced")) ? "下降至" : "上升至", newValue));
+
+        if (competitorName != null && !competitorName.isEmpty()) {
+            sb.append(String.format(" 竞品「%s」的可见度为 %.1f%%。", competitorName,
+                changeType.equalsIgnoreCase("decrease") ? newValue + 10.0 : newValue - 5.0));
+        }
+
+        sb.append(" 建议立即查看详情并采取优化措施。");
+
+        NotificationEntity entity = new NotificationEntity();
+        entity.setTenantId(tenantId);
+        entity.setUserId(userId);
+        entity.setType("visibility_change");
+        entity.setTitle(title);
+        entity.setContent(sb.toString());
+        entity.setLevel("WARNING");
+        entity.setIsRead(false);
+        entity.setRelatedType("brand");
+        entity.setActionUrl("/dashboard/visibility");
+        entity.setDeleted(0);
+
+        save(entity);
+        return buildResponse(entity);
+    }
+
+    public void sendVisibilityChangeAlert(Long tenantId, String brandName, String changeType,
+                                          double oldValue, double newValue, String keyword) {
+        String title = switch (changeType.toLowerCase()) {
+            case "increase" -> "品牌可见度上升";
+            case "decrease" -> "品牌可见度下降";
+            case "replaced" -> "品牌被竞品替代";
+            default -> "品牌可见度变化";
+        };
+
+        String content = String.format(
+            "品牌「%s」在关键词「%s」的可见度发生变化：从 %.1f%% %s %.1f%%",
+            brandName, keyword, oldValue,
+            changeType.equalsIgnoreCase("decrease") ? "下降至" : "上升至", newValue
+        );
+
+        NotificationCreateRequest request = new NotificationCreateRequest(
+            null, "visibility_change", title, content, "WARNING", "brand", null, "/dashboard"
+        );
+
+        create(request);
+    }
+
+    private NotificationResponse buildResponse(NotificationEntity entity) {
+        return new NotificationResponse(
+            String.valueOf(entity.getId()),
+            entity.getType(),
+            entity.getTitle(),
+            entity.getContent(),
+            entity.getActionUrl(),
+            entity.getData(),
+            Boolean.TRUE.equals(entity.getIsRead()),
+            entity.getCreatedAt() != null ? entity.getCreatedAt().toString() : null
+        );
     }
 }

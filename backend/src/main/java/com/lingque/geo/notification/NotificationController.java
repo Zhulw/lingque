@@ -4,7 +4,9 @@ import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.notification.dto.*;
 import jakarta.validation.Valid;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -94,5 +96,34 @@ public class NotificationController {
     public ApiResponse<Void> delete(@PathVariable String id) {
         notificationService.delete(id);
         return ApiResponse.ok();
+    }
+
+    /**
+     * [测试专用] 模拟可见度变化通知
+     * 无需登录态，直接传入 tenantId + userId 即可创建一条通知记录
+     */
+    @PostMapping("/test-visibility-change")
+    public ApiResponse<Map<String, Object>> simulateVisibilityChange(
+            @Valid @RequestBody VisibilityChangeSimulateRequest request) {
+
+        NotificationResponse notification = notificationService.simulateVisibilityChange(
+            request.tenantId(),
+            request.userId(),
+            request.brandName(),
+            request.changeType(),
+            request.oldValue(),
+            request.newValue(),
+            request.keyword(),
+            request.competitorName()
+        );
+
+        // 同时返回未读数量快照
+        long unreadCount = notificationService.getUnreadCount(request.userId());
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("notification", notification);
+        result.put("unreadCount", unreadCount);
+
+        return ApiResponse.ok(result);
     }
 }

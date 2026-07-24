@@ -1,59 +1,65 @@
-import request, { type ApiResponse, type PageResponse } from './request'
+import request from '@/utils/request'
 
-export interface Notification {
-  id: number
+export interface NotificationResponse {
+  id: string
+  type: string
+  title: string
+  content: string
+  link: string
+  data: string | null
+  isRead: boolean
+  createdAt: string
+}
+
+export interface PageResponse<T> {
+  pageNo: number
+  pageSize: number
+  total: number
+  list: T[]
+}
+
+export interface ApiResponse<T> {
+  code: number
+  message: string
+  data: T
+}
+
+export function getNotifications(
+  pageNo = 1,
+  pageSize = 10,
+  type?: string,
+  isRead?: boolean
+) {
+  return request.get<ApiResponse<PageResponse<NotificationResponse>>>('/notifications', {
+    params: { pageNo, pageSize, type, isRead }
+  })
+}
+
+export function getUnreadCount() {
+  return request.get<ApiResponse<number>>('/notifications/unread-count')
+}
+
+export function markAsRead(id: string) {
+  return request.post<ApiResponse<NotificationResponse>>(`/notifications/${id}/read`)
+}
+
+export function markAllAsRead() {
+  return request.post<ApiResponse<void>>('/notifications/read-all')
+}
+
+export function deleteNotification(id: string) {
+  return request.delete<ApiResponse<void>>(`/notifications/${id}`)
+}
+
+export function createNotification(data: {
   userId: number
   type: string
   title: string
   content: string
-  level: string
-  isRead: boolean
-  readAt: string
-  relatedType: string
-  relatedId: number
-  actionUrl: string
-  createdAt: string
-}
-
-export async function getNotifications(params?: {
-  pageNo?: number
-  pageSize?: number
-  type?: string
-  isRead?: boolean
-}): Promise<PageResponse<Notification>> {
-  const response = await request.get<ApiResponse<PageResponse<Notification>>>('/notifications', {
-    params: {
-      pageNo: params?.pageNo || 1,
-      pageSize: params?.pageSize || 10,
-      type: params?.type,
-      isRead: params?.isRead
-    }
-  })
-  return response.data.data
-}
-
-export async function markNotificationAsRead(id: number): Promise<Notification> {
-  const response = await request.post<ApiResponse<Notification>>(`/notifications/${id}/read`)
-  return response.data.data
-}
-
-export async function markAllNotificationsAsRead(): Promise<void> {
-  await request.post<ApiResponse<void>>('/notifications/read-all')
-}
-
-export async function getUnreadNotificationCount(): Promise<number> {
-  const response = await request.get<ApiResponse<number>>('/notifications/unread-count')
-  return response.data.data
-}
-
-export async function deleteNotification(id: number): Promise<void> {
-  await request.delete<ApiResponse<void>>(`/notifications/${id}`)
-}
-
-export default {
-  getNotifications,
-  markNotificationAsRead,
-  markAllNotificationsAsRead,
-  getUnreadNotificationCount,
-  deleteNotification
+  level?: string
+  relatedType?: string
+  relatedId?: number
+  actionUrl?: string
+}) {
+  return request.post<ApiResponse<NotificationResponse>>('/notifications', data)
 }

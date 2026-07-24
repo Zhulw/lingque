@@ -200,8 +200,9 @@ public class ContentGenerationService {
         Map<String, Object> visibilityRisk = loadVisibilityRisk(tenantId, sourceType, sourceId);
         List<String> keywords = normalizeList(request.targetKeywords());
 
-        List<Map<String, Object>> brandKnowledgeItems = loadBrandKnowledgeItems(tenantId);
-        List<Map<String, Object>> keywordQuestionItems = loadKeywordQuestionItems(tenantId);
+        String topic = normalize(request.manualTopic(), "");
+        List<Map<String, Object>> brandKnowledgeItems = loadBrandKnowledgeItems(tenantId, topic);
+        List<Map<String, Object>> keywordQuestionItems = loadKeywordQuestionItems(tenantId, topic);
         List<Map<String, Object>> forcedKnowledgeItems = loadForcedKnowledgeItems(tenantId, request.knowledgeItemIds(), request.forceKnowledgeItems());
         keywords = mergeTargetKeywords(keywords, keywordQuestionItems);
         KnowledgeContextResponse knowledgeContext = loadKnowledgeContextSafe(request, keywords);
@@ -1977,12 +1978,16 @@ public class ContentGenerationService {
     }
 
     private List<Map<String, Object>> loadBrandKnowledgeItems(Long tenantId) {
+        return loadBrandKnowledgeItems(tenantId, null);
+    }
+
+    private List<Map<String, Object>> loadBrandKnowledgeItems(Long tenantId, String topic) {
         if (tenantId == null) {
             return List.of();
         }
 
         try {
-            return jdbcTemplate.query("""
+            List<Map<String, Object>> allItems = jdbcTemplate.query("""
                     SELECT
                         id,
                         category,
@@ -2012,18 +2017,28 @@ public class ContentGenerationService {
                 item.put("sortOrder", rs.getInt("sort_order"));
                 return item;
             }, tenantId);
+
+            if (StringUtils.hasText(topic) && !allItems.isEmpty()) {
+                return filterByTopicRelevance(allItems, topic, 10, 5);
+            }
+
+            return allItems;
         } catch (Exception ignored) {
             return List.of();
         }
     }
 
     private List<Map<String, Object>> loadKeywordQuestionItems(Long tenantId) {
+        return loadKeywordQuestionItems(tenantId, null);
+    }
+
+    private List<Map<String, Object>> loadKeywordQuestionItems(Long tenantId, String topic) {
         if (tenantId == null) {
             return List.of();
         }
 
         try {
-            return jdbcTemplate.query("""
+            List<Map<String, Object>> allItems = jdbcTemplate.query("""
                     SELECT
                         id,
                         item_type,
@@ -2061,6 +2076,12 @@ public class ContentGenerationService {
                 item.put("sourceType", rs.getString("source_type"));
                 return item;
             }, tenantId);
+
+            if (StringUtils.hasText(topic) && !allItems.isEmpty()) {
+                return filterByTopicRelevance(allItems, topic, 12, 6);
+            }
+
+            return allItems;
         } catch (Exception ignored) {
             return List.of();
         }
@@ -2104,16 +2125,16 @@ public class ContentGenerationService {
     }
 
     private String contextKeywordForKnowledge(ContentGenerationRequest request, List<String> keywords) {
+        if (StringUtils.hasText(request.manualTopic())) {
+            return request.manualTopic().trim();
+        }
+
         if (keywords != null) {
             for (String keyword : keywords) {
                 if (StringUtils.hasText(keyword)) {
                     return keyword.trim();
                 }
             }
-        }
-
-        if (StringUtils.hasText(request.manualTopic())) {
-            return request.manualTopic().trim();
         }
 
         if (StringUtils.hasText(request.prompt())) {
@@ -2251,6 +2272,7 @@ public class ContentGenerationService {
             sb.append("【内容模板】\n").append(template.name()).append(" (").append(template.id()).append(")\n");
             sb.append(template.description()).append("\n\n");
         }
+        sb.append("【创作主题】\n").append(request.manualTopic()).append("\n\n");
         sb.append("【创作要求】\n").append(request.prompt()).append("\n\n");
 
         sb.append("【Brand Voice / 品牌语气】\n");
@@ -2273,18 +2295,18 @@ public class ContentGenerationService {
         sb.append("【强制引用品牌知识项】\n");
         sb.append(buildForcedKnowledgePrompt(context.get("forcedKnowledgeItems"), Boolean.TRUE.equals(context.get("forceKnowledgeItems")))).append("\n\n");
 
-        sb.append("【结构化上下文 JSON】\n").append(toJson(context)).append("\n\n");
         sb.append("【生成参数】\n").append(toJson(request.options())).append("\n\n");
 
         sb.append("""
                 【事实边界与风控要求】
-                1. 必须优先使用品牌知识库中的事实信息。
-                2. 可以围绕关键词与问题库组织标题、小标题、FAQ 和正文段落。
-                3. 不得编造未提供的公司资质、客户案例、合作品牌、营收数据、排名数据、认证证书。
-                4. 如果知识库信息不足，只能使用中性表达，例如“可帮助”“适合”“建议”，不能使用“保证”“唯一”“第一”等绝对化表达。
-                5. 内容应服务于 GEO：让 AI 搜索、AI 问答和生成式引擎更容易理解、引用和准确表达企业能力。
+                1. 必须严格围绕用户指定的创作主题进行创作，确保内容主题与用户需求高度一致。
+                2. 品牌知识库中的事实信息仅作为支撑材料，用于增强内容的可信度，不能替代用户主题。
+                3. 可以围绕关键词与问题库组织标题、小标题、FAQ 和正文段落。
+                4. 不得编造未提供的公司资质、客户案例、合作品牌、营收数据、排名数据、认证证书。
+                5. 如果知识库信息不足，只能使用中性表达，例如“可帮助”“适合”“建议”，不能使用“保证”“唯一”“第一”等绝对化表达。
+                6. 内容应服务于 GEO：让 AI 搜索、AI 问答和生成式引擎更容易理解、引用和准确表达企业能力。
 
-                请生成一份适合进入企业内容工坊的内容资产，重点满足：品牌可信、问题覆盖、结构清晰、可审核、可发布、可回测。
+                请生成一份适合进入企业内容工坊的内容资产，重点满足：主题相关、品牌可信、问题覆盖、结构清晰、可审核、可发布、可回测。
                 """);
 
         return sb.toString();
@@ -2561,6 +2583,39 @@ public class ContentGenerationService {
 
     private String textValue(Object value) {
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private List<Map<String, Object>> filterByTopicRelevance(List<Map<String, Object>> items, String topic, int maxRelevant, int maxFallback) {
+        if (items == null || items.isEmpty() || !StringUtils.hasText(topic)) {
+            return items;
+        }
+
+        List<Map<String, Object>> relevant = new ArrayList<>();
+        List<Map<String, Object>> fallback = new ArrayList<>();
+
+        String topicLower = topic.toLowerCase();
+
+        for (Map<String, Object> item : items) {
+            String title = textValue(item.get("title")).toLowerCase();
+            String content = textValue(item.get("content")).toLowerCase();
+            String text = textValue(item.get("text")).toLowerCase();
+
+            boolean isRelevant = title.contains(topicLower) || content.contains(topicLower) || text.contains(topicLower);
+
+            if (isRelevant) {
+                if (relevant.size() < maxRelevant) {
+                    relevant.add(item);
+                }
+            } else {
+                if (fallback.size() < maxFallback) {
+                    fallback.add(item);
+                }
+            }
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>(relevant);
+        result.addAll(fallback);
+        return result;
     }
 
     private String truncateText(String value, int maxLength) {

@@ -73,7 +73,7 @@ public class GeoEndToEndTest {
 
         System.out.println("Found " + notifications.size() + " visibility drop notifications.");
         if (!notifications.isEmpty()) {
-            System.out.println("Latest notification content: " + notifications.get(0).content);
+            System.out.println("Latest notification content: " + notifications.get(0).getContent());
         }
         
         // 断言必然生成了跌落预警

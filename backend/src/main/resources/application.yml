@@ -157,6 +157,13 @@ lingque:
         timeout-seconds: ${CLAUDE_TIMEOUT_SECONDS:60}
         max-retries: ${CLAUDE_MAX_RETRIES:2}
         concurrency-limit: ${CLAUDE_CONCURRENCY_LIMIT:1}
+      gemini:
+        base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+        api-key: ${GEMINI_API_KEY:}
+        model: ${GEMINI_MODEL:gemini-1.5-flash}
+        timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:60}
+        max-retries: ${GEMINI_MAX_RETRIES:2}
+        concurrency-limit: ${GEMINI_CONCURRENCY_LIMIT:1}
   payment:
     simulate-enabled: ${LINGQUE_PAYMENT_SIMULATE_ENABLED:false}
     callback-base-url: ${LINGQUE_PAYMENT_CALLBACK_BASE_URL:}
