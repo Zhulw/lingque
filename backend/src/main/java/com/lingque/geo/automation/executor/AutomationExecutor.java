@@ -6,6 +6,7 @@ import com.lingque.geo.automation.entity.AutomationEntity;
 import com.lingque.geo.automation.entity.AutomationRunEntity;
 import com.lingque.geo.automation.mapper.AutomationMapper;
 import com.lingque.geo.automation.mapper.AutomationRunMapper;
+import com.lingque.geo.content.generation.service.ContentGenerationService;
 import com.lingque.geo.media.MediaService;
 import com.lingque.geo.media.dto.MediaOutletCreateRequest;
 import com.lingque.geo.monitoring.MonitoringService;
@@ -35,6 +36,7 @@ public class AutomationExecutor {
     private final MediaService mediaService;
     private final MonitoringService monitoringService;
     private final MeijieheziClient meijieheziClient;
+    private final ContentGenerationService contentGenerationService;
     private final ObjectMapper objectMapper;
 
     public AutomationExecutor(
@@ -44,6 +46,7 @@ public class AutomationExecutor {
             MediaService mediaService,
             MonitoringService monitoringService,
             MeijieheziClient meijieheziClient,
+            ContentGenerationService contentGenerationService,
             ObjectMapper objectMapper
     ) {
         this.automationMapper = automationMapper;
@@ -52,6 +55,7 @@ public class AutomationExecutor {
         this.mediaService = mediaService;
         this.monitoringService = monitoringService;
         this.meijieheziClient = meijieheziClient;
+        this.contentGenerationService = contentGenerationService;
         this.objectMapper = objectMapper;
     }
 
@@ -99,10 +103,15 @@ public class AutomationExecutor {
 
     private String executeByType(AutomationEntity automation) {
         String actionType = automation.actionType;
+        if (actionType == null || actionType.isBlank()) {
+            throw new RuntimeException("自动化任务类型为空");
+        }
 
-        switch (actionType) {
+        switch (actionType.toUpperCase()) {
             case "PUBLISH":
                 return executePublishAction(automation);
+            case "PUBLISH_SITE":
+                return executePublishSiteAction(automation);
             case "SYNC_MEDIA":
                 return executeSyncMediaAction(automation);
             case "MONITOR":
@@ -112,6 +121,17 @@ public class AutomationExecutor {
             default:
                 throw new RuntimeException("未知的自动化任务类型: " + actionType);
         }
+    }
+
+    private String executePublishSiteAction(AutomationEntity automation) {
+        Map<String, Object> config = parseConfig(automation.actionConfig);
+        Object articleIdObj = config.get("articleId");
+        if (articleIdObj == null) {
+            throw new RuntimeException("发布到站内需要指定 articleId");
+        }
+        Long articleId = Long.valueOf(articleIdObj.toString());
+        var response = contentGenerationService.publishSiteArticle(String.valueOf(articleId));
+        return "文章已发布到站内: " + response.publicPath();
     }
 
     private String executePublishAction(AutomationEntity automation) {

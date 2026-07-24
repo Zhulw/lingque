@@ -4,11 +4,11 @@ export function createDefaultAutomationForm(): AutomationCreateRequest {
   return {
     name: '',
     description: '',
-    triggerType: 'schedule',
+    triggerType: 'MANUAL',
     triggerConfig: '',
-    actionType: 'publish',
+    actionType: 'PUBLISH_SITE',
     actionConfig: '',
-    status: 'active'
+    status: 'ACTIVE'
   }
 }
 

@@ -420,7 +420,6 @@ const allNavGroups: NavGroup[] = [
     label: '诊断增长',
     items: [
       { name: 'AI 可见度', path: '/workspace/monitoring', icon: 'visibility' },
-      { name: '回测诊断', path: '/workspace/records', icon: 'recheck', badge: '2' },
       { name: '自动优化引擎', path: '/workspace/optimizer', icon: 'advice' },
       { name: 'AI 收录抓取', path: '/workspace/crawler', icon: 'visibility' },
       { name: 'E-E-A-T 评分', path: '/workspace/eeat', icon: 'advice' },
@@ -434,6 +433,7 @@ const allNavGroups: NavGroup[] = [
       { name: '品牌知识库', path: '/workspace/brand', icon: 'brand' },
       { name: '关键词与问题', path: '/workspace/keywords', icon: 'keywords' },
       { name: '内容工坊', path: '/workspace/articles', icon: 'content' },
+      { name: '媒体资源库', path: '/workspace/media', icon: 'content' },
       { name: '内容健康', path: '/workspace/content-health', icon: 'health' },
       { name: 'Schema 工具', path: '/workspace/schema', icon: 'schema' }
     ]
@@ -442,6 +442,7 @@ const allNavGroups: NavGroup[] = [
     label: '发布闭环',
     items: [
       { name: '发布文章', path: '/workspace/publish', icon: 'publish' },
+      { name: '自动发布', path: '/workspace/automations', icon: 'publish' },
       { name: '发布记录', path: '/workspace/records', icon: 'records', badge: '12' }
     ]
   },
@@ -450,6 +451,7 @@ const allNavGroups: NavGroup[] = [
     items: [
       { name: '成员权限', path: '/workspace/members', icon: 'members', roles: ['TENANT_ADMIN'] },
       { name: '套餐与额度', path: '/workspace/wallet', icon: 'wallet', roles: ['TENANT_ADMIN'] },
+      { name: '品牌知识站', path: '/workspace/site', icon: 'brand' },
       { name: '跨境 GEO', path: '/workspace/cross-border', icon: 'globe' }
     ]
   }

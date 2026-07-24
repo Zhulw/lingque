@@ -363,28 +363,45 @@ const riskLabel = (score: number) => {
 }
 
 const exportPdf = () => {
-  const printWindow = window.open('', '_blank')
-  if (!printWindow) {
-    window.print()
+  const reportEl = document.querySelector('.report-container')
+  if (!reportEl) return
+
+  // 收集页面中所有样式（包括外部链接和内联样式）
+  const headElements = document.querySelectorAll('link[rel="stylesheet"], style')
+  let headContent = ''
+  headElements.forEach(el => {
+    headContent += el.outerHTML + '\n'
+  })
+
+  const reportContent = reportEl.innerHTML
+
+  // 使用隐藏 iframe 打印，避免弹窗拦截问题
+  const iframe = document.createElement('iframe')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = 'none'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentWindow?.document
+  if (!doc) {
+    document.body.removeChild(iframe)
     return
   }
-  
-  const reportContent = document.querySelector('.report-container')?.innerHTML || ''
-  const styles = document.querySelectorAll('style')
-  let styleContent = ''
-  styles.forEach(style => {
-    styleContent += style.textContent || ''
-  })
-  
-  printWindow.document.write(`
+
+  doc.open()
+  doc.write(`
     <!DOCTYPE html>
     <html lang="zh-CN">
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>${props.report?.taskName || 'GEO 报告'} - PDF 导出</title>
+      <base href="${window.location.origin}${window.location.pathname}">
+      ${headContent}
       <style>
-        ${styleContent}
         @page {
           size: A4;
           margin: 20mm 15mm;
@@ -401,15 +418,17 @@ const exportPdf = () => {
         }
         body {
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-          background: white;
+          background: white !important;
           margin: 0;
           padding: 0;
         }
         .report-container {
           max-height: none !important;
+          overflow-y: visible !important;
           box-shadow: none !important;
           width: 100% !important;
           border-radius: 0 !important;
+          background: #fff !important;
         }
         .report-overlay {
           position: static !important;
@@ -417,10 +436,14 @@ const exportPdf = () => {
           padding: 0 !important;
           display: block !important;
         }
-        .export-pdf-btn, .close-btn, .action-cta {
+        .export-pdf-btn, .close-btn, .assistant-btn, .action-cta {
           display: none !important;
         }
         .question-results-list {
+          max-height: none !important;
+          overflow-y: visible !important;
+        }
+        .engine-detail-list {
           max-height: none !important;
           overflow-y: visible !important;
         }
@@ -431,6 +454,9 @@ const exportPdf = () => {
           page-break-after: avoid;
         }
         .metrics-section {
+          page-break-inside: avoid;
+        }
+        .competitor-matrix {
           page-break-inside: avoid;
         }
       </style>
@@ -444,12 +470,17 @@ const exportPdf = () => {
     </body>
     </html>
   `)
-  
-  printWindow.document.close()
+  doc.close()
+
+  // 等待样式和内容加载完成后打印
+  const printFrame = iframe.contentWindow
   setTimeout(() => {
-    printWindow.print()
-    printWindow.close()
-  }, 500)
+    printFrame.focus()
+    printFrame.print()
+    setTimeout(() => {
+      document.body.removeChild(iframe)
+    }, 500)
+  }, 800)
 }
 
 const getCtaText = (title: string) => {

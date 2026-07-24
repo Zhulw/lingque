@@ -159,8 +159,8 @@ const marketBarOption = computed(() => {
     yAxis: { type: 'value', max: 100, splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLine: { show: false }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
     series: [
       { name: '可见度', type: 'bar', data: items.map(r => Number(r.visibilityScore) || 0), itemStyle: { color: '#0f766e', borderRadius: [4, 4, 0, 0] }, barGap: '10%' },
-      { name: '提及率', type: 'bar', data: items.map(r => Math.round(Number(r.brandMentionRate) * 100)), itemStyle: { color: '#f59e0b', borderRadius: [4, 4, 0, 0] } },
-      { name: '推荐率', type: 'bar', data: items.map(r => Math.round(Number(r.recommendRate) * 100)), itemStyle: { color: '#6366f1', borderRadius: [4, 4, 0, 0] } }
+      { name: '提及率', type: 'bar', data: items.map(r => Math.round(Number(r.brandMentionRate)) || 0), itemStyle: { color: '#f59e0b', borderRadius: [4, 4, 0, 0] } },
+      { name: '推荐率', type: 'bar', data: items.map(r => Math.round(Number(r.recommendRate)) || 0), itemStyle: { color: '#6366f1', borderRadius: [4, 4, 0, 0] } }
     ]
   }
 })

@@ -287,7 +287,9 @@ async function send(text: string) {
 
 function handleAnalyzePage() {
   emit('requestPageData')
-  send('帮我分析这个页面的数据')
+  setTimeout(() => {
+    send('帮我分析这个页面的数据')
+  }, 100)
 }
 
 onMounted(() => {

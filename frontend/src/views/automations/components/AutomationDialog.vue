@@ -13,9 +13,9 @@
       <div class="dialog-field">
         <label>触发器类型 *</label>
         <select v-model="localForm.triggerType" class="filter-select" style="width:100%">
-          <option value="schedule">定时触发</option>
-          <option value="event">事件触发</option>
-          <option value="manual">手动触发</option>
+          <option value="SCHEDULE">定时触发</option>
+          <option value="EVENT">事件触发</option>
+          <option value="MANUAL">手动触发</option>
         </select>
       </div>
       <div class="dialog-field">
@@ -25,14 +25,16 @@
       <div class="dialog-field">
         <label>动作类型 *</label>
         <select v-model="localForm.actionType" class="filter-select" style="width:100%">
-          <option value="publish">发布文章</option>
-          <option value="notify">发送通知</option>
-          <option value="monitor">执行监测</option>
+          <option value="PUBLISH">发布文章（媒体分发）</option>
+          <option value="PUBLISH_SITE">发布到站内（品牌知识站）</option>
+          <option value="SYNC_MEDIA">同步媒体资源</option>
+          <option value="MONITOR">执行监测</option>
+          <option value="REPORT">生成报告</option>
         </select>
       </div>
       <div class="dialog-field">
         <label>动作配置</label>
-        <input v-model="localForm.actionConfig" placeholder='如：{"articleId":1}' />
+        <input v-model="localForm.actionConfig" placeholder='如：{"articleId":123}' />
       </div>
       <div class="dialog-actions">
         <button class="btn btn-soft" @click="closeDialog">取消</button>

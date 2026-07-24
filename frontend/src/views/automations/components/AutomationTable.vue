@@ -8,8 +8,8 @@
       <div class="page-actions">
         <select :value="status" class="filter-select" @change="updateStatus">
           <option value="">全部状态</option>
-          <option value="active">启用</option>
-          <option value="inactive">停用</option>
+          <option value="ACTIVE">启用</option>
+          <option value="INACTIVE">停用</option>
         </select>
       </div>
     </div>
@@ -30,9 +30,9 @@
         <tbody>
           <tr v-for="automation in automations" :key="automation.id">
             <td><b>{{ automation.name }}</b></td>
-            <td>{{ automation.triggerType }}</td>
-            <td>{{ automation.actionType }}</td>
-            <td><span :class="['badge', automation.status === 'active' ? 'success' : 'neutral']">{{ automation.status === 'active' ? '启用' : '停用' }}</span></td>
+            <td>{{ triggerLabel(automation.triggerType) }}</td>
+            <td>{{ actionLabel(automation.actionType) }}</td>
+            <td><span :class="['badge', automation.status === 'ACTIVE' ? 'success' : 'neutral']">{{ automation.status === 'ACTIVE' ? '启用' : '停用' }}</span></td>
             <td>{{ automation.runCount || 0 }}</td>
             <td>
               <span style="color:#29a78f">{{ automation.successCount || 0 }}</span> /
@@ -45,7 +45,7 @@
                   <path d="M6 3v18"></path><path d="M19 3v18"></path>
                 </svg>
               </button>
-              <button v-if="automation.status !== 'active'" @click="$emit('enable', automation)" title="启用">
+              <button v-if="automation.status !== 'ACTIVE'" @click="$emit('enable', automation)" title="启用">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M20 6 9 17l-5-5"></path>
                 </svg>
@@ -94,6 +94,28 @@ const emit = defineEmits<{
   (event: 'edit', automation: Automation): void
   (event: 'delete', automation: Automation): void
 }>()
+
+const triggerLabels: Record<string, string> = {
+  SCHEDULE: '定时触发',
+  EVENT: '事件触发',
+  MANUAL: '手动触发'
+}
+
+const actionLabels: Record<string, string> = {
+  PUBLISH: '发布文章',
+  PUBLISH_SITE: '发布到站内',
+  SYNC_MEDIA: '同步媒体',
+  MONITOR: '执行监测',
+  REPORT: '生成报告'
+}
+
+function triggerLabel(type: string) {
+  return triggerLabels[type?.toUpperCase()] || type || '-'
+}
+
+function actionLabel(type: string) {
+  return actionLabels[type?.toUpperCase()] || type || '-'
+}
 
 function updateStatus(event: Event) {
   emit('update:status', (event.target as HTMLSelectElement).value)
