@@ -56,6 +56,10 @@
         <div class="panel-head"><div><h3>市场区域分布</h3><p>目标市场区域占比</p></div></div>
         <VChart :option="regionPieOption" autoresize style="height: 260px;" />
       </section>
+      <section class="panel chart-panel">
+        <div class="panel-head"><div><h3>可见度趋势</h3><p>各市场可见度变化趋势</p></div></div>
+        <VChart :option="visibilityTrendOption" autoresize style="height: 260px;" />
+      </section>
     </div>
 
     <section class="panel" v-if="reports.length > 0">
@@ -122,7 +126,7 @@ import { onMounted, ref, computed } from 'vue'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { BarChart, PieChart } from 'echarts/charts'
+import { BarChart, PieChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import {
   getGeoLocales, createGeoLocale, runCrossBorderDetection, getCrossBorderReports,
@@ -130,7 +134,7 @@ import {
   type GeoLocale, type CrossBorderRun
 } from '@/api/crossBorder'
 
-use([CanvasRenderer, BarChart, PieChart, GridComponent, TooltipComponent, LegendComponent])
+use([CanvasRenderer, BarChart, PieChart, LineChart, GridComponent, TooltipComponent, LegendComponent])
 
 const locales = ref<GeoLocale[]>([])
 const reports = ref<CrossBorderRun[]>([])
@@ -182,6 +186,52 @@ const regionPieOption = computed(() => {
         name, value, itemStyle: { color: colors[i % colors.length] }
       }))
     }]
+  }
+})
+
+const visibilityTrendOption = computed(() => {
+  const completedReports = reports.value.filter(r => r.status === 'COMPLETED')
+  const localeMap = new Map<string, { dates: string[]; values: number[] }>()
+  
+  completedReports.forEach(r => {
+    const locale = r.locale
+    const date = (r.createdAt || '').slice(0, 10) || 'unknown'
+    const visibility = Number(r.visibilityScore) || 0
+    
+    if (!localeMap.has(locale)) {
+      localeMap.set(locale, { dates: [], values: [] })
+    }
+    const data = localeMap.get(locale)!
+    data.dates.push(date)
+    data.values.push(visibility)
+  })
+  
+  const allDates = Array.from(new Set([...localeMap.values()].flatMap(d => d.dates))).sort()
+  
+  return {
+    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
+    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+    grid: { top: 12, right: 16, bottom: 32, left: 44 },
+    xAxis: {
+      type: 'category',
+      data: allDates,
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisLabel: { color: '#64748b', fontSize: 11 }
+    },
+    yAxis: { type: 'value', max: 100, splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLine: { show: false }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    series: Array.from(localeMap.entries()).map(([locale, data], i) => ({
+      name: locale.toUpperCase(),
+      type: 'line',
+      smooth: true,
+      data: allDates.map(date => {
+        const idx = data.dates.indexOf(date)
+        return idx >= 0 ? data.values[idx] : null
+      }),
+      itemStyle: { color: colors[i % colors.length] },
+      lineStyle: { width: 2 },
+      symbol: 'circle',
+      symbolSize: 6
+    }))
   }
 })
 
@@ -261,8 +311,9 @@ async function handleRun(localeId: number) {
 .suggestion-preview small { font-size: 12px; color: #475569; line-height: 1.5; }
 .report-date { font-size: 11px; color: #94a3b8; }
 
-.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
-@media (max-width: 1024px) { .charts-row { grid-template-columns: 1fr; } }
+.charts-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 18px; }
+@media (max-width: 1200px) { .charts-row { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 768px) { .charts-row { grid-template-columns: 1fr; } }
 .chart-panel { padding: 20px; border-radius: 16px; background: #fff; }
 .chart-panel .panel-head { margin-bottom: 8px; }
 .chart-panel .panel-head h3 { font-size: 16px; margin: 0; }

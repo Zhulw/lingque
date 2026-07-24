@@ -45,7 +45,10 @@ export const alertTypeOptions = [
   { value: 'CITATION_LOST', label: '引用丢失', description: '某话题的品牌引用消失' },
   { value: 'COMPETITOR_SURGE', label: '竞品引用突增', description: '竞品引用率突然增加' },
   { value: 'NEW_COMPETITOR', label: '新竞品出现', description: 'AI回答中出现新竞品' },
-  { value: 'CONTENT_HALLUCINATION', label: '内容幻觉', description: 'AI对品牌产生错误描述' }
+  { value: 'CONTENT_HALLUCINATION', label: '内容幻觉', description: 'AI对品牌产生错误描述' },
+  { value: 'KEYWORD_RANK_DROP', label: '关键词排名下降', description: '品牌在目标关键词排名下降' },
+  { value: 'SOURCE_DIVERSITY_WARNING', label: '信源多样性', description: '品牌引用信源过于集中' },
+  { value: 'SEASONAL_FLUCTUATION', label: '季节性波动', description: '品牌可见度出现季节性下降' }
 ]
 
 export async function getAlertRules(): Promise<AlertRule[]> {

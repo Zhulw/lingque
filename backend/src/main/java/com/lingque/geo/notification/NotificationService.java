@@ -10,8 +10,10 @@ import com.lingque.geo.notification.dto.NotificationCreateRequest;
 import com.lingque.geo.notification.dto.NotificationResponse;
 import com.lingque.geo.notification.entity.NotificationEntity;
 import com.lingque.geo.notification.mapper.NotificationMapper;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.sql.Timestamp;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -130,7 +132,7 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         }
 
         entity.setIsRead(true);
-        entity.setReadAt(LocalDateTime.now());
+        entity.setReadAt(Timestamp.from(Instant.now()));
         updateById(entity);
 
         return buildResponse(entity);
@@ -149,7 +151,7 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         }
 
         List<NotificationEntity> entities = list(wrapper);
-        LocalDateTime now = LocalDateTime.now();
+        Timestamp now = Timestamp.from(Instant.now());
 
         entities.forEach(entity -> {
             entity.setIsRead(true);
@@ -294,7 +296,7 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             entity.getTitle(),
             entity.getContent(),
             entity.getActionUrl(),
-            entity.getData(),
+            null,
             Boolean.TRUE.equals(entity.getIsRead()),
             entity.getCreatedAt() != null ? entity.getCreatedAt().toString() : null
         );

@@ -217,6 +217,27 @@ public class AlertService {
                     content = "品牌提及率仅 " + mentionRate + "% 但来源覆盖率 " + srcCoverage + "%，AI 可能对品牌产生了错误描述";
                 }
             }
+            case "KEYWORD_RANK_DROP" -> {
+                metricValue = lastRun.getBrandMentionRate() != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO;
+                if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
+                    title = "关键词排名下降";
+                    content = "品牌在目标关键词的排名出现明显下降，当前提及率为 " + metricValue + "%，低于阈值 " + rule.getThresholdValue() + "%";
+                }
+            }
+            case "SOURCE_DIVERSITY_WARNING" -> {
+                metricValue = lastRun.getSourceCoverageRate() != null ? lastRun.getSourceCoverageRate() : BigDecimal.ZERO;
+                if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
+                    title = "信源多样性预警";
+                    content = "品牌引用信源过于集中，来源覆盖率仅 " + metricValue + "%，建议扩展内容发布渠道";
+                }
+            }
+            case "SEASONAL_FLUCTUATION" -> {
+                metricValue = lastRun.getBrandMentionRate() != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO;
+                if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
+                    title = "季节性波动预警";
+                    content = "品牌可见度出现季节性下降，当前提及率 " + metricValue + "%，低于预期阈值 " + rule.getThresholdValue() + "%";
+                }
+            }
             default -> { /* 未知类型跳过 */ }
         }
 

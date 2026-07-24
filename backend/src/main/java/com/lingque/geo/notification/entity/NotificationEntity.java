@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
-import java.time.LocalDateTime;
+import java.sql.Timestamp;
 
 @TableName("notification")
 public class NotificationEntity {
@@ -28,12 +28,6 @@ public class NotificationEntity {
     @TableField("content")
     private String content;
 
-    @TableField("link")
-    private String link;
-
-    @TableField("data")
-    private String data;
-
     @TableField("level")
     private String level;
 
@@ -41,7 +35,7 @@ public class NotificationEntity {
     private Boolean isRead;
 
     @TableField("read_at")
-    private LocalDateTime readAt;
+    private Timestamp readAt;
 
     @TableField("related_type")
     private String relatedType;
@@ -56,10 +50,7 @@ public class NotificationEntity {
     private Integer deleted;
 
     @TableField("created_at")
-    private LocalDateTime createdAt;
-
-    @TableField("updated_at")
-    private LocalDateTime updatedAt;
+    private Timestamp createdAt;
 
     public Long getId() {
         return id;
@@ -109,22 +100,6 @@ public class NotificationEntity {
         this.content = content;
     }
 
-    public String getLink() {
-        return link;
-    }
-
-    public void setLink(String link) {
-        this.link = link;
-    }
-
-    public String getData() {
-        return data;
-    }
-
-    public void setData(String data) {
-        this.data = data;
-    }
-
     public String getLevel() {
         return level;
     }
@@ -141,11 +116,11 @@ public class NotificationEntity {
         this.isRead = isRead;
     }
 
-    public LocalDateTime getReadAt() {
+    public Timestamp getReadAt() {
         return readAt;
     }
 
-    public void setReadAt(LocalDateTime readAt) {
+    public void setReadAt(Timestamp readAt) {
         this.readAt = readAt;
     }
 
@@ -181,19 +156,11 @@ public class NotificationEntity {
         this.deleted = deleted;
     }
 
-    public LocalDateTime getCreatedAt() {
+    public Timestamp getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(LocalDateTime createdAt) {
+    public void setCreatedAt(Timestamp createdAt) {
         this.createdAt = createdAt;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
-    }
-
-    public void setUpdatedAt(LocalDateTime updatedAt) {
-        this.updatedAt = updatedAt;
     }
 }

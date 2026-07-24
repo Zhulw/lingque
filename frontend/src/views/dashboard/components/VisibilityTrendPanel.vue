@@ -25,11 +25,11 @@
       </div>
       <div class="actions">
         <button class="action-btn" @click="toggleSeries('mention')">
-          <span :class="{ hidden: !showMention }">隐藏</span>
+          <span v-if="showMention">隐藏</span>
           <span v-else>显示</span> 提及率
         </button>
         <button class="action-btn" @click="toggleSeries('recommend')">
-          <span :class="{ hidden: !showRecommend }">隐藏</span>
+          <span v-if="showRecommend">隐藏</span>
           <span v-else>显示</span> 推荐率
         </button>
         <button class="action-btn primary" @click="exportChart('png')">

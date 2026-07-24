@@ -192,6 +192,13 @@ const routes: RouteRecordRaw[] = [
         name: 'Members',
         component: () => import('@/views/members/Members.vue'),
         meta: { title: '成员权限', roles: ['TENANT_ADMIN'] }
+      },
+      {
+        path: 'settings',
+        alias: '/settings',
+        name: 'Settings',
+        component: () => import('@/views/settings/Settings.vue'),
+        meta: { title: '系统设置', roles: ['TENANT_ADMIN'] }
       }
     ]
   },

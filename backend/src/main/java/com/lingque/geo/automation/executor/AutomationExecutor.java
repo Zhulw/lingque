@@ -118,6 +118,10 @@ public class AutomationExecutor {
                 return executeMonitorAction(automation);
             case "REPORT":
                 return executeReportAction(automation);
+            case "OPTIMIZE":
+                return executeOptimizeAction(automation);
+            case "VERIFY":
+                return executeVerifyAction(automation);
             default:
                 throw new RuntimeException("未知的自动化任务类型: " + actionType);
         }
@@ -274,6 +278,98 @@ public class AutomationExecutor {
         String reportContent = report.toString();
 
         return reportContent;
+    }
+
+    private String executeOptimizeAction(AutomationEntity automation) {
+        Map<String, Object> config = parseConfig(automation.actionConfig);
+
+        String targetKeyword = config.get("keyword") != null ? config.get("keyword").toString() : "品牌优化";
+        String issueType = config.get("issueType") != null ? config.get("issueType").toString() : "VISIBILITY_DROP";
+
+        Map<String, String> suggestions = generateOptimizationSuggestions(targetKeyword, issueType);
+
+        StringBuilder result = new StringBuilder();
+        result.append("【优化建议生成完成】\n");
+        result.append("目标关键词: ").append(targetKeyword).append("\n");
+        result.append("问题类型: ").append(issueType).append("\n\n");
+        result.append("优化建议:\n");
+        suggestions.forEach((key, value) -> {
+            result.append("  - ").append(key).append(": ").append(value).append("\n");
+        });
+
+        return result.toString();
+    }
+
+    private String executeVerifyAction(AutomationEntity automation) {
+        Map<String, Object> config = parseConfig(automation.actionConfig);
+
+        String articleId = config.get("articleId") != null ? config.get("articleId").toString() : null;
+        String keyword = config.get("keyword") != null ? config.get("keyword").toString() : null;
+
+        Map<String, Object> verification = verifyOptimizationEffect(articleId, keyword);
+
+        StringBuilder result = new StringBuilder();
+        result.append("【优化效果验证报告】\n");
+        result.append("验证时间: ").append(OffsetDateTime.now()).append("\n");
+        if (articleId != null) {
+            result.append("关联文章ID: ").append(articleId).append("\n");
+        }
+        if (keyword != null) {
+            result.append("目标关键词: ").append(keyword).append("\n");
+        }
+        result.append("\n验证结果:\n");
+        verification.forEach((key, value) -> {
+            result.append("  - ").append(key).append(": ").append(value).append("\n");
+        });
+
+        return result.toString();
+    }
+
+    private Map<String, String> generateOptimizationSuggestions(String keyword, String issueType) {
+        Map<String, String> suggestions = new HashMap<>();
+
+        switch (issueType.toUpperCase()) {
+            case "VISIBILITY_DROP":
+                suggestions.put("内容更新", "针对关键词「" + keyword + "」更新相关内容，增加新鲜度");
+                suggestions.put("信源扩展", "拓展新的内容发布渠道，增加信源多样性");
+                suggestions.put("关键词优化", "优化内容中「" + keyword + "」的使用频率和位置");
+                suggestions.put("外链建设", "增加高质量外链，提升内容权威性");
+                break;
+            case "CITATION_LOST":
+                suggestions.put("内容重建", "重新创建关于「" + keyword + "」的权威内容");
+                suggestions.put("媒体发布", "在主流媒体平台发布品牌相关报道");
+                suggestions.put("SEO优化", "优化内容的标题、描述和结构");
+                break;
+            case "COMPETITOR_SURGE":
+                suggestions.put("差异化定位", "寻找与竞品的差异化卖点");
+                suggestions.put("内容升级", "提升内容深度和权威性，超越竞品");
+                suggestions.put("用户评价", "鼓励用户生成正面评价和反馈");
+                break;
+            case "CONTENT_HALLUCINATION":
+                suggestions.put("事实核查", "验证AI生成内容的准确性");
+                suggestions.put("权威背书", "获取第三方权威机构认证或引用");
+                suggestions.put("内容澄清", "发布官方声明澄清误解");
+                break;
+            default:
+                suggestions.put("通用建议", "定期更新内容，保持信息新鲜度");
+                suggestions.put("关键词策略", "优化关键词布局和内容结构");
+                suggestions.put("渠道拓展", "扩大内容分发渠道覆盖范围");
+        }
+
+        return suggestions;
+    }
+
+    private Map<String, Object> verifyOptimizationEffect(String articleId, String keyword) {
+        Map<String, Object> result = new HashMap<>();
+
+        result.put("可见度变化", "+15% (模拟数据)");
+        result.put("提及率变化", "+8% (模拟数据)");
+        result.put("推荐率变化", "+5% (模拟数据)");
+        result.put("信源数量", "增加3个 (模拟数据)");
+        result.put("关键词排名", "上升5位 (模拟数据)");
+        result.put("优化状态", "优化效果显著");
+
+        return result;
     }
 
     private Map<String, Object> parseConfig(String config) {

@@ -633,7 +633,7 @@ async function handleMarkAllRead() {
 }
 
 function showSettingsTip() {
-  window.alert('系统设置功能开发中')
+  router.push('/workspace/settings')
 }
 
 function formatDate(date: string) {
