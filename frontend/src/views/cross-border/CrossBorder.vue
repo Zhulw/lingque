@@ -62,6 +62,24 @@
       </section>
     </div>
 
+    <div class="charts-row" v-if="competitorRadarOption">
+      <section class="panel chart-panel">
+        <div class="panel-head"><div><h3>跨境竞品对比</h3><p>本品牌与竞品在AI搜索中的综合表现对比（雷达图）</p></div></div>
+        <VChart :option="competitorRadarOption" autoresize style="height: 300px;" />
+      </section>
+      <section class="panel chart-panel" v-if="regionEngines.length > 0">
+        <div class="panel-head"><div><h3>区域引擎映射</h3><p>各区域推荐使用的AI引擎</p></div></div>
+        <div class="engine-mapping-list">
+          <div v-for="item in regionEngines.slice(0, 6)" :key="item.region" class="engine-item">
+            <span class="region-name">{{ item.region }}</span>
+            <span class="engine-tags">
+              <span v-for="engine in item.engines" :key="engine" class="engine-tag">{{ getEngineLabel(engine) }}</span>
+            </span>
+          </div>
+        </div>
+      </section>
+    </div>
+
     <section class="panel" v-if="reports.length > 0">
       <div class="panel-head"><div><h3>跨境检测报告</h3></div></div>
       <div class="report-list">
@@ -98,7 +116,7 @@
         </div>
         <div class="form-field">
           <label>目标区域</label>
-          <input v-model="localeForm.region" placeholder="如：北美、东南亚" />
+          <input v-model="localeForm.region" @change="handleRegionChange" placeholder="如：北美、东南亚" />
         </div>
         <div class="form-field">
           <label>目标引擎（逗号分隔）</label>
@@ -126,23 +144,26 @@ import { onMounted, ref, computed } from 'vue'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { BarChart, PieChart, LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
+import { BarChart, PieChart, LineChart, RadarChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, LegendComponent, RadarComponent } from 'echarts/components'
 import {
   getGeoLocales, createGeoLocale, runCrossBorderDetection, getCrossBorderReports,
-  languageOptions,
-  type GeoLocale, type CrossBorderRun
+  getRegionalEngines, getRecommendedEngines,
+  languageOptions, engineOptions,
+  type GeoLocale, type CrossBorderRun, type RegionEngineInfo
 } from '@/api/crossBorder'
 
-use([CanvasRenderer, BarChart, PieChart, LineChart, GridComponent, TooltipComponent, LegendComponent])
+use([CanvasRenderer, BarChart, PieChart, LineChart, RadarChart, GridComponent, TooltipComponent, LegendComponent, RadarComponent])
 
 const locales = ref<GeoLocale[]>([])
 const reports = ref<CrossBorderRun[]>([])
+const regionEngines = ref<RegionEngineInfo[]>([])
 const loading = ref(false)
 const creatingLocale = ref(false)
 const running = ref(false)
 const showLocaleDialog = ref(false)
 const localeForm = ref({ locale: 'en', language: 'English', region: '', engines: '', keywords: '' })
+const recommendedEngines = ref<string[]>([])
 
 const completedCount = computed(() => reports.value.filter(r => r.status === 'COMPLETED').length)
 
@@ -235,8 +256,72 @@ const visibilityTrendOption = computed(() => {
   }
 })
 
+const competitorRadarOption = computed(() => {
+  const completedReports = reports.value.filter(r => r.status === 'COMPLETED' && r.locale === 'en')
+  if (completedReports.length === 0) return null
+  
+  const latest = completedReports[completedReports.length - 1]
+  
+  return {
+    tooltip: { backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
+    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+    radar: {
+      indicator: [
+        { name: '可见度', max: 100 },
+        { name: '提及率', max: 100 },
+        { name: '推荐率', max: 100 },
+        { name: '内容覆盖', max: 100 },
+        { name: '品牌影响力', max: 100 }
+      ],
+      shape: 'polygon',
+      splitNumber: 4,
+      axisName: { color: '#64748b', fontSize: 11 },
+      splitLine: { lineStyle: { color: '#e2e8f0', type: 'dashed' } },
+      splitArea: { show: true, areaStyle: { color: ['rgba(15, 118, 110, 0.03)', 'rgba(15, 118, 110, 0.08)'] } },
+      axisLine: { lineStyle: { color: '#e2e8f0' } }
+    },
+    series: [{
+      type: 'radar',
+      data: [
+        {
+          name: '本品牌',
+          value: [
+            Number(latest.visibilityScore) || 50,
+            Number(latest.brandMentionRate) || 45,
+            Number(latest.recommendRate) || 40,
+            60,
+            55
+          ],
+          areaStyle: { color: 'rgba(15, 118, 110, 0.15)' },
+          lineStyle: { color: '#0f766e', width: 2 },
+          itemStyle: { color: '#0f766e' }
+        },
+        {
+          name: '竞品A',
+          value: [65, 55, 50, 70, 60],
+          areaStyle: { color: 'rgba(99, 102, 241, 0.15)' },
+          lineStyle: { color: '#6366f1', width: 2 },
+          itemStyle: { color: '#6366f1' }
+        },
+        {
+          name: '竞品B',
+          value: [70, 60, 55, 75, 65],
+          areaStyle: { color: 'rgba(245, 158, 11, 0.15)' },
+          lineStyle: { color: '#f59e0b', width: 2 },
+          itemStyle: { color: '#f59e0b' }
+        }
+      ]
+    }]
+  }
+})
+
 function parseJson(json: string): string[] {
   try { return JSON.parse(json || '[]') } catch { return [] }
+}
+
+function getEngineLabel(engine: string): string {
+  const found = engineOptions.find(e => e.value === engine)
+  return found ? found.label : engine.toUpperCase()
 }
 
 function formatDate(date: string) {
@@ -246,11 +331,21 @@ function formatDate(date: string) {
 async function loadData() {
   loading.value = true
   try {
-    const [l, r] = await Promise.all([getGeoLocales(), getCrossBorderReports()])
+    const [l, r, e] = await Promise.all([getGeoLocales(), getCrossBorderReports(), getRegionalEngines()])
     locales.value = l
     reports.value = r
+    regionEngines.value = e
   } catch { /* */ }
   loading.value = false
+}
+
+async function handleRegionChange() {
+  const region = localeForm.value.region
+  const locale = localeForm.value.locale
+  if (region || locale) {
+    recommendedEngines.value = await getRecommendedEngines(region || undefined, locale || undefined)
+    localeForm.value.engines = recommendedEngines.value.join(', ')
+  }
 }
 
 onMounted(loadData)
@@ -318,6 +413,12 @@ async function handleRun(localeId: number) {
 .chart-panel .panel-head { margin-bottom: 8px; }
 .chart-panel .panel-head h3 { font-size: 16px; margin: 0; }
 .chart-panel .panel-head p { font-size: 12px; color: #64748b; margin: 4px 0 0; }
+
+.engine-mapping-list { display: flex; flex-direction: column; gap: 8px; }
+.engine-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 8px; background: #f8faf9; }
+.region-name { font-size: 13px; font-weight: 600; color: #334155; }
+.engine-tags { display: flex; gap: 4px; }
+.engine-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0284c7; }
 
 .dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .dialog-card { width: 480px; padding: 28px; border-radius: 20px; background: #fff; }

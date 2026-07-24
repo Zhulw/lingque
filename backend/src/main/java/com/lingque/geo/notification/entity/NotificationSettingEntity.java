@@ -1,0 +1,123 @@
+package com.lingque.geo.notification.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+
+@TableName("notification_setting")
+public class NotificationSettingEntity {
+
+    @TableId(type = IdType.ASSIGN_ID)
+    private Long id;
+
+    @TableField("tenant_id")
+    private Long tenantId;
+
+    @TableField("visibility_change")
+    private Boolean visibilityChange;
+
+    @TableField("competitor_replace")
+    private Boolean competitorReplace;
+
+    @TableField("alert_threshold")
+    private BigDecimal alertThreshold;
+
+    @TableField("email_notification")
+    private Boolean emailNotification;
+
+    @TableField("webhook_url")
+    private String webhookUrl;
+
+    @TableField("deleted")
+    private Integer deleted;
+
+    @TableField("created_at")
+    private Timestamp createdAt;
+
+    @TableField("updated_at")
+    private Timestamp updatedAt;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public Long getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(Long tenantId) {
+        this.tenantId = tenantId;
+    }
+
+    public Boolean getVisibilityChange() {
+        return visibilityChange;
+    }
+
+    public void setVisibilityChange(Boolean visibilityChange) {
+        this.visibilityChange = visibilityChange;
+    }
+
+    public Boolean getCompetitorReplace() {
+        return competitorReplace;
+    }
+
+    public void setCompetitorReplace(Boolean competitorReplace) {
+        this.competitorReplace = competitorReplace;
+    }
+
+    public BigDecimal getAlertThreshold() {
+        return alertThreshold;
+    }
+
+    public void setAlertThreshold(BigDecimal alertThreshold) {
+        this.alertThreshold = alertThreshold;
+    }
+
+    public Boolean getEmailNotification() {
+        return emailNotification;
+    }
+
+    public void setEmailNotification(Boolean emailNotification) {
+        this.emailNotification = emailNotification;
+    }
+
+    public String getWebhookUrl() {
+        return webhookUrl;
+    }
+
+    public void setWebhookUrl(String webhookUrl) {
+        this.webhookUrl = webhookUrl;
+    }
+
+    public Integer getDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(Integer deleted) {
+        this.deleted = deleted;
+    }
+
+    public Timestamp getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Timestamp createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+}

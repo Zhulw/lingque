@@ -18,6 +18,7 @@ public record CrawlerResultResponse(
     String errorMessage,
     OffsetDateTime createdAt,
     String sentimentType,
-    Boolean isCoreRecommendation
+    Boolean isCoreRecommendation,
+    String sourceUrls
 ) {
 }

@@ -103,7 +103,10 @@
 
       <template v-else-if="activeTab === 'notifications'">
         <div class="notification-settings">
-          <h2>通知设置</h2>
+          <div class="notification-header">
+            <h2>通知设置</h2>
+            <button class="save-btn" @click="saveNotificationSettings">保存设置</button>
+          </div>
           <div class="setting-item">
             <div class="setting-info">
               <h3>可见度变化通知</h3>
@@ -145,6 +148,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { listAiProviders, testAiProvider, updateAiProvider, type AiProviderConfig, type ProviderUpdateRequest } from '@/api/ai-providers'
+import { getNotificationSettings, updateNotificationSettings, type NotificationSettingResponse, type NotificationSettingUpdateRequest } from '@/api/notifications'
 
 const tabs = [
   { key: 'ai-engines', label: 'AI引擎配置' },
@@ -184,6 +188,32 @@ async function loadProviders() {
   providers.value = await listAiProviders()
 }
 
+async function loadNotificationSettings() {
+  try {
+    const result = await getNotificationSettings()
+    if (result) {
+      notificationSettings.visibilityChange = result.visibilityChange ?? true
+      notificationSettings.competitorReplace = result.competitorReplace ?? true
+    }
+  } catch (error) {
+    console.error('加载通知设置失败:', error)
+  }
+}
+
+async function saveNotificationSettings() {
+  try {
+    const request: NotificationSettingUpdateRequest = {
+      visibilityChange: notificationSettings.visibilityChange,
+      competitorReplace: notificationSettings.competitorReplace
+    }
+    await updateNotificationSettings(request)
+    alert('通知设置已保存')
+  } catch (error) {
+    console.error('保存通知设置失败:', error)
+    alert('保存通知设置失败，请重试')
+  }
+}
+
 function toggleConfig(code: string) {
   editingCode.value = editingCode.value === code ? null : code
   getFormItem(code)
@@ -219,6 +249,7 @@ async function saveProvider(code: string) {
 
 onMounted(() => {
   loadProviders()
+  loadNotificationSettings()
 })
 </script>
 
@@ -401,9 +432,30 @@ onMounted(() => {
   color: #fff;
 }
 
-.notification-settings h2 {
-  font-size: 18px;
+.notification-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: 16px;
+}
+
+.notification-header h2 {
+  font-size: 18px;
+  margin-bottom: 0;
+}
+
+.notification-header .save-btn {
+  padding: 6px 16px;
+  background: #1890ff;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.notification-header .save-btn:hover {
+  background: #40a9ff;
 }
 
 .setting-item {

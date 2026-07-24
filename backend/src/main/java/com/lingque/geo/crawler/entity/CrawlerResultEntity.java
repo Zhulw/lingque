@@ -76,10 +76,14 @@ public class CrawlerResultEntity {
 
   public String sentimentType;
   public Boolean isCoreRecommendation;
+  public String sourceUrls;
 
   public String getSentimentType() { return sentimentType; }
   public void setSentimentType(String sentimentType) { this.sentimentType = sentimentType; }
 
   public Boolean getIsCoreRecommendation() { return isCoreRecommendation; }
   public void setIsCoreRecommendation(Boolean isCoreRecommendation) { this.isCoreRecommendation = isCoreRecommendation; }
+
+  public String getSourceUrls() { return sourceUrls; }
+  public void setSourceUrls(String sourceUrls) { this.sourceUrls = sourceUrls; }
 }

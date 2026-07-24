@@ -26,6 +26,20 @@
         </div>
 
         <div ref="bodyRef" class="assistant-body">
+          <div v-if="showProactiveBanner && proactiveSuggestions.length > 0" class="proactive-banner">
+            <div class="banner-header">
+              <span class="banner-icon">💡</span>
+              <span class="banner-title">智能建议</span>
+            </div>
+            <div class="banner-content">
+              <div v-for="(suggestion, index) in proactiveSuggestions.slice(0, 3)" :key="index" class="suggestion-item">
+                <span class="suggestion-level" :class="suggestion.level">{{ getLevelLabel(suggestion.level) }}</span>
+                <span class="suggestion-title">{{ suggestion.title }}</span>
+                <button class="suggestion-action" @click="handleSuggestionAction(suggestion)">查看 →</button>
+              </div>
+            </div>
+          </div>
+
           <div class="assistant-welcome">
             <div class="assistant-avatar small">
               <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -130,8 +144,8 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { sendAssistantMessage, type PageData } from '@/api/assistant'
+import { useRoute, useRouter } from 'vue-router'
+import { sendAssistantMessage, getProactiveSuggestions, type PageData, type ProactiveSuggestion } from '@/api/assistant'
 
 interface Message {
   id: number
@@ -143,6 +157,7 @@ const STORAGE_KEY = 'lingque_assistant_open'
 const SESSION_KEY = 'lingque_assistant_session'
 
 const route = useRoute()
+const router = useRouter()
 const isOpen = ref(false)
 const input = ref('')
 const loading = ref(false)
@@ -151,6 +166,8 @@ const bodyRef = ref<HTMLElement | null>(null)
 const sessionId = ref('')
 const aiSuggestions = ref<string[]>([])
 const currentPageData = ref<PageData | null>(null)
+const proactiveSuggestions = ref<ProactiveSuggestion[]>([])
+const showProactiveBanner = ref(false)
 
 const emit = defineEmits<{
   (e: 'requestPageData'): void
@@ -292,6 +309,32 @@ function handleAnalyzePage() {
   }, 100)
 }
 
+function getLevelLabel(level: string) {
+  const labels: Record<string, string> = {
+    'high': '紧急',
+    'medium': '建议',
+    'low': '提示'
+  }
+  return labels[level] || level
+}
+
+function handleSuggestionAction(suggestion: ProactiveSuggestion) {
+  if (suggestion.actionUrl) {
+    router.push(suggestion.actionUrl)
+    close()
+  }
+}
+
+async function loadProactiveSuggestions() {
+  try {
+    const suggestions = await getProactiveSuggestions()
+    proactiveSuggestions.value = suggestions
+    showProactiveBanner.value = suggestions.length > 0
+  } catch (e) {
+    console.warn('加载主动建议失败:', e)
+  }
+}
+
 onMounted(() => {
   const saved = localStorage.getItem(STORAGE_KEY)
   if (saved === '1') {
@@ -304,6 +347,8 @@ onMounted(() => {
   }
 
   window.addEventListener('open-assistant-analyze', handleOpenAssistantAnalyze)
+
+  loadProactiveSuggestions()
 })
 
 onUnmounted(() => {
@@ -478,6 +523,87 @@ watch(() => route.path, () => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.proactive-banner {
+  background: linear-gradient(135deg, rgba(41, 167, 143, 0.15), rgba(41, 167, 143, 0.05));
+  border: 1px solid rgba(41, 167, 143, 0.3);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.banner-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.banner-icon {
+  font-size: 16px;
+}
+
+.banner-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #29a78f;
+}
+
+.banner-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.suggestion-level {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.suggestion-level.high {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+.suggestion-level.medium {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+}
+
+.suggestion-level.low {
+  background: rgba(59, 130, 246, 0.2);
+  color: #3b82f6;
+}
+
+.suggestion-title {
+  flex: 1;
+  font-size: 12px;
+  color: #e2e8f0;
+}
+
+.suggestion-action {
+  font-size: 11px;
+  color: #29a78f;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 0.2s;
+}
+
+.suggestion-action:hover {
+  opacity: 0.8;
 }
 
 .assistant-body::-webkit-scrollbar {

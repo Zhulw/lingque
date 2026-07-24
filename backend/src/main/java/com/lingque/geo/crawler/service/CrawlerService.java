@@ -366,6 +366,7 @@ public class CrawlerService {
                     你是一个中文 AI 搜索与问答助手。
                     请像普通用户使用 AI 搜索一样，基于用户问题给出自然、客观的回答。
                     不要说明你正在参与测试。
+                    在回答末尾，单独列出你引用的所有来源网址，格式为：【引用来源】url1\nurl2\nurl3
                     """;
 
             AiChatResponse chatResult = aiGateway.invoke(
@@ -379,6 +380,17 @@ public class CrawlerService {
             result.answer = answer;
             result.model = chatResult.model();
             result.answerLength = answer != null ? answer.length() : 0;
+            
+            if (answer != null) {
+                List<String> urls = extractUrlsFromAnswer(answer);
+                if (!urls.isEmpty()) {
+                    try {
+                        result.sourceUrls = objectMapper.writeValueAsString(urls);
+                    } catch (Exception e) {
+                        result.sourceUrls = String.join(",", urls);
+                    }
+                }
+            }
 
             BrandMentionAnalyzer.BrandMentionResult mentionResult =
                     brandMentionAnalyzer.analyze(answer, task.brandName, List.of(), task.brandDomain);
@@ -400,7 +412,6 @@ public class CrawlerService {
                     );
                     String evalJson = evalResult.answer();
                     if (evalJson != null) {
-                        // extract json manually to avoid format errors
                         if (evalJson.contains("\"sentimentType\"")) {
                             if (evalJson.contains("POSITIVE")) result.sentimentType = "POSITIVE";
                             else if (evalJson.contains("NEGATIVE")) result.sentimentType = "NEGATIVE";
@@ -428,6 +439,27 @@ public class CrawlerService {
         }
 
         return result;
+    }
+    
+    private List<String> extractUrlsFromAnswer(String answer) {
+        List<String> urls = new ArrayList<>();
+        if (answer == null || answer.isEmpty()) {
+            return urls;
+        }
+        
+        java.util.regex.Pattern urlPattern = java.util.regex.Pattern.compile(
+                "https?://[\\w\\-.]+(?:/[\\w\\-.~:/?#[\\]@!$&'()*+,;=%]*)?",
+                java.util.regex.Pattern.CASE_INSENSITIVE
+        );
+        java.util.regex.Matcher matcher = urlPattern.matcher(answer);
+        while (matcher.find()) {
+            String url = matcher.group();
+            if (url.length() > 4 && !urls.contains(url)) {
+                urls.add(url);
+            }
+        }
+        
+        return urls;
     }
 
     public PageResponse<CrawlerTaskResponse> pageTasks(int pageNo, int pageSize) {
@@ -528,7 +560,8 @@ public class CrawlerService {
                 entity.errorMessage,
                 entity.createdAt,
                 entity.sentimentType,
-                entity.isCoreRecommendation
+                entity.isCoreRecommendation,
+                entity.sourceUrls
         );
     }
 

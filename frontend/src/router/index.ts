@@ -187,6 +187,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '跨境 GEO' }
       },
       {
+        path: 'shopping',
+        alias: '/shopping',
+        name: 'Shopping',
+        component: () => import('@/views/shopping/ShoppingTracking.vue'),
+        meta: { title: 'AI 购物搜索追踪' }
+      },
+      {
         path: 'members',
         alias: '/members',
         name: 'Members',

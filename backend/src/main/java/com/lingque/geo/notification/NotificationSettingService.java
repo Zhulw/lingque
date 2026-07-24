@@ -1,0 +1,113 @@
+package com.lingque.geo.notification;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.notification.dto.NotificationSettingResponse;
+import com.lingque.geo.notification.dto.NotificationSettingUpdateRequest;
+import com.lingque.geo.notification.entity.NotificationSettingEntity;
+import com.lingque.geo.notification.mapper.NotificationSettingMapper;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class NotificationSettingService extends ServiceImpl<NotificationSettingMapper, NotificationSettingEntity> {
+
+    public NotificationSettingResponse getSettings() {
+        Long tenantId = UserContext.getTenantId();
+        
+        LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getDeleted, 0);
+        
+        NotificationSettingEntity entity = getOne(wrapper);
+        
+        if (entity == null) {
+            entity = createDefaultSettings(tenantId);
+        }
+        
+        return buildResponse(entity);
+    }
+
+    @Transactional
+    public NotificationSettingResponse updateSettings(NotificationSettingUpdateRequest request) {
+        Long tenantId = UserContext.getTenantId();
+        
+        LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getDeleted, 0);
+        
+        NotificationSettingEntity entity = getOne(wrapper);
+        
+        if (entity == null) {
+            entity = createDefaultSettings(tenantId);
+        }
+        
+        if (request.visibilityChange() != null) {
+            entity.setVisibilityChange(request.visibilityChange());
+        }
+        if (request.competitorReplace() != null) {
+            entity.setCompetitorReplace(request.competitorReplace());
+        }
+        if (request.alertThreshold() != null) {
+            entity.setAlertThreshold(request.alertThreshold());
+        }
+        if (request.emailNotification() != null) {
+            entity.setEmailNotification(request.emailNotification());
+        }
+        if (request.webhookUrl() != null) {
+            entity.setWebhookUrl(request.webhookUrl());
+        }
+        
+        entity.setUpdatedAt(Timestamp.from(Instant.now()));
+        updateById(entity);
+        
+        return buildResponse(entity);
+    }
+
+    private NotificationSettingEntity createDefaultSettings(Long tenantId) {
+        NotificationSettingEntity entity = new NotificationSettingEntity();
+        entity.setTenantId(tenantId);
+        entity.setVisibilityChange(true);
+        entity.setCompetitorReplace(true);
+        entity.setAlertThreshold(new BigDecimal("10.00"));
+        entity.setEmailNotification(false);
+        entity.setWebhookUrl(null);
+        entity.setDeleted(0);
+        
+        save(entity);
+        return entity;
+    }
+
+    private NotificationSettingResponse buildResponse(NotificationSettingEntity entity) {
+        return new NotificationSettingResponse(
+                entity.getId(),
+                entity.getVisibilityChange(),
+                entity.getCompetitorReplace(),
+                entity.getAlertThreshold(),
+                entity.getEmailNotification(),
+                entity.getWebhookUrl()
+        );
+    }
+
+    public boolean isVisibilityChangeEnabled(Long tenantId) {
+        LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getDeleted, 0);
+        
+        NotificationSettingEntity entity = getOne(wrapper);
+        return entity == null || Boolean.TRUE.equals(entity.getVisibilityChange());
+    }
+
+    public boolean isCompetitorReplaceEnabled(Long tenantId) {
+        LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getDeleted, 0);
+        
+        NotificationSettingEntity entity = getOne(wrapper);
+        return entity == null || Boolean.TRUE.equals(entity.getCompetitorReplace());
+    }
+}

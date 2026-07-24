@@ -38,6 +38,7 @@ public class CrossBorderGeoService {
     private final ObjectMapper objectMapper;
     private final ContentGenerationService contentGenerationService;
     private final ArticleMapper articleMapper;
+    private final RegionalEngineMappingService regionalEngineMappingService;
 
     public CrossBorderGeoService(
             GeoLocaleMapper localeMapper,
@@ -46,7 +47,8 @@ public class CrossBorderGeoService {
             TenantGuard tenantGuard,
             ObjectMapper objectMapper,
             ContentGenerationService contentGenerationService,
-            ArticleMapper articleMapper) {
+            ArticleMapper articleMapper,
+            RegionalEngineMappingService regionalEngineMappingService) {
         this.localeMapper = localeMapper;
         this.runMapper = runMapper;
         this.aiGateway = aiGateway;
@@ -54,6 +56,7 @@ public class CrossBorderGeoService {
         this.objectMapper = objectMapper;
         this.contentGenerationService = contentGenerationService;
         this.articleMapper = articleMapper;
+        this.regionalEngineMappingService = regionalEngineMappingService;
     }
 
     public List<GeoLocaleResponse> listLocales() {
@@ -115,23 +118,28 @@ public class CrossBorderGeoService {
         String brandName = req.brandName() != null ? req.brandName() : "品牌";
         String industry = req.industry() != null ? req.industry() : "通用";
 
+        List<String> recommendedEngines = regionalEngineMappingService.getRecommendedEngines(
+            locale.getRegion(), locale.getLocale());
+        String primaryEngine = recommendedEngines.isEmpty() ? "deepseek" : recommendedEngines.get(0);
+
         String systemPrompt = String.format(
             "你是跨境GEO（生成式引擎优化）分析专家，帮助中国品牌在%s市场的AI搜索引擎中获得可见度。仅输出JSON，不要输出其他内容。",
             locale.getLanguage());
         String userPrompt = String.format(
             "分析品牌「%s」在%s（%s）市场的AI搜索可见度潜力。\n"
-            + "行业：%s\n关键词：%s\n目标引擎：%s\n\n"
+            + "行业：%s\n关键词：%s\n区域推荐引擎：%s\n目标引擎：%s\n\n"
             + "请输出JSON格式报告，包含：\n"
             + "- visibility_score (0-100整数)\n"
             + "- brand_mention_rate (0-100整数)\n"
             + "- recommend_rate (0-100整数)\n"
-            + "- suggestions (数组，每条包含 title 和 content，给出3-5条本地化内容建议)",
+            + "- suggestions (数组，每条包含 title 和 content，给出3-5条本地化内容建议)\n"
+            + "- competitor_analysis (数组，分析3个当地主要竞品在AI搜索中的表现)",
             brandName, locale.getLanguage(), locale.getRegion() != null ? locale.getRegion() : locale.getLocale(),
-            industry, locale.getKeywordsJson(), locale.getTargetEnginesJson());
+            industry, locale.getKeywordsJson(), recommendedEngines, locale.getTargetEnginesJson());
 
         try {
             AiChatResponse resp = aiGateway.invoke(tenantId, AiScenario.CONTENT_GENERATION,
-                new AiChatRequest(systemPrompt, userPrompt, Map.of()));
+                new AiChatRequest(systemPrompt, userPrompt, Map.of()), primaryEngine);
             String answer = resp.answer();
             int start = answer.indexOf('{');
             int end = answer.lastIndexOf('}');
@@ -145,10 +153,17 @@ public class CrossBorderGeoService {
 
                 Object suggestions = result.get("suggestions");
                 run.setAiSuggestion(suggestions != null ? objectMapper.writeValueAsString(suggestions) : "[]");
+                
+                Object competitorAnalysis = result.get("competitor_analysis");
+                if (competitorAnalysis != null) {
+                    try {
+                        run.setResultJson(objectMapper.writeValueAsString(competitorAnalysis));
+                    } catch (Exception ignored) {}
+                }
             }
             run.setStatus("COMPLETED");
-            run.setTotalQueries(5);
-            run.setSuccessQueries(5);
+            run.setTotalQueries(recommendedEngines.size());
+            run.setSuccessQueries(recommendedEngines.size());
         } catch (Exception e) {
             run.setStatus("FAILED");
             run.setAiSuggestion("分析失败: " + e.getMessage());

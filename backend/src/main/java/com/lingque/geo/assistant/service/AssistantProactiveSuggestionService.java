@@ -1,0 +1,186 @@
+package com.lingque.geo.assistant.service;
+
+import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.health.service.GeoHealthScoreService;
+import com.lingque.geo.visibility.entity.VisibilityRun;
+import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class AssistantProactiveSuggestionService {
+
+    private final TenantGuard tenantGuard;
+    private final VisibilityRunMapper visibilityRunMapper;
+    private final GeoHealthScoreService healthScoreService;
+    private final JdbcTemplate jdbcTemplate;
+
+    public AssistantProactiveSuggestionService(TenantGuard tenantGuard,
+                                               VisibilityRunMapper visibilityRunMapper,
+                                               GeoHealthScoreService healthScoreService,
+                                               JdbcTemplate jdbcTemplate) {
+        this.tenantGuard = tenantGuard;
+        this.visibilityRunMapper = visibilityRunMapper;
+        this.healthScoreService = healthScoreService;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public List<Suggestion> generateProactiveSuggestions() {
+        Long tenantId = tenantGuard.requireTenantId();
+        List<Suggestion> suggestions = new ArrayList<>();
+
+        try {
+            checkVisibilityDrop(suggestions);
+            checkLowHealthScore(suggestions);
+            checkNoRecentMonitoring(suggestions);
+            checkContentHealthIssues(suggestions);
+            checkKnowledgeCompleteness(suggestions);
+        } catch (Exception e) {
+            // 忽略异常，继续检查其他维度
+        }
+
+        return suggestions;
+    }
+
+    private void checkVisibilityDrop(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        List<VisibilityRun> runs = visibilityRunMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
+                        .eq(VisibilityRun::getTenantId, tenantId)
+                        .eq(VisibilityRun::getStatus, "COMPLETED")
+                        .orderByDesc(VisibilityRun::getCompletedAt)
+                        .last("LIMIT 3")
+        );
+
+        if (runs.size() >= 2) {
+            VisibilityRun recent = runs.get(0);
+            VisibilityRun previous = runs.get(1);
+
+            BigDecimal recentScore = recent.getVisibilityScore() != null ? recent.getVisibilityScore() : BigDecimal.ZERO;
+            BigDecimal previousScore = previous.getVisibilityScore() != null ? previous.getVisibilityScore() : BigDecimal.ZERO;
+
+            if (previousScore.compareTo(BigDecimal.ZERO) > 0) {
+                double dropPercent = ((previousScore.doubleValue() - recentScore.doubleValue()) / previousScore.doubleValue()) * 100;
+                if (dropPercent >= 15) {
+                    suggestions.add(new Suggestion(
+                            "visibility_drop",
+                            "high",
+                            "检测到品牌可见度下降",
+                            String.format("检测到品牌可见度下降了 %.1f%%，建议查看最新的检测报告并分析原因。", dropPercent),
+                            "/workspace/monitoring/runs/" + recent.getId()
+                    ));
+                }
+            }
+        }
+    }
+
+    private void checkLowHealthScore(List<Suggestion> suggestions) {
+        try {
+            var healthScore = healthScoreService.getLatestScore();
+            if (healthScore.totalScore() < 60) {
+                suggestions.add(new Suggestion(
+                        "low_health_score",
+                        "medium",
+                        "GEO 健康度评分偏低",
+                        String.format("当前 GEO 健康度评分为 %d 分，建议从品牌知识库和内容优化入手提升。", healthScore.totalScore()),
+                        "/workspace/dashboard"
+                ));
+            }
+        } catch (Exception e) {
+            // 健康度评分可能还未计算
+        }
+    }
+
+    private void checkNoRecentMonitoring(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        VisibilityRun recentRun = visibilityRunMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
+                        .eq(VisibilityRun::getTenantId, tenantId)
+                        .eq(VisibilityRun::getStatus, "COMPLETED")
+                        .orderByDesc(VisibilityRun::getCompletedAt)
+                        .last("LIMIT 1")
+        );
+
+        if (recentRun != null) {
+            LocalDateTime completedAt = recentRun.getCompletedAt();
+            if (completedAt != null) {
+                LocalDateTime completedTime = completedAt;
+                LocalDateTime sevenDaysAgo = LocalDateTime.now().minusDays(7);
+                if (completedTime.isBefore(sevenDaysAgo)) {
+                    suggestions.add(new Suggestion(
+                            "no_recent_monitoring",
+                            "low",
+                            "建议进行品牌可见度检测",
+                            "距离上次检测已超过 7 天，建议重新进行一次品牌可见度检测以获取最新数据。",
+                            "/workspace/monitoring"
+                    ));
+                }
+            }
+        } else {
+            suggestions.add(new Suggestion(
+                    "no_monitoring_history",
+                    "medium",
+                    "建议首次品牌可见度检测",
+                    "您还未进行过品牌可见度检测，建议先进行一次全面检测，了解品牌在 AI 搜索中的表现。",
+                    "/workspace/monitoring"
+            ));
+        }
+    }
+
+    private void checkContentHealthIssues(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        try {
+            Integer lowScoreCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM article WHERE tenant_id = ? AND deleted = 0 AND health_score IS NOT NULL AND health_score < 60",
+                    Integer.class, tenantId
+            );
+
+            if (lowScoreCount != null && lowScoreCount > 0) {
+                suggestions.add(new Suggestion(
+                        "content_health_issues",
+                        "medium",
+                        "存在低健康度内容",
+                        String.format("检测到 %d 篇文章健康度评分低于 60 分，建议进行优化。", lowScoreCount),
+                        "/workspace/content-health"
+                ));
+            }
+        } catch (Exception e) {
+            // 表可能不存在
+        }
+    }
+
+    private void checkKnowledgeCompleteness(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        try {
+            Integer knowledgeCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM brand_knowledge_item WHERE tenant_id = ? AND deleted = 0 AND status = 'active'",
+                    Integer.class, tenantId
+            );
+
+            if (knowledgeCount != null && knowledgeCount < 10) {
+                suggestions.add(new Suggestion(
+                        "knowledge_incomplete",
+                        "low",
+                        "品牌知识库内容较少",
+                        String.format("当前品牌知识库只有 %d 条知识，建议补充更多品牌信息以提升 AI 可见度。", knowledgeCount),
+                        "/workspace/brand"
+                ));
+            }
+        } catch (Exception e) {
+            // 表可能不存在
+        }
+    }
+
+    public record Suggestion(String type, String level, String title, String description, String actionUrl) {}
+}

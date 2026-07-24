@@ -3,27 +3,27 @@ package com.lingque.geo.assistant.controller;
 import com.lingque.geo.assistant.dto.ChatReply;
 import com.lingque.geo.assistant.dto.ChatRequest;
 import com.lingque.geo.assistant.service.DeepSeekAssistantService;
+import com.lingque.geo.assistant.service.AssistantProactiveSuggestionService;
 import com.lingque.geo.common.api.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 运营指导智能体接口。
- *
- * <p>支持多轮会话和个性化推荐。未配置 AI Provider 时会回退到本地关键词 mock 答复。
- */
 @RestController
 @RequestMapping("/assistant")
 public class AssistantController {
 
     private final DeepSeekAssistantService assistantService;
+    private final AssistantProactiveSuggestionService suggestionService;
 
-    public AssistantController(DeepSeekAssistantService assistantService) {
+    public AssistantController(DeepSeekAssistantService assistantService,
+                               AssistantProactiveSuggestionService suggestionService) {
         this.assistantService = assistantService;
+        this.suggestionService = suggestionService;
     }
 
     @PostMapping("/chat")
@@ -77,6 +77,14 @@ public class AssistantController {
         if (lower.contains("可见度") || lower.contains("搜索") || lower.contains("排名")) {
             return "提升品牌可见度可以从关键词覆盖、优质内容产出、外链与社媒信号三方面入手，建议先去左侧菜单的【AI 可见度】跑一轮检测。";
         }
-        return "收到您的问题：“" + message + "”。我这边正在学习更多运营知识，建议您先去“GEO 驾驶舱”查看数据概览，或联系运营同学获取一对一指导。";
+        if (lower.contains("创建文章") || lower.contains("写文章") || lower.contains("内容工坊")) {
+            return "你可以去左侧菜单的【内容工坊】页面创建文章。我可以帮您生成文章标题和大纲，您只需要告诉我主题或关键词即可。";
+        }
+        return "收到您的问题：\"" + message + "\"。我这边正在学习更多运营知识，建议您先去\"GEO 驾驶舱\"查看数据概览，或联系运营同学获取一对一指导。";
+    }
+
+    @GetMapping("/suggestions")
+    public ApiResponse<List<AssistantProactiveSuggestionService.Suggestion>> getProactiveSuggestions() {
+        return ApiResponse.ok(suggestionService.generateProactiveSuggestions());
     }
 }

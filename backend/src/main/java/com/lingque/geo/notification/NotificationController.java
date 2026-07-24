@@ -14,9 +14,11 @@ import org.springframework.web.bind.annotation.*;
 public class NotificationController {
 
     private final NotificationService notificationService;
+    private final NotificationSettingService notificationSettingService;
 
-    public NotificationController(NotificationService notificationService) {
+    public NotificationController(NotificationService notificationService, NotificationSettingService notificationSettingService) {
         this.notificationService = notificationService;
+        this.notificationSettingService = notificationSettingService;
     }
 
     /**
@@ -96,6 +98,22 @@ public class NotificationController {
     public ApiResponse<Void> delete(@PathVariable String id) {
         notificationService.delete(id);
         return ApiResponse.ok();
+    }
+
+    /**
+     * 获取通知设置
+     */
+    @GetMapping("/settings")
+    public ApiResponse<NotificationSettingResponse> getSettings() {
+        return ApiResponse.ok(notificationSettingService.getSettings());
+    }
+
+    /**
+     * 更新通知设置
+     */
+    @PutMapping("/settings")
+    public ApiResponse<NotificationSettingResponse> updateSettings(@Valid @RequestBody NotificationSettingUpdateRequest request) {
+        return ApiResponse.ok(notificationSettingService.updateSettings(request));
     }
 
     /**

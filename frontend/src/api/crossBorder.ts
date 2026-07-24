@@ -79,3 +79,21 @@ export async function getLocaleCount(): Promise<number> {
   const res = await request.get<ApiResponse<number>>('/cross-border/locale-count')
   return res.data.data
 }
+
+export interface RegionEngineInfo {
+  region: string
+  engines: string[]
+}
+
+export async function getRegionalEngines(): Promise<RegionEngineInfo[]> {
+  const res = await request.get<ApiResponse<RegionEngineInfo[]>>('/cross-border/regional-engines')
+  return res.data.data
+}
+
+export async function getRecommendedEngines(region?: string, locale?: string): Promise<string[]> {
+  const params: Record<string, string> = {}
+  if (region) params.region = region
+  if (locale) params.locale = locale
+  const res = await request.get<ApiResponse<string[]>>('/cross-border/regional-engines/recommend', { params })
+  return res.data.data
+}

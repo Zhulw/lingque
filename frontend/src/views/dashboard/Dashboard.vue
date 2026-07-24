@@ -21,6 +21,8 @@
         @navigate="openRoute"
       />
 
+      <HealthScorePanel />
+
       <div class="dashboard-grid">
         <VisibilityTrendPanel
           :mention-points="mentionPoints"
@@ -55,6 +57,7 @@ import NextActionsPanel from './components/NextActionsPanel.vue'
 import PlatformPanel from './components/PlatformPanel.vue'
 import RecentActivityPanel from './components/RecentActivityPanel.vue'
 import VisibilityTrendPanel from './components/VisibilityTrendPanel.vue'
+import HealthScorePanel from './components/HealthScorePanel.vue'
 import { useDashboardPage } from './composables/useDashboardPage'
 
 const router = useRouter()

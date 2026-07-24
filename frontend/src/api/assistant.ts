@@ -18,6 +18,14 @@ export interface PageData {
   data: Record<string, any>
 }
 
+export interface ProactiveSuggestion {
+  type: string
+  level: 'high' | 'medium' | 'low'
+  title: string
+  description: string
+  actionUrl: string
+}
+
 /**
  * 向运营指导智能体发送消息
  * @param message 用户输入的问题
@@ -34,6 +42,14 @@ export async function sendAssistantMessage(message: string, sessionId?: string, 
     pageTitle,
     pageData
   })
+  return response.data.data
+}
+
+/**
+ * 获取主动建议
+ */
+export async function getProactiveSuggestions(): Promise<ProactiveSuggestion[]> {
+  const response = await request.get<ApiResponse<ProactiveSuggestion[]>>('/assistant/suggestions')
   return response.data.data
 }
 
