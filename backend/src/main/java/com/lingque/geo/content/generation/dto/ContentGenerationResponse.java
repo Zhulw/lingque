@@ -19,6 +19,7 @@ public record ContentGenerationResponse(
         Map<String, Object> quality,
         Long tokensUsed,
         Long durationMs,
-        Map<String, Object> knowledgeUsage
+        Map<String, Object> knowledgeUsage,
+        String schemaJsonLd
 ) {
 }

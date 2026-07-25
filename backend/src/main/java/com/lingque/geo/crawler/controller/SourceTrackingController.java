@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/crawler/source-tracking")
+@RequestMapping("/crawler/source-tracking")
 public class SourceTrackingController {
 
     private final SourceTrackingService sourceTrackingService;

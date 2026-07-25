@@ -22,6 +22,18 @@ public record ContentGenerationRequest(
         String targetAudience,
         Boolean forceKnowledgeItems,
         List<String> knowledgeItemIds,
-        Map<String, Object> options
+        Map<String, Object> options,
+
+        // GEO enhanced fields
+        String searchIntent,
+        Boolean generateSchema,
+        String targetRegion,
+        String language
 ) {
+    public ContentGenerationRequest {
+        if (searchIntent == null || searchIntent.isBlank()) searchIntent = "informational";
+        if (generateSchema == null) generateSchema = true;
+        if (targetRegion == null || targetRegion.isBlank()) targetRegion = "cn";
+        if (language == null || language.isBlank()) language = "zh-CN";
+    }
 }

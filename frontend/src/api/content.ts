@@ -12,6 +12,8 @@ export interface ContentQuality {
   structureScore: number
   geoRelevanceScore: number
   riskScore: number
+  readabilityScore?: number
+  entityCoverageScore?: number
   overallScore: number
   issues: string[]
   suggestions: string[]
@@ -29,6 +31,10 @@ export interface ContentGenerationRequest {
   targetAudience: string
   forceKnowledgeItems?: boolean
   knowledgeItemIds?: string[]
+  searchIntent?: string
+  generateSchema?: boolean
+  targetRegion?: string
+  language?: string
   options: {
     length: string
     tone: string
@@ -59,6 +65,7 @@ export interface ContentGenerationResponse {
   quality: ContentQuality
   tokensUsed: string
   durationMs: string
+  schemaJsonLd?: string
   knowledgeUsage?: {
     knowledgeEnhanced: boolean
     contextKnowledgeCount?: number
@@ -390,6 +397,34 @@ export async function getPublishRecords(params?: {
 }): Promise<ArticlePublishRecord[]> {
   const response = await request.get('/content/publish-records', { params })
   return unwrap<ArticlePublishRecord[]>(response)
+}
+
+export interface BatchPublishRequest {
+  articleIds: string[]
+}
+
+export interface PublishRecordStatsResponse {
+  totalRecords: number
+  successCount: number
+  failedCount: number
+  successRate: number
+  todayCount: number
+  thisWeekCount: number
+}
+
+export async function batchPublishSite(articleIds: string[]): Promise<SiteArticlePublishResponse[]> {
+  const response = await request.post('/content/articles/batch-publish-site', { articleIds })
+  return unwrap<SiteArticlePublishResponse[]>(response)
+}
+
+export async function getPublishRecordStats(): Promise<PublishRecordStatsResponse> {
+  const response = await request.get('/content/publish-records/stats')
+  return unwrap<PublishRecordStatsResponse>(response)
+}
+
+export async function retryPublishRecord(id: string): Promise<SiteArticlePublishResponse> {
+  const response = await request.post(`/content/publish-records/${id}/retry`)
+  return unwrap<SiteArticlePublishResponse>(response)
 }
 
 export async function getArticleQualityScore(

@@ -7,5 +7,6 @@ public record NotificationSettingUpdateRequest(
         Boolean competitorReplace,
         BigDecimal alertThreshold,
         Boolean emailNotification,
-        String webhookUrl
+        String webhookUrl,
+        String recipientEmail
 ) {}

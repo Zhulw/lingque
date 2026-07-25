@@ -37,6 +37,7 @@ public class AiGenerationRecordEntity {
     private String keywordsJson;
     private String tagsJson;
     private String qualityJson;
+    private String schemaJsonLd;
 
     private Long tokensUsed;
     private Long durationMs;
@@ -129,6 +130,9 @@ public class AiGenerationRecordEntity {
 
     public String getQualityJson() { return qualityJson; }
     public void setQualityJson(String qualityJson) { this.qualityJson = qualityJson; }
+
+    public String getSchemaJsonLd() { return schemaJsonLd; }
+    public void setSchemaJsonLd(String schemaJsonLd) { this.schemaJsonLd = schemaJsonLd; }
 
     public Long getTokensUsed() { return tokensUsed; }
     public void setTokensUsed(Long tokensUsed) { this.tokensUsed = tokensUsed; }

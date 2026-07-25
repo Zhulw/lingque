@@ -271,7 +271,11 @@ public class CrossBorderGeoService {
                     null,
                     false,
                     null,
-                    Map.of("locale", locale.getLocale(), "language", language, "region", region)
+                    Map.of("locale", locale.getLocale(), "language", language, "region", region),
+                    "informational",
+                    false,
+                    region,
+                    language
             );
 
             try {

@@ -44,6 +44,20 @@
             <option value="faq">FAQ 合集</option>
             <option value="listicle">清单 / Listicle</option>
             <option value="news">新闻稿</option>
+            <option value="pillar-page">支柱页面</option>
+            <option value="thought-leadership">思想领导力</option>
+            <option value="case-study">案例研究</option>
+            <option value="glossary">术语表</option>
+          </select>
+        </label>
+
+        <label>
+          <span>搜索意图</span>
+          <select v-model="form.searchIntent">
+            <option value="informational">信息型 — 寻求知识/答案</option>
+            <option value="commercial">商业型 — 调研比较/决策前</option>
+            <option value="navigational">导航型 — 查找品牌/产品</option>
+            <option value="transactional">交易型 — 准备行动/购买</option>
           </select>
         </label>
 
@@ -98,6 +112,7 @@
         <label><input v-model="form.options.includeFaq" type="checkbox" /> 生成 FAQ</label>
         <label><input v-model="form.options.includeCta" type="checkbox" /> 生成 CTA</label>
         <label><input v-model="form.options.avoidCompetitorAttack" type="checkbox" /> 避免攻击竞品</label>
+        <label><input v-model="form.generateSchema" type="checkbox" /> 生成 Schema.org 标记</label>
         <label><input v-model="form.forceKnowledgeItems" type="checkbox" @change="onForceKnowledgeChange" /> 强制引用知识项</label>
       </div>
 
@@ -330,6 +345,19 @@
         <p>{{ generationResult.cta }}</p>
       </div>
 
+      <section v-if="generationResult.schemaJsonLd" class="schema-preview">
+        <div class="schema-head">
+          <div>
+            <span class="eyebrow">SCHEMA.ORG JSON-LD</span>
+            <h3>结构化数据标记</h3>
+          </div>
+          <button class="ghost-btn" type="button" @click="copySchema">
+            {{ schemaCopied ? '已复制' : '复制' }}
+          </button>
+        </div>
+        <pre class="schema-code">{{ formattedSchema }}</pre>
+      </section>
+
       <div class="quality-grid">
         <div>
           <span>品牌一致性</span>
@@ -346,6 +374,14 @@
         <div>
           <span>GEO 适配</span>
           <strong>{{ generationResult.quality.geoRelevanceScore }}</strong>
+        </div>
+        <div>
+          <span>可读性</span>
+          <strong>{{ generationResult.quality.readabilityScore ?? '-' }}</strong>
+        </div>
+        <div>
+          <span>实体覆盖</span>
+          <strong>{{ generationResult.quality.entityCoverageScore ?? '-' }}</strong>
         </div>
         <div>
           <span>风险控制</span>
@@ -988,6 +1024,8 @@ const form = reactive<ContentGenerationRequest>({
   prompt: '请围绕企业如何提升 AI 搜索结果中的品牌可见度，写一篇适合发布在官网知识库的 GEO 优化文章。内容要专业、可信、结构清晰，并包含 FAQ 和行动引导。',
   targetKeywords: [],
   targetAudience: '中小企业老板、市场负责人',
+  searchIntent: 'informational',
+  generateSchema: true,
   forceKnowledgeItems: false,
   knowledgeItemIds: [],
   options: {
@@ -1100,6 +1138,37 @@ const durationText = computed(() => {
   return `${Math.round(value / 1000)} 秒`
 })
 
+const formattedSchema = computed(() => {
+  const raw = generationResult.value?.schemaJsonLd
+  if (!raw) return ''
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return raw
+  }
+})
+
+const schemaCopied = ref(false)
+
+function copySchema() {
+  const raw = formattedSchema.value
+  if (!raw) return
+  navigator.clipboard.writeText(raw).then(() => {
+    schemaCopied.value = true
+    setTimeout(() => { schemaCopied.value = false }, 2000)
+  }).catch(() => {
+    // Fallback
+    const textarea = document.createElement('textarea')
+    textarea.value = raw
+    document.body.appendChild(textarea)
+    textarea.select()
+    document.execCommand('copy')
+    document.body.removeChild(textarea)
+    schemaCopied.value = true
+    setTimeout(() => { schemaCopied.value = false }, 2000)
+  })
+}
+
 async function openCreatePanel() {
   showCreatePanel.value = true
   saveDraftToLocal()
@@ -1130,6 +1199,8 @@ function saveDraftToLocal() {
       manualTopic: form.manualTopic,
       prompt: form.prompt,
       targetAudience: form.targetAudience,
+      searchIntent: form.searchIntent,
+      generateSchema: form.generateSchema,
       options: { ...form.options }
     }
   }
@@ -1959,10 +2030,13 @@ watch(
     provider: form.provider,
     scene: form.scene,
     contentType: form.contentType,
+    templateId: form.templateId,
     sourceType: form.sourceType,
     manualTopic: form.manualTopic,
     prompt: form.prompt,
     targetAudience: form.targetAudience,
+    searchIntent: form.searchIntent,
+    generateSchema: form.generateSchema,
     options: { ...form.options }
   }),
   () => {
@@ -3419,6 +3493,61 @@ th {
   margin: 10px 0 0;
   font-size: 13px;
   color: #4b5563;
+}
+
+/* ===== Schema.org JSON-LD Preview ===== */
+.schema-preview {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #dbeafe;
+  border-radius: 18px;
+  background: #f8fbff;
+}
+
+.schema-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.schema-head h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #1e40af;
+}
+
+.schema-code {
+  margin: 0;
+  padding: 18px;
+  border-radius: 14px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-x: auto;
+  max-height: 360px;
+}
+
+.quality-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(100px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+@media (max-width: 1200px) {
+  .quality-grid {
+    grid-template-columns: repeat(4, minmax(100px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .quality-grid {
+    grid-template-columns: repeat(2, minmax(100px, 1fr));
+  }
 }
 
 </style>

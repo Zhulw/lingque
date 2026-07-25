@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1/shopping")
+@RequestMapping("/shopping")
 public class AiShoppingTrackingController {
 
     private final AiShoppingTrackingService service;

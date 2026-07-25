@@ -232,7 +232,7 @@ public class GeoHealthScoreService {
             }
 
             BigDecimal avgScore = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(AVG(health_score), 0) FROM article WHERE tenant_id = ? AND deleted = 0 AND health_score IS NOT NULL",
+                    "SELECT COALESCE(AVG(total_score), 0) FROM content_health_audit WHERE tenant_id = ? AND deleted = 0 AND total_score IS NOT NULL",
                     BigDecimal.class, tenantId
             );
 
@@ -270,7 +270,7 @@ public class GeoHealthScoreService {
             }
 
             Integer taggedCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM article WHERE tenant_id = ? AND deleted = 0 AND schema_json IS NOT NULL AND schema_json != ''",
+                    "SELECT COUNT(*) FROM article WHERE tenant_id = ? AND deleted = 0 AND schema_json_ld IS NOT NULL AND schema_json_ld != ''",
                     Integer.class, tenantId
             );
 

@@ -22,6 +22,8 @@ import com.lingque.geo.content.generation.dto.ArticlePublishRecordResponse;
 import com.lingque.geo.content.generation.dto.ContentScoreCardResponse;
 import com.lingque.geo.content.generation.dto.ArticleOptimizeRequest;
 import com.lingque.geo.content.generation.dto.ArticleOptimizeResponse;
+import com.lingque.geo.content.generation.dto.BatchPublishRequest;
+import com.lingque.geo.content.generation.dto.PublishRecordStatsResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.lingque.geo.content.generation.service.ContentGenerationService;
 import com.lingque.geo.content.generation.template.ContentTemplateService;
@@ -157,6 +159,24 @@ public class ContentGenerationController {
     public ApiResponse<Void> deleteArticle(@PathVariable String id) {
         contentGenerationService.deleteArticle(id);
         return new ApiResponse<>(0, "success", null);
+    }
+
+    /** 批量发布文章到站内 */
+    @PostMapping("/articles/batch-publish-site")
+    public ApiResponse<List<SiteArticlePublishResponse>> batchPublishSite(@Valid @RequestBody BatchPublishRequest request) {
+        return new ApiResponse<>(0, "success", contentGenerationService.batchPublishSite(request.articleIds()));
+    }
+
+    /** 发布记录统计 */
+    @GetMapping("/publish-records/stats")
+    public ApiResponse<PublishRecordStatsResponse> getPublishRecordStats() {
+        return new ApiResponse<>(0, "success", contentGenerationService.getPublishRecordStats());
+    }
+
+    /** 重试失败发布记录 */
+    @PostMapping("/publish-records/{id}/retry")
+    public ApiResponse<SiteArticlePublishResponse> retryPublishRecord(@PathVariable String id) {
+        return new ApiResponse<>(0, "success", contentGenerationService.retryPublishRecord(id));
     }
 
     @GetMapping("/templates")

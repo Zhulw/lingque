@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/health/score")
+@RequestMapping("/health/score")
 public class GeoHealthScoreController {
 
     private final GeoHealthScoreService service;

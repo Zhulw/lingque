@@ -79,3 +79,78 @@ export async function analyzeCompetitorGap(competitorId: number): Promise<Compet
   })
   return res.data.data
 }
+
+// ========== 新增 API ==========
+
+export interface CompetitorOverview {
+  totalCompetitors: number
+  totalGaps: number
+  highSeverityGaps: number
+  mediumSeverityGaps: number
+  lowSeverityGaps: number
+  benchmarkDays: number
+  profiles: CompetitorProfile[]
+  latestBenchmarks: CompetitorBenchmark[]
+  recentGaps: CompetitorContentGap[]
+}
+
+export interface ShareOfVoice {
+  brandName: string
+  brandShare: number
+  competitors: CompetitorShareItem[]
+  providerBreakdown: any[]
+}
+
+export interface CompetitorShareItem {
+  competitorId: number
+  name: string
+  sharePercentage: number
+  mentionCount: number
+}
+
+export interface CompetitorComparison {
+  competitorId: number
+  name: string
+  visibilityScore: number
+  mentionRate: number
+  recommendRate: number
+  firstPlaceRate: number
+  citationCount: number
+  sourceCount: number
+  gapCount: number
+  keywordOverlapRate: number
+  overallScore: number
+}
+
+export interface CompetitorTrend {
+  points: Array<{
+    date: string
+    metrics: Array<{ metric: string; value: number }>
+  }>
+  series: Array<{
+    competitorId: number
+    competitorName: string
+    color: string
+    values: Array<{ metric: string; value: number }>
+  }>
+}
+
+export async function getCompetitorOverview(days: number = 30): Promise<CompetitorOverview> {
+  const res = await request.get<ApiResponse<CompetitorOverview>>('/competitor/overview', { params: { days } })
+  return res.data.data
+}
+
+export async function getShareOfVoice(): Promise<ShareOfVoice> {
+  const res = await request.get<ApiResponse<ShareOfVoice>>('/competitor/share-of-voice')
+  return res.data.data
+}
+
+export async function getCompetitorComparison(): Promise<CompetitorComparison[]> {
+  const res = await request.get<ApiResponse<CompetitorComparison[]>>('/competitor/comparison')
+  return res.data.data
+}
+
+export async function getCompetitorTrends(days: number = 30, metric: string = 'visibility_score'): Promise<CompetitorTrend> {
+  const res = await request.get<ApiResponse<CompetitorTrend>>('/competitor/trends', { params: { days, metric } })
+  return res.data.data
+}

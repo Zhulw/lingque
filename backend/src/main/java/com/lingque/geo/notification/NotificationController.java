@@ -15,10 +15,14 @@ public class NotificationController {
 
     private final NotificationService notificationService;
     private final NotificationSettingService notificationSettingService;
+    private final MailService mailService;
 
-    public NotificationController(NotificationService notificationService, NotificationSettingService notificationSettingService) {
+    public NotificationController(NotificationService notificationService,
+                                  NotificationSettingService notificationSettingService,
+                                  MailService mailService) {
         this.notificationService = notificationService;
         this.notificationSettingService = notificationSettingService;
+        this.mailService = mailService;
     }
 
     /**
@@ -114,6 +118,38 @@ public class NotificationController {
     @PutMapping("/settings")
     public ApiResponse<NotificationSettingResponse> updateSettings(@Valid @RequestBody NotificationSettingUpdateRequest request) {
         return ApiResponse.ok(notificationSettingService.updateSettings(request));
+    }
+
+    /**
+     * [测试专用] 发送测试邮件
+     */
+    @PostMapping("/mail-test")
+    public ApiResponse<Map<String, Object>> sendTestEmail(@Valid @RequestBody MailTestRequest request) {
+        if (!mailService.isConfigured()) {
+            return new ApiResponse<>(500, "邮件服务未配置，请检查 LINGQUE_MAIL_HOST 等环境变量", null);
+        }
+
+        String htmlBody = """
+            <!DOCTYPE html>
+            <html>
+            <head><meta charset="UTF-8"></head>
+            <body style="font-family: -apple-system, sans-serif; padding: 20px;">
+              <div style="max-width: 500px; margin: 0 auto; background: #fff; border-radius: 12px; border: 1px solid #e5e7eb; padding: 24px;">
+                <h2 style="color: #2563eb;">灵雀 GEO 邮件测试</h2>
+                <p style="color: #4b5563; line-height: 1.6;">这是一封测试邮件，用于验证 SMTP 邮件发送功能是否正常。</p>
+                <p style="color: #4b5563;">收件地址：%s</p>
+                <p style="margin-top: 24px; font-size: 12px; color: #9ca3af;">此邮件由灵雀 GEO 增长平台自动发送</p>
+              </div>
+            </body>
+            </html>
+            """.formatted(request.email());
+
+        mailService.sendAlertEmail(request.email(), "[灵雀GEO] 邮件发送测试", htmlBody);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", "sent");
+        result.put("to", request.email());
+        return ApiResponse.ok(result);
     }
 
     /**

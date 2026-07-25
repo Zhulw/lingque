@@ -35,6 +35,26 @@
       </div>
     </div>
 
+    <div class="charts-row" v-if="shareOfVoice && shareOfVoice.competitors.length > 0">
+      <section class="panel chart-panel">
+        <div class="panel-head"><div><h3>Share of Voice · 声量占比</h3><p>品牌与各竞品在AI搜索结果中的提及占比</p></div></div>
+        <VChart :option="sovOption" autoresize style="height: 300px;" />
+      </section>
+      <section class="panel chart-panel" v-if="trend && trend.series.length > 0">
+        <div class="panel-head">
+          <div><h3>趋势追踪</h3><p>竞品指标随时间变化趋势</p></div>
+          <select v-model="trendMetric" @change="loadTrend" class="metric-select">
+            <option value="visibility_score">可见度分数</option>
+            <option value="brand_mention_rate">提及率</option>
+            <option value="recommend_rate">推荐率</option>
+            <option value="first_place_rate">首选率</option>
+            <option value="citation_count">引用数</option>
+          </select>
+        </div>
+        <VChart :option="trendOption" autoresize style="height: 300px;" />
+      </section>
+    </div>
+
     <div class="charts-row" v-if="benchmarks.length > 0">
       <section class="panel chart-panel">
         <div class="panel-head"><div><h3>竞品可见度对标</h3><p>各竞品最近可见度分数对比</p></div></div>
@@ -78,6 +98,53 @@
           </tr>
         </tbody>
       </table>
+    </section>
+
+    <section class="panel" v-if="comparison.length > 1">
+      <div class="panel-head">
+        <div>
+          <h3>多维度对比矩阵</h3>
+          <p>从7个维度全面评估各竞品的竞争力</p>
+        </div>
+        <button class="btn-link" @click="showComparisonMatrix = !showComparisonMatrix">
+          {{ showComparisonMatrix ? '收起' : '展开' }}
+        </button>
+      </div>
+      <div v-if="showComparisonMatrix" class="table-wrap">
+        <table class="data-table comparison-table">
+          <thead>
+            <tr>
+              <th>竞品</th>
+              <th>可见度</th>
+              <th>提及率%</th>
+              <th>推荐率%</th>
+              <th>首选率%</th>
+              <th>引用数</th>
+              <th>信源数</th>
+              <th>差距数</th>
+              <th>综合评分</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="c in comparison" :key="c.competitorId">
+              <td><b>{{ c.name }}</b></td>
+              <td>{{ c.visibilityScore?.toFixed(1) ?? '-' }}</td>
+              <td>{{ c.mentionRate != null ? (c.mentionRate * 100).toFixed(1) : '-' }}</td>
+              <td>{{ c.recommendRate != null ? (c.recommendRate * 100).toFixed(1) : '-' }}</td>
+              <td>{{ c.firstPlaceRate != null ? (c.firstPlaceRate * 100).toFixed(1) : '-' }}</td>
+              <td>{{ c.citationCount }}</td>
+              <td>{{ c.sourceCount }}</td>
+              <td><span class="severity-tag" :class="c.gapCount > 3 ? 'high' : c.gapCount > 0 ? 'medium' : 'low'">{{ c.gapCount }}</span></td>
+              <td>
+                <div class="score-bar">
+                  <div class="score-fill" :style="{ width: (c.overallScore ?? 0) + '%', background: scoreColor(c.overallScore ?? 0) }"></div>
+                  <span>{{ c.overallScore?.toFixed(0) ?? '-' }}</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section class="panel" v-if="contentGaps.length > 0">
@@ -152,19 +219,27 @@ import { onMounted, ref, computed } from 'vue'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { BarChart, RadarChart } from 'echarts/charts'
+import { BarChart, RadarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, RadarComponent, LegendComponent } from 'echarts/components'
 import {
   getCompetitorProfiles, createCompetitorProfile, deleteCompetitorProfile,
   getCompetitorContentGaps, getCompetitorBenchmarks, analyzeCompetitorGap,
-  type CompetitorProfile, type CompetitorContentGap, type CompetitorBenchmark
+  getCompetitorOverview, getShareOfVoice, getCompetitorComparison, getCompetitorTrends,
+  type CompetitorProfile, type CompetitorContentGap, type CompetitorBenchmark,
+  type CompetitorOverview, type ShareOfVoice, type CompetitorComparison, type CompetitorTrend
 } from '@/api/competitor'
 
-use([CanvasRenderer, BarChart, RadarChart, GridComponent, TooltipComponent, RadarComponent, LegendComponent])
+use([CanvasRenderer, BarChart, RadarChart, LineChart, GridComponent, TooltipComponent, RadarComponent, LegendComponent])
 
 const profiles = ref<CompetitorProfile[]>([])
 const contentGaps = ref<CompetitorContentGap[]>([])
 const benchmarks = ref<CompetitorBenchmark[]>([])
+const overview = ref<CompetitorOverview | null>(null)
+const shareOfVoice = ref<ShareOfVoice | null>(null)
+const comparison = ref<CompetitorComparison[]>([])
+const trend = ref<CompetitorTrend | null>(null)
+const trendMetric = ref('visibility_score')
+const showComparisonMatrix = ref(false)
 const loading = ref(false)
 const creating = ref(false)
 const analyzing = ref(false)
@@ -195,6 +270,84 @@ function formatDate(date?: string) {
 }
 
 const colors = ['#0f766e', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#8b5cf6', '#f97316', '#06b6d4']
+
+const sovOption = computed(() => {
+  if (!shareOfVoice.value || !shareOfVoice.value.competitors.length) return {}
+  const items = [
+    { name: shareOfVoice.value.brandName || '我的品牌', value: Number(shareOfVoice.value.brandShare ?? 0), itemStyle: { color: '#0f766e' } },
+    ...shareOfVoice.value.competitors.map((c, i) => ({
+      name: c.name,
+      value: Number(c.sharePercentage ?? 0),
+      itemStyle: { color: colors[(i + 1) % colors.length] }
+    }))
+  ].sort((a, b) => b.value - a.value)
+
+  return {
+    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
+    grid: { top: 8, right: 36, bottom: 0, left: 8, containLabel: true },
+    xAxis: {
+      type: 'value', max: 100,
+      axisLabel: { formatter: '{value}%', color: '#94a3b8', fontSize: 11 },
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }
+    },
+    yAxis: {
+      type: 'category',
+      data: items.map(i => i.name).reverse(),
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: '#475569', fontSize: 12, fontWeight: 'bold', margin: 12 }
+    },
+    series: [{
+      type: 'bar',
+      data: items.map(i => ({ ...i, value: i.value })).reverse(),
+      barWidth: '55%',
+      itemStyle: { borderRadius: [0, 6, 6, 0] },
+      label: { show: true, position: 'right', formatter: '{c}%', color: '#475569', fontSize: 12 }
+    }]
+  }
+})
+
+const trendOption = computed(() => {
+  if (!trend.value || !trend.value.series.length) return {}
+  const metricLabels: Record<string, string> = {
+    visibility_score: '可见度分数', brand_mention_rate: '提及率(%)', recommend_rate: '推荐率(%)',
+    first_place_rate: '首选率(%)', citation_count: '引用数', source_count: '信源数'
+  }
+  return {
+    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
+    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+    grid: { top: 16, right: 16, bottom: 36, left: 52 },
+    xAxis: {
+      type: 'category',
+      data: trend.value.series[0]?.values.map((_, idx) => {
+        const d = new Date(); d.setDate(d.getDate() - (trend.value!.series[0].values.length - idx - 1))
+        return `${d.getMonth() + 1}/${d.getDate()}`
+      }) ?? [],
+      axisLabel: { color: '#94a3b8', fontSize: 10 },
+      axisLine: { lineStyle: { color: '#e2e8f0' } }
+    },
+    yAxis: {
+      type: 'value',
+      name: metricLabels[trendMetric.value] ?? '值',
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLabel: { color: '#94a3b8', fontSize: 11 }
+    },
+    series: trend.value.series.map(s => ({
+      name: s.competitorName,
+      type: 'line',
+      data: s.values.map(v => v.value),
+      lineStyle: { width: 2, color: s.color },
+      itemStyle: { color: s.color },
+      symbolSize: 4,
+      smooth: true
+    }))
+  }
+})
+
+function scoreColor(score: number) {
+  if (score >= 70) return '#10b981'
+  if (score >= 40) return '#f59e0b'
+  return '#ef4444'
+}
 
 const barOption = computed(() => {
   const grouped = new Map<string, CompetitorBenchmark>()
@@ -268,16 +421,34 @@ const radarOption = computed(() => {
 async function loadData() {
   loading.value = true
   try {
-    const [p, g, b] = await Promise.all([
+    const [p, g, b, ov, sov] = await Promise.all([
       getCompetitorProfiles(),
       getCompetitorContentGaps(),
-      getCompetitorBenchmarks()
+      getCompetitorBenchmarks(),
+      getCompetitorOverview(30).catch(() => null),
+      getShareOfVoice().catch(() => null)
     ])
     profiles.value = p
     contentGaps.value = g
     benchmarks.value = b
+    overview.value = ov
+    shareOfVoice.value = sov
+    if (p.length > 1) {
+      const [cmp, td] = await Promise.all([
+        getCompetitorComparison().catch(() => [] as CompetitorComparison[]),
+        getCompetitorTrends(30, trendMetric.value).catch(() => null)
+      ])
+      comparison.value = cmp
+      trend.value = td
+    }
   } catch { /* ignore */ }
   loading.value = false
+}
+
+async function loadTrend() {
+  try {
+    trend.value = await getCompetitorTrends(30, trendMetric.value)
+  } catch { /* ignore */ }
 }
 
 onMounted(loadData)
@@ -377,4 +548,42 @@ async function handleAnalyze(competitorId: number, _name: string) {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
+
+/* ===== New Components ===== */
+.metric-select {
+  padding: 6px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #334155;
+  background: #fff;
+  cursor: pointer;
+}
+
+.comparison-table td { font-size: 13px; }
+.comparison-table th { white-space: nowrap; }
+.table-wrap { overflow-x: auto; }
+
+.score-bar {
+  position: relative;
+  height: 24px;
+  background: #f1f5f9;
+  border-radius: 12px;
+  overflow: hidden;
+  min-width: 80px;
+}
+.score-fill {
+  height: 100%;
+  border-radius: 12px;
+  transition: width 0.4s ease;
+}
+.score-bar span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e293b;
+}
 </style>

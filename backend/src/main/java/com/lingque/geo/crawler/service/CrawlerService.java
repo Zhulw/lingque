@@ -382,13 +382,17 @@ public class CrawlerService {
             result.answerLength = answer != null ? answer.length() : 0;
             
             if (answer != null) {
-                List<String> urls = extractUrlsFromAnswer(answer);
-                if (!urls.isEmpty()) {
-                    try {
-                        result.sourceUrls = objectMapper.writeValueAsString(urls);
-                    } catch (Exception e) {
-                        result.sourceUrls = String.join(",", urls);
+                try {
+                    List<String> urls = extractUrlsFromAnswer(answer);
+                    if (!urls.isEmpty()) {
+                        try {
+                            result.sourceUrls = objectMapper.writeValueAsString(urls);
+                        } catch (Exception e) {
+                            result.sourceUrls = String.join(",", urls);
+                        }
                     }
+                } catch (Exception e) {
+                    log.warn("提取URL失败, question={}", question, e);
                 }
             }
 
@@ -448,7 +452,7 @@ public class CrawlerService {
         }
         
         java.util.regex.Pattern urlPattern = java.util.regex.Pattern.compile(
-                "https?://[\\w\\-.]+(?:/[\\w\\-.~:/?#[\\]@!$&'()*+,;=%]*)?",
+                "https?://[^\\s\"<>{}|\\\\^`\\[\\]]+",
                 java.util.regex.Pattern.CASE_INSENSITIVE
         );
         java.util.regex.Matcher matcher = urlPattern.matcher(answer);

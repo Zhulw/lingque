@@ -20,6 +20,9 @@ import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
 import com.lingque.geo.visibility.scoring.VisibilityScoreService;
 import com.lingque.geo.visibility.util.VisibilityJsonUtils;
+import com.lingque.geo.alert.service.AlertService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
@@ -46,6 +49,8 @@ public class VisibilityJobRunner {
     private final RecommendationAnalyzer recommendationAnalyzer;
     private final VisibilityScoreService visibilityScoreService;
     private final VisibilityJsonUtils jsonUtils;
+    private final AlertService alertService;
+    private static final Logger log = LoggerFactory.getLogger(VisibilityJobRunner.class);
 
     public VisibilityJobRunner(
             VisibilityRunMapper runMapper,
@@ -58,7 +63,8 @@ public class VisibilityJobRunner {
             CompetitorMentionAnalyzer competitorMentionAnalyzer,
             RecommendationAnalyzer recommendationAnalyzer,
             VisibilityScoreService visibilityScoreService,
-            VisibilityJsonUtils jsonUtils
+            VisibilityJsonUtils jsonUtils,
+            AlertService alertService
     ) {
         this.runMapper = runMapper;
         this.jobMapper = jobMapper;
@@ -71,6 +77,7 @@ public class VisibilityJobRunner {
         this.recommendationAnalyzer = recommendationAnalyzer;
         this.visibilityScoreService = visibilityScoreService;
         this.jsonUtils = jsonUtils;
+        this.alertService = alertService;
     }
 
     @Async("visibilityTaskExecutor")
@@ -284,6 +291,12 @@ public class VisibilityJobRunner {
             run.setCompletedAt(LocalDateTime.now());
             run.setUpdatedAt(LocalDateTime.now());
             runMapper.updateById(run);
+
+            try {
+                alertService.evaluateRules(run.getTenantId());
+            } catch (Exception e) {
+                log.warn("预警评估失败 (runId={}, successCount=0): {}", runId, e.getMessage());
+            }
             return;
         }
 
@@ -321,6 +334,13 @@ public class VisibilityJobRunner {
         run.setUpdatedAt(LocalDateTime.now());
 
         runMapper.updateById(run);
+
+        // 触发预警规则评估
+        try {
+            alertService.evaluateRules(run.getTenantId());
+        } catch (Exception e) {
+            log.warn("预警评估失败 (runId={}): {}", runId, e.getMessage());
+        }
     }
 
     private String findTopCompetitor(Long runId) {

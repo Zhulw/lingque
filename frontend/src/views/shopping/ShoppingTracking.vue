@@ -119,6 +119,7 @@ import {
   trackShoppingSearch, getTrackingHistory, getShoppingInsights,
   type TrackingItem, type TrackingHistoryResponse, type ShoppingInsights, type ShoppingTrackingRequest
 } from '@/api/shoppingTracking'
+import { getCurrentBrand } from '@/api/brand'
 
 const availablePlatforms = [
   { value: 'chatgpt_shopping', label: 'ChatGPT Shopping' },
@@ -203,7 +204,13 @@ async function loadHistory() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  try {
+    const brand = await getCurrentBrand()
+    if (brand?.brandName) {
+      brandName.value = brand.brandName
+    }
+  } catch { /* ignore */ }
   loadInsights()
   loadHistory()
 })

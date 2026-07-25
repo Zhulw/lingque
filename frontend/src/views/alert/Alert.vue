@@ -30,6 +30,10 @@
     <section class="panel">
       <div class="panel-head">
         <div><h3>预警规则</h3><p>管理预警规则，设置触发条件和通知方式。</p></div>
+        <div class="panel-actions">
+          <button v-if="hasDisabledRules" class="btn btn-sm btn-dark" @click="handleBatchToggle(true)">一键启用全部</button>
+          <button v-if="hasEnabledRules" class="btn btn-sm" @click="handleBatchToggle(false)">一键停用全部</button>
+        </div>
       </div>
       <div v-if="rulesLoading" class="loading">加载中...</div>
       <div v-else-if="rules.length === 0" class="empty">暂无预警规则，点击右上角创建</div>
@@ -141,7 +145,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, PieChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import {
-  getAlertRules, createAlertRule, toggleAlertRule,
+  getAlertRules, createAlertRule, toggleAlertRule, batchToggleAlertRules,
   getAlertEvents, acknowledgeAlertEvent,
   alertTypeOptions,
   type AlertRule, type AlertEvent
@@ -161,6 +165,8 @@ const ruleForm = ref({ name: '', alertType: 'VISIBILITY_DROP', thresholdValue: 1
 
 const activeEvents = computed(() => events.value.filter(e => e.status === 'ACTIVE'))
 const acknowledgedEvents = computed(() => events.value.filter(e => e.status === 'ACKNOWLEDGED'))
+const hasDisabledRules = computed(() => rules.value.some(r => !r.isActive))
+const hasEnabledRules = computed(() => rules.value.some(r => r.isActive))
 
 const trendChartOption = computed(() => {
   const dateMap = new Map<string, { high: number; medium: number; low: number }>()
@@ -243,6 +249,10 @@ async function handleCreateRule() {
 
 async function handleToggle(id: number, active: boolean) {
   try { await toggleAlertRule(id, active); await loadRules() } catch { /* */ }
+}
+
+async function handleBatchToggle(active: boolean) {
+  try { await batchToggleAlertRules(active); await loadRules() } catch { /* */ }
 }
 
 async function handleAck(id: number) {

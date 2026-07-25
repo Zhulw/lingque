@@ -203,6 +203,7 @@ import {
   getUnreadNotificationCount,
   type Notification
 } from '@/api/notification'
+import { getPublishRecords } from '@/api/content'
 
 type IconKey =
   | 'dashboard'
@@ -424,7 +425,8 @@ const allNavGroups: NavGroup[] = [
       { name: 'AI 收录抓取', path: '/workspace/crawler', icon: 'visibility' },
       { name: 'E-E-A-T 评分', path: '/workspace/eeat', icon: 'advice' },
       { name: '竞品情报', path: '/workspace/competitor', icon: 'competitor' },
-      { name: 'AI 自动监控与预警', path: '/workspace/alert', icon: 'alert' }
+      { name: 'AI 自动监控与预警', path: '/workspace/alert', icon: 'alert' },
+      { name: 'AI 购物搜索追踪', path: '/workspace/shopping', icon: 'visibility' }
     ]
   },
   {
@@ -443,7 +445,7 @@ const allNavGroups: NavGroup[] = [
     items: [
       { name: '发布文章', path: '/workspace/publish', icon: 'publish' },
       { name: '自动发布', path: '/workspace/automations', icon: 'publish' },
-      { name: '发布记录', path: '/workspace/records', icon: 'records', badge: '12' }
+      { name: '发布记录', path: '/workspace/records', icon: 'records' }
     ]
   },
   {
@@ -461,10 +463,17 @@ const navGroups = computed<NavGroup[]>(() => {
   return allNavGroups
     .map(group => ({
       label: group.label,
-      items: group.items.filter(item => {
-        if (!item.roles || item.roles.length === 0) return true
-        return item.roles.includes(currentRole.value)
-      })
+      items: group.items
+        .map(item => {
+          if (item.name === '发布记录' && pendingPublishCount.value) {
+            return { ...item, badge: pendingPublishCount.value }
+          }
+          return item
+        })
+        .filter(item => {
+          if (!item.roles || item.roles.length === 0) return true
+          return item.roles.includes(currentRole.value)
+        })
     }))
     .filter(group => group.items.length > 0)
 })
@@ -494,16 +503,28 @@ const showNotificationPanel = ref(false)
 const notifications = ref<Notification[]>([])
 const notificationLoading = ref(false)
 const unreadCount = ref(0)
+const pendingPublishCount = ref('')
 let notificationCheckTimer: ReturnType<typeof setInterval> | null = null
 
 onMounted(async () => {
   await Promise.allSettled([
     loadUnreadCount(),
     loadCurrentTenant(),
-    loadCurrentBrand()
+    loadCurrentBrand(),
+    loadPendingPublishCount()
   ])
   notificationCheckTimer = setInterval(loadUnreadCount, 60000)
 })
+
+async function loadPendingPublishCount() {
+  try {
+    const records = await getPublishRecords({ status: 'PENDING' })
+    const count = records.length
+    pendingPublishCount.value = count > 0 ? String(count) : ''
+  } catch {
+    pendingPublishCount.value = ''
+  }
+}
 
 onUnmounted(() => {
   if (notificationCheckTimer) clearInterval(notificationCheckTimer)

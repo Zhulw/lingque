@@ -12,6 +12,9 @@ import com.lingque.geo.competitor.entity.CompetitorProfileEntity;
 import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.notification.NotificationService;
+import com.lingque.geo.notification.MailService;
+import com.lingque.geo.notification.NotificationSettingService;
+import com.lingque.geo.notification.entity.NotificationSettingEntity;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
 import java.math.BigDecimal;
@@ -19,9 +22,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class AlertService {
+
+    private static final Logger log = LoggerFactory.getLogger(AlertService.class);
 
     private final AlertRuleMapper ruleMapper;
     private final AlertEventMapper eventMapper;
@@ -29,6 +36,8 @@ public class AlertService {
     private final CompetitorProfileMapper competitorProfileMapper;
     private final TenantGuard tenantGuard;
     private final NotificationService notificationService;
+    private final MailService mailService;
+    private final NotificationSettingService notificationSettingService;
 
     public AlertService(
             AlertRuleMapper ruleMapper,
@@ -36,13 +45,17 @@ public class AlertService {
             VisibilityRunMapper visibilityRunMapper,
             CompetitorProfileMapper competitorProfileMapper,
             TenantGuard tenantGuard,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            MailService mailService,
+            NotificationSettingService notificationSettingService) {
         this.ruleMapper = ruleMapper;
         this.eventMapper = eventMapper;
         this.visibilityRunMapper = visibilityRunMapper;
         this.competitorProfileMapper = competitorProfileMapper;
         this.tenantGuard = tenantGuard;
         this.notificationService = notificationService;
+        this.mailService = mailService;
+        this.notificationSettingService = notificationSettingService;
     }
 
     public List<AlertRuleResponse> listRules() {
@@ -111,6 +124,20 @@ public class AlertService {
         ruleMapper.updateById(entity);
     }
 
+    @Transactional
+    public int batchToggleRules(boolean active) {
+        Long tenantId = tenantGuard.requireTenantId();
+        List<AlertRuleEntity> rules = ruleMapper.selectList(
+            new LambdaQueryWrapper<AlertRuleEntity>()
+                .eq(AlertRuleEntity::getTenantId, tenantId));
+        for (AlertRuleEntity rule : rules) {
+            rule.setIsActive(active);
+            rule.setUpdatedAt(LocalDateTime.now());
+            ruleMapper.updateById(rule);
+        }
+        return rules.size();
+    }
+
     public List<AlertEventResponse> listEvents(String status, int limit) {
         Long tenantId = tenantGuard.requireTenantId();
         LambdaQueryWrapper<AlertEventEntity> wrapper = new LambdaQueryWrapper<AlertEventEntity>()
@@ -155,7 +182,7 @@ public class AlertService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .eq(VisibilityRun::getStatus, "COMPLETED")
+                .in(VisibilityRun::getStatus, "completed", "partial_failed")
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 
@@ -276,7 +303,30 @@ public class AlertService {
                     event.getId(),
                     "/workspace/alert"
                 );
+
+                // Send email notification if enabled
+                sendAlertEmailIfEnabled(tenantId, title, content, event.getSeverity(), event.getAlertType());
             }
+        }
+    }
+
+    private void sendAlertEmailIfEnabled(Long tenantId, String title, String content,
+                                          String severity, String alertType) {
+        try {
+            var settingEntity = notificationSettingService.getSettings();
+            if (settingEntity == null || !Boolean.TRUE.equals(settingEntity.emailNotification())) {
+                return;
+            }
+            String recipientEmail = settingEntity.recipientEmail();
+            if (recipientEmail == null || recipientEmail.isBlank()) {
+                return;
+            }
+
+            String htmlBody = mailService.buildAlertEmailHtml(
+                    null, title, content, severity, alertType);
+            mailService.sendAlertEmail(recipientEmail, "[灵雀GEO预警] " + title, htmlBody);
+        } catch (Exception e) {
+            log.warn("发送预警邮件失败: {}", e.getMessage());
         }
     }
 

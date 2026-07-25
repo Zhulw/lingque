@@ -37,6 +37,7 @@ public class AssistantProactiveSuggestionService {
         List<Suggestion> suggestions = new ArrayList<>();
 
         try {
+            checkNewVisibilityData(suggestions);
             checkVisibilityDrop(suggestions);
             checkLowHealthScore(suggestions);
             checkNoRecentMonitoring(suggestions);
@@ -47,6 +48,32 @@ public class AssistantProactiveSuggestionService {
         }
 
         return suggestions;
+    }
+
+    private void checkNewVisibilityData(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        VisibilityRun latestRun = visibilityRunMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
+                        .eq(VisibilityRun::getTenantId, tenantId)
+                        .eq(VisibilityRun::getStatus, "completed")
+                        .orderByDesc(VisibilityRun::getCompletedAt)
+                        .last("LIMIT 1")
+        );
+
+        if (latestRun != null && latestRun.getCompletedAt() != null) {
+            LocalDateTime completedTime = latestRun.getCompletedAt();
+            if (completedTime.isAfter(LocalDateTime.now().minusHours(24))) {
+                BigDecimal score = latestRun.getVisibilityScore() != null ? latestRun.getVisibilityScore() : BigDecimal.ZERO;
+                suggestions.add(new Suggestion(
+                        "new_visibility_data",
+                        "low",
+                        "最新可见度检测完成",
+                        String.format("24 小时内完成了一次可见度检测，综合评分 %.1f 分。点击查看详细报告。", score.doubleValue()),
+                        "/workspace/monitoring/runs/" + latestRun.getId()
+                ));
+            }
+        }
     }
 
     private void checkVisibilityDrop(List<Suggestion> suggestions) {
@@ -69,7 +96,7 @@ public class AssistantProactiveSuggestionService {
 
             if (previousScore.compareTo(BigDecimal.ZERO) > 0) {
                 double dropPercent = ((previousScore.doubleValue() - recentScore.doubleValue()) / previousScore.doubleValue()) * 100;
-                if (dropPercent >= 15) {
+                if (dropPercent >= 5) {
                     suggestions.add(new Suggestion(
                             "visibility_drop",
                             "high",
@@ -114,13 +141,13 @@ public class AssistantProactiveSuggestionService {
             LocalDateTime completedAt = recentRun.getCompletedAt();
             if (completedAt != null) {
                 LocalDateTime completedTime = completedAt;
-                LocalDateTime sevenDaysAgo = LocalDateTime.now().minusDays(7);
-                if (completedTime.isBefore(sevenDaysAgo)) {
+                LocalDateTime threeDaysAgo = LocalDateTime.now().minusDays(3);
+                if (completedTime.isBefore(threeDaysAgo)) {
                     suggestions.add(new Suggestion(
                             "no_recent_monitoring",
                             "low",
                             "建议进行品牌可见度检测",
-                            "距离上次检测已超过 7 天，建议重新进行一次品牌可见度检测以获取最新数据。",
+                            "距离上次检测已超过 3 天，建议重新进行一次品牌可见度检测以获取最新数据。",
                             "/workspace/monitoring"
                     ));
                 }

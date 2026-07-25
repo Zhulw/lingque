@@ -70,6 +70,11 @@ export async function toggleAlertRule(id: number, active: boolean): Promise<void
   await request.put(`/alert/rules/${id}/toggle`, null, { params: { active } })
 }
 
+export async function batchToggleAlertRules(active: boolean): Promise<number> {
+  const res = await request.put<ApiResponse<number>>('/alert/rules/batch-toggle', null, { params: { active } })
+  return res.data.data
+}
+
 export async function getAlertEvents(status?: string, limit: number = 50): Promise<AlertEvent[]> {
   const res = await request.get<ApiResponse<AlertEvent[]>>('/alert/events', {
     params: { status, limit }

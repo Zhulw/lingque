@@ -27,6 +27,16 @@
         </a>
 
         <button
+          v-if="record.publishStatus === 'failed'"
+          class="retry-btn"
+          type="button"
+          :disabled="retryingIds.has(record.id)"
+          @click="$emit('retry', record)"
+        >
+          {{ retryingIds.has(record.id) ? '重试中...' : '重试发布' }}
+        </button>
+
+        <button
           class="primary-btn"
           type="button"
           :disabled="recheckingId === record.id || record.publishStatus !== 'success'"
@@ -46,10 +56,12 @@ import { channelLabel, formatDate, statusLabel } from '../utils'
 defineProps<{
   records: ArticlePublishRecord[]
   recheckingId: string
+  retryingIds: Set<string>
 }>()
 
 defineEmits<{
   (event: 'recheck', record: ArticlePublishRecord): void
+  (event: 'retry', record: ArticlePublishRecord): void
 }>()
 </script>
 
@@ -128,7 +140,8 @@ defineEmits<{
 }
 
 .primary-btn,
-.secondary-btn {
+.secondary-btn,
+.retry-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -154,6 +167,17 @@ defineEmits<{
   padding: 12px 18px;
   background: #eef2ff;
   color: #1f2937;
+}
+
+.retry-btn {
+  padding: 12px 18px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.retry-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 h3,

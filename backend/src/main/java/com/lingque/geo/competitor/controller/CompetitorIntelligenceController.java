@@ -50,4 +50,27 @@ public class CompetitorIntelligenceController {
     public ApiResponse<List<CompetitorContentGapResponse>> analyzeGap(@RequestParam Long competitorId) {
         return ApiResponse.ok(service.analyzeGap(competitorId));
     }
+
+    @GetMapping("/overview")
+    public ApiResponse<CompetitorOverviewResponse> getOverview(
+            @RequestParam(defaultValue = "30") int days) {
+        return ApiResponse.ok(service.getOverview(days));
+    }
+
+    @GetMapping("/share-of-voice")
+    public ApiResponse<ShareOfVoiceResponse> getShareOfVoice() {
+        return ApiResponse.ok(service.getShareOfVoice());
+    }
+
+    @GetMapping("/comparison")
+    public ApiResponse<List<CompetitorComparisonItem>> getComparison() {
+        return ApiResponse.ok(service.getComparison());
+    }
+
+    @GetMapping("/trends")
+    public ApiResponse<CompetitorTrendResponse> getTrends(
+            @RequestParam(defaultValue = "30") int days,
+            @RequestParam(defaultValue = "visibility_score") String metric) {
+        return ApiResponse.ok(service.getTrends(days, metric));
+    }
 }

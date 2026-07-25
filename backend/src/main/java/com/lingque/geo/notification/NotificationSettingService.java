@@ -61,6 +61,9 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         if (request.webhookUrl() != null) {
             entity.setWebhookUrl(request.webhookUrl());
         }
+        if (request.recipientEmail() != null) {
+            entity.setRecipientEmail(request.recipientEmail());
+        }
         
         entity.setUpdatedAt(Timestamp.from(Instant.now()));
         updateById(entity);
@@ -89,7 +92,8 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
                 entity.getCompetitorReplace(),
                 entity.getAlertThreshold(),
                 entity.getEmailNotification(),
-                entity.getWebhookUrl()
+                entity.getWebhookUrl(),
+                entity.getRecipientEmail()
         );
     }
 

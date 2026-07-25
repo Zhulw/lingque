@@ -32,6 +32,9 @@ public class NotificationSettingEntity {
     @TableField("webhook_url")
     private String webhookUrl;
 
+    @TableField("recipient_email")
+    private String recipientEmail;
+
     @TableField("deleted")
     private Integer deleted;
 
@@ -89,13 +92,11 @@ public class NotificationSettingEntity {
         this.emailNotification = emailNotification;
     }
 
-    public String getWebhookUrl() {
-        return webhookUrl;
-    }
+    public String getWebhookUrl() { return webhookUrl; }
+    public void setWebhookUrl(String webhookUrl) { this.webhookUrl = webhookUrl; }
 
-    public void setWebhookUrl(String webhookUrl) {
-        this.webhookUrl = webhookUrl;
-    }
+    public String getRecipientEmail() { return recipientEmail; }
+    public void setRecipientEmail(String recipientEmail) { this.recipientEmail = recipientEmail; }
 
     public Integer getDeleted() {
         return deleted;

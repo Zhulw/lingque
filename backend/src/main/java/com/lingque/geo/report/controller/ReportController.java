@@ -12,7 +12,7 @@ import java.io.IOException;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1/report")
+@RequestMapping("/report")
 public class ReportController {
 
     private final ReportExportService exportService;
@@ -42,7 +42,7 @@ public class ReportController {
     @PostMapping("/{runId}/share")
     public ApiResponse<ShareLinkResponse> generateShareLink(@PathVariable Long runId) {
         String token = exportService.generateShareLink(runId);
-        String link = "/api/v1/report/share/" + token;
+        String link = "/report/share/" + token;
         return ApiResponse.ok(new ShareLinkResponse(link, token));
     }
 

@@ -131,14 +131,86 @@
               </button>
             </div>
           </div>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>邮件通知</h3>
+              <p>预警触发时同步发送邮件到指定邮箱</p>
+            </div>
+            <div class="setting-toggle">
+              <button :class="['toggle', { on: notificationSettings.emailNotification }]" 
+                      @click="notificationSettings.emailNotification = !notificationSettings.emailNotification">
+                {{ notificationSettings.emailNotification ? '开启' : '关闭' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="notificationSettings.emailNotification" class="setting-item" style="flex-direction: column; align-items: flex-start;">
+            <div class="setting-info" style="width: 100%;">
+              <h3>收件邮箱</h3>
+              <p>预警邮件将发送到此邮箱地址</p>
+            </div>
+            <div style="width: 100%; margin-top: 12px;">
+              <input
+                v-model="notificationSettings.recipientEmail"
+                type="email"
+                placeholder="请输入收件邮箱，多个邮箱用英文逗号分隔"
+                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+              />
+            </div>
+          </div>
         </div>
       </template>
 
       <template v-else>
-        <div class="feature-placeholder">
-          <div class="icon">⚙️</div>
-          <h3>更多设置功能开发中</h3>
-          <p>此功能正在开发中，敬请期待</p>
+        <div class="advanced-settings">
+          <h2>高级设置</h2>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>并发请求限制</h3>
+              <p>同时向AI引擎发送的最大请求数</p>
+            </div>
+            <div class="setting-control">
+              <input type="number" v-model="advancedSettings.concurrencyLimit" min="1" max="20" class="number-input" />
+            </div>
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>可见度下降阈值(%)</h3>
+              <p>当品牌可见度低于此阈值时触发告警</p>
+            </div>
+            <div class="setting-control">
+              <input type="number" v-model="advancedSettings.visibilityThreshold" min="0" max="100" class="number-input" />
+            </div>
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>竞品替代敏感度</h3>
+              <p>竞品排名变化幅度超过此百分比时触发通知</p>
+            </div>
+            <div class="setting-control">
+              <select v-model="advancedSettings.competitorSensitivity" class="select-input">
+                <option value="low">低（变化>20%通知）</option>
+                <option value="medium">中（变化>10%通知）</option>
+                <option value="high">高（变化>5%通知）</option>
+              </select>
+            </div>
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>历史数据保留天数</h3>
+              <p>超过此天数的监测数据将被自动清理</p>
+            </div>
+            <div class="setting-control">
+              <select v-model="advancedSettings.dataRetentionDays" class="select-input">
+                <option :value="30">30天</option>
+                <option :value="90">90天</option>
+                <option :value="180">180天</option>
+                <option :value="365">365天</option>
+              </select>
+            </div>
+          </div>
+          <button class="save-btn" @click="saveAdvancedSettings" style="margin-top: 20px;">保存高级设置</button>
         </div>
       </template>
     </div>
@@ -181,7 +253,16 @@ function getFormItem(code: string) {
 
 const notificationSettings = reactive({
   visibilityChange: true,
-  competitorReplace: true
+  competitorReplace: true,
+  emailNotification: false,
+  recipientEmail: ''
+})
+
+const advancedSettings = reactive({
+  concurrencyLimit: 5,
+  visibilityThreshold: 30,
+  competitorSensitivity: 'medium',
+  dataRetentionDays: 90
 })
 
 async function loadProviders() {
@@ -194,6 +275,8 @@ async function loadNotificationSettings() {
     if (result) {
       notificationSettings.visibilityChange = result.visibilityChange ?? true
       notificationSettings.competitorReplace = result.competitorReplace ?? true
+      notificationSettings.emailNotification = result.emailNotification ?? false
+      notificationSettings.recipientEmail = result.recipientEmail ?? ''
     }
   } catch (error) {
     console.error('加载通知设置失败:', error)
@@ -204,13 +287,35 @@ async function saveNotificationSettings() {
   try {
     const request: NotificationSettingUpdateRequest = {
       visibilityChange: notificationSettings.visibilityChange,
-      competitorReplace: notificationSettings.competitorReplace
+      competitorReplace: notificationSettings.competitorReplace,
+      emailNotification: notificationSettings.emailNotification,
+      recipientEmail: notificationSettings.recipientEmail || undefined
     }
     await updateNotificationSettings(request)
     alert('通知设置已保存')
   } catch (error) {
     console.error('保存通知设置失败:', error)
     alert('保存通知设置失败，请重试')
+  }
+}
+
+function loadAdvancedSettings() {
+  try {
+    const saved = localStorage.getItem('lingque_advanced_settings')
+    if (saved) {
+      const parsed = JSON.parse(saved)
+      Object.assign(advancedSettings, parsed)
+    }
+  } catch { /* ignore */ }
+}
+
+async function saveAdvancedSettings() {
+  try {
+    localStorage.setItem('lingque_advanced_settings', JSON.stringify(advancedSettings))
+    alert('高级设置已保存')
+  } catch (error) {
+    console.error('保存高级设置失败:', error)
+    alert('保存失败，请重试')
   }
 }
 
@@ -250,6 +355,7 @@ async function saveProvider(code: string) {
 onMounted(() => {
   loadProviders()
   loadNotificationSettings()
+  loadAdvancedSettings()
 })
 </script>
 
@@ -507,5 +613,48 @@ onMounted(() => {
   font-size: 18px;
   margin-bottom: 8px;
   color: #666;
+}
+
+.advanced-settings h2 {
+  font-size: 18px;
+  margin-bottom: 24px;
+  color: #0f172a;
+}
+
+.setting-control {
+  display: flex;
+  align-items: center;
+}
+
+.number-input {
+  width: 120px;
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.select-input {
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+  background: #fff;
+  min-width: 200px;
+}
+
+.advanced-settings .save-btn {
+  padding: 10px 24px;
+  background: #1890ff;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.advanced-settings .save-btn:hover {
+  background: #40a9ff;
 }
 </style>

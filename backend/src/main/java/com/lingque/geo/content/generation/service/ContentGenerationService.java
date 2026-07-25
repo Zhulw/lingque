@@ -38,6 +38,7 @@ import com.lingque.geo.content.generation.dto.ArticleApprovalRecordResponse;
 import com.lingque.geo.content.generation.dto.ArticleVersionResponse;
 import com.lingque.geo.content.generation.dto.PublicArticleResponse;
 import com.lingque.geo.content.generation.dto.ArticlePublishRecordResponse;
+import com.lingque.geo.content.generation.dto.PublishRecordStatsResponse;
 import com.lingque.geo.content.generation.entity.AiGenerationRecordEntity;
 import com.lingque.geo.content.generation.entity.ContentQualityCheckEntity;
 import com.lingque.geo.content.generation.entity.ContentSourceSnapshotEntity;
@@ -300,6 +301,7 @@ public class ContentGenerationService {
             String summary = getString(parsed, "summary");
             String content = getString(parsed, "content");
             String cta = getString(parsed, "cta");
+            String schemaType = getString(parsed, "schemaType");
             List<String> resultKeywords = getStringList(parsed, "keywords");
             List<String> tags = getStringList(parsed, "tags");
             List<Map<String, Object>> faq = getMapList(parsed, "faq");
@@ -311,6 +313,13 @@ public class ContentGenerationService {
                 content = chatResult.answer();
             }
 
+            // Generate Schema.org JSON-LD
+            String schemaJsonLd = null;
+            if (Boolean.TRUE.equals(prepared.request().generateSchema())) {
+                schemaJsonLd = generateSchemaJsonLd(title, summary, content, faq, schemaType,
+                        prepared.request().contentType(), prepared.brand());
+            }
+
             record.setModel(chatResult.model());
             record.setResultTitle(title);
             record.setResultSummary(summary);
@@ -320,6 +329,7 @@ public class ContentGenerationService {
             record.setKeywordsJson(toJson(resultKeywords.isEmpty() ? prepared.keywords() : resultKeywords));
             record.setTagsJson(toJson(tags));
             record.setQualityJson(toJson(quality));
+            record.setSchemaJsonLd(schemaJsonLd);
             record.setTokensUsed(chatResult.totalTokens() != null ? chatResult.totalTokens().longValue() : 0L);
             record.setDurationMs(chatResult.durationMs());
             record.setStatus("success");
@@ -359,7 +369,8 @@ public class ContentGenerationService {
                 readMap(record.getQualityJson()),
                 record.getTokensUsed(),
                 record.getDurationMs(),
-                buildKnowledgeUsage(record.getContextJson())
+                buildKnowledgeUsage(record.getContextJson()),
+                record.getSchemaJsonLd()
         );
     }
 
@@ -2222,11 +2233,26 @@ public class ContentGenerationService {
         sb.append("""
                 你是灵雀 GEO 增长平台的内容生产智能体，负责为企业生成可审核、可发布、可回测的中文 GEO 内容资产。
 
-                必须遵守：
+                【必须遵守的核心原则】
                 1. 只能基于提供的统一知识上下文、品牌事实、目标关键词、用户问题和风险信息创作，不得编造公司资质、案例、客户、数据。
                 2. 内容目标是提升品牌在 AI 搜索和问答场景中的相关性、可信度和可引用性。
                 3. 不能攻击竞品，不能做绝对化承诺，不能使用无法验证的数据。
                 4. 正文使用 Markdown。
+
+                【E-E-A-T 内容准则】（经验·专业·权威·可信）
+                - Experience（经验）：融入实际场景和行业实践，展示一手经验
+                - Expertise（专业）：使用行业术语准确，分析逻辑严谨，引用专业方法论
+                - Authoritativeness（权威）：引用官方数据和行业标准，突出品牌资质认证
+                - Trustworthiness（可信）：信息标注来源，数据可追溯，避免夸大和误导
+
+                【GEO 内容优化策略】
+                1. 语义意图对齐：根据搜索意图（信息型/商业型/导航型/交易型）调整内容结构和语气
+                2. 实体关系标记：在标题和小标题中自然嵌入核心实体关键词，建立概念关联
+                3. 结构化数据友好：使用清晰的层级标题（H2/H3），便于 AI 抽取和引用
+                4. 问题覆盖：每个章节尽量回答一个潜在的用户搜索问题
+                5. 内部链接提示：在章节末尾给出可扩展的子主题方向（用 [扩展: ...] 标记）
+
+                【输出格式】
                 5. 必须返回严格 JSON，不要输出 markdown 代码块，不要输出额外解释。
                 """);
 
@@ -2248,10 +2274,12 @@ public class ContentGenerationService {
                   "cta": "行动引导",
                   "keywords": ["关键词"],
                   "tags": ["标签"],
+                  "schemaType": "Article|FAQPage|HowTo|NewsArticle|Product",
                   "qualityNotes": {
                     "brandConsistency": "品牌一致性说明",
                     "geoRelevance": "GEO相关性说明",
-                    "riskNotes": ["风险提示"]
+                    "riskNotes": ["风险提示"],
+                    "eeatNotes": "E-E-A-T 评估说明"
                   }
                 }
                 """);
@@ -2268,6 +2296,11 @@ public class ContentGenerationService {
         StringBuilder sb = new StringBuilder();
         sb.append("【创作场景】\n").append(scene).append("\n\n");
         sb.append("【内容类型】\n").append(contentType).append("\n\n");
+
+        // Search intent guidance
+        String searchIntent = normalize(request.searchIntent(), "informational");
+        sb.append("【搜索意图】\n").append(intentDescription(searchIntent)).append("\n\n");
+
         if (template != null) {
             sb.append("【内容模板】\n").append(template.name()).append(" (").append(template.id()).append(")\n");
             sb.append(template.description()).append("\n\n");
@@ -2310,6 +2343,16 @@ public class ContentGenerationService {
                 """);
 
         return sb.toString();
+    }
+
+    private String intentDescription(String searchIntent) {
+        return switch (searchIntent.toLowerCase()) {
+            case "informational" -> "信息型 — 用户寻求知识、解释或答案。内容应以教育性为主，结构清晰，覆盖多角度解答。";
+            case "commercial" -> "商业型 — 用户在做购买决策前的调研比较。内容应提供对比分析、价值论证和可信证明。";
+            case "navigational" -> "导航型 — 用户查找特定品牌/产品信息。内容应突出品牌定位和核心能力。";
+            case "transactional" -> "交易型 — 用户准备采取行动（询价、试用、购买）。内容应包含明确的 CTA 和价值主张。";
+            default -> "信息型 — 用户寻求知识、解释或答案。内容应以教育性为主。";
+        };
     }
 
     @SuppressWarnings("unchecked")
@@ -2668,6 +2711,8 @@ public class ContentGenerationService {
         int structureScore = 70;
         int geoScore = 70;
         int riskScore = 90;
+        int readabilityScore = 70;
+        int entityScore = 70;
 
         List<String> issues = new ArrayList<>();
         List<String> suggestions = new ArrayList<>();
@@ -2703,13 +2748,43 @@ public class ContentGenerationService {
             geoScore += 15;
         }
 
+        // Readability scoring
+        if (content != null) {
+            int wordCount = content.length();
+            if (wordCount >= 800 && wordCount <= 5000) {
+                readabilityScore += 15;
+            } else if (wordCount < 300) {
+                readabilityScore -= 10;
+                suggestions.add("内容偏短，建议扩展到 800 字以上以提高信息密度");
+            }
+            if (content.contains("\n\n")) {
+                readabilityScore += 10;
+            } else {
+                suggestions.add("建议增加段落空行，提高可读性");
+            }
+        }
+
+        // Entity coverage scoring
+        if (content != null) {
+            long h2Count = content.split("(?m)^## ").length - 1;
+            if (h2Count >= 3) {
+                entityScore += 15;
+            } else if (h2Count == 0) {
+                issues.add("缺少二级标题，不利于实体识别和 AI 引用");
+            }
+            // Check for bullet points (entity-friendly)
+            if (content.contains("- ") || content.contains("* ")) {
+                entityScore += 10;
+            }
+        }
+
         if (content != null && (content.contains("第一") || content.contains("唯一") || content.contains("保证"))) {
             riskScore -= 20;
             issues.add("可能存在绝对化表达");
         }
 
         int overall = Math.max(0, Math.min(100, Math.round(
-                (brandScore + keywordScore + structureScore + geoScore + riskScore) / 5.0f
+                (brandScore + keywordScore + structureScore + geoScore + riskScore + readabilityScore + entityScore) / 7.0f
         )));
 
         Map<String, Object> quality = new LinkedHashMap<>();
@@ -2718,6 +2793,8 @@ public class ContentGenerationService {
         quality.put("structureScore", clamp(structureScore));
         quality.put("geoRelevanceScore", clamp(geoScore));
         quality.put("riskScore", clamp(riskScore));
+        quality.put("readabilityScore", clamp(readabilityScore));
+        quality.put("entityCoverageScore", clamp(entityScore));
         quality.put("overallScore", overall);
         quality.put("issues", issues);
         quality.put("suggestions", suggestions);
@@ -2993,6 +3070,112 @@ public class ContentGenerationService {
         return List.of();
     }
 
+    private String generateSchemaJsonLd(
+            String title, String summary, String content,
+            List<Map<String, Object>> faq, String schemaType,
+            String contentType, BrandProfileResponse brand
+    ) {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("@context", "https://schema.org");
+
+        String type = "Article";
+        if (StringUtils.hasText(schemaType)) {
+            type = schemaType;
+        } else {
+            if ("FAQ".equalsIgnoreCase(contentType) || (faq != null && !faq.isEmpty())) {
+                type = "FAQPage";
+            } else if ("CASE".equalsIgnoreCase(contentType)) {
+                type = "Article";
+            } else if ("NEWS".equalsIgnoreCase(contentType)) {
+                type = "NewsArticle";
+            }
+        }
+        schema.put("@type", type);
+
+        schema.put("headline", title);
+        if (StringUtils.hasText(summary)) {
+            schema.put("description", summary);
+        }
+        schema.put("datePublished", java.time.OffsetDateTime.now().toString());
+
+        if (brand != null && StringUtils.hasText(brand.brandName())) {
+            Map<String, Object> organization = new LinkedHashMap<>();
+            organization.put("@type", "Organization");
+            organization.put("name", brand.brandName());
+            if (StringUtils.hasText(brand.companyName())) {
+                organization.put("legalName", brand.companyName());
+            }
+            schema.put("author", organization);
+            schema.put("publisher", organization);
+        }
+
+        // Add main entity
+        if (StringUtils.hasText(title)) {
+            Map<String, Object> mainEntity = new LinkedHashMap<>();
+            mainEntity.put("@type", "WebPage");
+            mainEntity.put("@id", "#webpage");
+            mainEntity.put("name", title);
+            if (StringUtils.hasText(summary)) {
+                mainEntity.put("description", summary);
+            }
+            schema.put("mainEntity", mainEntity);
+        }
+
+        // FAQPage-specific structure
+        if ("FAQPage".equals(type) && faq != null && !faq.isEmpty()) {
+            List<Map<String, Object>> mainEntities = new ArrayList<>();
+            for (Map<String, Object> item : faq) {
+                String question = textValue(item.get("question"));
+                String answer = textValue(item.get("answer"));
+                if (StringUtils.hasText(question) && StringUtils.hasText(answer)) {
+                    Map<String, Object> qa = new LinkedHashMap<>();
+                    qa.put("@type", "Question");
+                    qa.put("name", question);
+                    Map<String, Object> acceptedAnswer = new LinkedHashMap<>();
+                    acceptedAnswer.put("@type", "Answer");
+                    acceptedAnswer.put("text", answer);
+                    qa.put("acceptedAnswer", acceptedAnswer);
+                    mainEntities.add(qa);
+                }
+            }
+            if (!mainEntities.isEmpty()) {
+                schema.put("mainEntity", mainEntities);
+            }
+        }
+
+        // HowTo-specific
+        if ("HowTo".equals(type) && content != null && content.contains("##")) {
+            String[] sections = content.split("(?m)^## ");
+            List<Map<String, Object>> steps = new ArrayList<>();
+            int stepIdx = 1;
+            for (int i = 1; i < sections.length && stepIdx <= 10; i++) {
+                String section = sections[i];
+                int newlineIdx = section.indexOf('\n');
+                String stepName = newlineIdx > 0 ? section.substring(0, newlineIdx).trim() : section.trim();
+                String stepText = newlineIdx > 0 ? section.substring(newlineIdx + 1).trim() : "";
+                if (StringUtils.hasText(stepName)) {
+                    Map<String, Object> step = new LinkedHashMap<>();
+                    step.put("@type", "HowToStep");
+                    step.put("position", stepIdx++);
+                    step.put("name", stepName);
+                    if (StringUtils.hasText(stepText)) {
+                        step.put("text", truncateText(stepText, 500));
+                    }
+                    steps.add(step);
+                }
+            }
+            if (!steps.isEmpty()) {
+                schema.put("step", steps);
+            }
+        }
+
+        try {
+            return objectMapper.writeValueAsString(schema);
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+
     private String toJson(Object value) {
         if (value == null) {
             return null;
@@ -3002,5 +3185,69 @@ public class ContentGenerationService {
         } catch (JsonProcessingException e) {
             return String.valueOf(value);
         }
+    }
+
+    // ==================== 批量发布 + 记录统计 ====================
+
+    @Transactional
+    public List<SiteArticlePublishResponse> batchPublishSite(List<String> articleIds) {
+        if (articleIds == null || articleIds.isEmpty()) {
+            throw new BizException("请选择至少一篇文章");
+        }
+        if (articleIds.size() > 50) {
+            throw new BizException("单次最多批量发布50篇文章");
+        }
+        List<SiteArticlePublishResponse> results = new ArrayList<>();
+        for (String id : articleIds) {
+            try {
+                results.add(publishSiteArticle(id));
+            } catch (Exception e) {
+                results.add(new SiteArticlePublishResponse(id, "failed", null, "发布失败: " + e.getMessage()));
+            }
+        }
+        return results;
+    }
+
+    public PublishRecordStatsResponse getPublishRecordStats() {
+        Long tenantId = tenantGuard.requireTenantId();
+
+        String sql = """
+            SELECT
+                COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE publish_status = 'success') AS success_count,
+                COUNT(*) FILTER (WHERE publish_status = 'failed') AS failed_count,
+                COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS today_count,
+                COUNT(*) FILTER (WHERE created_at >= DATE_TRUNC('week', CURRENT_DATE)) AS week_count
+            FROM article_publish_record
+            WHERE tenant_id = ? AND deleted = 0
+            """;
+
+        Map<String, Object> row = jdbcTemplate.queryForMap(sql, tenantId);
+        long total = ((Number) row.getOrDefault("total", 0L)).longValue();
+        long success = ((Number) row.getOrDefault("success_count", 0L)).longValue();
+        long failed = ((Number) row.getOrDefault("failed_count", 0L)).longValue();
+        long today = ((Number) row.getOrDefault("today_count", 0L)).longValue();
+        long week = ((Number) row.getOrDefault("week_count", 0L)).longValue();
+        double rate = total > 0 ? Math.round((double) success / total * 1000.0) / 10.0 : 0;
+
+        return new PublishRecordStatsResponse(total, success, failed, rate, today, week);
+    }
+
+    public SiteArticlePublishResponse retryPublishRecord(String recordId) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long rId = parseRequiredLong(recordId, "发布记录ID格式不正确");
+
+        String sql = """
+            SELECT article_id, publish_status
+            FROM article_publish_record
+            WHERE id = ? AND tenant_id = ? AND deleted = 0
+            """;
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, rId, tenantId);
+        if (rows.isEmpty()) {
+            throw new BizException("发布记录不存在");
+        }
+
+        String articleId = String.valueOf(rows.get(0).get("article_id"));
+        return publishSiteArticle(articleId);
     }
 }

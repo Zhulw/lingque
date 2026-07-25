@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/api-keys")
+@RequestMapping("/api-keys")
 public class ApiKeyController {
 
     private final ApiKeyService apiKeyService;

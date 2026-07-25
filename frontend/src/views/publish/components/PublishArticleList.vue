@@ -1,7 +1,16 @@
 <template>
   <div class="article-list">
-    <article v-for="item in articles" :key="item.id" class="article-item">
-      <div>
+    <article v-for="item in articles" :key="item.id" class="article-item" :class="{ published: item.publishStatus === 'published' }">
+      <div class="checkbox-wrap">
+        <input
+          type="checkbox"
+          :checked="selectedIds.has(item.id)"
+          :disabled="item.publishStatus === 'published'"
+          @change="$emit('toggleSelect', item.id)"
+        />
+      </div>
+
+      <div class="item-body">
         <div class="item-top">
           <span>{{ sourceLabel(item.sourceType) }}</span>
           <span>{{ publishLabel(item.publishStatus) }}</span>
@@ -42,10 +51,12 @@ import { publishLabel, sourceLabel } from '../utils'
 defineProps<{
   articles: ArticleListItem[]
   publishingId: string
+  selectedIds: Set<string>
 }>()
 
 defineEmits<{
   (event: 'publish', item: ArticleListItem): void
+  (event: 'toggleSelect', id: string): void
 }>()
 </script>
 
@@ -61,9 +72,36 @@ defineEmits<{
   border-radius: 22px;
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
   display: flex;
-  justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
   padding: 18px;
+}
+
+.article-item.published {
+  opacity: 0.75;
+}
+
+.checkbox-wrap {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+.checkbox-wrap input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #111827;
+}
+
+.checkbox-wrap input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.item-body {
+  flex: 1;
+  min-width: 0;
 }
 
 .item-top,

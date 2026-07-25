@@ -2,6 +2,7 @@ package com.lingque.geo.alert.controller;
 
 import com.lingque.geo.alert.dto.*;
 import com.lingque.geo.alert.service.AlertService;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -12,9 +13,11 @@ import org.springframework.web.bind.annotation.*;
 public class AlertController {
 
     private final AlertService alertService;
+    private final TenantGuard tenantGuard;
 
-    public AlertController(AlertService alertService) {
+    public AlertController(AlertService alertService, TenantGuard tenantGuard) {
         this.alertService = alertService;
+        this.tenantGuard = tenantGuard;
     }
 
     @GetMapping("/rules")
@@ -37,6 +40,18 @@ public class AlertController {
     public ApiResponse<Void> toggleRule(@PathVariable Long id, @RequestParam boolean active) {
         alertService.toggleRule(id, active);
         return ApiResponse.ok();
+    }
+
+    @PutMapping("/rules/batch-toggle")
+    public ApiResponse<Integer> batchToggleRules(@RequestParam boolean active) {
+        return ApiResponse.ok(alertService.batchToggleRules(active));
+    }
+
+    @PostMapping("/evaluate")
+    public ApiResponse<Long> evaluateRules() {
+        Long tenantId = tenantGuard.requireTenantId();
+        alertService.evaluateRules(tenantId);
+        return ApiResponse.ok(alertService.countActiveEvents());
     }
 
     @GetMapping("/events")

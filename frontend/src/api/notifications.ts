@@ -7,6 +7,7 @@ export interface NotificationSettingResponse {
   alertThreshold: number
   emailNotification: boolean
   webhookUrl: string | null
+  recipientEmail: string | null
 }
 
 export interface NotificationSettingUpdateRequest {
@@ -15,6 +16,7 @@ export interface NotificationSettingUpdateRequest {
   alertThreshold?: number
   emailNotification?: boolean
   webhookUrl?: string
+  recipientEmail?: string
 }
 
 export async function getNotificationSettings(): Promise<NotificationSettingResponse> {
