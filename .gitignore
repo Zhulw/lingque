@@ -23,8 +23,18 @@ test-screenshots/
 logs/
 
 # Local Environment Overrides
+.env
+.env.*
+!.env.example
 .env.local
 .env.*.local
+
+# Private keys and local certificates
+*.pem
+*.p12
+*.pfx
+*.jks
+secrets/
 
 # Temp Scratch Scripts
 e2e_test.js

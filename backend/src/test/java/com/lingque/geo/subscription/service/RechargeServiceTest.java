@@ -53,6 +53,7 @@ class RechargeServiceTest {
     @BeforeEach
     void setUp() {
         UserContext.setTenantId(TENANT_ID);
+        UserContext.setUserId(10L);
         tenantGuard = new TenantGuard();
         paymentProperties = new PaymentProperties();
         paymentProperties.setSimulateEnabled(true);
@@ -115,6 +116,7 @@ class RechargeServiceTest {
         order.amount = new BigDecimal("200");
         order.channel = "MOCK";
         order.status = "PAYING";
+        order.expireTime = java.time.OffsetDateTime.now().plusMinutes(10);
         when(orderMapper.selectOne(any())).thenReturn(order);
         when(orderMapper.atomicMarkSuccess(eq("RC123"), any(), any())).thenReturn(1);
 
@@ -129,6 +131,37 @@ class RechargeServiceTest {
         rechargeService.simulatePayment("RC123");
 
         verify(walletMapper).atomicCredit(TENANT_ID, new BigDecimal("200"));
+    }
+
+    @Test
+    void simulatePayment_rejectsOrderFromAnotherTenant() {
+        RechargeOrderEntity order = new RechargeOrderEntity();
+        order.orderNo = "RC_OTHER";
+        order.tenantId = 2L;
+        order.amount = new BigDecimal("200");
+        order.channel = "MOCK";
+        order.status = "PAYING";
+        order.expireTime = java.time.OffsetDateTime.now().plusMinutes(10);
+        when(orderMapper.selectOne(any())).thenReturn(order);
+
+        assertThrows(BizException.class, () -> rechargeService.simulatePayment("RC_OTHER"));
+        verify(orderMapper, never()).atomicMarkSuccess(anyString(), any(), anyString());
+    }
+
+    @Test
+    void processPaymentCallback_rejectsAnonymousMockCallback() {
+        RechargeOrderEntity order = new RechargeOrderEntity();
+        order.orderNo = "RC_MOCK";
+        order.tenantId = TENANT_ID;
+        order.amount = new BigDecimal("20");
+        order.channel = "MOCK";
+        order.status = "PAYING";
+        order.expireTime = java.time.OffsetDateTime.now().plusMinutes(10);
+        when(orderMapper.selectOne(any())).thenReturn(order);
+
+        assertThrows(BizException.class,
+            () -> rechargeService.processPaymentCallback("RC_MOCK", java.util.Map.of()));
+        verify(orderMapper, never()).atomicMarkSuccess(anyString(), any(), anyString());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.lingque.geo.auth;
 
 import com.lingque.geo.common.exception.BizException;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -30,10 +31,17 @@ public class TenantGuard {
   }
 
   public boolean isPlatformAdmin() {
-    return "platform-admin".equalsIgnoreCase(UserContext.getRole());
+    return "PLATFORM_ADMIN".equals(normalizeRole(UserContext.getRole()));
   }
 
   public Long getTenantIdOrNull() {
     return UserContext.getTenantId();
+  }
+
+  private String normalizeRole(String role) {
+    if (role == null || role.isBlank()) {
+      return "";
+    }
+    return role.trim().replace('-', '_').toUpperCase(Locale.ROOT);
   }
 }

@@ -9,6 +9,9 @@ import com.lingque.geo.subscription.payment.PaymentResult;
 import com.wechat.pay.java.core.Config;
 import com.wechat.pay.java.core.RSAAutoCertificateConfig;
 import com.wechat.pay.java.core.exception.ServiceException;
+import com.wechat.pay.java.core.notification.NotificationParser;
+import com.wechat.pay.java.core.notification.RequestParam;
+import com.wechat.pay.java.service.payments.model.Transaction;
 import com.wechat.pay.java.service.payments.nativepay.NativePayService;
 import com.wechat.pay.java.service.payments.nativepay.model.Amount;
 import com.wechat.pay.java.service.payments.nativepay.model.PrepayRequest;
@@ -30,6 +33,7 @@ public class WechatPayChannel implements PaymentChannel {
     public static final String CHANNEL = "WECHAT_PAY";
 
     private final PaymentProperties paymentProperties;
+    private volatile RSAAutoCertificateConfig config;
 
     public WechatPayChannel(PaymentProperties paymentProperties) {
         this.paymentProperties = paymentProperties;
@@ -79,14 +83,43 @@ public class WechatPayChannel implements PaymentChannel {
         if (!wechat.isEnabled()) {
             return false;
         }
-        // 使用微信支付 APIv3 通知验签；实际实现请参考 wechatpay-java NotificationParser。
-        String signature = params.get("Wechatpay-Signature");
-        return signature != null && !signature.isBlank();
+        try {
+            RequestParam requestParam = new RequestParam.Builder()
+                .serialNumber(params.get("Wechatpay-Serial"))
+                .nonce(params.get("Wechatpay-Nonce"))
+                .signature(params.get("Wechatpay-Signature"))
+                .timestamp(params.get("Wechatpay-Timestamp"))
+                .body(params.get("body"))
+                .build();
+            NotificationParser parser = new NotificationParser(getConfig(wechat));
+            Transaction transaction = parser.parse(requestParam, Transaction.class);
+            if (!wechat.getMchId().equals(transaction.getMchid())
+                || !wechat.getAppId().equals(transaction.getAppid())
+                || transaction.getAmount() == null
+                || transaction.getAmount().getTotal() == null) {
+                return false;
+            }
+
+            params.put("out_trade_no", transaction.getOutTradeNo());
+            params.put("transaction_id", transaction.getTransactionId());
+            params.put("trade_status",
+                transaction.getTradeState() != null ? transaction.getTradeState().name() : "");
+            params.put("total_amount",
+                java.math.BigDecimal.valueOf(transaction.getAmount().getTotal(), 2).toPlainString());
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     @Override
     public String extractThirdTradeNo(Map<String, String> params) {
         return params.get("transaction_id");
+    }
+
+    @Override
+    public boolean isPaymentSuccessful(Map<String, String> params) {
+        return "SUCCESS".equals(params.get("trade_status"));
     }
 
     @Override
@@ -116,12 +149,26 @@ public class WechatPayChannel implements PaymentChannel {
     }
 
     private Config buildConfig(PaymentProperties.Wechat wechat) {
-        return new RSAAutoCertificateConfig.Builder()
-            .merchantId(wechat.getMchId())
-            .privateKeyFromPath(wechat.getPrivateKeyPath())
-            .merchantSerialNumber(wechat.getSerialNo())
-            .apiV3Key(wechat.getApiV3Key())
-            .build();
+        return getConfig(wechat);
+    }
+
+    private RSAAutoCertificateConfig getConfig(PaymentProperties.Wechat wechat) {
+        RSAAutoCertificateConfig current = config;
+        if (current == null) {
+            synchronized (this) {
+                current = config;
+                if (current == null) {
+                    current = new RSAAutoCertificateConfig.Builder()
+                        .merchantId(wechat.getMchId())
+                        .privateKeyFromPath(wechat.getPrivateKeyPath())
+                        .merchantSerialNumber(wechat.getSerialNo())
+                        .apiV3Key(wechat.getApiV3Key())
+                        .build();
+                    config = current;
+                }
+            }
+        }
+        return current;
     }
 
     private String buildNotifyUrl(String orderNo) {
@@ -133,8 +180,18 @@ public class WechatPayChannel implements PaymentChannel {
     }
 
     private void assertConfigured(PaymentProperties.Wechat wechat) {
-        if (!wechat.isEnabled() || wechat.getMchId() == null || wechat.getApiV3Key() == null) {
+        if (!wechat.isEnabled()
+            || isBlank(wechat.getMchId())
+            || isBlank(wechat.getAppId())
+            || isBlank(wechat.getApiV3Key())
+            || isBlank(wechat.getPrivateKeyPath())
+            || isBlank(wechat.getSerialNo())
+            || isBlank(paymentProperties.getCallbackBaseUrl())) {
             throw new BizException("微信支付未配置，请先配置 lingque.payment.wechat.*");
         }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

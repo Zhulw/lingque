@@ -4,7 +4,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.mail.MailProperties;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -55,14 +55,14 @@ public class MailService {
         return configured;
     }
 
-    public void sendAlertEmail(String to, String subject, String htmlBody) {
+    public boolean sendAlertEmail(String to, String subject, String htmlBody) {
         if (!configured) {
             log.warn("邮件服务未配置，跳过发送邮件到 {}", to);
-            return;
+            return false;
         }
         if (to == null || to.isBlank()) {
             log.warn("收件邮箱地址为空，跳过发送邮件");
-            return;
+            return false;
         }
 
         try {
@@ -75,8 +75,10 @@ public class MailService {
 
             mailSender.send(message);
             log.info("预警邮件已发送: to={}, subject={}", to, subject);
-        } catch (MessagingException e) {
+            return true;
+        } catch (MessagingException | MailException e) {
             log.error("发送预警邮件失败: to={}, error={}", to, e.getMessage());
+            return false;
         }
     }
 

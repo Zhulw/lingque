@@ -5,10 +5,12 @@ import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.log.annotation.OperationLog;
 import com.lingque.geo.wallet.dto.*;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/wallet")
+@PreAuthorize("hasRole('TENANT_ADMIN')")
 public class WalletController {
 
     private final WalletService walletService;

@@ -2,7 +2,7 @@ package com.lingque.geo.notification;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.notification.dto.NotificationSettingResponse;
 import com.lingque.geo.notification.dto.NotificationSettingUpdateRequest;
 import com.lingque.geo.notification.entity.NotificationSettingEntity;
@@ -16,8 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NotificationSettingService extends ServiceImpl<NotificationSettingMapper, NotificationSettingEntity> {
 
+    private final TenantGuard tenantGuard;
+
+    public NotificationSettingService(TenantGuard tenantGuard) {
+        this.tenantGuard = tenantGuard;
+    }
+
     public NotificationSettingResponse getSettings() {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
@@ -34,7 +40,7 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
 
     @Transactional
     public NotificationSettingResponse updateSettings(NotificationSettingUpdateRequest request) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)

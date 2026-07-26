@@ -5,6 +5,7 @@ import com.lingque.geo.subscription.dto.*;
 import com.lingque.geo.subscription.service.SubscriptionService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -28,11 +29,13 @@ public class SubscriptionController {
     }
 
     @PostMapping("/plans")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public ApiResponse<SubscriptionPlanResponse> createPlan(@Valid @RequestBody SubscriptionPlanCreateRequest request) {
         return ApiResponse.ok(subscriptionService.createPlan(request));
     }
 
     @PutMapping("/plans/{id}")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public ApiResponse<SubscriptionPlanResponse> updatePlan(
         @PathVariable String id,
         @Valid @RequestBody SubscriptionPlanUpdateRequest request) {
@@ -40,22 +43,26 @@ public class SubscriptionController {
     }
 
     @DeleteMapping("/plans/{id}")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public ApiResponse<Void> deletePlan(@PathVariable String id) {
         subscriptionService.deletePlan(id);
         return ApiResponse.ok();
     }
 
     @GetMapping("/tenant")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<TenantSubscriptionResponse> getTenantSubscription() {
         return ApiResponse.ok(subscriptionService.getTenantSubscription());
     }
 
     @GetMapping("/tenant/usage-quotas")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<List<UsageQuotaResponse>> getTenantUsageQuotas() {
         return ApiResponse.ok(subscriptionService.getTenantUsageQuotas());
     }
 
     @PostMapping("/tenant/upgrade")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<TenantSubscriptionResponse> upgradeSubscription(@Valid @RequestBody SubscriptionUpgradeRequest request) {
         return ApiResponse.ok(subscriptionService.upgradeSubscription(request.targetPlanId()));
     }

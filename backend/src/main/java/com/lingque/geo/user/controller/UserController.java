@@ -27,11 +27,13 @@ public class UserController {
   }
 
   @GetMapping("/{id}")
+  @PreAuthorize("hasRole('TENANT_ADMIN')")
   public ApiResponse<UserResponse> getById(@PathVariable String id) {
     return ApiResponse.ok(userService.getById(id));
   }
 
   @GetMapping
+  @PreAuthorize("hasRole('TENANT_ADMIN')")
   public ApiResponse<PageResponse<UserResponse>> page(
       @RequestParam(defaultValue = "1") long pageNo,
       @RequestParam(defaultValue = "10") long pageSize,

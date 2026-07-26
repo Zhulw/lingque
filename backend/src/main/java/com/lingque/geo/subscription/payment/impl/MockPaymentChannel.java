@@ -47,6 +47,11 @@ public class MockPaymentChannel implements PaymentChannel {
     }
 
     @Override
+    public boolean isPaymentSuccessful(Map<String, String> params) {
+        return true;
+    }
+
+    @Override
     public PaymentQueryResult query(String orderNo) {
         return new PaymentQueryResult(true, true, "MOCK_" + orderNo, null);
     }

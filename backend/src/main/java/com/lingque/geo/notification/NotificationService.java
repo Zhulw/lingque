@@ -3,15 +3,16 @@ package com.lingque.geo.notification;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.notification.dto.NotificationCreateRequest;
 import com.lingque.geo.notification.dto.NotificationResponse;
 import com.lingque.geo.notification.entity.NotificationEntity;
 import com.lingque.geo.notification.mapper.NotificationMapper;
+import com.lingque.geo.user.entity.SysUserEntity;
+import com.lingque.geo.user.mapper.SysUserMapper;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.sql.Timestamp;
 import org.springframework.stereotype.Service;
@@ -20,8 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NotificationService extends ServiceImpl<NotificationMapper, NotificationEntity> {
 
+    private final TenantGuard tenantGuard;
+    private final SysUserMapper userMapper;
+
+    public NotificationService(TenantGuard tenantGuard, SysUserMapper userMapper) {
+        this.tenantGuard = tenantGuard;
+        this.userMapper = userMapper;
+    }
+
     public NotificationResponse create(NotificationCreateRequest request) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
+        assertUserBelongsToTenant(request.userId(), tenantId);
 
         NotificationEntity entity = new NotificationEntity();
         entity.setTenantId(tenantId);
@@ -43,7 +53,8 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
 
     @Transactional
     public List<NotificationResponse> createBatch(List<NotificationCreateRequest> requests) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
+        requests.forEach(request -> assertUserBelongsToTenant(request.userId(), tenantId));
 
         List<NotificationEntity> entities = requests.stream()
                 .map(request -> {
@@ -82,10 +93,9 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
         wrapper.eq(NotificationEntity::getDeleted, 0)
                 .eq(NotificationEntity::getUserId, userId);
 
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null) {
-            wrapper.eq(NotificationEntity::getTenantId, currentTenantId);
-        }
+        assertCurrentUser(userId);
+        Long currentTenantId = tenantGuard.requireTenantId();
+        wrapper.eq(NotificationEntity::getTenantId, currentTenantId);
 
         if (type != null && !type.isEmpty()) {
             wrapper.eq(NotificationEntity::getType, type);
@@ -126,8 +136,10 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             throw new BizException("通知不存在");
         }
 
-        Long currentUserId = UserContext.getUserId();
-        if (currentUserId != null && !currentUserId.equals(entity.getUserId())) {
+        Long currentUserId = tenantGuard.requireUserId();
+        Long currentTenantId = tenantGuard.requireTenantId();
+        if (!currentUserId.equals(entity.getUserId())
+            || !currentTenantId.equals(entity.getTenantId())) {
             throw new BizException("无权操作该通知");
         }
 
@@ -140,15 +152,14 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
 
     @Transactional
     public void markAllAsRead(Long userId) {
+        assertCurrentUser(userId);
         LambdaQueryWrapper<NotificationEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationEntity::getDeleted, 0)
                 .eq(NotificationEntity::getUserId, userId)
                 .eq(NotificationEntity::getIsRead, false);
 
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null) {
-            wrapper.eq(NotificationEntity::getTenantId, currentTenantId);
-        }
+        Long currentTenantId = tenantGuard.requireTenantId();
+        wrapper.eq(NotificationEntity::getTenantId, currentTenantId);
 
         List<NotificationEntity> entities = list(wrapper);
         Timestamp now = Timestamp.from(Instant.now());
@@ -162,15 +173,14 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
     }
 
     public long getUnreadCount(Long userId) {
+        assertCurrentUser(userId);
         LambdaQueryWrapper<NotificationEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationEntity::getDeleted, 0)
                 .eq(NotificationEntity::getUserId, userId)
                 .eq(NotificationEntity::getIsRead, false);
 
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null) {
-            wrapper.eq(NotificationEntity::getTenantId, currentTenantId);
-        }
+        Long currentTenantId = tenantGuard.requireTenantId();
+        wrapper.eq(NotificationEntity::getTenantId, currentTenantId);
 
         return count(wrapper);
     }
@@ -188,8 +198,10 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             throw new BizException("通知不存在");
         }
 
-        Long currentUserId = UserContext.getUserId();
-        if (currentUserId != null && !currentUserId.equals(entity.getUserId())) {
+        Long currentUserId = tenantGuard.requireUserId();
+        Long currentTenantId = tenantGuard.requireTenantId();
+        if (!currentUserId.equals(entity.getUserId())
+            || !currentTenantId.equals(entity.getTenantId())) {
             throw new BizException("无权删除该通知");
         }
 
@@ -232,6 +244,9 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
                                                          String brandName, String changeType,
                                                          double oldValue, double newValue,
                                                          String keyword, String competitorName) {
+        tenantGuard.assertSameTenant(tenantId);
+        assertCurrentUser(userId);
+        assertUserBelongsToTenant(userId, tenantId);
         String title = switch (changeType.toLowerCase()) {
             case "increase" -> "品牌可见度上升";
             case "decrease" -> "品牌可见度下降";
@@ -282,11 +297,23 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             changeType.equalsIgnoreCase("decrease") ? "下降至" : "上升至", newValue
         );
 
-        NotificationCreateRequest request = new NotificationCreateRequest(
-            null, "visibility_change", title, content, "WARNING", "brand", null, "/dashboard"
+        List<SysUserEntity> recipients = userMapper.selectList(
+            new LambdaQueryWrapper<SysUserEntity>()
+                .eq(SysUserEntity::getTenantId, tenantId)
+                .eq(SysUserEntity::getDeleted, 0)
+                .eq(SysUserEntity::getStatus, "ACTIVE")
         );
-
-        create(request);
+        recipients.forEach(user -> pushNotification(
+            tenantId,
+            user.getId(),
+            "visibility_change",
+            title,
+            content,
+            "WARNING",
+            "brand",
+            null,
+            "/dashboard"
+        ));
     }
 
     private NotificationResponse buildResponse(NotificationEntity entity) {
@@ -300,5 +327,28 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             Boolean.TRUE.equals(entity.getIsRead()),
             entity.getCreatedAt() != null ? entity.getCreatedAt().toString() : null
         );
+    }
+
+    private void assertCurrentUser(Long userId) {
+        Long currentUserId = tenantGuard.requireUserId();
+        if (userId == null || !currentUserId.equals(userId)) {
+            throw new BizException("无权访问其他用户的通知");
+        }
+    }
+
+    private void assertUserBelongsToTenant(Long userId, Long tenantId) {
+        if (userId == null) {
+            throw new BizException("通知接收用户不能为空");
+        }
+        Long count = userMapper.selectCount(
+            new LambdaQueryWrapper<SysUserEntity>()
+                .eq(SysUserEntity::getId, userId)
+                .eq(SysUserEntity::getTenantId, tenantId)
+                .eq(SysUserEntity::getDeleted, 0)
+                .eq(SysUserEntity::getStatus, "ACTIVE")
+        );
+        if (count == null || count == 0) {
+            throw new BizException("通知接收用户不存在或不属于当前租户");
+        }
     }
 }

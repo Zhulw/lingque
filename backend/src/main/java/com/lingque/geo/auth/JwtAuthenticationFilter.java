@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -37,7 +38,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (jwtService.validateToken(jwt, username)) {
           Long userId = jwtService.extractUserId(jwt);
           Long tenantId = jwtService.extractTenantId(jwt);
-          String role = jwtService.extractRole(jwt);
+          String role = normalizeRole(jwtService.extractRole(jwt));
 
           UserContext.setUserId(userId);
           UserContext.setTenantId(tenantId);
@@ -70,5 +71,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       return accessToken;
     }
     return null;
+  }
+
+  private String normalizeRole(String role) {
+    if (role == null || role.isBlank()) {
+      return "UNKNOWN";
+    }
+    String normalized = role.trim().replace('-', '_').toUpperCase(Locale.ROOT);
+    return switch (normalized) {
+      case "ADMIN", "TENANT_ADMIN" -> "TENANT_ADMIN";
+      case "CLIENT", "MEMBER", "TENANT_MEMBER" -> "TENANT_MEMBER";
+      case "PLATFORM_ADMIN" -> "PLATFORM_ADMIN";
+      default -> normalized;
+    };
   }
 }

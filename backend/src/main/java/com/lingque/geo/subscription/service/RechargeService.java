@@ -80,6 +80,9 @@ public class RechargeService {
         if (!SUPPORTED_CHANNELS.contains(channel)) {
             throw new BizException("不支持的支付渠道: " + channel);
         }
+        if (MockPaymentChannel.CHANNEL.equals(channel) && !paymentProperties.isSimulateEnabled()) {
+            throw new BizException("模拟支付已关闭");
+        }
 
         // 本地/测试环境未配置真实渠道时，自动降级到 MOCK
         if (shouldUseMock(channel)) {
@@ -136,6 +139,9 @@ public class RechargeService {
         }
 
         PaymentChannel paymentChannel = paymentChannelFactory.getChannel(order.channel);
+        if (MockPaymentChannel.CHANNEL.equals(order.channel) && !paymentProperties.isSimulateEnabled()) {
+            throw new BizException("模拟支付已关闭");
+        }
         PaymentResult paymentResult = paymentChannel.createPayment(order);
 
         if (STATUS_PENDING.equals(order.status)) {
@@ -173,27 +179,40 @@ public class RechargeService {
     @Transactional
     public void processPaymentCallback(String orderNo, Map<String, String> params) {
         RechargeOrderEntity order = getOrderByOrderNo(orderNo);
-
-        if (STATUS_SUCCESS.equals(order.status)) {
-            return;
+        if (MockPaymentChannel.CHANNEL.equals(order.channel)) {
+            throw new BizException("模拟支付订单不接受匿名回调");
         }
-
-        if (!STATUS_PENDING.equals(order.status) && !STATUS_PAYING.equals(order.status)) {
-            throw new BizException("订单状态不允许支付");
-        }
-
-        if (order.expireTime.isBefore(OffsetDateTime.now())) {
-            order.status = STATUS_CLOSED;
-            orderMapper.updateById(order);
-            throw new BizException("订单已过期");
-        }
-
         PaymentChannel paymentChannel = paymentChannelFactory.getChannel(order.channel);
         if (!paymentChannel.verifyNotify(params)) {
             throw new BizException("支付回调签名验证失败");
         }
 
+        String notifiedOrderNo = paymentChannel.extractMerchantOrderNo(params);
+        if (!order.orderNo.equals(notifiedOrderNo)) {
+            throw new BizException("支付回调订单号不匹配");
+        }
+        if (!paymentChannel.isPaymentSuccessful(params)) {
+            throw new BizException("支付回调状态不是成功");
+        }
+        BigDecimal paidAmount = paymentChannel.extractPaidAmount(params);
+        if (paidAmount == null || order.amount.compareTo(paidAmount) != 0) {
+            throw new BizException("支付回调金额不匹配");
+        }
+
         String thirdTradeNo = paymentChannel.extractThirdTradeNo(params);
+        if (!StringUtils.hasText(thirdTradeNo)) {
+            throw new BizException("支付回调缺少第三方交易号");
+        }
+
+        if (STATUS_SUCCESS.equals(order.status)) {
+            return;
+        }
+        if (!STATUS_PENDING.equals(order.status)
+            && !STATUS_PAYING.equals(order.status)
+            && !STATUS_CLOSED.equals(order.status)) {
+            throw new BizException("订单状态不允许支付");
+        }
+
         completeRechargeOrder(order, thirdTradeNo);
     }
 
@@ -202,7 +221,25 @@ public class RechargeService {
         if (!paymentProperties.isSimulateEnabled()) {
             throw new BizException("模拟支付已关闭");
         }
+        Long tenantId = tenantGuard.requireTenantId();
         RechargeOrderEntity order = getOrderByOrderNo(orderNo);
+        if (!tenantId.equals(order.tenantId)) {
+            throw new BizException("充值订单不存在");
+        }
+        if (!MockPaymentChannel.CHANNEL.equals(order.channel)) {
+            throw new BizException("仅模拟支付订单允许执行此操作");
+        }
+        if (STATUS_SUCCESS.equals(order.status)) {
+            return;
+        }
+        if (!STATUS_PENDING.equals(order.status) && !STATUS_PAYING.equals(order.status)) {
+            throw new BizException("订单状态不允许支付");
+        }
+        if (order.expireTime != null && order.expireTime.isBefore(OffsetDateTime.now())) {
+            order.status = STATUS_CLOSED;
+            orderMapper.updateById(order);
+            throw new BizException("订单已过期");
+        }
         completeRechargeOrder(order, "SIM_" + System.currentTimeMillis());
     }
 
@@ -220,6 +257,9 @@ public class RechargeService {
 
         if (!STATUS_PENDING.equals(order.status) && !STATUS_PAYING.equals(order.status)) {
             return RechargeOrderResponse.from(order);
+        }
+        if (MockPaymentChannel.CHANNEL.equals(order.channel) && !paymentProperties.isSimulateEnabled()) {
+            throw new BizException("模拟支付已关闭");
         }
 
         PaymentChannel paymentChannel = paymentChannelFactory.getChannel(order.channel);
