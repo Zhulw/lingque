@@ -7,18 +7,13 @@ import com.lingque.geo.subscription.dto.RechargeOrderResponse;
 import com.lingque.geo.subscription.dto.TenantWalletResponse;
 import com.lingque.geo.subscription.dto.TransactionRecordResponse;
 import com.lingque.geo.subscription.service.RechargeService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.stream.Collectors;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/recharge")
+@PreAuthorize("hasRole('TENANT_ADMIN')")
 public class RechargeController {
 
     private final RechargeService rechargeService;
@@ -61,13 +56,6 @@ public class RechargeController {
         return ApiResponse.ok();
     }
 
-    @PostMapping("/orders/{orderNo}/notify")
-    public ApiResponse<String> handlePaymentNotify(@PathVariable String orderNo, HttpServletRequest request) {
-        Map<String, String> params = extractRequestParams(request);
-        rechargeService.processPaymentCallback(orderNo, params);
-        return ApiResponse.ok("success");
-    }
-
     @GetMapping("/orders/{orderNo}/query")
     public ApiResponse<RechargeOrderResponse> queryOrder(@PathVariable String orderNo) {
         return ApiResponse.ok(rechargeService.queryAndComplete(orderNo));
@@ -81,21 +69,4 @@ public class RechargeController {
         return ApiResponse.ok(rechargeService.pageTransactions(pageNo, pageSize, type));
     }
 
-    private Map<String, String> extractRequestParams(HttpServletRequest request) {
-        Map<String, String> params = new HashMap<>();
-        Enumeration<String> names = request.getParameterNames();
-        while (names.hasMoreElements()) {
-            String name = names.nextElement();
-            params.put(name, request.getParameter(name));
-        }
-        try (BufferedReader reader = request.getReader()) {
-            String body = reader.lines().collect(Collectors.joining(System.lineSeparator()));
-            if (body != null && !body.isBlank()) {
-                params.put("body", body);
-            }
-        } catch (IOException ignored) {
-            // ignore
-        }
-        return params;
-    }
 }

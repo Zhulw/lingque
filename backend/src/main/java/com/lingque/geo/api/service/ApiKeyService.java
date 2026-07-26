@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lingque.geo.api.entity.ApiKeyEntity;
 import com.lingque.geo.api.mapper.ApiKeyMapper;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.common.exception.BizException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -16,7 +17,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
-import java.util.Map;
+import org.springframework.util.StringUtils;
 
 @Service
 public class ApiKeyService {
@@ -33,6 +34,9 @@ public class ApiKeyService {
 
     public ApiKeyResponse createApiKey(String keyName) {
         Long tenantId = tenantGuard.requireTenantId();
+        if (!StringUtils.hasText(keyName)) {
+            throw new BizException("API Key 名称不能为空");
+        }
 
         String apiKey = generateApiKey();
         String secret = generateSecret();
@@ -83,29 +87,22 @@ public class ApiKeyService {
                         .eq(ApiKeyEntity::getDeleted, 0)
         );
 
-        if (entity != null) {
-            entity.setStatus("REVOKED");
-            entity.setUpdatedAt(Timestamp.valueOf(LocalDateTime.now()));
-            apiKeyMapper.updateById(entity);
+        if (entity == null) {
+            throw new BizException("API Key 不存在");
         }
+        entity.setStatus("REVOKED");
+        entity.setUpdatedAt(Timestamp.valueOf(LocalDateTime.now()));
+        apiKeyMapper.updateById(entity);
     }
 
-    public boolean validateApiKey(String apiKey, String secret) {
+    public Long authenticateTenant(String apiKey, String secret) {
+        if (!StringUtils.hasText(apiKey) || !StringUtils.hasText(secret)) {
+            return null;
+        }
         ApiKeyEntity entity = apiKeyMapper.selectOne(
                 new LambdaQueryWrapper<ApiKeyEntity>()
                         .eq(ApiKeyEntity::getApiKey, hashKey(apiKey))
                         .eq(ApiKeyEntity::getSecret, hashKey(secret))
-                        .eq(ApiKeyEntity::getStatus, "ACTIVE")
-                        .eq(ApiKeyEntity::getDeleted, 0)
-        );
-
-        return entity != null;
-    }
-
-    public Long getTenantIdByApiKey(String apiKey) {
-        ApiKeyEntity entity = apiKeyMapper.selectOne(
-                new LambdaQueryWrapper<ApiKeyEntity>()
-                        .eq(ApiKeyEntity::getApiKey, hashKey(apiKey))
                         .eq(ApiKeyEntity::getStatus, "ACTIVE")
                         .eq(ApiKeyEntity::getDeleted, 0)
         );
@@ -134,7 +131,7 @@ public class ApiKeyService {
             return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
         } catch (NoSuchAlgorithmException e) {
             log.error("SHA-256 not available", e);
-            return key;
+            throw new IllegalStateException("无法初始化 API Key 哈希算法", e);
         }
     }
 

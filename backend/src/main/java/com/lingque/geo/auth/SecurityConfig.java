@@ -2,6 +2,7 @@ package com.lingque.geo.auth;
 
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.http.HttpMethod;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,12 +25,15 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
+  private final ApiKeyAuthenticationFilter apiKeyAuthenticationFilter;
 
   @Value("${lingque.cors.allowed-origins:*}")
   private String allowedOrigins;
 
-  public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+  public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
+                        ApiKeyAuthenticationFilter apiKeyAuthenticationFilter) {
     this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+    this.apiKeyAuthenticationFilter = apiKeyAuthenticationFilter;
   }
 
   @Bean
@@ -41,12 +45,12 @@ public class SecurityConfig {
             .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/actuator/health", "/actuator/info", "/health", "/auth/login", "/public/**",
-                "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
-                "/crawler/tasks/*/progress", "/knowledge/web-crawl/tasks/*/progress",
-                "/notifications/test-visibility-change",
-                "/notifications/unread-count").permitAll()
+                "/api/public/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
+                "/crawler/tasks/*/progress", "/knowledge/web-crawl/tasks/*/progress").permitAll()
+            .requestMatchers(HttpMethod.POST, "/recharge/orders/*/notify").permitAll()
             .anyRequest().authenticated())
-        .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+        .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+        .addFilterAfter(apiKeyAuthenticationFilter, JwtAuthenticationFilter.class);
 
     return http.build();
   }

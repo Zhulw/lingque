@@ -1,5 +1,6 @@
 package com.lingque.geo.notification;
 
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.notification.dto.*;
@@ -7,6 +8,9 @@ import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -16,19 +20,23 @@ public class NotificationController {
     private final NotificationService notificationService;
     private final NotificationSettingService notificationSettingService;
     private final MailService mailService;
+    private final TenantGuard tenantGuard;
 
     public NotificationController(NotificationService notificationService,
                                   NotificationSettingService notificationSettingService,
-                                  MailService mailService) {
+                                  MailService mailService,
+                                  TenantGuard tenantGuard) {
         this.notificationService = notificationService;
         this.notificationSettingService = notificationSettingService;
         this.mailService = mailService;
+        this.tenantGuard = tenantGuard;
     }
 
     /**
      * 创建通知
      */
     @PostMapping
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<NotificationResponse> create(@Valid @RequestBody NotificationCreateRequest request) {
         return ApiResponse.ok(notificationService.create(request));
     }
@@ -37,6 +45,7 @@ public class NotificationController {
      * 批量创建通知
      */
     @PostMapping("/batch")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<List<NotificationResponse>> createBatch(@Valid @RequestBody List<NotificationCreateRequest> requests) {
         return ApiResponse.ok(notificationService.createBatch(requests));
     }
@@ -46,17 +55,12 @@ public class NotificationController {
      */
     @GetMapping
     public ApiResponse<PageResponse<NotificationResponse>> getUserNotifications(
-            @RequestParam(required = false) Long userId,
             @RequestParam(defaultValue = "1") long pageNo,
             @RequestParam(defaultValue = "10") long pageSize,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) Boolean isRead
     ) {
-        // 如果未指定userId，使用当前登录用户的ID
-        if (userId == null) {
-            userId = com.lingque.geo.auth.UserContext.getUserId();
-        }
-
+        Long userId = tenantGuard.requireUserId();
         return ApiResponse.ok(notificationService.getUserNotifications(userId, pageNo, pageSize, type, isRead));
     }
 
@@ -72,12 +76,8 @@ public class NotificationController {
      * 批量标记所有通知为已读
      */
     @PostMapping("/read-all")
-    public ApiResponse<Void> markAllAsRead(@RequestParam(required = false) Long userId) {
-        // 如果未指定userId，使用当前登录用户的ID
-        if (userId == null) {
-            userId = com.lingque.geo.auth.UserContext.getUserId();
-        }
-
+    public ApiResponse<Void> markAllAsRead() {
+        Long userId = tenantGuard.requireUserId();
         notificationService.markAllAsRead(userId);
         return ApiResponse.ok();
     }
@@ -86,12 +86,8 @@ public class NotificationController {
      * 获取未读通知数量
      */
     @GetMapping("/unread-count")
-    public ApiResponse<Long> getUnreadCount(@RequestParam(required = false) Long userId) {
-        // 如果未指定userId，使用当前登录用户的ID
-        if (userId == null) {
-            userId = com.lingque.geo.auth.UserContext.getUserId();
-        }
-
+    public ApiResponse<Long> getUnreadCount() {
+        Long userId = tenantGuard.requireUserId();
         return ApiResponse.ok(notificationService.getUnreadCount(userId));
     }
 
@@ -108,6 +104,7 @@ public class NotificationController {
      * 获取通知设置
      */
     @GetMapping("/settings")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<NotificationSettingResponse> getSettings() {
         return ApiResponse.ok(notificationSettingService.getSettings());
     }
@@ -116,6 +113,7 @@ public class NotificationController {
      * 更新通知设置
      */
     @PutMapping("/settings")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<NotificationSettingResponse> updateSettings(@Valid @RequestBody NotificationSettingUpdateRequest request) {
         return ApiResponse.ok(notificationSettingService.updateSettings(request));
     }
@@ -124,9 +122,12 @@ public class NotificationController {
      * [测试专用] 发送测试邮件
      */
     @PostMapping("/mail-test")
-    public ApiResponse<Map<String, Object>> sendTestEmail(@Valid @RequestBody MailTestRequest request) {
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendTestEmail(
+            @Valid @RequestBody MailTestRequest request) {
         if (!mailService.isConfigured()) {
-            return new ApiResponse<>(500, "邮件服务未配置，请检查 LINGQUE_MAIL_HOST 等环境变量", null);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ApiResponse<>(503, "邮件服务未配置，请检查 LINGQUE_MAIL_HOST 等环境变量", null));
         }
 
         String htmlBody = """
@@ -144,22 +145,35 @@ public class NotificationController {
             </html>
             """.formatted(request.email());
 
-        mailService.sendAlertEmail(request.email(), "[灵雀GEO] 邮件发送测试", htmlBody);
+        boolean sent = mailService.sendAlertEmail(
+            request.email(),
+            "[灵雀GEO] 邮件发送测试",
+            htmlBody
+        );
+        if (!sent) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(new ApiResponse<>(502, "邮件发送失败，请检查 SMTP 配置与服务状态", null));
+        }
 
         Map<String, Object> result = new HashMap<>();
         result.put("status", "sent");
         result.put("to", request.email());
-        return ApiResponse.ok(result);
+        return ResponseEntity.ok(ApiResponse.ok(result));
     }
 
     /**
      * [测试专用] 模拟可见度变化通知
-     * 无需登录态，直接传入 tenantId + userId 即可创建一条通知记录
+     * 仅租户管理员可为自己创建测试通知
      */
     @PostMapping("/test-visibility-change")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<Map<String, Object>> simulateVisibilityChange(
             @Valid @RequestBody VisibilityChangeSimulateRequest request) {
 
+        tenantGuard.assertSameTenant(request.tenantId());
+        if (!tenantGuard.requireUserId().equals(request.userId())) {
+            throw new com.lingque.geo.common.exception.BizException("测试通知只能发送给当前登录用户");
+        }
         NotificationResponse notification = notificationService.simulateVisibilityChange(
             request.tenantId(),
             request.userId(),

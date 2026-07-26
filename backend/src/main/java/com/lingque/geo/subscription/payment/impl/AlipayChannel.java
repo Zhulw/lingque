@@ -53,7 +53,7 @@ public class AlipayChannel implements PaymentChannel {
         request.setNotifyUrl(paymentProperties.getCallbackBaseUrl() + "/recharge/orders/" + order.orderNo + "/notify");
 
         String body = String.format(
-            "{\"out_trade_no\":\"%s\",\"total_amount\":\"%s\",\"subject\":\"账户充值\",\"product_code\":\"FAST_INSTANT_TRADE_PAY\"}",
+            "{\"out_trade_no\":\"%s\",\"total_amount\":\"%s\",\"subject\":\"账户充值\",\"product_code\":\"FAST_INSTANT_TRADE_PAY\",\"timeout_express\":\"30m\"}",
             order.orderNo,
             order.amount.toPlainString()
         );
@@ -86,12 +86,14 @@ public class AlipayChannel implements PaymentChannel {
             return false;
         }
         try {
-            return AlipaySignature.rsaCheckV1(
+            boolean signatureValid = AlipaySignature.rsaCheckV1(
                 params,
                 alipay.getAlipayPublicKey(),
                 alipay.getCharset(),
                 alipay.getSignType()
             );
+            return signatureValid && alipay.getAppId() != null
+                && alipay.getAppId().equals(params.get("app_id"));
         } catch (AlipayApiException e) {
             return false;
         }
@@ -100,6 +102,12 @@ public class AlipayChannel implements PaymentChannel {
     @Override
     public String extractThirdTradeNo(Map<String, String> params) {
         return params.get("trade_no");
+    }
+
+    @Override
+    public boolean isPaymentSuccessful(Map<String, String> params) {
+        String tradeStatus = params.get("trade_status");
+        return "TRADE_SUCCESS".equals(tradeStatus) || "TRADE_FINISHED".equals(tradeStatus);
     }
 
     @Override
@@ -137,8 +145,17 @@ public class AlipayChannel implements PaymentChannel {
     }
 
     private void assertConfigured(PaymentProperties.Alipay alipay) {
-        if (!alipay.isEnabled() || alipay.getAppId() == null || alipay.getPrivateKey() == null) {
+        if (!alipay.isEnabled()
+            || isBlank(alipay.getAppId())
+            || isBlank(alipay.getPrivateKey())
+            || isBlank(alipay.getPublicKey())
+            || isBlank(alipay.getAlipayPublicKey())
+            || isBlank(paymentProperties.getCallbackBaseUrl())) {
             throw new BizException("支付宝支付未配置，请先配置 lingque.payment.alipay.*");
         }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }
