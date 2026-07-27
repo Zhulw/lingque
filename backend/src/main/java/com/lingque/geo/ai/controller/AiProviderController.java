@@ -5,7 +5,7 @@ import com.lingque.geo.ai.config.AiProviderConfig;
 import com.lingque.geo.ai.config.AiProviderProperties;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.ai.service.AiProviderConfigService;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.visibility.entity.VisibilityProviderConfig;
 import com.lingque.geo.visibility.mapper.VisibilityProviderConfigMapper;
@@ -21,18 +21,21 @@ public class AiProviderController {
     private final AiProviderConfigService configService;
     private final AiProviderProperties properties;
     private final VisibilityProviderConfigMapper dbConfigMapper;
+    private final TenantGuard tenantGuard;
 
     public AiProviderController(AiProviderConfigService configService,
                                 AiProviderProperties properties,
-                                VisibilityProviderConfigMapper dbConfigMapper) {
+                                VisibilityProviderConfigMapper dbConfigMapper,
+                                TenantGuard tenantGuard) {
         this.configService = configService;
         this.properties = properties;
         this.dbConfigMapper = dbConfigMapper;
+        this.tenantGuard = tenantGuard;
     }
 
     @GetMapping
     public ApiResponse<List<ProviderConfigDTO>> listProviders() {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         List<String> allProviderCodes = properties.getProviders().keySet().stream().toList();
         
         List<ProviderConfigDTO> result = allProviderCodes.stream()
@@ -47,7 +50,7 @@ public class AiProviderController {
 
     @GetMapping("/{code}")
     public ApiResponse<ProviderConfigDTO> getProvider(@PathVariable String code) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
         return ApiResponse.ok(ProviderConfigDTO.from(config, properties.getProvider(code)));
     }
@@ -57,7 +60,7 @@ public class AiProviderController {
             @PathVariable String code,
             @RequestBody ProviderUpdateRequest request) {
         
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
@@ -111,7 +114,7 @@ public class AiProviderController {
 
     @DeleteMapping("/{code}")
     public ApiResponse<Void> deleteProvider(@PathVariable String code) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
@@ -129,7 +132,7 @@ public class AiProviderController {
 
     @PostMapping("/{code}/test")
     public ApiResponse<Map<String, Object>> testProvider(@PathVariable String code) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
         
         return ApiResponse.ok(Map.of(

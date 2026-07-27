@@ -319,7 +319,7 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     @Transactional
     public boolean checkAndConsumeQuota(Long tenantId, String resourceType, long amount) {
         if (tenantId == null) {
-            return true;
+            return false;
         }
         QuotaResourceType type = QuotaResourceType.fromCode(resourceType);
         if (type == null) {

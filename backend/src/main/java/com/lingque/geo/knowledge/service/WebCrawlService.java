@@ -7,6 +7,7 @@ import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.progress.TaskProgressService;
 import com.lingque.geo.knowledge.dto.WebCrawlRequest;
@@ -63,6 +64,7 @@ public class WebCrawlService {
     private final HttpClient httpClient;
     private final WebCrawlTaskMapper taskMapper;
     private final TaskProgressService taskProgressService;
+    private final TenantGuard tenantGuard;
 
     // 简单内存缓存：URL -> (timestamp, bodyText, pageTitle)
     private final Map<String, CacheEntry> contentCache = new LinkedHashMap<>(16, 0.75f, true) {
@@ -77,12 +79,14 @@ public class WebCrawlService {
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             WebCrawlTaskMapper taskMapper,
-            TaskProgressService taskProgressService) {
+            TaskProgressService taskProgressService,
+            TenantGuard tenantGuard) {
         this.aiGateway = aiGateway;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.taskMapper = taskMapper;
         this.taskProgressService = taskProgressService;
+        this.tenantGuard = tenantGuard;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .followRedirects(HttpClient.Redirect.NORMAL)
@@ -94,11 +98,8 @@ public class WebCrawlService {
      */
     @Transactional
     public WebCrawlTaskResponse createAndRun(WebCrawlRequest request) {
-        Long tenantId = UserContext.getTenantId();
-        Long userId = UserContext.getUserId();
-        if (tenantId == null) {
-            throw new BizException("请先登录");
-        }
+        Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
 
         List<String> urls = normalizeUrls(request.urls());
         if (urls.isEmpty()) {
@@ -146,10 +147,7 @@ public class WebCrawlService {
      */
     @Transactional
     public Map<String, Object> importItems(List<ImportItemRequest> items, String brandProfileId) {
-        Long tenantId = UserContext.getTenantId();
-        if (tenantId == null) {
-            throw new BizException("请先登录");
-        }
+        Long tenantId = tenantGuard.requireTenantId();
         if (items == null || items.isEmpty()) {
             throw new BizException("没有可导入的知识项");
         }
@@ -210,7 +208,7 @@ public class WebCrawlService {
     }
 
     public WebCrawlTaskResponse getTask(Long taskId) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         WebCrawlTaskEntity task = taskMapper.selectById(taskId);
         if (task == null || !Objects.equals(task.tenantId, tenantId)) {
             throw new BizException("任务不存在");

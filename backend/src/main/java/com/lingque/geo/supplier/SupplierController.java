@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.common.page.PageResponse;
@@ -23,6 +24,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/suppliers")
+@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 public class SupplierController {
   private final SupplierService supplierService;
 

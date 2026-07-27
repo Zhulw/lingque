@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.optimizer.dto.OptimizerSuggestionResponse;
@@ -37,22 +37,25 @@ public class OptimizerService {
   private final OptimizerSuggestionMapper suggestionMapper;
   private final AiGateway aiGateway;
   private final ObjectMapper objectMapper;
+  private final TenantGuard tenantGuard;
 
   public OptimizerService(
       OptimizerTaskMapper taskMapper,
       OptimizerSuggestionMapper suggestionMapper,
       AiGateway aiGateway,
-      ObjectMapper objectMapper) {
+      ObjectMapper objectMapper,
+      TenantGuard tenantGuard) {
     this.taskMapper = taskMapper;
     this.suggestionMapper = suggestionMapper;
     this.aiGateway = aiGateway;
     this.objectMapper = objectMapper;
+    this.tenantGuard = tenantGuard;
   }
 
   @Transactional
   public OptimizerTaskResponse createAndRun(OptimizerTaskCreateRequest request) {
-    Long tenantId = UserContext.getTenantId();
-    Long userId = UserContext.getUserId();
+    Long tenantId = tenantGuard.requireTenantId();
+    Long userId = tenantGuard.requireUserId();
 
     OptimizerTaskEntity task = new OptimizerTaskEntity();
     task.tenantId = tenantId;
@@ -256,7 +259,7 @@ public class OptimizerService {
   }
 
   public PageResponse<OptimizerTaskResponse> pageTasks(int pageNo, int pageSize) {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
     LambdaQueryWrapper<OptimizerTaskEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(OptimizerTaskEntity::getTenantId, tenantId);
     wrapper.eq(OptimizerTaskEntity::getDeleted, 0);
@@ -273,9 +276,12 @@ public class OptimizerService {
   }
 
   public OptimizerTaskResponse getTask(Long id) {
-    Long tenantId = UserContext.getTenantId();
-    OptimizerTaskEntity task = taskMapper.selectById(id);
-    if (task == null || (tenantId != null && !tenantId.equals(task.tenantId)) || task.deleted == 1) {
+    Long tenantId = tenantGuard.requireTenantId();
+    OptimizerTaskEntity task = taskMapper.selectOne(new LambdaQueryWrapper<OptimizerTaskEntity>()
+        .eq(OptimizerTaskEntity::getId, id)
+        .eq(OptimizerTaskEntity::getTenantId, tenantId)
+        .eq(OptimizerTaskEntity::getDeleted, 0));
+    if (task == null) {
       throw new BizException("优化任务不存在");
     }
 
@@ -283,12 +289,13 @@ public class OptimizerService {
   }
 
   public List<OptimizerSuggestionResponse> getSuggestions(Long taskId) {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
+    requireTask(taskId, tenantId);
+
     LambdaQueryWrapper<OptimizerSuggestionEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(OptimizerSuggestionEntity::getTaskId, taskId);
-    if (tenantId != null) {
-      wrapper.eq(OptimizerSuggestionEntity::getTenantId, tenantId);
-    }
+    wrapper.eq(OptimizerSuggestionEntity::getTenantId, tenantId);
+    wrapper.eq(OptimizerSuggestionEntity::getDeleted, 0);
     wrapper.orderByDesc(OptimizerSuggestionEntity::getImpactScore);
 
     return suggestionMapper.selectList(wrapper).stream()
@@ -298,7 +305,12 @@ public class OptimizerService {
 
   @Transactional
   public void updateSuggestionStatus(Long suggestionId, String status) {
-    OptimizerSuggestionEntity entity = suggestionMapper.selectById(suggestionId);
+    Long tenantId = tenantGuard.requireTenantId();
+    OptimizerSuggestionEntity entity = suggestionMapper.selectOne(
+        new LambdaQueryWrapper<OptimizerSuggestionEntity>()
+            .eq(OptimizerSuggestionEntity::getId, suggestionId)
+            .eq(OptimizerSuggestionEntity::getTenantId, tenantId)
+            .eq(OptimizerSuggestionEntity::getDeleted, 0));
     if (entity == null) {
       throw new BizException("优化建议不存在");
     }
@@ -308,17 +320,26 @@ public class OptimizerService {
 
   @Transactional
   public void deleteTask(Long id) {
-    Long tenantId = UserContext.getTenantId();
-    OptimizerTaskEntity task = taskMapper.selectById(id);
-    if (task == null || (tenantId != null && !tenantId.equals(task.tenantId))) {
-      throw new BizException("优化任务不存在");
-    }
+    Long tenantId = tenantGuard.requireTenantId();
+    requireTask(id, tenantId);
 
     taskMapper.deleteById(id);
 
     LambdaQueryWrapper<OptimizerSuggestionEntity> suggestionWrapper = new LambdaQueryWrapper<>();
     suggestionWrapper.eq(OptimizerSuggestionEntity::getTaskId, id);
+    suggestionWrapper.eq(OptimizerSuggestionEntity::getTenantId, tenantId);
     suggestionMapper.delete(suggestionWrapper);
+  }
+
+  private OptimizerTaskEntity requireTask(Long id, Long tenantId) {
+    OptimizerTaskEntity task = taskMapper.selectOne(new LambdaQueryWrapper<OptimizerTaskEntity>()
+        .eq(OptimizerTaskEntity::getId, id)
+        .eq(OptimizerTaskEntity::getTenantId, tenantId)
+        .eq(OptimizerTaskEntity::getDeleted, 0));
+    if (task == null) {
+      throw new BizException("优化任务不存在");
+    }
+    return task;
   }
 
   private OptimizerTaskResponse toResponse(OptimizerTaskEntity task) {

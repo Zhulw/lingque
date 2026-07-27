@@ -3,7 +3,7 @@ package com.lingque.geo.automation;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.automation.dto.*;
 import com.lingque.geo.automation.entity.AutomationEntity;
 import com.lingque.geo.automation.entity.AutomationRunEntity;
@@ -21,18 +21,20 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
 
     private final AutomationExecutor automationExecutor;
     private final AutomationRunMapper automationRunMapper;
+    private final TenantGuard tenantGuard;
 
     public AutomationService(
             AutomationExecutor automationExecutor,
-            AutomationRunMapper automationRunMapper
+            AutomationRunMapper automationRunMapper,
+            TenantGuard tenantGuard
     ) {
         this.automationExecutor = automationExecutor;
         this.automationRunMapper = automationRunMapper;
+        this.tenantGuard = tenantGuard;
     }
 
     public AutomationResponse create(AutomationCreateRequest request) {
-        Long tenantId = UserContext.getTenantId();
-        Long userId = UserContext.getUserId();
+        Long tenantId = tenantGuard.requireTenantId();
 
         AutomationEntity entity = new AutomationEntity();
         entity.tenantId = tenantId;
@@ -60,27 +62,15 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
             throw new BizException("任务ID格式不正确");
         }
 
-        AutomationEntity entity = getById(automationId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("任务不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权访问该任务");
-        }
-
-        return AutomationResponse.from(entity);
+        return AutomationResponse.from(loadForCurrentTenant(automationId));
     }
 
     public PageResponse<AutomationResponse> page(long pageNo, long pageSize, String status) {
         LambdaQueryWrapper<AutomationEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(AutomationEntity::getDeleted, 0);
 
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null) {
-            wrapper.eq(AutomationEntity::getTenantId, currentTenantId);
-        }
+        Long tenantId = tenantGuard.requireTenantId();
+        wrapper.eq(AutomationEntity::getTenantId, tenantId);
 
         if (StringUtils.hasText(status)) {
             wrapper.eq(AutomationEntity::getStatus, status);
@@ -111,15 +101,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
             throw new BizException("任务ID格式不正确");
         }
 
-        AutomationEntity entity = getById(automationId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("任务不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权修改该任务");
-        }
+        AutomationEntity entity = loadForCurrentTenant(automationId);
 
         if (StringUtils.hasText(request.name())) {
             entity.name = request.name();
@@ -155,15 +137,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
             throw new BizException("任务ID格式不正确");
         }
 
-        AutomationEntity entity = getById(automationId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("任务不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权删除该任务");
-        }
+        AutomationEntity entity = loadForCurrentTenant(automationId);
 
         entity.deleted = 1;
         updateById(entity);
@@ -180,15 +154,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
             throw new BizException("任务ID格式不正确");
         }
 
-        AutomationEntity entity = getById(automationId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("任务不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权执行该任务");
-        }
+        AutomationEntity entity = loadForCurrentTenant(automationId);
 
         return automationExecutor.execute(entity);
     }
@@ -204,15 +170,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
             throw new BizException("任务ID格式不正确");
         }
 
-        AutomationEntity entity = getById(automationId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("任务不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权修改该任务");
-        }
+        AutomationEntity entity = loadForCurrentTenant(automationId);
 
         entity.isActive = true;
         entity.status = "ACTIVE";
@@ -232,15 +190,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
             throw new BizException("任务ID格式不正确");
         }
 
-        AutomationEntity entity = getById(automationId);
-        if (entity == null || entity.deleted == 1) {
-            throw new BizException("任务不存在");
-        }
-
-        Long currentTenantId = UserContext.getTenantId();
-        if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-            throw new BizException("无权修改该任务");
-        }
+        AutomationEntity entity = loadForCurrentTenant(automationId);
 
         entity.isActive = false;
         entity.status = "INACTIVE";
@@ -264,8 +214,12 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
             throw new BizException("任务ID格式不正确");
         }
 
+        Long tenantId = tenantGuard.requireTenantId();
+        loadForCurrentTenant(automationId);
+
         LambdaQueryWrapper<AutomationRunEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(AutomationRunEntity::getAutomationId, automationId);
+        wrapper.eq(AutomationRunEntity::getTenantId, tenantId);
         wrapper.orderByDesc(AutomationRunEntity::getCreatedAt);
 
         Page<AutomationRunEntity> resultPage = new Page<>(pageNo, pageSize);
@@ -277,5 +231,17 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
                 resultPage.getTotal(),
                 resultPage.getRecords()
         );
+    }
+
+    private AutomationEntity loadForCurrentTenant(Long automationId) {
+        Long tenantId = tenantGuard.requireTenantId();
+        AutomationEntity entity = getOne(new LambdaQueryWrapper<AutomationEntity>()
+                .eq(AutomationEntity::getId, automationId)
+                .eq(AutomationEntity::getTenantId, tenantId)
+                .eq(AutomationEntity::getDeleted, 0));
+        if (entity == null) {
+            throw new BizException("任务不存在");
+        }
+        return entity;
     }
 }

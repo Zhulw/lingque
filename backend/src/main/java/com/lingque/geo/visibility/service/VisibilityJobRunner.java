@@ -92,12 +92,17 @@ public class VisibilityJobRunner {
         }
 
         List<VisibilityJob> jobs = jobMapper.selectList(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getTenantId, run.getTenantId())
                 .eq(VisibilityJob::getRunId, runId)
                 .eq(VisibilityJob::getStatus, "pending")
+                .eq(VisibilityJob::getDeleted, 0)
                 .orderByAsc(VisibilityJob::getId));
 
         for (VisibilityJob job : jobs) {
-            VisibilityRun latestRun = runMapper.selectById(runId);
+            VisibilityRun latestRun = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
+                    .eq(VisibilityRun::getId, runId)
+                    .eq(VisibilityRun::getTenantId, run.getTenantId())
+                    .eq(VisibilityRun::getDeleted, 0));
             if (latestRun == null || "cancelled".equals(latestRun.getStatus())) {
                 break;
             }
@@ -246,10 +251,12 @@ public class VisibilityJobRunner {
         }
 
         Long completed = jobMapper.selectCount(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getTenantId, run.getTenantId())
                 .eq(VisibilityJob::getRunId, runId)
                 .eq(VisibilityJob::getStatus, "success"));
 
         Long failed = jobMapper.selectCount(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getTenantId, run.getTenantId())
                 .eq(VisibilityJob::getRunId, runId)
                 .eq(VisibilityJob::getStatus, "failed"));
 
@@ -266,10 +273,12 @@ public class VisibilityJobRunner {
         }
 
         List<VisibilityResponse> responses = responseMapper.selectList(new LambdaQueryWrapper<VisibilityResponse>()
+                .eq(VisibilityResponse::getTenantId, run.getTenantId())
                 .eq(VisibilityResponse::getRunId, runId)
                 .eq(VisibilityResponse::getStatus, "success"));
 
         Long failed = jobMapper.selectCount(new LambdaQueryWrapper<VisibilityJob>()
+                .eq(VisibilityJob::getTenantId, run.getTenantId())
                 .eq(VisibilityJob::getRunId, runId)
                 .eq(VisibilityJob::getStatus, "failed"));
 
@@ -311,6 +320,7 @@ public class VisibilityJobRunner {
                 .divide(BigDecimal.valueOf(successCount), 2, RoundingMode.HALF_UP);
 
         Long pressureCount = competitorMentionMapper.selectCount(new LambdaQueryWrapper<VisibilityCompetitorMention>()
+                .eq(VisibilityCompetitorMention::getTenantId, run.getTenantId())
                 .eq(VisibilityCompetitorMention::getRunId, runId)
                 .eq(VisibilityCompetitorMention::getBeforeBrand, true));
 
@@ -328,7 +338,7 @@ public class VisibilityJobRunner {
         run.setSourceCoverageRate(BigDecimal.ZERO);
         run.setModelCoverageRate(modelCount == 0 ? BigDecimal.ZERO : rate(modelsWithMention, modelCount));
         run.setVisibilityScore(avgScore);
-        run.setTopCompetitor(findTopCompetitor(runId));
+        run.setTopCompetitor(findTopCompetitor(run.getTenantId(), runId));
         run.setStatus(failedCount > 0 ? "partial_failed" : "completed");
         run.setCompletedAt(LocalDateTime.now());
         run.setUpdatedAt(LocalDateTime.now());
@@ -343,9 +353,10 @@ public class VisibilityJobRunner {
         }
     }
 
-    private String findTopCompetitor(Long runId) {
+    private String findTopCompetitor(Long tenantId, Long runId) {
         List<VisibilityCompetitorMention> mentions = competitorMentionMapper.selectList(
                 new LambdaQueryWrapper<VisibilityCompetitorMention>()
+                        .eq(VisibilityCompetitorMention::getTenantId, tenantId)
                         .eq(VisibilityCompetitorMention::getRunId, runId)
         );
 

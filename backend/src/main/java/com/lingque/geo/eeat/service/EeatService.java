@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.eeat.dto.EeatAssessmentCreateRequest;
@@ -37,22 +37,25 @@ public class EeatService {
   private final EeatSuggestionMapper suggestionMapper;
   private final AiGateway aiGateway;
   private final ObjectMapper objectMapper;
+  private final TenantGuard tenantGuard;
 
   public EeatService(
       EeatAssessmentMapper assessmentMapper,
       EeatSuggestionMapper suggestionMapper,
       AiGateway aiGateway,
-      ObjectMapper objectMapper) {
+      ObjectMapper objectMapper,
+      TenantGuard tenantGuard) {
     this.assessmentMapper = assessmentMapper;
     this.suggestionMapper = suggestionMapper;
     this.aiGateway = aiGateway;
     this.objectMapper = objectMapper;
+    this.tenantGuard = tenantGuard;
   }
 
   @Transactional
   public EeatAssessmentResponse createAndRun(EeatAssessmentCreateRequest request) {
-    Long tenantId = UserContext.getTenantId();
-    Long userId = UserContext.getUserId();
+    Long tenantId = tenantGuard.requireTenantId();
+    Long userId = tenantGuard.requireUserId();
 
     EeatAssessmentEntity entity = new EeatAssessmentEntity();
     entity.tenantId = tenantId;
@@ -307,7 +310,7 @@ public class EeatService {
   }
 
   public PageResponse<EeatAssessmentResponse> pageAssessments(int pageNo, int pageSize) {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
     LambdaQueryWrapper<EeatAssessmentEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(EeatAssessmentEntity::getTenantId, tenantId);
     wrapper.eq(EeatAssessmentEntity::getDeleted, 0);
@@ -324,21 +327,19 @@ public class EeatService {
   }
 
   public EeatAssessmentResponse getAssessment(Long id) {
-    Long tenantId = UserContext.getTenantId();
-    EeatAssessmentEntity entity = assessmentMapper.selectById(id);
-    if (entity == null || (tenantId != null && !tenantId.equals(entity.tenantId)) || entity.deleted == 1) {
-      throw new BizException("E-E-A-T评估任务不存在");
-    }
+    Long tenantId = tenantGuard.requireTenantId();
+    EeatAssessmentEntity entity = requireAssessment(id, tenantId);
     return toResponse(entity);
   }
 
   public List<EeatSuggestionResponse> getSuggestions(Long assessmentId) {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
+    requireAssessment(assessmentId, tenantId);
+
     LambdaQueryWrapper<EeatSuggestionEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(EeatSuggestionEntity::getAssessmentId, assessmentId);
-    if (tenantId != null) {
-      wrapper.eq(EeatSuggestionEntity::getTenantId, tenantId);
-    }
+    wrapper.eq(EeatSuggestionEntity::getTenantId, tenantId);
+    wrapper.eq(EeatSuggestionEntity::getDeleted, 0);
     wrapper.orderByDesc(EeatSuggestionEntity::getImpactScore);
 
     return suggestionMapper.selectList(wrapper).stream()
@@ -348,7 +349,12 @@ public class EeatService {
 
   @Transactional
   public void updateSuggestionStatus(Long suggestionId, String status) {
-    EeatSuggestionEntity entity = suggestionMapper.selectById(suggestionId);
+    Long tenantId = tenantGuard.requireTenantId();
+    EeatSuggestionEntity entity = suggestionMapper.selectOne(
+        new LambdaQueryWrapper<EeatSuggestionEntity>()
+            .eq(EeatSuggestionEntity::getId, suggestionId)
+            .eq(EeatSuggestionEntity::getTenantId, tenantId)
+            .eq(EeatSuggestionEntity::getDeleted, 0));
     if (entity == null) {
       throw new BizException("改进建议不存在");
     }
@@ -358,26 +364,21 @@ public class EeatService {
 
   @Transactional
   public void deleteAssessment(Long id) {
-    Long tenantId = UserContext.getTenantId();
-    EeatAssessmentEntity entity = assessmentMapper.selectById(id);
-    if (entity == null || (tenantId != null && !tenantId.equals(entity.tenantId))) {
-      throw new BizException("E-E-A-T评估任务不存在");
-    }
+    Long tenantId = tenantGuard.requireTenantId();
+    requireAssessment(id, tenantId);
 
     assessmentMapper.deleteById(id);
 
     LambdaQueryWrapper<EeatSuggestionEntity> suggestionWrapper = new LambdaQueryWrapper<>();
     suggestionWrapper.eq(EeatSuggestionEntity::getAssessmentId, id);
+    suggestionWrapper.eq(EeatSuggestionEntity::getTenantId, tenantId);
     suggestionMapper.delete(suggestionWrapper);
   }
 
   @Transactional
   public EeatAssessmentResponse autoEnhance(Long assessmentId) {
-    Long tenantId = UserContext.getTenantId();
-    EeatAssessmentEntity assessment = assessmentMapper.selectById(assessmentId);
-    if (assessment == null || (tenantId != null && !tenantId.equals(assessment.tenantId))) {
-      throw new BizException("E-E-A-T评估任务不存在");
-    }
+    Long tenantId = tenantGuard.requireTenantId();
+    EeatAssessmentEntity assessment = requireAssessment(assessmentId, tenantId);
 
     if (!"COMPLETED".equals(assessment.status)) {
       throw new BizException("只能对已完成的评估进行自动优化");
@@ -538,6 +539,18 @@ public class EeatService {
       log.warn("序列化优化后维度详情失败", e);
       return assessment.dimensionDetails;
     }
+  }
+
+  private EeatAssessmentEntity requireAssessment(Long id, Long tenantId) {
+    EeatAssessmentEntity assessment = assessmentMapper.selectOne(
+        new LambdaQueryWrapper<EeatAssessmentEntity>()
+            .eq(EeatAssessmentEntity::getId, id)
+            .eq(EeatAssessmentEntity::getTenantId, tenantId)
+            .eq(EeatAssessmentEntity::getDeleted, 0));
+    if (assessment == null) {
+      throw new BizException("E-E-A-T评估任务不存在");
+    }
+    return assessment;
   }
 
   private EeatAssessmentResponse toResponse(EeatAssessmentEntity entity) {

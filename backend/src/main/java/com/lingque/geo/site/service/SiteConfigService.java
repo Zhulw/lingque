@@ -3,7 +3,7 @@ package com.lingque.geo.site.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.site.dto.SiteConfigCreateRequest;
@@ -18,8 +18,14 @@ import org.springframework.util.StringUtils;
 @Service
 public class SiteConfigService extends ServiceImpl<SiteConfigMapper, SiteConfigEntity> {
 
+  private final TenantGuard tenantGuard;
+
+  public SiteConfigService(TenantGuard tenantGuard) {
+    this.tenantGuard = tenantGuard;
+  }
+
   public SiteConfigResponse create(SiteConfigCreateRequest request) {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
 
     SiteConfigEntity entity = new SiteConfigEntity();
     entity.tenantId = tenantId;
@@ -49,21 +55,20 @@ public class SiteConfigService extends ServiceImpl<SiteConfigMapper, SiteConfigE
       throw new BizException("站点配置ID格式不正确");
     }
 
-    SiteConfigEntity entity = getById(configId);
-    if (entity == null || entity.deleted == 1) {
+    Long tenantId = tenantGuard.requireTenantId();
+    SiteConfigEntity entity = getOne(new LambdaQueryWrapper<SiteConfigEntity>()
+        .eq(SiteConfigEntity::getId, configId)
+        .eq(SiteConfigEntity::getTenantId, tenantId)
+        .eq(SiteConfigEntity::getDeleted, 0));
+    if (entity == null) {
       throw new BizException("站点配置不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权访问该站点配置");
     }
 
     return SiteConfigResponse.from(entity);
   }
 
   public SiteConfigResponse getCurrent() {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
     LambdaQueryWrapper<SiteConfigEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SiteConfigEntity::getTenantId, tenantId);
     wrapper.eq(SiteConfigEntity::getDeleted, 0);
@@ -82,10 +87,8 @@ public class SiteConfigService extends ServiceImpl<SiteConfigMapper, SiteConfigE
     LambdaQueryWrapper<SiteConfigEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SiteConfigEntity::getDeleted, 0);
 
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null) {
-      wrapper.eq(SiteConfigEntity::getTenantId, currentTenantId);
-    }
+    Long tenantId = tenantGuard.requireTenantId();
+    wrapper.eq(SiteConfigEntity::getTenantId, tenantId);
 
     if (isActive != null) {
       wrapper.eq(SiteConfigEntity::getIsActive, isActive);
@@ -116,14 +119,13 @@ public class SiteConfigService extends ServiceImpl<SiteConfigMapper, SiteConfigE
       throw new BizException("站点配置ID格式不正确");
     }
 
-    SiteConfigEntity entity = getById(configId);
-    if (entity == null || entity.deleted == 1) {
+    Long tenantId = tenantGuard.requireTenantId();
+    SiteConfigEntity entity = getOne(new LambdaQueryWrapper<SiteConfigEntity>()
+        .eq(SiteConfigEntity::getId, configId)
+        .eq(SiteConfigEntity::getTenantId, tenantId)
+        .eq(SiteConfigEntity::getDeleted, 0));
+    if (entity == null) {
       throw new BizException("站点配置不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权修改该站点配置");
     }
 
     if (StringUtils.hasText(request.domain())) {
@@ -175,14 +177,13 @@ public class SiteConfigService extends ServiceImpl<SiteConfigMapper, SiteConfigE
       throw new BizException("站点配置ID格式不正确");
     }
 
-    SiteConfigEntity entity = getById(configId);
-    if (entity == null || entity.deleted == 1) {
+    Long tenantId = tenantGuard.requireTenantId();
+    SiteConfigEntity entity = getOne(new LambdaQueryWrapper<SiteConfigEntity>()
+        .eq(SiteConfigEntity::getId, configId)
+        .eq(SiteConfigEntity::getTenantId, tenantId)
+        .eq(SiteConfigEntity::getDeleted, 0));
+    if (entity == null) {
       throw new BizException("站点配置不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权删除该站点配置");
     }
 
     entity.deleted = 1;

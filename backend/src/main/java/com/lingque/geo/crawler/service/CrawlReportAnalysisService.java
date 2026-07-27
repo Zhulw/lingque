@@ -1,6 +1,6 @@
 package com.lingque.geo.crawler.service;
 
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.crawler.dto.CrawlReportDtos;
 import com.lingque.geo.crawler.dto.CrawlReportDtos.CrawlerReportSummary;
@@ -31,11 +31,16 @@ public class CrawlReportAnalysisService {
     private final CrawlerService crawlerService;
     private final ObjectMapper objectMapper;
     private final DeepSeekClient deepSeekClient;
+    private final TenantGuard tenantGuard;
 
-    public CrawlReportAnalysisService(CrawlerService crawlerService, ObjectMapper objectMapper, DeepSeekClient deepSeekClient) {
+    public CrawlReportAnalysisService(CrawlerService crawlerService,
+                                      ObjectMapper objectMapper,
+                                      DeepSeekClient deepSeekClient,
+                                      TenantGuard tenantGuard) {
         this.crawlerService = crawlerService;
         this.objectMapper = objectMapper;
         this.deepSeekClient = deepSeekClient;
+        this.tenantGuard = tenantGuard;
     }
 
     /**
@@ -43,7 +48,7 @@ public class CrawlReportAnalysisService {
      */
     @Transactional(readOnly = true)
     public CrawlerReportSummary generateReport(Long taskId) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         log.info("开始生成报告，taskId={}, tenantId={}", taskId, tenantId);
         
         try {

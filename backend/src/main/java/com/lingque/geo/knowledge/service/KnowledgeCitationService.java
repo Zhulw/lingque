@@ -1,7 +1,7 @@
 package com.lingque.geo.knowledge.service;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.knowledge.dto.KnowledgeCitationArticleResponse;
 import java.util.ArrayList;
@@ -16,9 +16,11 @@ import org.springframework.util.StringUtils;
 public class KnowledgeCitationService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final TenantGuard tenantGuard;
 
-    public KnowledgeCitationService(JdbcTemplate jdbcTemplate) {
+    public KnowledgeCitationService(JdbcTemplate jdbcTemplate, TenantGuard tenantGuard) {
         this.jdbcTemplate = jdbcTemplate;
+        this.tenantGuard = tenantGuard;
     }
 
     /**
@@ -95,10 +97,7 @@ public class KnowledgeCitationService {
     }
 
     public List<KnowledgeCitationArticleResponse> findCitingArticles(String knowledgeItemIdText) {
-        Long tenantId = UserContext.getTenantId();
-        if (tenantId == null) {
-            throw new BizException("未获取到租户信息");
-        }
+        Long tenantId = tenantGuard.requireTenantId();
         if (!StringUtils.hasText(knowledgeItemIdText)) {
             throw new BizException("知识项ID不能为空");
         }
