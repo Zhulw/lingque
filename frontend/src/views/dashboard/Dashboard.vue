@@ -1,40 +1,48 @@
 <template>
   <div class="geo-dashboard">
     <DashboardHero
-      :user-name="userName"
       :current-date="currentDate"
       @navigate="openRoute"
     />
 
-    <div v-if="loading" class="dashboard-loading">
-      正在加载灵雀 GEO 工作台数据...
+    <div v-if="loading" class="dashboard-skeleton" aria-label="首页数据加载中">
+      <span v-for="index in 4" :key="index"></span>
     </div>
 
     <template v-else>
+      <div v-if="loadError" class="dashboard-notice">
+        <span>部分首页数据暂时不可用，请稍后刷新。</span>
+        <button type="button" @click="loadDashboard">重新加载</button>
+      </div>
+
       <DashboardMetricCards
         :metrics="metricCards"
         @navigate="openRoute"
       />
 
-      <DashboardWorkflowCard
-        :steps="workflowSteps"
-        @navigate="openRoute"
-      />
-
-      <HealthScorePanel />
-
-      <div class="dashboard-grid">
+      <div class="dashboard-grid dashboard-grid--primary">
         <VisibilityTrendPanel
-          :mention-points="mentionPoints"
-          :recommend-points="recommendPoints"
+          :mention-rates="mentionRates"
+          :recommend-rates="recommendRates"
           :trend-dates="trendDates"
+        />
+
+        <HealthScorePanel />
+      </div>
+
+      <div class="dashboard-grid dashboard-grid--secondary">
+        <DashboardWorkflowCard
+          :steps="workflowSteps"
+          @navigate="openRoute"
         />
 
         <NextActionsPanel
           :actions="nextActions"
           @navigate="openRoute"
         />
+      </div>
 
+      <div class="dashboard-grid dashboard-grid--bottom">
         <PlatformPanel :platforms="platforms" />
 
         <RecentActivityPanel
@@ -63,7 +71,7 @@ import { useDashboardPage } from './composables/useDashboardPage'
 const router = useRouter()
 const {
   loading,
-  userName,
+  loadError,
   currentDate,
   metricCards,
   workflowSteps,
@@ -71,8 +79,8 @@ const {
   platforms,
   latestPublications,
   trendDates,
-  mentionPoints,
-  recommendPoints,
+  mentionRates,
+  recommendRates,
   loadDashboard
 } = useDashboardPage()
 
@@ -85,28 +93,93 @@ function openRoute(path: string) {
 
 <style scoped>
 .geo-dashboard {
+  width: min(100%, 1540px);
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
-}
-
-.dashboard-loading {
-  padding: 36px;
-  border-radius: 22px;
-  background: #ffffff;
-  color: #64748b;
-  text-align: center;
+  gap: 16px;
 }
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 18px;
+  gap: 16px;
+  align-items: stretch;
 }
 
-@media (max-width: 1280px) {
-  .dashboard-grid {
+.dashboard-grid--primary,
+.dashboard-grid--secondary {
+  grid-template-columns: minmax(0, 1.72fr) minmax(310px, 0.86fr);
+}
+
+.dashboard-grid--bottom {
+  grid-template-columns: minmax(330px, 0.86fr) minmax(0, 1.72fr);
+}
+
+.dashboard-skeleton {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--lq-color-border);
+  border-radius: var(--lq-radius-lg);
+  background: var(--lq-color-border);
+}
+
+.dashboard-skeleton span {
+  height: 116px;
+  background:
+    linear-gradient(90deg, transparent, rgba(79, 91, 255, 0.06), transparent),
+    var(--lq-color-surface);
+  background-size: 200% 100%;
+  animation: dashboard-shimmer 1.6s infinite;
+}
+
+.dashboard-notice {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 14px;
+  border: 1px solid #f6dba8;
+  border-radius: var(--lq-radius-md);
+  background: var(--lq-color-warning-soft);
+  color: #8a5b11;
+  font-size: 13px;
+}
+
+.dashboard-notice button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8a5b11;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@keyframes dashboard-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (max-width: 1220px) {
+  .dashboard-grid--primary,
+  .dashboard-grid--secondary,
+  .dashboard-grid--bottom {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .dashboard-skeleton {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-skeleton span {
+    animation: none;
   }
 }
 </style>

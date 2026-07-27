@@ -2,8 +2,8 @@
   <section class="knowledge-card">
     <div class="card-head">
       <div>
-        <h2>品牌事实库</h2>
-        <p>用于约束 AI 输出的事实信息。建议优先完善企业、产品、优势、FAQ 四类内容。</p>
+        <h2>知识条目</h2>
+        <p>维护可直接被 AI 检索与引用的企业事实，建议优先完善企业、产品、优势、案例、资质和 FAQ。</p>
       </div>
       <div style="display: flex; gap: 8px; align-items: center;">
         <button class="ghost-btn" type="button" @click="$emit('crawl')">网页采集</button>
@@ -87,7 +87,7 @@
             <div v-if="relationLoadingItemId === item.id" class="evidence-empty">支撑资料加载中...</div>
 
             <div v-else-if="relations(item.id).length === 0" class="evidence-empty">
-              暂无支撑资料，可在上方品牌素材库中选择资料并关联到该知识项。
+              暂无支撑资料，可在下方企业资料库中选择资料并关联到该知识项。
             </div>
 
             <article v-else v-for="relation in relations(item.id)" :key="relation.id" class="evidence-row">
@@ -189,9 +189,9 @@ function updateAndSearch(key: keyof BrandKnowledgeFilters, value: string) {
 .knowledge-card {
   padding: 24px;
   background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 22px;
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+  border: 1px solid #e2e6f2;
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(34, 45, 84, 0.045);
 }
 
 .card-head {
@@ -229,7 +229,17 @@ select {
   padding: 12px 14px;
   font: inherit;
   background: #ffffff;
-  color: #111827;
+  color: #172033;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+input:focus,
+select:focus {
+  border-color: #9ca5ff;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(79, 91, 255, 0.09);
 }
 
 .secondary-btn,
@@ -243,14 +253,15 @@ select {
 
 .secondary-btn {
   padding: 12px 18px;
-  background: #eef2ff;
-  color: #1f2937;
+  background: #eef0ff;
+  color: #4652e8;
 }
 
 .ghost-btn {
   padding: 10px 14px;
-  background: #f3f4f6;
-  color: #374151;
+  border: 1px solid #e0e4ef;
+  background: #ffffff;
+  color: #58647a;
 }
 
 .link-btn {
@@ -276,9 +287,19 @@ select {
 
 .knowledge-item {
   padding: 18px;
-  border: 1px solid #e5e7eb;
-  border-radius: 18px;
-  background: #f9fafb;
+  border: 1px solid #e3e7f1;
+  border-radius: 16px;
+  background: #fafbfe;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.knowledge-item:hover {
+  border-color: #d1d6f5;
+  box-shadow: 0 10px 24px rgba(50, 61, 105, 0.055);
+  transform: translateY(-1px);
 }
 
 .item-top,
@@ -292,8 +313,8 @@ select {
 .pill {
   padding: 6px 10px;
   border-radius: 999px;
-  background: #dcfce7;
-  color: #166534;
+  background: #eef0ff;
+  color: #4f5bdf;
   font-size: 12px;
   font-weight: 800;
 }
@@ -379,7 +400,7 @@ select {
   width: 100%;
   border: 1px solid #dbe3ea;
   background: #f8fafc;
-  color: #0f766e;
+  color: #4f5bdf;
   border-radius: 12px;
   padding: 9px 12px;
   display: flex;
@@ -424,8 +445,8 @@ select {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: #ecfdf5;
-  color: #047857;
+  background: #eef0ff;
+  color: #4f5bdf;
   display: flex;
   align-items: center;
   justify-content: center;

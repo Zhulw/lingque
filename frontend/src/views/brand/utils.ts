@@ -83,7 +83,7 @@ export function categoryLabel(value: string) {
 export function sourceLabel(value: string) {
   const map: Record<string, string> = {
     manual: '人工录入',
-    brand_profile: '品牌画像',
+    brand_profile: '品牌档案',
     upload: '资料上传',
     website: '官网抓取'
   }

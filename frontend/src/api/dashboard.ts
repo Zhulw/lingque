@@ -1,14 +1,15 @@
 import request, { type ApiResponse } from './request'
 
 export interface DashboardMetricData {
-  visibilityRate: number
-  brandMentionCount: number
-  monthlyPublishedCount: number
-  mediaSpend: number
-  visibilityChange: string
-  brandMentionChange: string
-  monthlyPublishedChange: string
-  mediaSpendBudgetRate: string
+  mentionRate: number | null
+  recommendRate: number | null
+  brandMentionCount: number | null
+  articleCount: number
+  mediaCount: number
+  keywordCount: number
+  taskCount: number
+  completedTaskCount: number
+  growthRate: number | null
   competitorCount: number
   activeAlertCount: number
   contentHealthAvgScore: number
@@ -17,35 +18,25 @@ export interface DashboardMetricData {
 
 export interface DashboardTrendData {
   dates: string[]
-  mentionRates: number[]
-  recommendRates: number[]
+  mentionRates: Array<number | null>
+  recommendRates: Array<number | null>
 }
 
 export interface DashboardPlatformItem {
   name: string
   icon: string
-  score: number
-  change: string
+  mentionRate: number
+  recommendRate: number
+  recordedAt: string
 }
 
 export interface DashboardPublicationItem {
-  id: number
+  id: string | number
   title: string
-  orderNo: string
-  category: string
   platform: string
   time: string
-  status: '发布成功' | '媒体审核中' | '需要修改' | '待发布'
-  statusClass: 'success' | 'gold' | 'danger' | 'neutral'
-  canOpen: boolean
-}
-
-export interface DashboardRiskItem {
-  id: number
-  title: string
-  desc: string
-  level: 'danger' | 'warning' | 'normal'
-  route: string
+  status: string
+  statusClass: 'success' | 'warning' | 'danger' | 'neutral'
 }
 
 export interface DashboardOverview {
@@ -53,13 +44,8 @@ export interface DashboardOverview {
   trends: DashboardTrendData
   platforms: DashboardPlatformItem[]
   latestPublications: DashboardPublicationItem[]
-  riskItems: DashboardRiskItem[]
-}
-
-export interface CreateContentPlanRequest {
-  name: string
-  keyword: string
-  description?: string
+  monitoringTotal: number
+  hasMonitoringData: boolean
 }
 
 export interface DashboardStats {
@@ -73,158 +59,254 @@ export interface DashboardStats {
   growthRate: number
 }
 
-const mockOverview: DashboardOverview = {
-  metrics: {
-    visibilityRate: 72.8,
-    brandMentionCount: 1284,
-    monthlyPublishedCount: 486,
-    mediaSpend: 8642,
-    visibilityChange: '+12.4%',
-    brandMentionChange: '+18.6%',
-    monthlyPublishedChange: '+9.2%',
-    mediaSpendBudgetRate: '预算 62%',
-    competitorCount: 3,
-    activeAlertCount: 1,
-    contentHealthAvgScore: 72,
-    crossBorderLocaleCount: 2
-  },
-  trends: {
-    dates: ['05/19', '05/26', '06/02', '06/09', '06/16'],
-    mentionRates: [42, 48, 47, 56, 64, 63, 71, 76, 78, 84, 83],
-    recommendRates: [34, 39, 38, 44, 49, 48, 55, 58, 63, 67, 68]
-  },
-  platforms: [
-    { name: '豆包', icon: '豆', score: 82, change: '+8.2%' },
-    { name: 'DeepSeek', icon: 'D', score: 76, change: '+5.4%' },
-    { name: 'Kimi', icon: 'K', score: 71, change: '+12.1%' },
-    { name: '通义千问', icon: '通', score: 68, change: '+3.8%' },
-    { name: '腾讯混元', icon: '腾', score: 61, change: '+7.0%' },
-    { name: '文心一言', icon: '文', score: 58, change: '+2.6%' }
-  ],
-  latestPublications: [
-    {
-      id: 1,
-      title: '2026 企业 GEO 优化实战指南：从品牌知识到 AI 推荐',
-      orderNo: 'LQ-260617-091',
-      category: '第三方媒体',
-      platform: '前沿资讯站',
-      time: '06-17 09:45',
-      status: '发布成功',
-      statusClass: 'success',
-      canOpen: true
-    },
-    {
-      id: 2,
-      title: '生成式搜索时代，品牌如何建立可信信源体系',
-      orderNo: 'LQ-260617-088',
-      category: '付费官媒',
-      platform: '浙江品牌在线',
-      time: '06-17 09:00',
-      status: '媒体审核中',
-      statusClass: 'gold',
-      canOpen: false
-    },
-    {
-      id: 3,
-      title: '杭州 GEO 服务商能力评估：六个关键维度',
-      orderNo: 'LQ-260616-076',
-      category: '商业媒体',
-      platform: '未来商业评论',
-      time: '06-16 16:20',
-      status: '需要修改',
-      statusClass: 'danger',
-      canOpen: false
-    },
-    {
-      id: 4,
-      title: '灵雀 GEO 全域内容运营方法论',
-      orderNo: 'LQ-260616-069',
-      category: '自媒体平台',
-      platform: '灵雀品牌公众号',
-      time: '06-16 14:00',
-      status: '发布成功',
-      statusClass: 'success',
-      canOpen: true
-    }
-  ],
-  riskItems: [
-    {
-      id: 1,
-      title: '2 篇文章待复核',
-      desc: '存在缺少引用或敏感用语',
-      level: 'danger',
-      route: '/workspace/articles'
-    },
-    {
-      id: 2,
-      title: '余额低于预警值',
-      desc: '当前可用 ¥12,680',
-      level: 'warning',
-      route: '/workspace/wallet'
-    },
-    {
-      id: 3,
-      title: '1 个账号即将到期',
-      desc: '头条号授权剩余 8 天',
-      level: 'normal',
-      route: '/workspace/media'
-    }
-  ]
+type RawMonitoringRecord = {
+  id?: number
+  platform?: string
+  mentionRate?: number | string | null
+  recommendRate?: number | string | null
+  totalMentions?: number | string | null
+  recordedAt?: string
+  createdAt?: string
 }
 
-function cloneOverview(data: DashboardOverview): DashboardOverview {
-  return JSON.parse(JSON.stringify(data))
+const EMPTY_METRICS: DashboardMetricData = {
+  mentionRate: null,
+  recommendRate: null,
+  brandMentionCount: null,
+  articleCount: 0,
+  mediaCount: 0,
+  keywordCount: 0,
+  taskCount: 0,
+  completedTaskCount: 0,
+  growthRate: null,
+  competitorCount: 0,
+  activeAlertCount: 0,
+  contentHealthAvgScore: 0,
+  crossBorderLocaleCount: 0
+}
+
+function toFiniteNumber(value: unknown, fallback = 0) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : fallback
+}
+
+function toNullableNumber(value: unknown) {
+  if (value === null || value === undefined || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+function unwrapRecords(payload: unknown): any[] {
+  if (Array.isArray(payload)) return payload
+  if (!payload || typeof payload !== 'object') return []
+
+  const data = payload as Record<string, unknown>
+  for (const key of ['records', 'list', 'items']) {
+    if (Array.isArray(data[key])) return data[key] as any[]
+  }
+
+  return []
+}
+
+function dateKey(value?: string) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')
+  ].join('-')
+}
+
+function formatDateLabel(date: Date) {
+  return `${date.getMonth() + 1}/${date.getDate()}`
+}
+
+function buildTrend(records: RawMonitoringRecord[], days = 90): DashboardTrendData {
+  const grouped = new Map<string, { mention: number[]; recommend: number[] }>()
+
+  records.forEach((record) => {
+    const key = dateKey(record.recordedAt || record.createdAt)
+    if (!key) return
+
+    const bucket = grouped.get(key) || { mention: [], recommend: [] }
+    const mention = toNullableNumber(record.mentionRate)
+    const recommend = toNullableNumber(record.recommendRate)
+
+    if (mention !== null) bucket.mention.push(mention)
+    if (recommend !== null) bucket.recommend.push(recommend)
+    grouped.set(key, bucket)
+  })
+
+  const dates: string[] = []
+  const mentionRates: Array<number | null> = []
+  const recommendRates: Array<number | null> = []
+  const today = new Date()
+
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    const date = new Date(today)
+    date.setHours(0, 0, 0, 0)
+    date.setDate(date.getDate() - offset)
+
+    const key = dateKey(date.toISOString())
+    const bucket = grouped.get(key)
+    const average = (values: number[]) => {
+      if (!values.length) return null
+      return Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1))
+    }
+
+    dates.push(formatDateLabel(date))
+    mentionRates.push(average(bucket?.mention || []))
+    recommendRates.push(average(bucket?.recommend || []))
+  }
+
+  return { dates, mentionRates, recommendRates }
+}
+
+function buildPlatforms(records: RawMonitoringRecord[]): DashboardPlatformItem[] {
+  const latestByPlatform = new Map<string, RawMonitoringRecord>()
+
+  records.forEach((record) => {
+    const name = record.platform?.trim()
+    if (!name || latestByPlatform.has(name)) return
+    latestByPlatform.set(name, record)
+  })
+
+  return Array.from(latestByPlatform.entries())
+    .map(([name, record]) => ({
+      name,
+      icon: name.slice(0, 1).toUpperCase(),
+      mentionRate: toFiniteNumber(record.mentionRate),
+      recommendRate: toFiniteNumber(record.recommendRate),
+      recordedAt: record.recordedAt || record.createdAt || ''
+    }))
+    .sort((a, b) => b.recommendRate - a.recommendRate)
+    .slice(0, 6)
+}
+
+function articleStatus(item: Record<string, any>) {
+  const value = String(item.publishStatus || item.reviewStatus || item.status || '').toUpperCase()
+
+  if (value === 'PUBLISHED' || value === 'COMPLETED' || value === 'SUCCESS') {
+    return { text: '已发布', className: 'success' as const }
+  }
+  if (value === 'IN_REVIEW' || value === 'PENDING' || value === 'REVIEWING') {
+    return { text: '审核中', className: 'warning' as const }
+  }
+  if (value === 'REJECTED' || value === 'FAILED') {
+    return { text: '需修改', className: 'danger' as const }
+  }
+  if (value === 'APPROVED' || value === 'READY') {
+    return { text: '待发布', className: 'warning' as const }
+  }
+
+  return { text: '草稿', className: 'neutral' as const }
+}
+
+function formatActivityTime(value?: string) {
+  if (!value) return '时间未知'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '时间未知'
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+function buildPublications(payload: unknown): DashboardPublicationItem[] {
+  return unwrapRecords(payload)
+    .slice()
+    .sort((a, b) => {
+      const right = new Date(b.createdAt || b.updatedAt || 0).getTime()
+      const left = new Date(a.createdAt || a.updatedAt || 0).getTime()
+      return right - left
+    })
+    .slice(0, 5)
+    .map((item) => {
+      const status = articleStatus(item)
+      return {
+        id: item.id,
+        title: item.title || '未命名内容',
+        platform: item.sourceType === 'AI_GENERATION' ? 'AI 生成内容' : '内容资产',
+        time: formatActivityTime(item.updatedAt || item.createdAt),
+        status: status.text,
+        statusClass: status.className
+      }
+    })
 }
 
 export function getDefaultDashboardOverview(): DashboardOverview {
-  return cloneOverview(mockOverview)
-}
-
-export async function getDashboardOverview(): Promise<DashboardOverview> {
-  try {
-    const res = await request.get<ApiResponse<Record<string, number>>>('/dashboard/stats')
-    const s = res.data.data
-    return {
-      metrics: {
-        visibilityRate: s.recommendRate ? Number(s.recommendRate) : 72.8,
-        brandMentionCount: s.totalMentions ? Number(s.totalMentions) : 0,
-        monthlyPublishedCount: s.articleCount ?? 0,
-        mediaSpend: 0,
-        visibilityChange: s.growthRate ? `${Number(s.growthRate) > 0 ? '+' : ''}${s.growthRate}%` : '',
-        brandMentionChange: '',
-        monthlyPublishedChange: '',
-        mediaSpendBudgetRate: '',
-        competitorCount: s.competitorCount ?? 0,
-        activeAlertCount: s.activeAlertCount ?? 0,
-        contentHealthAvgScore: s.contentHealthAvgScore ?? 0,
-        crossBorderLocaleCount: s.crossBorderLocaleCount ?? 0
-      },
-      trends: { ...mockOverview.trends },
-      platforms: [...mockOverview.platforms],
-      latestPublications: [...mockOverview.latestPublications],
-      riskItems: [...mockOverview.riskItems]
-    }
-  } catch {
-    return cloneOverview(mockOverview)
+  return {
+    metrics: { ...EMPTY_METRICS },
+    trends: buildTrend([]),
+    platforms: [],
+    latestPublications: [],
+    monitoringTotal: 0,
+    hasMonitoringData: false
   }
 }
 
-export async function createDashboardContentPlan(_payload: CreateContentPlanRequest): Promise<{ id: number }> {
-  // 现在先模拟创建成功。
-  // 后续接后端时改成 request.post('/content-plans', payload)。
-  return { id: Date.now() }
+export async function getDashboardOverview(): Promise<DashboardOverview> {
+  const [statsResult, monitoringResult, articlesResult] = await Promise.allSettled([
+    request.get<ApiResponse<Record<string, unknown>>>('/dashboard/stats'),
+    request.get<ApiResponse<Record<string, unknown>>>('/monitoring/records', {
+      params: { pageNo: 1, pageSize: 500 }
+    }),
+    request.get<ApiResponse<unknown>>('/content/articles')
+  ])
+
+  const overview = getDefaultDashboardOverview()
+
+  if (statsResult.status === 'fulfilled') {
+    const stats = statsResult.value.data.data || {}
+    overview.metrics = {
+      mentionRate: toNullableNumber(stats.mentionRate),
+      recommendRate: toNullableNumber(stats.recommendRate),
+      brandMentionCount: toNullableNumber(stats.totalMentions),
+      articleCount: toFiniteNumber(stats.articleCount),
+      mediaCount: toFiniteNumber(stats.mediaCount),
+      keywordCount: toFiniteNumber(stats.keywordCount),
+      taskCount: toFiniteNumber(stats.taskCount),
+      completedTaskCount: toFiniteNumber(stats.completedTaskCount),
+      growthRate: toNullableNumber(stats.growthRate),
+      competitorCount: toFiniteNumber(stats.competitorCount),
+      activeAlertCount: toFiniteNumber(stats.activeAlertCount),
+      contentHealthAvgScore: toFiniteNumber(stats.contentHealthAvgScore),
+      crossBorderLocaleCount: toFiniteNumber(stats.crossBorderLocaleCount)
+    }
+  }
+
+  if (monitoringResult.status === 'fulfilled') {
+    const page = monitoringResult.value.data.data || {}
+    const records = unwrapRecords(page) as RawMonitoringRecord[]
+    overview.monitoringTotal = toFiniteNumber((page as Record<string, unknown>).total, records.length)
+    overview.hasMonitoringData = records.length > 0
+    overview.trends = buildTrend(records)
+    overview.platforms = buildPlatforms(records)
+
+    if (!overview.hasMonitoringData) {
+      overview.metrics.mentionRate = null
+      overview.metrics.recommendRate = null
+      overview.metrics.brandMentionCount = null
+      overview.metrics.growthRate = null
+    }
+  }
+
+  if (articlesResult.status === 'fulfilled') {
+    overview.latestPublications = buildPublications(articlesResult.value.data.data)
+  }
+
+  return overview
 }
 
-// 兼容旧 Dashboard.vue 可能使用过的 getDashboardStats。
 export async function getDashboardStats(): Promise<DashboardStats> {
+  const overview = await getDashboardOverview()
   return {
-    articleCount: mockOverview.latestPublications.length,
-    mediaCount: 12,
-    keywordCount: 48,
-    taskCount: mockOverview.latestPublications.length,
-    completedTaskCount: mockOverview.latestPublications.filter((item) => item.status === '发布成功').length,
-    mentionRate: mockOverview.metrics.visibilityRate,
-    recommendRate: mockOverview.trends.recommendRates[mockOverview.trends.recommendRates.length - 1],
-    growthRate: 12.4
+    articleCount: overview.metrics.articleCount,
+    mediaCount: overview.metrics.mediaCount,
+    keywordCount: overview.metrics.keywordCount,
+    taskCount: overview.metrics.taskCount,
+    completedTaskCount: overview.metrics.completedTaskCount,
+    mentionRate: overview.metrics.mentionRate || 0,
+    recommendRate: overview.metrics.recommendRate || 0,
+    growthRate: overview.metrics.growthRate || 0
   }
 }

@@ -35,7 +35,7 @@
         />
         <span>记住账号</span>
       </label>
-      <span class="account-tip">企业账号由管理员统一分配</span>
+      <span class="account-tip">账号由系统管理员统一分配</span>
     </div>
 
     <button class="login-btn" type="submit" :disabled="loading">
@@ -45,7 +45,7 @@
     <div v-if="errorMsg" class="login-error">{{ errorMsg }}</div>
 
     <div class="login-note">
-      如需开通、停用或重置账号，请联系企业管理员。
+      如需开通、停用或重置账号，请联系对应的系统管理员。
     </div>
   </form>
 </template>

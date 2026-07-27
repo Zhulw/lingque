@@ -41,7 +41,7 @@
           <span>来源类型</span>
           <select v-model="form.sourceType">
             <option value="manual">人工录入</option>
-            <option value="brand_profile">品牌画像</option>
+            <option value="brand_profile">品牌档案</option>
             <option value="upload">资料上传</option>
             <option value="website">官网抓取</option>
           </select>
@@ -207,8 +207,9 @@ textarea {
 
 .primary-btn {
   padding: 12px 18px;
-  background: #111827;
+  background: #4f5bff;
   color: #ffffff;
+  box-shadow: 0 8px 18px rgba(79, 91, 255, 0.17);
 }
 
 .secondary-btn {

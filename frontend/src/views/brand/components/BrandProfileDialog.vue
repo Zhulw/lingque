@@ -202,8 +202,8 @@ p {
   width: 56px;
   height: 56px;
   border-radius: 18px;
-  background: #dffcf4;
-  color: #047867;
+  background: #eef0ff;
+  color: #4f5bdf;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -293,8 +293,9 @@ textarea {
 
 .primary-btn {
   padding: 12px 18px;
-  background: #111827;
+  background: #4f5bff;
   color: #ffffff;
+  box-shadow: 0 8px 18px rgba(79, 91, 255, 0.17);
 }
 
 .secondary-btn {

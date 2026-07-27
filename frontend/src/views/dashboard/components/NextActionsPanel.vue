@@ -1,26 +1,40 @@
 <template>
-  <section class="panel">
-    <div class="section-head compact">
+  <section class="dashboard-panel actions-panel">
+    <header class="panel-head">
       <div>
-        <span class="eyebrow">NEXT ACTIONS</span>
-        <h2>下一步建议</h2>
+        <span class="panel-eyebrow">NEXT ACTIONS</span>
+        <h2>待办与异常</h2>
+        <p>只保留当前需要处理的事项</p>
       </div>
-    </div>
+      <span v-if="actions.length" class="action-count">{{ actions.length }}</span>
+    </header>
 
-    <div class="action-list">
+    <div v-if="actions.length" class="action-list">
       <button
         v-for="item in actions"
         :key="item.title"
         type="button"
         @click="$emit('navigate', item.route)"
       >
-        <span :class="['action-dot', item.level]"></span>
-        <div>
+        <span :class="['action-marker', `is-${item.level}`]"></span>
+        <span class="action-copy">
           <strong>{{ item.title }}</strong>
           <small>{{ item.desc }}</small>
-        </div>
-        <i>→</i>
+        </span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
       </button>
+    </div>
+
+    <div v-else class="action-empty">
+      <span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12.5l4 4L19 6.5" />
+        </svg>
+      </span>
+      <strong>当前没有紧急待办</strong>
+      <p>系统会根据真实运营数据自动生成提醒。</p>
     </div>
   </section>
 </template>
@@ -43,97 +57,173 @@ defineEmits<{
 </script>
 
 <style scoped>
-.panel {
-  padding: 22px;
-  border-radius: 26px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.04);
+.dashboard-panel {
+  min-width: 0;
+  padding: 21px 22px;
+  border: 1px solid var(--lq-color-border);
+  border-radius: var(--lq-radius-lg);
+  background: var(--lq-color-surface);
+  box-shadow: var(--lq-shadow-xs);
 }
 
-.section-head {
+.actions-panel {
+  min-height: 262px;
+}
+
+.panel-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px;
+  gap: 14px;
 }
 
-.section-head h2 {
+.panel-eyebrow {
+  color: var(--lq-color-primary);
+  font-size: 10px;
+  font-weight: 760;
+  letter-spacing: 0.14em;
+}
+
+.panel-head h2 {
   margin: 5px 0 0;
-  color: #0f172a;
-  font-size: 20px;
+  color: var(--lq-color-text);
+  font-size: 18px;
+  line-height: 1.25;
 }
 
-.section-head.compact {
-  margin-bottom: 14px;
-}
-
-.eyebrow {
+.panel-head p {
+  margin: 5px 0 0;
+  color: var(--lq-color-text-muted);
   font-size: 12px;
-  letter-spacing: 0.16em;
-  font-weight: 800;
-  color: #0f766e;
+}
+
+.action-count {
+  min-width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--lq-color-danger-soft);
+  color: var(--lq-color-danger);
+  font-size: 12px;
+  font-weight: 750;
 }
 
 .action-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .action-list button {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: var(--lq-color-surface-soft);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--lq-transition-fast),
+    background var(--lq-transition-fast);
+}
+
+.action-list button:hover {
+  border-color: #dfe3ff;
+  background: #fafaff;
+}
+
+.action-marker {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lq-color-primary);
+  box-shadow: 0 0 0 4px rgba(79, 91, 255, 0.08);
+}
+
+.action-marker.is-success {
+  background: var(--lq-color-success);
+  box-shadow: 0 0 0 4px rgba(16, 167, 123, 0.08);
+}
+
+.action-marker.is-warning {
+  background: var(--lq-color-warning);
+  box-shadow: 0 0 0 4px rgba(213, 139, 23, 0.09);
+}
+
+.action-marker.is-danger {
+  background: var(--lq-color-danger);
+  box-shadow: 0 0 0 4px rgba(223, 77, 90, 0.09);
+}
+
+.action-copy {
+  min-width: 0;
+}
+
+.action-copy strong,
+.action-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-copy strong {
+  color: var(--lq-color-text);
+  font-size: 12px;
+}
+
+.action-copy small {
+  margin-top: 3px;
+  color: var(--lq-color-text-muted);
+  font-size: 10px;
+}
+
+.action-list button > svg {
+  width: 14px;
+  height: 14px;
+  color: #b5bdcc;
+}
+
+.action-empty {
+  min-height: 164px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 14px;
-  border: 1px solid #e2e8f0;
-  border-radius: 18px;
-  background: #ffffff;
-  cursor: pointer;
-  text-align: left;
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
 }
 
-.action-list strong {
-  display: block;
-  color: #0f172a;
+.action-empty > span {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--lq-color-success-soft);
+  color: var(--lq-color-success);
 }
 
-.action-list small {
-  display: block;
-  margin-top: 4px;
-  color: #64748b;
-  line-height: 1.5;
+.action-empty svg {
+  width: 22px;
+  height: 22px;
 }
 
-.action-list i {
-  margin-left: auto;
-  color: #0f766e;
-  font-style: normal;
-  font-weight: 900;
+.action-empty strong {
+  margin-top: 11px;
+  color: var(--lq-color-text-secondary);
+  font-size: 12px;
 }
 
-.action-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.action-dot.primary {
-  background: #0f766e;
-}
-
-.action-dot.success {
-  background: #22c55e;
-}
-
-.action-dot.warning {
-  background: #f59e0b;
-}
-
-.action-dot.danger {
-  background: #ef4444;
+.action-empty p {
+  margin: 5px 0 0;
+  color: var(--lq-color-text-muted);
+  font-size: 10px;
 }
 </style>

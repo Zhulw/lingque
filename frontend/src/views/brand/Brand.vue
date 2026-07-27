@@ -1,41 +1,54 @@
 <template>
   <div class="brand-page">
-    <BrandHero @create="openCreateDialog" />
+    <template v-if="currentSection === 'knowledge'">
+      <BrandHero
+        @create="openCreateDialog"
+        @crawl="showCrawlDialog = true"
+      />
 
-    <BrandProfileCard
-      :profile="currentProfile"
-      :avatar="profileAvatar"
-      :logo-preview-url="profileLogoPreviewUrl"
-      @edit="openProfileDialog"
-    />
+      <BrandProfileCard
+        :profile="currentProfile"
+        :avatar="profileAvatar"
+        :logo-preview-url="profileLogoPreviewUrl"
+        @edit="openProfileDialog"
+      />
 
-    <BrandOverviewGrid
-      :summary="summary"
-      :completeness-text="completenessText"
-      :category-cards="categoryCards"
-      :active-category="filters.category"
-      @toggle-category="toggleCategory"
-    />
+      <BrandOverviewGrid
+        :summary="summary"
+        :completeness-text="completenessText"
+        :category-cards="categoryCards"
+        :active-category="filters.category"
+        @toggle-category="toggleCategory"
+      />
 
-    <BrandAssetLibrary :brand-profile-id="currentProfile?.id" />
+      <BrandKnowledgeSection
+        :model-value="filters"
+        :items="items"
+        :loading="loading"
+        :expanded-relation-item-id="expandedRelationItemId"
+        :relation-loading-item-id="relationLoadingItemId"
+        :relations="itemRelations"
+        :relation-count="itemRelationCount"
+        @update:model-value="updateFilters"
+        @search="loadItems"
+        @refresh="loadAll"
+        @crawl="showCrawlDialog = true"
+        @toggle-relations="toggleItemRelations"
+        @open-relation="openRelationFile"
+        @remove-relation="removeItemRelation"
+        @edit="openEditDialog"
+        @delete="handleDelete"
+      />
 
-    <BrandKnowledgeSection
-      :model-value="filters"
-      :items="items"
-      :loading="loading"
-      :expanded-relation-item-id="expandedRelationItemId"
-      :relation-loading-item-id="relationLoadingItemId"
-      :relations="itemRelations"
-      :relation-count="itemRelationCount"
-      @update:model-value="updateFilters"
-      @search="loadItems"
-      @refresh="loadAll"
-      @crawl="showCrawlDialog = true"
-      @toggle-relations="toggleItemRelations"
-      @open-relation="openRelationFile"
-      @remove-relation="removeItemRelation"
-      @edit="openEditDialog"
-      @delete="handleDelete"
+      <BrandAssetLibrary :brand-profile-id="currentProfile?.id" />
+    </template>
+
+    <AssetComingSoon
+      v-else
+      :title="comingSoonContent.title"
+      :description="comingSoonContent.description"
+      :scope="comingSoonContent.scope"
+      :icon-paths="workspaceIconPaths[comingSoonContent.icon]"
     />
 
     <WebCrawlDialog
@@ -71,8 +84,10 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, onUnmounted } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { workspaceIconPaths, type WorkspaceIconKey } from '@/config/workspace-navigation'
+import AssetComingSoon from './components/AssetComingSoon.vue'
 import BrandHero from './components/BrandHero.vue'
 import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
 import BrandOverviewGrid from './components/BrandOverviewGrid.vue'
@@ -130,10 +145,81 @@ const {
 
 const route = useRoute()
 const router = useRouter()
+const hasLoadedKnowledge = ref(false)
+
+const assetSections = ['knowledge', 'positioning', 'conversion', 'image-assets', 'video-script', 'video-assets'] as const
+type AssetSection = typeof assetSections[number]
+
+interface ComingSoonContent {
+  title: string
+  description: string
+  scope: string[]
+  icon: WorkspaceIconKey
+}
+
+const comingSoonContents: Record<Exclude<AssetSection, 'knowledge'>, ComingSoonContent> = {
+  positioning: {
+    title: '关键词营销定位',
+    description: '围绕品牌、产品、场景和用户问题建立统一的关键词策略，为后续 AI 可见度诊断与内容生成提供清晰方向。',
+    scope: ['核心关键词', '用户搜索意图', '竞品词边界', '营销主题规划'],
+    icon: 'positioning'
+  },
+  conversion: {
+    title: '转化目标',
+    description: '统一管理咨询、留资、预约与成交等业务目标，让内容生产、发布和效果回测围绕真实经营结果展开。',
+    scope: ['目标类型', '转化路径', '页面触点', '效果回测'],
+    icon: 'conversion'
+  },
+  'image-assets': {
+    title: '图片素材中心',
+    description: '集中管理可用于内容生产和对外发布的品牌图片，并逐步支持素材规范、标签检索与使用记录。',
+    scope: ['品牌图片', '产品素材', '场景图库', '授权与规范'],
+    icon: 'imageAssets'
+  },
+  'video-script': {
+    title: '视频脚本创作',
+    description: '基于企业知识库与营销主题生成结构清晰、口径一致的视频脚本，服务短视频与品牌内容生产。',
+    scope: ['选题策划', '脚本结构', '品牌口径', '多平台适配'],
+    icon: 'videoScript'
+  },
+  'video-assets': {
+    title: '视频模板与素材',
+    description: '沉淀企业视频模板、片头片尾和可复用素材，让视频内容生产保持统一品牌表达。',
+    scope: ['视频模板', '镜头素材', '品牌包装', '复用管理'],
+    icon: 'videoAssets'
+  }
+}
+
+const currentSection = computed<AssetSection>(() => {
+  const section = String(route.query.section || 'knowledge') as AssetSection
+  return assetSections.includes(section) ? section : 'knowledge'
+})
+
+const comingSoonContent = computed(() => {
+  if (currentSection.value === 'knowledge') return comingSoonContents.positioning
+  return comingSoonContents[currentSection.value]
+})
+
+async function ensureKnowledgeLoaded() {
+  if (hasLoadedKnowledge.value) return
+  hasLoadedKnowledge.value = true
+  await loadAll()
+}
 
 onMounted(() => {
-  loadAll()
-  if (route.query.action === 'create_knowledge') {
+  const requestedSection = String(route.query.section || '')
+  if (!assetSections.includes(requestedSection as AssetSection)) {
+    void router.replace({
+      path: route.path,
+      query: { ...route.query, section: 'knowledge' }
+    })
+  }
+
+  if (currentSection.value === 'knowledge') {
+    void ensureKnowledgeLoaded()
+  }
+
+  if (currentSection.value === 'knowledge' && route.query.action === 'create_knowledge') {
     showDialog.value = true
     if (route.query.title) {
       knowledgeInitialForm.value.title = route.query.title as string
@@ -141,18 +227,35 @@ onMounted(() => {
     if (route.query.prompt) {
       knowledgeInitialForm.value.content = route.query.prompt as string
     }
-    router.replace({ path: route.path })
+    router.replace({ path: route.path, query: { section: 'knowledge' } })
   }
 })
+
+watch(currentSection, (section) => {
+  if (section === 'knowledge') {
+    void ensureKnowledgeLoaded()
+  }
+})
+
 onUnmounted(cleanup)
 </script>
 
 <style scoped>
 .brand-page {
   min-height: 100%;
-  padding: 24px 32px 40px;
-  background: #f6f7fb;
+  padding: 24px 30px 44px;
+  background: #f7f8fc;
   color: #0f172a;
   box-sizing: border-box;
+}
+
+.brand-page > * + * {
+  margin-top: 18px;
+}
+
+@media (max-width: 720px) {
+  .brand-page {
+    padding: 18px 16px 32px;
+  }
 }
 </style>

@@ -1,0 +1,71 @@
+.workspace-shell {
+  --el-color-primary: var(--lq-color-primary);
+  --el-color-primary-light-3: #7b84ff;
+  --el-color-primary-light-5: #a0a7ff;
+  --el-color-primary-light-7: #c7cbff;
+  --el-color-primary-light-8: #dcdeff;
+  --el-color-primary-light-9: #eff0ff;
+  --el-color-primary-dark-2: #3f49df;
+  --el-border-color: var(--lq-color-border);
+  --el-border-color-light: #e9edf4;
+  --el-border-color-lighter: #f0f2f7;
+  --el-fill-color-light: #f7f8fb;
+  --el-fill-color-lighter: #fafbfc;
+  --el-bg-color-page: var(--lq-color-page);
+  --el-text-color-primary: var(--lq-color-text);
+  --el-text-color-regular: var(--lq-color-text-secondary);
+  --el-text-color-secondary: var(--lq-color-text-muted);
+  --el-border-radius-base: var(--lq-radius-sm);
+  --el-border-radius-small: var(--lq-radius-xs);
+  --el-box-shadow-light: var(--lq-shadow-sm);
+}
+
+.workspace-shell .el-button {
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.workspace-shell .el-button--primary {
+  border-color: var(--lq-color-primary);
+  background: linear-gradient(135deg, var(--lq-color-primary), #6554f5);
+}
+
+.workspace-shell .el-input__wrapper,
+.workspace-shell .el-select__wrapper,
+.workspace-shell .el-textarea__inner {
+  box-shadow: 0 0 0 1px var(--lq-color-border) inset;
+}
+
+.workspace-shell .el-input__wrapper:hover,
+.workspace-shell .el-select__wrapper:hover,
+.workspace-shell .el-textarea__inner:hover {
+  box-shadow: 0 0 0 1px var(--lq-color-border-strong) inset;
+}
+
+.workspace-shell .el-input__wrapper.is-focus,
+.workspace-shell .el-select__wrapper.is-focused,
+.workspace-shell .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--lq-color-primary) inset;
+}
+
+.workspace-shell .el-card,
+.workspace-shell .el-dialog,
+.workspace-shell .el-drawer {
+  border-color: var(--lq-color-border);
+}
+
+.workspace-shell .el-table {
+  --el-table-border-color: #e9edf4;
+  --el-table-header-bg-color: #f8f9fc;
+  --el-table-row-hover-bg-color: #f8f8ff;
+  --el-table-text-color: var(--lq-color-text-secondary);
+  --el-table-header-text-color: #697388;
+}
+
+.workspace-shell .el-table th.el-table__cell {
+  font-weight: 650;
+}
+
+.workspace-shell .el-pagination.is-background .el-pager li.is-active {
+  background: var(--lq-color-primary);
+}

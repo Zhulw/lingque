@@ -10,7 +10,7 @@
         <div class="eyebrow">LINGQUE GEO WORKSPACE</div>
         <h1>登录工作台</h1>
         <p>
-          管理品牌知识库、AI 可见度诊断、内容生产、发布与回测闭环。
+          使用统一账号入口，登录后将按权限进入对应的业务工作台。
         </p>
       </div>
 
@@ -28,7 +28,7 @@
     </footer>
 
     <div v-if="showToast" class="login-toast">
-      登录成功，即将进入工作台
+      登录成功，即将进入{{ targetName }}
     </div>
   </main>
 </template>
@@ -38,17 +38,22 @@ import { useRoute, useRouter } from 'vue-router'
 
 import LoginFormCard from './components/LoginFormCard.vue'
 import { useLoginPage } from './composables/useLoginPage'
-import { getRedirectPath } from './utils'
+import { getRedirectPath, normalizeLoginRole } from './utils'
+import { ref } from 'vue'
 
 const { form, loading, errorMsg, remember, showToast, login } = useLoginPage()
 const router = useRouter()
 const route = useRoute()
+const targetName = ref('工作台')
 
 async function handleLogin() {
-  const success = await login()
-  if (success) {
+  const user = await login()
+  if (user) {
+    targetName.value = normalizeLoginRole(user.role) === 'PLATFORM_ADMIN'
+      ? '平台管理工作台'
+      : '企业 GEO 工作台'
     setTimeout(() => {
-      router.replace(getRedirectPath(route.query.redirect))
+      router.replace(getRedirectPath(route.query.redirect, user.role))
     }, 400)
   }
 }

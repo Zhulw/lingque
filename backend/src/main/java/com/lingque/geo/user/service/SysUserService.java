@@ -11,8 +11,10 @@ import com.lingque.geo.user.entity.SysUserEntity;
 import com.lingque.geo.user.mapper.SysUserMapper;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -51,6 +53,37 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
         null,
         UserResponse.from(user)
     );
+  }
+
+  @Transactional
+  public boolean provisionPlatformAdmin(String username, String password, String realName) {
+    String normalizedUsername = username == null ? "" : username.trim();
+    if (!StringUtils.hasText(normalizedUsername)) {
+      throw new IllegalStateException("平台管理员账号不能为空");
+    }
+    if (password == null || password.length() < 12) {
+      throw new IllegalStateException("平台管理员初始密码不能少于 12 位");
+    }
+
+    SysUserEntity existing = getByUsername(normalizedUsername);
+    if (existing != null) {
+      String role = String.valueOf(existing.role).trim().toUpperCase(Locale.ROOT);
+      if (!"PLATFORM_ADMIN".equals(role)) {
+        throw new IllegalStateException("平台管理员账号名已被其他角色占用");
+      }
+      return false;
+    }
+
+    SysUserEntity entity = new SysUserEntity();
+    entity.tenantId = null;
+    entity.username = normalizedUsername;
+    entity.passwordHash = passwordEncoder.encode(password);
+    entity.realName = StringUtils.hasText(realName) ? realName.trim() : "平台审核管理员";
+    entity.role = "PLATFORM_ADMIN";
+    entity.status = "ACTIVE";
+    entity.deleted = 0;
+    save(entity);
+    return true;
   }
 
   public UserResponse create(UserCreateRequest request) {

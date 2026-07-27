@@ -72,7 +72,9 @@ public class JwtService {
   public String generateToken(String username, Long userId, Long tenantId, String role) {
     Map<String, Object> claims = new HashMap<>();
     claims.put("userId", userId);
-    claims.put("tenantId", tenantId);
+    if (tenantId != null) {
+      claims.put("tenantId", tenantId);
+    }
     claims.put("role", role);
     return createToken(claims, username);
   }

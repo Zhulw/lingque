@@ -34,6 +34,22 @@ public class TenantGuard {
     return "PLATFORM_ADMIN".equals(normalizeRole(UserContext.getRole()));
   }
 
+  public boolean isTenantAdmin() {
+    return "TENANT_ADMIN".equals(normalizeRole(UserContext.getRole()));
+  }
+
+  public void requirePlatformAdmin() {
+    if (!isPlatformAdmin()) {
+      throw new BizException("该操作仅限平台管理员");
+    }
+  }
+
+  public void requireTenantAdmin() {
+    if (!isTenantAdmin()) {
+      throw new BizException("该操作仅限企业管理员");
+    }
+  }
+
   public Long getTenantIdOrNull() {
     return UserContext.getTenantId();
   }

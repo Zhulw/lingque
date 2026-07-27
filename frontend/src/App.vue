@@ -1,16 +1,21 @@
 <template>
   <router-view />
-  <FloatingAssistant ref="assistantRef" @request-page-data="handleRequestPageData" />
-  <NotificationCenter />
+  <FloatingAssistant
+    v-if="showAssistant"
+    ref="assistantRef"
+    @request-page-data="handleRequestPageData"
+  />
 </template>
 
 <script setup lang="ts">
-import { ref, provide } from 'vue'
+import { computed, provide, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import FloatingAssistant from '@/components/assistant/FloatingAssistant.vue'
-import NotificationCenter from '@/components/notification/NotificationCenter.vue'
 import type { PageData } from '@/api/assistant'
 
+const route = useRoute()
 const assistantRef = ref<InstanceType<typeof FloatingAssistant> | null>(null)
+const showAssistant = computed(() => !route.path.startsWith('/platform'))
 
 let currentPageDataCallback: (() => PageData | null) | null = null
 

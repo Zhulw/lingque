@@ -129,7 +129,7 @@
               <span>{{ categoryLabel(item.category) }} · {{ item.title }} · 引用 {{ item.citationCount ?? 0 }} 次</span>
             </label>
             <small v-if="knowledgeItemsLoading">加载中...</small>
-            <small v-else-if="brandKnowledgeItems.length === 0">暂无可用知识项，请先到品牌知识库添加。</small>
+            <small v-else-if="brandKnowledgeItems.length === 0">暂无可用知识项，请先到企业知识库添加。</small>
           </div>
         </div>
       </div>
@@ -180,7 +180,7 @@
               <p v-if="knowledgeContext.brandProfile?.coreAdvantages">核心优势：{{ knowledgeContext.brandProfile.coreAdvantages }}</p>
               <p v-if="knowledgeContext.brandProfile?.forbiddenWords">禁用词 / 风险表达：{{ knowledgeContext.brandProfile.forbiddenWords }}</p>
               <p v-if="!knowledgeContext.brandProfile?.mainProducts && !knowledgeContext.brandProfile?.coreAdvantages" class="muted">
-                品牌档案仍偏薄弱，建议回到品牌知识库补充核心服务、优势和风险表达。
+                品牌档案仍偏薄弱，建议回到企业知识库补充核心服务、优势和风险表达。
               </p>
             </div>
 
@@ -304,7 +304,7 @@
         </div>
 
         <div class="explain-detail">
-          <span>品牌知识库 {{ generationResult.knowledgeUsage.brandKnowledgeCount ?? 0 }} 条</span>
+          <span>企业知识库 {{ generationResult.knowledgeUsage.brandKnowledgeCount ?? 0 }} 条</span>
           <span>关键词问题库 {{ generationResult.knowledgeUsage.keywordQuestionCount ?? 0 }} 条</span>
           <span v-if="generationResult.knowledgeUsage.forceKnowledgeItems">
             强制引用 {{ generationResult.knowledgeUsage.forcedKnowledgeCount ?? 0 }} 条
@@ -501,7 +501,7 @@
               </div>
 
               <div class="explain-detail">
-                <span>品牌知识库 {{ articleGenerationResult.knowledgeUsage.brandKnowledgeCount ?? 0 }} 条</span>
+                <span>企业知识库 {{ articleGenerationResult.knowledgeUsage.brandKnowledgeCount ?? 0 }} 条</span>
                 <span>关键词问题库 {{ articleGenerationResult.knowledgeUsage.keywordQuestionCount ?? 0 }} 条</span>
                 <span v-if="articleGenerationResult.keywords?.length">
                   覆盖关键词：{{ articleGenerationResult.keywords.join(' / ') }}

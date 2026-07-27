@@ -2,9 +2,9 @@
   <section class="asset-library">
     <div class="library-head">
       <div>
-        <div class="eyebrow">BRAND ASSETS</div>
-        <h2>品牌素材库</h2>
-        <p>管理品牌手册、产品图、案例截图、资质证明等资料。当前支持资料上传、分类展示、打开删除和知识项关联。</p>
+        <div class="eyebrow">SOURCE FILES</div>
+        <h2>企业资料库</h2>
+        <p>统一管理品牌手册、产品文档、案例图片和资质证明，并将资料关联到知识条目，形成可追溯的企业知识依据。</p>
       </div>
 
       <div class="head-actions">
@@ -661,12 +661,12 @@ function formatSize(size?: number) {
 
 <style scoped>
 .asset-library {
-  margin: 20px 0;
+  margin: 0;
   padding: 22px;
   background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 22px;
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+  border: 1px solid #e2e6f2;
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(34, 45, 84, 0.045);
 }
 
 .library-head {
@@ -678,7 +678,7 @@ function formatSize(size?: number) {
 
 .library-head h2 {
   margin: 4px 0 8px;
-  color: #052e2b;
+  color: #172033;
 }
 
 .library-head p {
@@ -690,7 +690,7 @@ function formatSize(size?: number) {
 .eyebrow {
   font-size: 12px;
   font-weight: 900;
-  color: #0f766e;
+  color: #6f5df6;
   letter-spacing: 0.08em;
 }
 
@@ -708,8 +708,8 @@ function formatSize(size?: number) {
 }
 
 .btn {
-  border: 1px solid #dbe3ea;
-  border-radius: 12px;
+  border: 1px solid #dfe3ef;
+  border-radius: 11px;
   padding: 9px 13px;
   font-weight: 800;
   cursor: pointer;
@@ -717,9 +717,10 @@ function formatSize(size?: number) {
 }
 
 .btn.primary {
-  background: #0f766e;
-  border-color: #0f766e;
+  background: #4f5bff;
+  border-color: #4f5bff;
   color: #ffffff;
+  box-shadow: 0 8px 18px rgba(79, 91, 255, 0.17);
 }
 
 .btn.secondary {
@@ -759,9 +760,9 @@ function formatSize(size?: number) {
 
 .tabs button,
 .view-btn {
-  border: 1px solid #dbe3ea;
-  background: #f8fafc;
-  color: #334155;
+  border: 1px solid #e0e4ef;
+  background: #f8f9fc;
+  color: #58647a;
   border-radius: 999px;
   padding: 8px 12px;
   font-weight: 800;
@@ -770,8 +771,8 @@ function formatSize(size?: number) {
 
 .tabs button.active,
 .view-btn.active {
-  background: #0f766e;
-  border-color: #0f766e;
+  background: #4f5bff;
+  border-color: #4f5bff;
   color: #ffffff;
 }
 
@@ -786,6 +787,11 @@ function formatSize(size?: number) {
   border-radius: 12px;
   padding: 9px 12px;
   outline: none;
+}
+
+.search-input:focus {
+  border-color: #9ca5ff;
+  box-shadow: 0 0 0 3px rgba(79, 91, 255, 0.09);
 }
 
 .select-bar {
@@ -844,17 +850,27 @@ function formatSize(size?: number) {
   background: #ffffff;
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
   cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.asset-card:hover {
+  border-color: #d1d6f5;
+  box-shadow: 0 12px 28px rgba(50, 61, 105, 0.075);
+  transform: translateY(-1px);
 }
 
 .asset-card.selected,
 .asset-row.selected {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+  border-color: #7781f7;
+  box-shadow: 0 0 0 2px rgba(79, 91, 255, 0.12);
 }
 
 .asset-card.active,
 .asset-row.active {
-  border-color: #0f766e;
+  border-color: #7781f7;
 }
 
 .asset-check {
@@ -870,7 +886,7 @@ function formatSize(size?: number) {
 .asset-thumb {
   height: 132px;
   background: #f1f5f9;
-  color: #0f766e;
+  color: #5360e9;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -925,7 +941,7 @@ function formatSize(size?: number) {
 .row-actions button {
   border: 0;
   background: transparent;
-  color: #0f766e;
+  color: #4f5bdf;
   font-weight: 800;
   cursor: pointer;
 }
@@ -959,8 +975,8 @@ function formatSize(size?: number) {
   width: 48px;
   height: 48px;
   border-radius: 14px;
-  background: #ecfdf5;
-  color: #047857;
+  background: #eef0ff;
+  color: #4f5bdf;
   display: flex;
   align-items: center;
   justify-content: center;

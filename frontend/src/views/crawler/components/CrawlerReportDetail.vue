@@ -485,7 +485,7 @@ const exportPdf = () => {
 
 const getCtaText = (title: string) => {
   if (title.includes('内容') || title.includes('文章')) return '前往 AI 内容工坊'
-  if (title.includes('门店') || title.includes('信源') || title.includes('知识')) return '前往品牌知识库'
+  if (title.includes('门店') || title.includes('信源') || title.includes('知识')) return '前往企业知识库'
   if (title.includes('采购') || title.includes('问答')) return '前往关键词管理'
   return '配置 Schema 结构化数据'
 }
@@ -496,7 +496,7 @@ const handleActionCta = (action: OptimizationAction) => {
   if (title.includes('内容') || title.includes('文章')) {
     router.push({ path: '/workspace/articles', query: { action: 'create_from_report', topic: title, prompt: action.actionDesc } })
   } else if (title.includes('门店') || title.includes('信源') || title.includes('知识')) {
-    router.push({ path: '/workspace/brand', query: { action: 'create_knowledge', title: title, prompt: action.actionDesc } })
+    router.push({ path: '/workspace/brand', query: { section: 'knowledge', action: 'create_knowledge', title: title, prompt: action.actionDesc } })
   } else if (title.includes('采购') || title.includes('问答')) {
     router.push({ path: '/workspace/keywords', query: { action: 'create_keyword', title: title, prompt: action.actionDesc } })
   } else {

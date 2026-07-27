@@ -1,123 +1,102 @@
 <template>
-  <section class="panel">
-    <div class="section-head compact">
+  <section class="dashboard-panel platform-panel">
+    <header class="panel-head">
       <div>
-        <span class="eyebrow">PLATFORM SIGNAL</span>
-        <h2>平台表现</h2>
+        <span class="panel-eyebrow">PLATFORM SIGNAL</span>
+        <h2>AI 平台表现</h2>
+        <p>按最近推荐率横向比较</p>
+      </div>
+    </header>
+
+    <div v-if="platforms.length" class="platform-list">
+      <div v-for="platform in platforms" :key="platform.name" class="platform-item">
+        <span class="platform-icon">{{ platform.icon }}</span>
+        <span class="platform-copy">
+          <strong>{{ platform.name }}</strong>
+          <small>提及率 {{ formatRate(platform.mentionRate) }}</small>
+        </span>
+        <span class="platform-bar">
+          <i :style="{ width: `${clampRate(platform.recommendRate)}%` }"></i>
+        </span>
+        <b>{{ formatRate(platform.recommendRate) }}</b>
       </div>
     </div>
 
-    <VChart :option="radarOption" autoresize style="height: 220px; margin-bottom: 14px;" />
-
-    <div class="platform-list">
-      <div v-for="platform in platforms" :key="platform.name" class="platform-item">
-        <span class="platform-icon">{{ platform.icon }}</span>
-        <div>
-          <strong>{{ platform.name }}</strong>
-          <i><span :style="{ width: platform.score + '%' }"></span></i>
-        </div>
-        <b>{{ platform.score }}%</b>
-      </div>
+    <div v-else class="platform-empty">
+      <span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 18V9M9 18V5M14 18v-7M19 18V3" />
+          <path d="M3 21h18" />
+        </svg>
+      </span>
+      <strong>暂无平台对比数据</strong>
+      <p>监测多个 AI 平台后将自动生成排名。</p>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import VChart from 'vue-echarts'
-import { use } from 'echarts/core'
-import { CanvasRenderer } from 'echarts/renderers'
-import { RadarChart } from 'echarts/charts'
-import { RadarComponent, TooltipComponent } from 'echarts/components'
 import type { DashboardPlatformItem } from '@/api/dashboard'
 
-use([CanvasRenderer, RadarChart, RadarComponent, TooltipComponent])
-
-const props = defineProps<{
+defineProps<{
   platforms: DashboardPlatformItem[]
 }>()
 
-const radarOption = computed(() => ({
-  tooltip: {
-    trigger: 'item',
-    backgroundColor: '#fff',
-    borderColor: '#e2e8f0',
-    textStyle: { color: '#334155', fontSize: 12 }
-  },
-  radar: {
-    indicator: props.platforms.map(p => ({ name: p.name, max: 100 })),
-    radius: '68%',
-    center: ['50%', '52%'],
-    splitNumber: 4,
-    axisName: { color: '#64748b', fontSize: 11 },
-    splitLine: { lineStyle: { color: '#f1f5f9' } },
-    splitArea: { areaStyle: { color: ['rgba(15, 118, 110, 0.03)', 'rgba(15, 118, 110, 0.06)'] } },
-    axisLine: { lineStyle: { color: '#e2e8f0' } }
-  },
-  series: [
-    {
-      type: 'radar',
-      data: [
-        {
-          value: props.platforms.map(p => p.score),
-          name: '平台得分',
-          symbol: 'circle',
-          symbolSize: 6,
-          lineStyle: { width: 2, color: '#0f766e' },
-          itemStyle: { color: '#0f766e' },
-          areaStyle: { color: 'rgba(15, 118, 110, 0.15)' }
-        }
-      ]
-    }
-  ]
-}))
+function clampRate(value: number) {
+  return Math.max(0, Math.min(100, value))
+}
+
+function formatRate(value: number) {
+  return `${Number(value.toFixed(1))}%`
+}
 </script>
 
 <style scoped>
-.panel {
-  padding: 22px;
-  border-radius: 26px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.04);
+.dashboard-panel {
+  min-width: 0;
+  padding: 21px 22px;
+  border: 1px solid var(--lq-color-border);
+  border-radius: var(--lq-radius-lg);
+  background: var(--lq-color-surface);
+  box-shadow: var(--lq-shadow-xs);
 }
 
-.section-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px;
+.platform-panel {
+  min-height: 288px;
 }
 
-.section-head h2 {
+.panel-eyebrow {
+  color: var(--lq-color-primary);
+  font-size: 10px;
+  font-weight: 760;
+  letter-spacing: 0.14em;
+}
+
+.panel-head h2 {
   margin: 5px 0 0;
-  color: #0f172a;
-  font-size: 20px;
+  color: var(--lq-color-text);
+  font-size: 18px;
+  line-height: 1.25;
 }
 
-.section-head.compact {
-  margin-bottom: 14px;
-}
-
-.eyebrow {
+.panel-head p {
+  margin: 5px 0 0;
+  color: var(--lq-color-text-muted);
   font-size: 12px;
-  letter-spacing: 0.16em;
-  font-weight: 800;
-  color: #0f766e;
 }
 
 .platform-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  margin-top: 18px;
 }
 
 .platform-item {
   display: grid;
-  grid-template-columns: 34px 1fr 48px;
-  gap: 12px;
+  grid-template-columns: 34px minmax(86px, 0.8fr) minmax(90px, 1.3fr) 45px;
   align-items: center;
+  gap: 10px;
 }
 
 .platform-icon {
@@ -125,33 +104,101 @@ const radarOption = computed(() => ({
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: #f0fdfa;
-  color: #0f766e;
-  font-weight: 900;
+  border: 1px solid #e4e7ff;
+  border-radius: 11px;
+  background: #fafaff;
+  color: var(--lq-color-primary);
+  font-size: 12px;
+  font-weight: 750;
 }
 
-.platform-item strong {
-  color: #0f172a;
+.platform-copy {
+  min-width: 0;
 }
 
-.platform-item i {
+.platform-copy strong,
+.platform-copy small {
   display: block;
-  height: 7px;
-  margin-top: 8px;
-  border-radius: 999px;
-  background: #e2e8f0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.platform-item i span {
+.platform-copy strong {
+  color: var(--lq-color-text);
+  font-size: 12px;
+}
+
+.platform-copy small {
+  margin-top: 3px;
+  color: var(--lq-color-text-muted);
+  font-size: 9px;
+}
+
+.platform-bar {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf0f5;
+}
+
+.platform-bar i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #0f766e, #14b8a6);
+  background: linear-gradient(90deg, var(--lq-color-primary), var(--lq-color-violet));
+  transition: width 0.6s ease;
 }
 
 .platform-item b {
-  color: #0f766e;
+  color: var(--lq-color-text);
+  font-size: 12px;
+  text-align: right;
+}
+
+.platform-empty {
+  min-height: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
+}
+
+.platform-empty > span {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--lq-color-primary-soft);
+  color: var(--lq-color-primary);
+}
+
+.platform-empty svg {
+  width: 23px;
+  height: 23px;
+}
+
+.platform-empty strong {
+  margin-top: 11px;
+  color: var(--lq-color-text-secondary);
+  font-size: 12px;
+}
+
+.platform-empty p {
+  margin: 5px 0 0;
+  color: var(--lq-color-text-muted);
+  font-size: 10px;
+}
+
+@media (max-width: 520px) {
+  .platform-item {
+    grid-template-columns: 34px minmax(0, 1fr) 45px;
+  }
+
+  .platform-bar {
+    display: none;
+  }
 }
 </style>

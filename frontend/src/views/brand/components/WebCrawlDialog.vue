@@ -88,7 +88,7 @@
 
           <!-- 步骤4: 完成 -->
           <div v-else-if="step === 'done'" class="step-done">
-            <p>成功导入 <strong>{{ importedCount }}</strong> 条知识项到品牌知识库</p>
+            <p>成功导入 <strong>{{ importedCount }}</strong> 条知识项到企业知识库</p>
             <p v-if="skippedCount > 0" class="skip-hint">已跳过 {{ skippedCount }} 条重复项</p>
             <div class="actions">
               <button class="primary-btn" @click="close">完成</button>

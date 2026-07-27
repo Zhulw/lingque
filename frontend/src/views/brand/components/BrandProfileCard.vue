@@ -6,7 +6,7 @@
         <span v-else>{{ avatar }}</span>
       </div>
       <div>
-        <div class="eyebrow">BRAND PROFILE</div>
+        <div class="eyebrow">品牌档案</div>
         <h2>{{ profile?.brandName || '尚未设置品牌档案' }}</h2>
         <p>{{ profile?.companyName || '请先完善品牌名称、公司主体、官网、行业和核心业务，作为后续 AI 创文和诊断的基础事实。' }}</p>
         <div class="profile-tags">
@@ -38,12 +38,12 @@ defineEmits<{
 
 <style scoped>
 .brand-profile-card {
-  margin: 20px 0;
+  margin: 0;
   padding: 22px;
   background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 22px;
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+  border: 1px solid #e2e6f2;
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(34, 45, 84, 0.045);
   display: flex;
   justify-content: space-between;
   gap: 20px;
@@ -60,9 +60,10 @@ defineEmits<{
 .profile-logo {
   width: 56px;
   height: 56px;
-  border-radius: 18px;
-  background: #dffcf4;
-  color: #047867;
+  border: 1px solid #e4e7f6;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #f0f2ff, #f7f4ff);
+  color: #5360f4;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -86,8 +87,8 @@ defineEmits<{
 .eyebrow {
   margin-bottom: 8px;
   font-size: 12px;
-  letter-spacing: 0.12em;
-  color: #64748b;
+  letter-spacing: 0.08em;
+  color: #7a8498;
   font-weight: 800;
 }
 
@@ -99,7 +100,7 @@ p {
 h2 {
   margin: 4px 0 8px;
   font-size: 22px;
-  color: #052e2b;
+  color: #172033;
 }
 
 p {
@@ -117,8 +118,9 @@ p {
 .profile-tags span {
   padding: 5px 9px;
   border-radius: 999px;
-  background: #ecfdf5;
-  color: #047857;
+  border: 1px solid #e4e7f4;
+  background: #f7f8fc;
+  color: #58647a;
   font-size: 12px;
   font-weight: 700;
 }
@@ -129,8 +131,9 @@ p {
   cursor: pointer;
   font-weight: 800;
   padding: 12px 18px;
-  background: #111827;
+  background: #4f5bff;
   color: #ffffff;
+  box-shadow: 0 8px 18px rgba(79, 91, 255, 0.17);
 }
 
 @media (max-width: 1100px) {

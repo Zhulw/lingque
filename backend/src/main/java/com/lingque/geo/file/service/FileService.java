@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -47,9 +48,11 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   private String localRoot;
 
   private final TenantGuard tenantGuard;
+  private final JdbcTemplate jdbcTemplate;
 
-  public FileService(TenantGuard tenantGuard) {
+  public FileService(TenantGuard tenantGuard, JdbcTemplate jdbcTemplate) {
     this.tenantGuard = tenantGuard;
+    this.jdbcTemplate = jdbcTemplate;
   }
 
   public FileResponse upload(MultipartFile file) {
@@ -105,6 +108,21 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   public DownloadFile getDownloadFileById(String id) {
     FileRecordEntity entity = loadForCurrentTenant(id);
     return buildDownloadFile(entity);
+  }
+
+  public DownloadFile getDownloadFileForPlatformReview(String id, Long ownerTenantId) {
+    tenantGuard.requirePlatformAdmin();
+    Long fileId = parseRequiredLong(id);
+
+    FileRecordEntity entity = getOne(new LambdaQueryWrapper<FileRecordEntity>()
+        .eq(FileRecordEntity::getId, fileId)
+        .eq(FileRecordEntity::getTenantId, ownerTenantId)
+        .eq(FileRecordEntity::getDeleted, 0));
+    if (entity == null) {
+      throw new BizException("认证材料不存在");
+    }
+
+    return buildDownloadFile(entity, ownerTenantId);
   }
 
   public DownloadFile getThumbnailFileById(String id) {
@@ -167,6 +185,16 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   public void delete(String id) {
     FileRecordEntity entity = loadForCurrentTenant(id);
 
+    Long certificationReferenceCount = jdbcTemplate.queryForObject("""
+        SELECT COUNT(*)
+        FROM enterprise_certification
+        WHERE license_file_id = ?
+          AND deleted = 0
+        """, Long.class, entity.id);
+    if (certificationReferenceCount != null && certificationReferenceCount > 0) {
+      throw new BizException("该文件已作为企业认证材料使用，不能删除");
+    }
+
     try {
       Files.deleteIfExists(Paths.get(entity.filePath).normalize());
       if (StringUtils.hasText(entity.thumbnailPath)) {
@@ -198,6 +226,10 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
 
   private DownloadFile buildDownloadFile(FileRecordEntity entity) {
     Long tenantId = tenantGuard.requireTenantId();
+    return buildDownloadFile(entity, tenantId);
+  }
+
+  private DownloadFile buildDownloadFile(FileRecordEntity entity, Long tenantId) {
 
     Path tenantRoot = Paths.get(localRoot, String.valueOf(tenantId)).normalize();
     Path filePath = Paths.get(entity.filePath).normalize();
