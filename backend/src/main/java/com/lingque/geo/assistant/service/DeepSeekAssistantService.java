@@ -7,7 +7,7 @@ import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.assistant.dto.ChatReply;
 import com.lingque.geo.assistant.service.AssistantSessionService.ChatMessage;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collections;
@@ -28,15 +28,18 @@ public class DeepSeekAssistantService {
     private final AssistantContextService contextService;
     private final AssistantSessionService sessionService;
     private final ObjectMapper objectMapper;
+    private final TenantGuard tenantGuard;
 
     public DeepSeekAssistantService(AiGateway aiGateway,
                                     AssistantContextService contextService,
                                     AssistantSessionService sessionService,
-                                    ObjectMapper objectMapper) {
+                                    ObjectMapper objectMapper,
+                                    TenantGuard tenantGuard) {
         this.aiGateway = aiGateway;
         this.contextService = contextService;
         this.sessionService = sessionService;
         this.objectMapper = objectMapper;
+        this.tenantGuard = tenantGuard;
     }
 
     public boolean available() {
@@ -53,11 +56,11 @@ public class DeepSeekAssistantService {
      * 发送用户消息并返回带会话 ID 和推荐问题的回复。
      */
     public ChatReply chat(String sessionId, String userMessage, String pageUrl, String pageTitle, java.util.Map<String, Object> pageData) {
-        String resolvedSessionId = sessionService.resolveSessionId(sessionId);
-        List<ChatMessage> history = sessionService.addUserMessage(resolvedSessionId, userMessage);
+        Long tenantId = tenantGuard.requireTenantId();
+        String resolvedSessionId = sessionService.resolveSessionId(tenantId, sessionId);
+        List<ChatMessage> history = sessionService.addUserMessage(tenantId, resolvedSessionId, userMessage);
         List<AiChatMessage> previousMessages = extractPreviousMessages(history);
 
-        Long tenantId = UserContext.getTenantId();
         String contextSnapshot = contextService.buildContextSnapshot(tenantId);
         String systemPrompt = buildSystemPrompt(contextSnapshot);
         
@@ -132,7 +135,7 @@ public class DeepSeekAssistantService {
             }
         }
 
-        sessionService.addAssistantMessage(resolvedSessionId, parsedReply);
+        sessionService.addAssistantMessage(tenantId, resolvedSessionId, parsedReply);
         return new ChatReply(parsedReply, resolvedSessionId, suggestions);
     }
 

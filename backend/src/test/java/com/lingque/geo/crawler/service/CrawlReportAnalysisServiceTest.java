@@ -1,6 +1,7 @@
 package com.lingque.geo.crawler.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.crawler.dto.CrawlReportDtos;
 import com.lingque.geo.crawler.entity.CrawlerResultEntity;
@@ -36,7 +37,12 @@ class CrawlReportAnalysisServiceTest {
         Mockito.when(deepSeekClient.chatWithSystemPrompt(Mockito.anyString(), Mockito.anyString(), Mockito.anyBoolean()))
             .thenThrow(new RuntimeException("Simulated LLM failure for testing heuristics"));
             
-        analysisService = new CrawlReportAnalysisService(crawlerService, objectMapper, deepSeekClient);
+        analysisService = new CrawlReportAnalysisService(
+            crawlerService,
+            objectMapper,
+            deepSeekClient,
+            new TenantGuard()
+        );
         UserContext.setTenantId(1L);
     }
 

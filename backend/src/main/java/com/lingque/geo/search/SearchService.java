@@ -3,7 +3,7 @@ package com.lingque.geo.search;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lingque.geo.article.entity.ArticleEntity;
 import com.lingque.geo.article.mapper.ArticleMapper;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.keyword.entity.KeywordEntity;
 import com.lingque.geo.keyword.mapper.KeywordMapper;
 import com.lingque.geo.media.entity.MediaOutletEntity;
@@ -20,22 +20,25 @@ public class SearchService {
     private final ArticleMapper articleMapper;
     private final KeywordMapper keywordMapper;
     private final MediaOutletMapper mediaOutletMapper;
+    private final TenantGuard tenantGuard;
 
     public SearchService(
             ArticleMapper articleMapper,
             KeywordMapper keywordMapper,
-            MediaOutletMapper mediaOutletMapper
+            MediaOutletMapper mediaOutletMapper,
+            TenantGuard tenantGuard
     ) {
         this.articleMapper = articleMapper;
         this.keywordMapper = keywordMapper;
         this.mediaOutletMapper = mediaOutletMapper;
+        this.tenantGuard = tenantGuard;
     }
 
     /**
      * 全局搜索
      */
     public SearchResponse search(SearchRequest request) {
-        Long tenantId = UserContext.getTenantId();
+        Long tenantId = tenantGuard.requireTenantId();
         String keyword = request.keyword();
         String type = request.type();
         Integer limit = request.limit();
@@ -69,9 +72,7 @@ public class SearchService {
         LambdaQueryWrapper<ArticleEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ArticleEntity::getDeleted, 0);
 
-        if (tenantId != null) {
-            wrapper.eq(ArticleEntity::getTenantId, tenantId);
-        }
+        wrapper.eq(ArticleEntity::getTenantId, tenantId);
 
         wrapper.and(w -> w
                 .like(ArticleEntity::getTitle, keyword)
@@ -105,9 +106,7 @@ public class SearchService {
         LambdaQueryWrapper<KeywordEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(KeywordEntity::getDeleted, 0);
 
-        if (tenantId != null) {
-            wrapper.eq(KeywordEntity::getTenantId, tenantId);
-        }
+        wrapper.eq(KeywordEntity::getTenantId, tenantId);
 
         wrapper.like(KeywordEntity::getWord, keyword);
         wrapper.orderByDesc(KeywordEntity::getCreatedAt);
@@ -134,9 +133,7 @@ public class SearchService {
         LambdaQueryWrapper<MediaOutletEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(MediaOutletEntity::getDeleted, 0);
 
-        if (tenantId != null) {
-            wrapper.eq(MediaOutletEntity::getTenantId, tenantId);
-        }
+        wrapper.eq(MediaOutletEntity::getTenantId, tenantId);
 
         wrapper.and(w -> w
                 .like(MediaOutletEntity::getName, keyword)

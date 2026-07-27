@@ -2,6 +2,7 @@ package com.lingque.geo.content.generation.controller;
 
 import com.lingque.geo.content.generation.service.ContentGenerationProgressService;
 import com.lingque.geo.content.generation.service.ContentGenerationProgressService.ProgressState;
+import com.lingque.geo.content.generation.service.ContentGenerationService;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.Map;
@@ -24,14 +25,19 @@ public class ContentGenerationProgressController {
     private static final long TIMEOUT_MS = 300_000L;
 
     private final ContentGenerationProgressService progressService;
+    private final ContentGenerationService contentGenerationService;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
 
-    public ContentGenerationProgressController(ContentGenerationProgressService progressService) {
+    public ContentGenerationProgressController(ContentGenerationProgressService progressService,
+                                               ContentGenerationService contentGenerationService) {
         this.progressService = progressService;
+        this.contentGenerationService = contentGenerationService;
     }
 
     @GetMapping(value = "/{id}/progress", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter progress(@PathVariable String id, HttpServletResponse response) {
+        contentGenerationService.getGeneration(id);
+
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Cache-Control", "no-cache");
         SseEmitter emitter = new SseEmitter(TIMEOUT_MS);

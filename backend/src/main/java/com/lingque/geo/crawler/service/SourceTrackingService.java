@@ -72,10 +72,8 @@ public class SourceTrackingService {
         return new SourceAnalysisResponse(totalSources, totalMentions, brandRelatedSources, sourceItems);
     }
 
-    public List<SourceTrendResponse> getSourceTrend(Long tenantId, int days) {
-        if (tenantId == null) {
-            tenantId = tenantGuard.requireTenantId();
-        }
+    public List<SourceTrendResponse> getSourceTrend(int days) {
+        Long tenantId = tenantGuard.requireTenantId();
         List<Map<String, Object>> rows = resultMapper.querySourceTrend(tenantId, days);
         
         Map<String, SourceTrendResponse> trendMap = new LinkedHashMap<>();

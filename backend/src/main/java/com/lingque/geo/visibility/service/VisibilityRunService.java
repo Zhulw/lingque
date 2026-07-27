@@ -280,6 +280,7 @@ public class VisibilityRunService {
         runMapper.deleteById(id);
 
         LambdaQueryWrapper<VisibilityJob> jobWrapper = new LambdaQueryWrapper<>();
+        jobWrapper.eq(VisibilityJob::getTenantId, run.getTenantId());
         jobWrapper.eq(VisibilityJob::getRunId, id);
         jobMapper.delete(jobWrapper);
     }

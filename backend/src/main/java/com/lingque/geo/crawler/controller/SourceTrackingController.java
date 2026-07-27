@@ -23,6 +23,6 @@ public class SourceTrackingController {
     @GetMapping("/trend")
     public List<SourceTrackingService.SourceTrendResponse> getSourceTrend(
             @RequestParam(defaultValue = "30") int days) {
-        return sourceTrackingService.getSourceTrend(null, days);
+        return sourceTrackingService.getSourceTrend(days);
     }
 }

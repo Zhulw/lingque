@@ -3,7 +3,7 @@ package com.lingque.geo.log.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.log.dto.OperationLogResponse;
@@ -16,6 +16,12 @@ import org.springframework.util.StringUtils;
 @Service
 public class OperationLogService extends ServiceImpl<OperationLogMapper, OperationLogEntity> {
 
+  private final TenantGuard tenantGuard;
+
+  public OperationLogService(TenantGuard tenantGuard) {
+    this.tenantGuard = tenantGuard;
+  }
+
   public OperationLogResponse getById(String id) {
     Long logId;
     try {
@@ -24,14 +30,12 @@ public class OperationLogService extends ServiceImpl<OperationLogMapper, Operati
       throw new BizException("操作日志ID格式不正确");
     }
 
-    OperationLogEntity entity = getById(logId);
+    Long tenantId = tenantGuard.requireTenantId();
+    OperationLogEntity entity = getOne(new LambdaQueryWrapper<OperationLogEntity>()
+        .eq(OperationLogEntity::getId, logId)
+        .eq(OperationLogEntity::getTenantId, tenantId));
     if (entity == null) {
       throw new BizException("操作日志不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权访问该操作日志");
     }
 
     return OperationLogResponse.from(entity);
@@ -46,10 +50,8 @@ public class OperationLogService extends ServiceImpl<OperationLogMapper, Operati
   ) {
     LambdaQueryWrapper<OperationLogEntity> wrapper = new LambdaQueryWrapper<>();
 
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null) {
-      wrapper.eq(OperationLogEntity::getTenantId, currentTenantId);
-    }
+    Long tenantId = tenantGuard.requireTenantId();
+    wrapper.eq(OperationLogEntity::getTenantId, tenantId);
 
     if (StringUtils.hasText(module)) {
       wrapper.eq(OperationLogEntity::getModule, module);

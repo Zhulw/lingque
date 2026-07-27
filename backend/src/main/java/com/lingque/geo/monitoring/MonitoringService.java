@@ -3,7 +3,7 @@ package com.lingque.geo.monitoring;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.monitoring.dto.MonitoringRecordResponse;
@@ -19,13 +19,17 @@ import org.springframework.stereotype.Service;
 @Service
 public class MonitoringService extends ServiceImpl<MonitoringRecordMapper, MonitoringRecordEntity> {
 
+  private final TenantGuard tenantGuard;
+
+  public MonitoringService(TenantGuard tenantGuard) {
+    this.tenantGuard = tenantGuard;
+  }
+
   public Map<String, Object> summary() {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
 
     LambdaQueryWrapper<MonitoringRecordEntity> wrapper = new LambdaQueryWrapper<>();
-    if (tenantId != null) {
-      wrapper.eq(MonitoringRecordEntity::getTenantId, tenantId);
-    }
+    wrapper.eq(MonitoringRecordEntity::getTenantId, tenantId);
     wrapper.orderByDesc(MonitoringRecordEntity::getRecordedAt);
     wrapper.last("LIMIT 1");
 
@@ -63,14 +67,12 @@ public class MonitoringService extends ServiceImpl<MonitoringRecordMapper, Monit
       throw new BizException("记录ID格式不正确");
     }
 
-    MonitoringRecordEntity entity = getById(recordId);
+    Long tenantId = tenantGuard.requireTenantId();
+    MonitoringRecordEntity entity = getOne(new LambdaQueryWrapper<MonitoringRecordEntity>()
+        .eq(MonitoringRecordEntity::getId, recordId)
+        .eq(MonitoringRecordEntity::getTenantId, tenantId));
     if (entity == null) {
       throw new BizException("记录不存在");
-    }
-
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null && !currentTenantId.equals(entity.tenantId)) {
-      throw new BizException("无权访问该记录");
     }
 
     return MonitoringRecordResponse.from(entity);
@@ -79,10 +81,8 @@ public class MonitoringService extends ServiceImpl<MonitoringRecordMapper, Monit
   public PageResponse<MonitoringRecordResponse> page(long pageNo, long pageSize, String platform) {
     LambdaQueryWrapper<MonitoringRecordEntity> wrapper = new LambdaQueryWrapper<>();
 
-    Long currentTenantId = UserContext.getTenantId();
-    if (currentTenantId != null) {
-      wrapper.eq(MonitoringRecordEntity::getTenantId, currentTenantId);
-    }
+    Long tenantId = tenantGuard.requireTenantId();
+    wrapper.eq(MonitoringRecordEntity::getTenantId, tenantId);
 
     if (platform != null && !platform.isEmpty()) {
       wrapper.eq(MonitoringRecordEntity::getPlatform, platform);
@@ -106,7 +106,7 @@ public class MonitoringService extends ServiceImpl<MonitoringRecordMapper, Monit
   }
 
   public MonitoringRecordResponse create(MonitoringRecordEntity request) {
-    Long tenantId = UserContext.getTenantId();
+    Long tenantId = tenantGuard.requireTenantId();
 
     MonitoringRecordEntity entity = new MonitoringRecordEntity();
     entity.tenantId = tenantId;

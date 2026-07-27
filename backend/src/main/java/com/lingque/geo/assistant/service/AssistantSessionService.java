@@ -23,21 +23,24 @@ public class AssistantSessionService {
     /**
      * 获取或创建会话 ID。
      */
-    public String resolveSessionId(String sessionId) {
-        if (sessionId != null && !sessionId.isBlank() && sessions.containsKey(sessionId)) {
+    public String resolveSessionId(Long tenantId, String sessionId) {
+        if (tenantId == null) {
+            throw new IllegalArgumentException("tenantId must not be null");
+        }
+        if (sessionId != null && !sessionId.isBlank() && sessions.containsKey(scopedKey(tenantId, sessionId))) {
             return sessionId;
         }
         String newSessionId = UUID.randomUUID().toString();
         ensureCapacity();
-        sessions.put(newSessionId, new ArrayList<>());
+        sessions.put(scopedKey(tenantId, newSessionId), new ArrayList<>());
         return newSessionId;
     }
 
     /**
      * 添加一条用户消息，并返回该会话当前的历史记录。
      */
-    public List<ChatMessage> addUserMessage(String sessionId, String content) {
-        List<ChatMessage> history = sessions.computeIfAbsent(sessionId, k -> new ArrayList<>());
+    public List<ChatMessage> addUserMessage(Long tenantId, String sessionId, String content) {
+        List<ChatMessage> history = sessions.computeIfAbsent(scopedKey(tenantId, sessionId), k -> new ArrayList<>());
         history.add(new ChatMessage("user", content));
         trim(history);
         return new ArrayList<>(history);
@@ -46,8 +49,8 @@ public class AssistantSessionService {
     /**
      * 添加助理回复。
      */
-    public void addAssistantMessage(String sessionId, String content) {
-        List<ChatMessage> history = sessions.computeIfAbsent(sessionId, k -> new ArrayList<>());
+    public void addAssistantMessage(Long tenantId, String sessionId, String content) {
+        List<ChatMessage> history = sessions.computeIfAbsent(scopedKey(tenantId, sessionId), k -> new ArrayList<>());
         history.add(new ChatMessage("assistant", content));
         trim(history);
     }
@@ -55,9 +58,16 @@ public class AssistantSessionService {
     /**
      * 获取当前历史（不包含最后一条用户消息，由调用方决定）。
      */
-    public List<ChatMessage> getHistory(String sessionId) {
-        List<ChatMessage> history = sessions.get(sessionId);
+    public List<ChatMessage> getHistory(Long tenantId, String sessionId) {
+        List<ChatMessage> history = sessions.get(scopedKey(tenantId, sessionId));
         return history == null ? List.of() : new ArrayList<>(history);
+    }
+
+    private String scopedKey(Long tenantId, String sessionId) {
+        if (tenantId == null || sessionId == null || sessionId.isBlank()) {
+            throw new IllegalArgumentException("tenantId and sessionId must not be empty");
+        }
+        return tenantId + ":" + sessionId;
     }
 
     private void trim(List<ChatMessage> history) {

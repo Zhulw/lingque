@@ -7,6 +7,7 @@ import com.lingque.geo.ai.gateway.AiGateway;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.visibility.dto.VisibilityTestRequest;
 import com.lingque.geo.visibility.dto.VisibilityTestResult;
 import com.lingque.geo.visibility.scoring.VisibilityScoreService;
@@ -26,24 +27,28 @@ public class VisibilityAnalysisService {
     private final CompetitorMentionAnalyzer competitorMentionAnalyzer;
     private final RecommendationAnalyzer recommendationAnalyzer;
     private final VisibilityScoreService visibilityScoreService;
+    private final TenantGuard tenantGuard;
 
     public VisibilityAnalysisService(
             AiGateway aiGateway,
             BrandMentionAnalyzer brandMentionAnalyzer,
             CompetitorMentionAnalyzer competitorMentionAnalyzer,
             RecommendationAnalyzer recommendationAnalyzer,
-            VisibilityScoreService visibilityScoreService
+            VisibilityScoreService visibilityScoreService,
+            TenantGuard tenantGuard
     ) {
         this.aiGateway = aiGateway;
         this.brandMentionAnalyzer = brandMentionAnalyzer;
         this.competitorMentionAnalyzer = competitorMentionAnalyzer;
         this.recommendationAnalyzer = recommendationAnalyzer;
         this.visibilityScoreService = visibilityScoreService;
+        this.tenantGuard = tenantGuard;
     }
 
     public VisibilityTestResult test(VisibilityTestRequest request) {
+        Long tenantId = tenantGuard.requireTenantId();
         AiChatResponse chatResult = aiGateway.invoke(
-                null,
+                tenantId,
                 AiScenario.VISIBILITY,
                 new AiChatRequest(
                         buildSystemPrompt(),
