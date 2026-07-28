@@ -97,6 +97,8 @@ const certification = ref<EnterpriseCertification>({
   licenseThumbnailUrl: null,
   status: 'UNVERIFIED',
   rejectReason: null,
+  submittedBy: null,
+  submitterRole: null,
   submittedAt: null,
   reviewedAt: null,
   createdAt: null,

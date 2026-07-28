@@ -111,21 +111,54 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     String phone = StringUtils.hasText(request.phone()) ? request.phone().trim() : null;
     String realName = StringUtils.hasText(request.realName()) ? request.realName().trim() : null;
 
+    if (!StringUtils.hasText(username)) {
+      throw new BizException("用户名不能为空");
+    }
+    if (!StringUtils.hasText(password) || password.length() < 6) {
+      throw new BizException("密码不能为空且不能少于 6 位");
+    }
+
+    String normalizedRole = normalizeTenantRole(request.role());
+    if ("PLATFORM_ADMIN".equals(normalizedRole)) {
+      tenantGuard.requirePlatformAdmin();
+    }
+
     Long tenantId;
-    if (tenantGuard.isPlatformAdmin()) {
-      if (request.tenantId() == null) {
-        throw new BizException("平台管理员创建用户时必须指定所属租户（tenantId）");
-      }
+    if ("PLATFORM_ADMIN".equals(normalizedRole)) {
+      // 超级管理员账号所属租户可为空，也可显式指定
       tenantId = request.tenantId();
+    } else if (tenantGuard.isPlatformAdmin()) {
+      // 平台管理员在创建成员/租户管理员时：
+      // 1. 优先使用显式指定的 request.tenantId()
+      // 2. 其次使用当前上下文中的 tenantId (若有)
+      // 3. 若均未提供，允许为 null (即未绑定/待实名认证的普通成员)
+      if (request.tenantId() != null) {
+        tenantId = request.tenantId();
+      } else if (tenantGuard.getTenantIdOrNull() != null) {
+        tenantId = tenantGuard.getTenantIdOrNull();
+      } else {
+        tenantId = null;
+      }
     } else {
       tenantId = tenantGuard.requireTenantId();
     }
 
+    // 1. 用户名重复检查
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
     wrapper.eq(SysUserEntity::getUsername, username);
     wrapper.eq(SysUserEntity::getDeleted, 0);
     if (count(wrapper) > 0) {
       throw new BizException("用户名已存在");
+    }
+
+    // 2. 邮箱重复检查（若填写了邮箱）
+    if (email != null) {
+      LambdaQueryWrapper<SysUserEntity> emailWrapper = new LambdaQueryWrapper<>();
+      emailWrapper.eq(SysUserEntity::getEmail, email);
+      emailWrapper.eq(SysUserEntity::getDeleted, 0);
+      if (count(emailWrapper) > 0) {
+        throw new BizException("该邮箱已被其他账号绑定");
+      }
     }
 
     SysUserEntity entity = new SysUserEntity();
@@ -135,41 +168,43 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     entity.phone = phone;
     entity.passwordHash = passwordEncoder.encode(password);
     entity.realName = realName;
-    entity.role = normalizeTenantRole(request.role());
+    entity.role = normalizedRole;
     entity.status = "ACTIVE";
     entity.deleted = 0;
 
     save(entity);
 
     // 自动初始化企业实体与钱包，防止主流程报企业或钱包不存在错误
-    if (tenantMapper.selectById(tenantId) == null) {
-      TenantEntity tenant = new TenantEntity();
-      tenant.id = tenantId;
-      tenant.name = StringUtils.hasText(request.realName()) ? request.realName() + "的企业" : request.username() + "的企业";
-      tenant.shortName = request.username();
-      tenant.contactName = request.realName();
-      tenant.contactEmail = request.email();
-      tenant.contactPhone = request.phone();
-      tenant.status = "ACTIVE";
-      tenant.deleted = 0;
-      tenant.createdAt = OffsetDateTime.now();
-      tenant.updatedAt = OffsetDateTime.now();
-      tenantMapper.insert(tenant);
-    }
+    if (tenantId != null) {
+      if (tenantMapper.selectById(tenantId) == null) {
+        TenantEntity tenant = new TenantEntity();
+        tenant.id = tenantId;
+        tenant.name = StringUtils.hasText(request.realName()) ? request.realName() + "的企业" : request.username() + "的企业";
+        tenant.shortName = request.username();
+        tenant.contactName = request.realName();
+        tenant.contactEmail = request.email();
+        tenant.contactPhone = request.phone();
+        tenant.status = "ACTIVE";
+        tenant.deleted = 0;
+        tenant.createdAt = OffsetDateTime.now();
+        tenant.updatedAt = OffsetDateTime.now();
+        tenantMapper.insert(tenant);
+      }
 
-    LambdaQueryWrapper<TenantWalletEntity> walletWrapper = new LambdaQueryWrapper<>();
-    walletWrapper.eq(TenantWalletEntity::getTenantId, tenantId);
-    if (tenantWalletMapper.selectCount(walletWrapper) == 0) {
-      TenantWalletEntity wallet = new TenantWalletEntity();
-      wallet.tenantId = tenantId;
-      wallet.balance = BigDecimal.ZERO;
-      wallet.frozenBalance = BigDecimal.ZERO;
-      wallet.currency = "CNY";
-      wallet.totalIncome = BigDecimal.ZERO;
-      wallet.totalExpense = BigDecimal.ZERO;
-      wallet.createdAt = OffsetDateTime.now();
-      wallet.updatedAt = OffsetDateTime.now();
-      tenantWalletMapper.insert(wallet);
+      LambdaQueryWrapper<TenantWalletEntity> walletWrapper = new LambdaQueryWrapper<>();
+      walletWrapper.eq(TenantWalletEntity::getTenantId, tenantId);
+      if (tenantWalletMapper.selectCount(walletWrapper) == 0) {
+        TenantWalletEntity wallet = new TenantWalletEntity();
+        wallet.tenantId = tenantId;
+        wallet.balance = BigDecimal.ZERO;
+        wallet.frozenBalance = BigDecimal.ZERO;
+        wallet.currency = "CNY";
+        wallet.totalIncome = BigDecimal.ZERO;
+        wallet.totalExpense = BigDecimal.ZERO;
+        wallet.createdAt = OffsetDateTime.now();
+        wallet.updatedAt = OffsetDateTime.now();
+        tenantWalletMapper.insert(wallet);
+      }
     }
 
     return UserResponse.from(entity);
@@ -250,6 +285,32 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     updateById(entity);
   }
 
+  public UserResponse promoteToTenantAdmin(String id) {
+    SysUserEntity entity = loadForCurrentTenant(id);
+    if ("PLATFORM_ADMIN".equals(entity.role)) {
+      throw new BizException("超级管理员角色无需提升为租户管理员");
+    }
+    if ("TENANT_ADMIN".equals(entity.role)) {
+      throw new BizException("该用户已经是租户管理员");
+    }
+    entity.role = "TENANT_ADMIN";
+    updateById(entity);
+    return UserResponse.from(entity);
+  }
+
+  public UserResponse demoteToTenantMember(String id) {
+    SysUserEntity entity = loadForCurrentTenant(id);
+    if ("PLATFORM_ADMIN".equals(entity.role)) {
+      throw new BizException("无法降级超级管理员角色");
+    }
+    if ("TENANT_MEMBER".equals(entity.role)) {
+      throw new BizException("该用户已经是普通成员");
+    }
+    entity.role = "TENANT_MEMBER";
+    updateById(entity);
+    return UserResponse.from(entity);
+  }
+
   public void delete(String id) {
     Long currentUserId = tenantGuard.requireUserId();
     SysUserEntity entity = loadForCurrentTenant(id);
@@ -258,8 +319,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
       throw new BizException("不能删除当前登录用户");
     }
 
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity.id);
   }
 
   public SysUserEntity getByUsername(String username) {
@@ -332,6 +392,9 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
       return "TENANT_MEMBER";
     }
     String val = role.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+    if ("PLATFORM_ADMIN".equals(val) || "SUPER_ADMIN".equals(val) || "SYS_ADMIN".equals(val)) {
+      return "PLATFORM_ADMIN";
+    }
     if ("TENANT_MEMBER".equals(val) || "MEMBER".equals(val)) {
       return "TENANT_MEMBER";
     }

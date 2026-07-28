@@ -99,8 +99,8 @@
           <tr v-for="user in users" :key="user.id">
             <td class="font-mono text-muted">#{{ user.id }}</td>
             <td>
-              <span class="tenant-badge">
-                Tenant #{{ user.tenantId || '系统预留' }}
+              <span :class="['tenant-badge', !user.tenantId && user.role !== 'PLATFORM_ADMIN' ? 'badge-pending' : '']">
+                {{ user.tenantId ? 'Tenant #' + user.tenantId : (user.role === 'PLATFORM_ADMIN' ? '系统预留' : '待实名认证 / 无租户') }}
               </span>
             </td>
             <td>
@@ -136,6 +136,12 @@
             <td class="text-muted">{{ formatDate(user.createdAt) }}</td>
             <td>
               <div class="action-btns">
+                <button v-if="user.role === 'TENANT_MEMBER'" class="action-btn text-teal" @click="handlePromoteUser(user)">
+                  提升为管理员
+                </button>
+                <button v-else-if="user.role === 'TENANT_ADMIN'" class="action-btn text-orange" @click="handleDemoteUser(user)">
+                  降级为普通成员
+                </button>
                 <button class="action-btn text-blue" @click="openResetPasswordModal(user)">
                   重置密码
                 </button>
@@ -177,12 +183,12 @@
     <!-- 创建普通用户 Modal -->
     <div v-if="showCreateDialog" class="modal-overlay">
       <div class="modal-card">
-        <h3>新建普通用户</h3>
+        <h3>新建系统用户</h3>
         <div class="modal-field">
-          <label>所属租户 *</label>
-          <select v-model="createForm.tenantId" class="select-filter" style="width:100%">
-            <option :value="undefined" disabled>-- 请选择数据所属企业 --</option>
-            <option v-for="t in tenants" :key="t.id" :value="Number(t.id)">
+          <label>所属租户 / 企业 {{ createForm.role === 'PLATFORM_ADMIN' ? '（系统预留）' : '（选填）' }}</label>
+          <select v-model="createForm.tenantId" class="select-filter" style="width:100%" :disabled="createForm.role === 'PLATFORM_ADMIN'">
+            <option :value="undefined">{{ createForm.role === 'PLATFORM_ADMIN' ? '-- 全平台 / 无租户限制 --' : '-- 暂不绑定（待企业实名认证） --' }}</option>
+            <option v-for="t in tenants" :key="t.id" :value="t.id">
               {{ t.name }} (ID: {{ t.id }})
             </option>
           </select>
@@ -193,7 +199,10 @@
         </div>
         <div class="modal-field">
           <label>密码 *</label>
-          <input v-model="createForm.password" type="password" placeholder="输入初始登录密码" />
+          <div style="display: flex; gap: 8px;">
+            <input v-model="createForm.password" type="text" placeholder="输入初始登录密码" style="flex: 1;" />
+            <button type="button" class="action-btn text-blue" @click="generateRandomPassword">生成强密码</button>
+          </div>
         </div>
         <div class="modal-field">
           <label>真实姓名 / 企业联系人</label>
@@ -206,10 +215,13 @@
         <div class="modal-field">
           <label>角色</label>
           <select v-model="createForm.role" class="select-filter" style="width:100%">
-            <option value="TENANT_MEMBER">普通成员（推荐）</option>
-            <option value="TENANT_ADMIN">租户管理员</option>
+            <option value="PLATFORM_ADMIN">超级管理员 (Platform Admin)</option>
+            <option value="TENANT_ADMIN">租户管理员 (Tenant Admin)</option>
+            <option value="TENANT_MEMBER">普通成员 (Tenant Member)</option>
           </select>
-          <small class="role-hint">普通成员完成企业实名认证后，可由管理员提升为租户管理员</small>
+          <small class="role-hint" style="color: #0d5c52; margin-top: 4px; display: block;">
+            {{ createForm.role === 'PLATFORM_ADMIN' ? '具备最高系统治理权限' : (createForm.role === 'TENANT_ADMIN' ? '可管理所属租户的成员与算力' : '具备本租户普通业务使用权限') }}
+          </small>
         </div>
         <div class="modal-actions">
           <button class="cancel-btn" @click="showCreateDialog = false">取消</button>
@@ -222,7 +234,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { getUsers, updateUser, resetUserPassword, deleteUser, createUser, getUserStats, type User } from '@/api/user'
+import { getUsers, updateUser, resetUserPassword, deleteUser, createUser, getUserStats, promoteUser, demoteUser, type User } from '@/api/user'
 import { getTenants, type CurrentTenant } from '@/api/tenant'
 
 const users = ref<User[]>([])
@@ -249,8 +261,8 @@ const createForm = ref({
   password: '',
   realName: '',
   email: '',
-  role: 'TENANT_MEMBER' as 'TENANT_ADMIN' | 'TENANT_MEMBER',
-  tenantId: undefined as number | undefined
+  role: 'TENANT_MEMBER' as 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_MEMBER',
+  tenantId: undefined as number | string | undefined
 })
 
 const tenants = ref<CurrentTenant[]>([])
@@ -332,9 +344,41 @@ async function confirmDeleteUser(user: User) {
   try {
     await deleteUser(user.id)
     loadUsers()
+    loadStats()
   } catch (err: any) {
     alert(err?.message || '删除失败')
   }
+}
+
+async function handlePromoteUser(user: User) {
+  if (!confirm(`确定要将成员「${user.username}」提升为租户管理员吗？`)) return
+  try {
+    await promoteUser(user.id)
+    alert(`成功将「${user.username}」提升为租户管理员！`)
+    loadUsers()
+  } catch (err: any) {
+    alert(err?.response?.data?.message || err?.message || '提升管理员失败')
+  }
+}
+
+async function handleDemoteUser(user: User) {
+  if (!confirm(`确定要将管理员「${user.username}」降级为普通成员吗？`)) return
+  try {
+    await demoteUser(user.id)
+    alert(`已将「${user.username}」调整为普通成员`)
+    loadUsers()
+  } catch (err: any) {
+    alert(err?.response?.data?.message || err?.message || '降级操作失败')
+  }
+}
+
+function generateRandomPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*()'
+  let pwd = ''
+  for (let i = 0; i < 12; i++) {
+    pwd += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  createForm.value.password = pwd
 }
 
 async function submitCreateUser() {
@@ -347,25 +391,27 @@ async function submitCreateUser() {
     alert('请填写必填项（用户名和密码）')
     return
   }
-  if (!createForm.value.tenantId) {
-    alert('请选择租户（数据所属企业）')
+  if (password.length < 6) {
+    alert('密码长度不能少于6位')
     return
   }
+
   try {
     await createUser({
-      tenantId: createForm.value.tenantId,
+      tenantId: createForm.value.role === 'PLATFORM_ADMIN' ? undefined : createForm.value.tenantId,
       username,
       password,
       realName: realName || undefined,
       email: email || undefined,
       role: createForm.value.role
     })
-    alert('创建用户成功')
+    alert(`成功创建用户「${username}」！`)
     showCreateDialog.value = false
     createForm.value = { username: '', password: '', realName: '', email: '', role: 'TENANT_MEMBER', tenantId: undefined }
     loadUsers()
+    loadStats()
   } catch (err: any) {
-    alert(err?.message || '创建用户失败')
+    alert(err?.response?.data?.message || err?.message || '创建用户失败')
   }
 }
 
@@ -787,5 +833,27 @@ input:checked + .slider:before { transform: translateX(16px); }
   font-size: 11px;
   color: #94a3b8;
   line-height: 1.4;
+}
+
+.text-teal {
+  color: #0d9488 !important;
+  font-weight: 600;
+}
+.text-teal:hover {
+  color: #0f766e !important;
+}
+
+.text-orange {
+  color: #ea580c !important;
+  font-weight: 600;
+}
+.text-orange:hover {
+  color: #c2410c !important;
+}
+
+.badge-pending {
+  background-color: #fef3c7 !important;
+  color: #d97706 !important;
+  border: 1px solid #fcd34d !important;
 }
 </style>

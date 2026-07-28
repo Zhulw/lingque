@@ -56,7 +56,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   public FileResponse upload(MultipartFile file) {
-    Long tenantId = tenantGuard.requireTenantId();
+    Long tenantId = tenantGuard.getTenantIdOrNull();
     Long userId = tenantGuard.requireUserId();
 
     validateFile(file);
@@ -65,7 +65,8 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     String fileType = getFileExtension(originalFilename);
     String fileName = UUID.randomUUID() + "." + fileType;
 
-    Path tenantRoot = Paths.get(localRoot, String.valueOf(tenantId)).normalize();
+    String folderName = tenantId != null ? String.valueOf(tenantId) : "user_" + userId;
+    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
     try {
       Files.createDirectories(tenantRoot);
 
@@ -230,8 +231,8 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   private DownloadFile buildDownloadFile(FileRecordEntity entity, Long tenantId) {
-
-    Path tenantRoot = Paths.get(localRoot, String.valueOf(tenantId)).normalize();
+    String folderName = tenantId != null ? String.valueOf(tenantId) : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
+    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
     Path filePath = Paths.get(entity.filePath).normalize();
 
     assertPathInTenantRoot(filePath, tenantRoot);
@@ -249,13 +250,12 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   private DownloadFile buildThumbnailFile(FileRecordEntity entity) {
-    Long tenantId = tenantGuard.requireTenantId();
-
     if (!"success".equals(entity.thumbnailStatus) || !StringUtils.hasText(entity.thumbnailPath)) {
       throw new BizException("缩略图不存在");
     }
 
-    Path tenantRoot = Paths.get(localRoot, String.valueOf(tenantId)).normalize();
+    String folderName = entity.tenantId != null ? String.valueOf(entity.tenantId) : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
+    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
     Path thumbnailPath = Paths.get(entity.thumbnailPath).normalize();
 
     assertPathInTenantRoot(thumbnailPath, tenantRoot);

@@ -79,9 +79,10 @@ public record EnterpriseCertificationResponse(
       String submitterRole
   ) {
     String fileId = entity.licenseFileId == null ? null : String.valueOf(entity.licenseFileId);
+    String tenantIdStr = entity.tenantId == null ? null : String.valueOf(entity.tenantId);
     return new EnterpriseCertificationResponse(
         String.valueOf(entity.id),
-        String.valueOf(entity.tenantId),
+        tenantIdStr,
         tenantName,
         entity.companyName,
         entity.unifiedSocialCreditCode,

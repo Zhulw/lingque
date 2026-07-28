@@ -69,6 +69,18 @@ public class UserController {
     return ApiResponse.ok();
   }
 
+  @PostMapping("/{id}/promote")
+  @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'PLATFORM_ADMIN')")
+  public ApiResponse<UserResponse> promote(@PathVariable String id) {
+    return ApiResponse.ok(userService.promoteToTenantAdmin(id));
+  }
+
+  @PostMapping("/{id}/demote")
+  @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'PLATFORM_ADMIN')")
+  public ApiResponse<UserResponse> demote(@PathVariable String id) {
+    return ApiResponse.ok(userService.demoteToTenantMember(id));
+  }
+
   @DeleteMapping("/{id}")
   @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'PLATFORM_ADMIN')")
   public ApiResponse<Void> delete(@PathVariable String id) {

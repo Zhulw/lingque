@@ -14,20 +14,20 @@ export interface User {
 }
 
 export interface UserCreateRequest {
-  tenantId?: number
+  tenantId?: number | string
   username: string
   email?: string
   phone?: string
   password: string
   realName?: string
-  role: 'TENANT_ADMIN' | 'TENANT_MEMBER'
+  role: 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_MEMBER'
 }
 
 export interface UserUpdateRequest {
   email?: string
   phone?: string
   realName?: string
-  role?: 'TENANT_ADMIN' | 'TENANT_MEMBER'
+  role?: 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_MEMBER'
   status?: 'ACTIVE' | 'DISABLED' | 'INACTIVE'
 }
 
@@ -69,6 +69,16 @@ export async function resetUserPassword(id: number | string, newPassword: string
   await request.post<ApiResponse<void>>(`/users/${id}/reset-password`, { newPassword })
 }
 
+export async function promoteUser(id: number | string): Promise<User> {
+  const response = await request.post<ApiResponse<User>>(`/users/${id}/promote`)
+  return response.data.data
+}
+
+export async function demoteUser(id: number | string): Promise<User> {
+  const response = await request.post<ApiResponse<User>>(`/users/${id}/demote`)
+  return response.data.data
+}
+
 export interface UserStats {
   totalUsers: number
   activeCount: number
@@ -82,6 +92,7 @@ export async function getUserStats(): Promise<UserStats> {
 }
 
 export const roleLabels: Record<string, string> = {
+  PLATFORM_ADMIN: '超级管理员',
   TENANT_ADMIN: '租户管理员',
   TENANT_MEMBER: '普通成员'
 }

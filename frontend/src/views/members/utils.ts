@@ -35,7 +35,8 @@ export function getRoleLabel(role: string) {
   return roleLabels[role] || role
 }
 
-export function normalizeRole(role: string): 'TENANT_ADMIN' | 'TENANT_MEMBER' {
+export function normalizeRole(role: string): 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_MEMBER' {
+  if (role === 'PLATFORM_ADMIN' || role === 'SUPER_ADMIN') return 'PLATFORM_ADMIN'
   return role === 'TENANT_ADMIN' ? 'TENANT_ADMIN' : 'TENANT_MEMBER'
 }
 

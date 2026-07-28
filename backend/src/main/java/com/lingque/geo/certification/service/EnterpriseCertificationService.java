@@ -18,6 +18,9 @@ import com.lingque.geo.tenant.entity.TenantEntity;
 import com.lingque.geo.tenant.mapper.TenantMapper;
 import com.lingque.geo.user.entity.SysUserEntity;
 import com.lingque.geo.user.mapper.SysUserMapper;
+import com.lingque.geo.subscription.entity.TenantWalletEntity;
+import com.lingque.geo.subscription.mapper.TenantWalletMapper;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -41,39 +44,44 @@ public class EnterpriseCertificationService
   private final FileService fileService;
   private final TenantMapper tenantMapper;
   private final SysUserMapper sysUserMapper;
+  private final TenantWalletMapper tenantWalletMapper;
 
   public EnterpriseCertificationService(
       TenantGuard tenantGuard,
       FileRecordMapper fileRecordMapper,
       FileService fileService,
       TenantMapper tenantMapper,
-      SysUserMapper sysUserMapper
+      SysUserMapper sysUserMapper,
+      TenantWalletMapper tenantWalletMapper
   ) {
     this.tenantGuard = tenantGuard;
     this.fileRecordMapper = fileRecordMapper;
     this.fileService = fileService;
     this.tenantMapper = tenantMapper;
     this.sysUserMapper = sysUserMapper;
+    this.tenantWalletMapper = tenantWalletMapper;
   }
 
   public EnterpriseCertificationResponse getCurrent() {
-    Long tenantId = tenantGuard.requireTenantId();
-    TenantEntity tenant = loadTenant(tenantId);
-    EnterpriseCertificationEntity entity = getByTenantId(tenantId);
+    Long tenantId = tenantGuard.getTenantIdOrNull();
+    Long userId = tenantGuard.requireUserId();
+    EnterpriseCertificationEntity entity = tenantId != null ? getByTenantId(tenantId) : getBySubmittedBy(userId);
 
     if (entity == null) {
-      return EnterpriseCertificationResponse.unverified(String.valueOf(tenantId), tenant.name);
+      String tenantName = tenantId != null ? loadTenant(tenantId).name : "未实名认证账号";
+      return EnterpriseCertificationResponse.unverified(tenantId == null ? "0" : String.valueOf(tenantId), tenantName);
     }
 
-    return toResponse(entity, tenant);
+    String tenantName = entity.tenantId != null ? loadTenant(entity.tenantId).name : entity.companyName;
+    FileRecordEntity file = entity.licenseFileId == null ? null : fileRecordMapper.selectById(entity.licenseFileId);
+    return EnterpriseCertificationResponse.from(entity, file, tenantName);
   }
 
   @Transactional
   public EnterpriseCertificationResponse submit(EnterpriseCertificationSubmitRequest request) {
-    Long tenantId = tenantGuard.requireTenantId();
+    Long tenantId = tenantGuard.getTenantIdOrNull();
     Long userId = tenantGuard.requireUserId();
-    TenantEntity tenant = loadTenant(tenantId);
-    EnterpriseCertificationEntity entity = getByTenantId(tenantId);
+    EnterpriseCertificationEntity entity = tenantId != null ? getByTenantId(tenantId) : getBySubmittedBy(userId);
 
     if (entity != null && STATUS_PENDING.equals(entity.status)) {
       throw new BizException("认证资料正在审核中，请勿重复提交");
@@ -85,7 +93,7 @@ public class EnterpriseCertificationService
       throw new BizException("成立日期不能晚于当前日期");
     }
 
-    FileRecordEntity licenseFile = validateLicenseFile(tenantId, request.licenseFileId());
+    FileRecordEntity licenseFile = validateLicenseFile(tenantId, userId, request.licenseFileId());
     OffsetDateTime now = OffsetDateTime.now();
 
     if (entity == null) {
@@ -117,7 +125,8 @@ public class EnterpriseCertificationService
       updateById(entity);
     }
 
-    return EnterpriseCertificationResponse.from(entity, licenseFile, tenant.name);
+    String tenantName = tenantId != null ? loadTenant(tenantId).name : entity.companyName;
+    return EnterpriseCertificationResponse.from(entity, licenseFile, tenantName);
   }
 
   public PageResponse<EnterpriseCertificationResponse> pageForReview(
@@ -164,7 +173,7 @@ public class EnterpriseCertificationService
               entity.licenseFileId == null
                   ? null
                   : fileRecordMapper.selectById(entity.licenseFileId),
-              loadTenant(entity.tenantId).name,
+              entity.tenantId != null ? loadTenant(entity.tenantId).name : entity.companyName,
               submitterUserName,
               submitterRole
           );
@@ -215,14 +224,57 @@ public class EnterpriseCertificationService
     entity.reviewedAt = OffsetDateTime.now();
     updateById(entity);
 
-    TenantEntity tenant = loadTenant(entity.tenantId);
+    TenantEntity tenant;
     if (STATUS_APPROVED.equals(status)) {
-      tenant.name = entity.companyName;
-      tenant.updatedAt = OffsetDateTime.now();
-      tenantMapper.updateById(tenant);
+      if (entity.tenantId == null) {
+        // 如果该申请属于待绑定租户的用户，审核通过时自动为其创建企业与初始化钱包！
+        tenant = new TenantEntity();
+        tenant.name = entity.companyName;
+        tenant.contactName = entity.legalRepresentative;
+        tenant.status = "ACTIVE";
+        tenant.deleted = 0;
+        tenant.createdAt = OffsetDateTime.now();
+        tenant.updatedAt = OffsetDateTime.now();
+        tenantMapper.insert(tenant);
+
+        entity.tenantId = tenant.id;
+        updateById(entity);
+
+        // 自动将提交人的 tenantId 关联至新企业
+        if (entity.submittedBy != null) {
+          SysUserEntity submitter = sysUserMapper.selectById(entity.submittedBy);
+          if (submitter != null) {
+            submitter.tenantId = tenant.id;
+            sysUserMapper.updateById(submitter);
+          }
+        }
+
+        // 初始化钱包
+        TenantWalletEntity wallet = new TenantWalletEntity();
+        wallet.tenantId = tenant.id;
+        wallet.balance = BigDecimal.ZERO;
+        wallet.frozenBalance = BigDecimal.ZERO;
+        wallet.currency = "CNY";
+        wallet.totalIncome = BigDecimal.ZERO;
+        wallet.totalExpense = BigDecimal.ZERO;
+        wallet.createdAt = OffsetDateTime.now();
+        wallet.updatedAt = OffsetDateTime.now();
+        tenantWalletMapper.insert(wallet);
+      } else {
+        tenant = loadTenant(entity.tenantId);
+        tenant.name = entity.companyName;
+        tenant.updatedAt = OffsetDateTime.now();
+        tenantMapper.updateById(tenant);
+      }
+    } else {
+      tenant = entity.tenantId != null ? tenantMapper.selectById(entity.tenantId) : null;
     }
 
-    return toResponse(entity, tenant);
+    String tenantName = tenant != null ? tenant.name : entity.companyName;
+    FileRecordEntity file = entity.licenseFileId == null
+        ? null
+        : fileRecordMapper.selectById(entity.licenseFileId);
+    return EnterpriseCertificationResponse.from(entity, file, tenantName);
   }
 
   @Transactional
@@ -250,18 +302,26 @@ public class EnterpriseCertificationService
     user.role = "TENANT_ADMIN";
     sysUserMapper.updateById(user);
 
-    TenantEntity tenant = loadTenant(entity.tenantId);
+    TenantEntity tenant = entity.tenantId != null ? tenantMapper.selectById(entity.tenantId) : null;
+    String tenantName = tenant != null ? tenant.name : entity.companyName;
     FileRecordEntity file = entity.licenseFileId == null
         ? null
         : fileRecordMapper.selectById(entity.licenseFileId);
     return EnterpriseCertificationResponse.from(
-        entity, file, tenant.name, user.username, user.role
+        entity, file, tenantName, user.username, user.role
     );
   }
 
   private EnterpriseCertificationEntity getByTenantId(Long tenantId) {
     return getOne(new LambdaQueryWrapper<EnterpriseCertificationEntity>()
         .eq(EnterpriseCertificationEntity::getTenantId, tenantId)
+        .eq(EnterpriseCertificationEntity::getDeleted, 0)
+        .last("LIMIT 1"));
+  }
+
+  private EnterpriseCertificationEntity getBySubmittedBy(Long userId) {
+    return getOne(new LambdaQueryWrapper<EnterpriseCertificationEntity>()
+        .eq(EnterpriseCertificationEntity::getSubmittedBy, userId)
         .eq(EnterpriseCertificationEntity::getDeleted, 0)
         .last("LIMIT 1"));
   }
@@ -285,11 +345,11 @@ public class EnterpriseCertificationService
     return entity;
   }
 
-  private FileRecordEntity validateLicenseFile(Long tenantId, Long fileId) {
+  private FileRecordEntity validateLicenseFile(Long tenantId, Long userId, Long fileId) {
     FileRecordEntity file = fileRecordMapper.selectById(fileId);
     if (file == null
         || Integer.valueOf(1).equals(file.deleted)
-        || !tenantId.equals(file.tenantId)
+        || (tenantId != null && !tenantId.equals(file.tenantId) && !userId.equals(file.createdBy))
         || !LICENSE_FILE_TYPES.contains(String.valueOf(file.fileType).toLowerCase(Locale.ROOT))) {
       throw new BizException("营业执照文件不存在或格式不支持");
     }
