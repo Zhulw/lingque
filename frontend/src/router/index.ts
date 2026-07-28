@@ -110,7 +110,7 @@ const routes: RouteRecordRaw[] = [
         alias: '/keywords',
         name: 'Keywords',
         component: () => import('@/views/keywords/Keywords.vue'),
-        meta: { title: '关键词与问题', workspaceSection: 'sources' }
+        meta: { title: '关键词与问题', workspaceSection: 'assets' }
       },
       {
         path: 'articles',

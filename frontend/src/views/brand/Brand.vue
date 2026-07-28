@@ -147,7 +147,7 @@ const route = useRoute()
 const router = useRouter()
 const hasLoadedKnowledge = ref(false)
 
-const assetSections = ['knowledge', 'positioning', 'conversion', 'image-assets', 'video-script', 'video-assets'] as const
+const assetSections = ['knowledge', 'conversion', 'image-assets', 'video-script', 'video-assets'] as const
 type AssetSection = typeof assetSections[number]
 
 interface ComingSoonContent {
@@ -158,12 +158,6 @@ interface ComingSoonContent {
 }
 
 const comingSoonContents: Record<Exclude<AssetSection, 'knowledge'>, ComingSoonContent> = {
-  positioning: {
-    title: '关键词营销定位',
-    description: '围绕品牌、产品、场景和用户问题建立统一的关键词策略，为后续 AI 可见度诊断与内容生成提供清晰方向。',
-    scope: ['核心关键词', '用户搜索意图', '竞品词边界', '营销主题规划'],
-    icon: 'positioning'
-  },
   conversion: {
     title: '转化目标',
     description: '统一管理咨询、留资、预约与成交等业务目标，让内容生产、发布和效果回测围绕真实经营结果展开。',
@@ -196,7 +190,7 @@ const currentSection = computed<AssetSection>(() => {
 })
 
 const comingSoonContent = computed(() => {
-  if (currentSection.value === 'knowledge') return comingSoonContents.positioning
+  if (currentSection.value === 'knowledge') return comingSoonContents.conversion
   return comingSoonContents[currentSection.value]
 })
 

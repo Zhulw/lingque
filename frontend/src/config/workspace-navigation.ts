@@ -97,13 +97,13 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     id: 'assets',
     label: '建资产',
     description: '沉淀可信知识资产',
-    path: '/workspace/brand?section=knowledge',
+    path: '/workspace/keywords',
     icon: 'assets',
     children: [
       {
-        label: '关键词营销定位',
-        path: '/workspace/brand?section=positioning',
-        icon: 'positioning'
+        label: '关键词与问题',
+        path: '/workspace/keywords',
+        icon: 'keywords'
       },
       {
         label: '企业知识库',
@@ -131,7 +131,14 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         icon: 'videoAssets'
       }
     ],
-    exactPaths: ['/workspace/eeat', '/eeat']
+    exactPaths: [
+      '/workspace/eeat',
+      '/eeat',
+      '/workspace/brand',
+      '/brand',
+      '/workspace/keywords',
+      '/keywords'
+    ]
   },
   {
     id: 'sources',
@@ -144,11 +151,6 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: 'AI 可见度诊断',
         path: '/workspace/monitoring',
         icon: 'visibility'
-      },
-      {
-        label: '关键词与问题',
-        path: '/workspace/keywords',
-        icon: 'keywords'
       },
       {
         label: '竞品与内容缺口',
@@ -169,8 +171,6 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     exactPaths: [
       '/workspace/monitoring',
       '/monitoring',
-      '/workspace/keywords',
-      '/keywords',
       '/workspace/competitor',
       '/competitor',
       '/workspace/optimizer',
