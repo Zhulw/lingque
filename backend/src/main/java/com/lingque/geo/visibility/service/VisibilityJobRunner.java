@@ -21,6 +21,9 @@ import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
 import com.lingque.geo.visibility.scoring.VisibilityScoreService;
 import com.lingque.geo.visibility.util.VisibilityJsonUtils;
 import com.lingque.geo.alert.service.AlertService;
+import com.lingque.geo.optimizer.service.OptimizerService;
+import com.lingque.geo.optimizer.entity.OptimizerTaskEntity;
+import com.lingque.geo.optimizer.dto.OptimizerTaskCreateRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -50,6 +53,7 @@ public class VisibilityJobRunner {
     private final VisibilityScoreService visibilityScoreService;
     private final VisibilityJsonUtils jsonUtils;
     private final AlertService alertService;
+    private final OptimizerService optimizerService;
     private static final Logger log = LoggerFactory.getLogger(VisibilityJobRunner.class);
 
     public VisibilityJobRunner(
@@ -64,7 +68,8 @@ public class VisibilityJobRunner {
             RecommendationAnalyzer recommendationAnalyzer,
             VisibilityScoreService visibilityScoreService,
             VisibilityJsonUtils jsonUtils,
-            AlertService alertService
+            AlertService alertService,
+            OptimizerService optimizerService
     ) {
         this.runMapper = runMapper;
         this.jobMapper = jobMapper;
@@ -78,6 +83,7 @@ public class VisibilityJobRunner {
         this.visibilityScoreService = visibilityScoreService;
         this.jsonUtils = jsonUtils;
         this.alertService = alertService;
+        this.optimizerService = optimizerService;
     }
 
     @Async("visibilityTaskExecutor")
@@ -306,6 +312,12 @@ public class VisibilityJobRunner {
             } catch (Exception e) {
                 log.warn("预警评估失败 (runId={}, successCount=0): {}", runId, e.getMessage());
             }
+            // 闭环1：监测完成后自动创建优化任务
+            try {
+                triggerOptimizationIfNeeded(run);
+            } catch (Exception e) {
+                log.warn("自动创建优化任务失败 (runId={}): {}", runId, e.getMessage());
+            }
             return;
         }
 
@@ -351,6 +363,12 @@ public class VisibilityJobRunner {
         } catch (Exception e) {
             log.warn("预警评估失败 (runId={}): {}", runId, e.getMessage());
         }
+        // 闭环1：监测完成后自动创建优化任务
+        try {
+            triggerOptimizationIfNeeded(run);
+        } catch (Exception e) {
+            log.warn("自动创建优化任务失败 (runId={}): {}", runId, e.getMessage());
+        }
     }
 
     private String findTopCompetitor(Long tenantId, Long runId) {
@@ -382,6 +400,41 @@ public class VisibilityJobRunner {
 
         return BigDecimal.valueOf(numerator)
                 .divide(BigDecimal.valueOf(denominator), 4, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 闭环1：监测完成后，若品牌提及率低于30%或可见度评分低于50，
+     * 自动创建一个优化任务，联动 Optimizer → ContentGeneration 流程。
+     */
+    private void triggerOptimizationIfNeeded(VisibilityRun run) {
+        BigDecimal mentionRate = run.getBrandMentionRate() != null ? run.getBrandMentionRate() : BigDecimal.ZERO;
+        BigDecimal visScore = run.getVisibilityScore() != null ? run.getVisibilityScore() : BigDecimal.ZERO;
+        // 提及率低于30%（0.3）或可见度评分低于50分时触发优化
+        if (mentionRate.compareTo(new BigDecimal("0.3")) >= 0 && visScore.compareTo(new BigDecimal("50")) >= 0) {
+            return;
+        }
+
+        String brandName = run.getBrandName() != null && !run.getBrandName().isBlank() ? run.getBrandName() : "品牌";
+        String industry = run.getIndustry() != null && !run.getIndustry().isBlank() ? run.getIndustry() : "通用";
+        List<String> keywords = jsonUtils.toStringList(run.getKeywordsJson());
+
+        OptimizerTaskEntity task = new OptimizerTaskEntity();
+        task.setTenantId(run.getTenantId());
+        task.setUserId(null); // 系统自动创建，不关联具体用户
+        task.setName(String.format("[自动] %s 可见度优化任务", brandName));
+        task.setBrandName(brandName);
+        task.setIndustry(industry);
+        task.setTargetKeywords(jsonUtils.toJson(keywords));
+        task.setStatus("PENDING");
+        task.setSuggestionCount(0);
+        task.setHighPriorityCount(0);
+        task.setVisibilityRunId(run.getId());
+        task.setDeleted(0);
+
+        optimizerService.createAndRunFromEntity(task);
+
+        log.info("闭环1：自动创建优化任务成功 runId={}, brandName={}, mentionRate={}, visibilityScore={}",
+                run.getId(), brandName, mentionRate, visScore);
     }
 
     private String buildSystemPrompt() {

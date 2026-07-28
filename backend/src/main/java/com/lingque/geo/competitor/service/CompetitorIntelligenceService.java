@@ -16,6 +16,9 @@ import com.lingque.geo.competitor.mapper.CompetitorBenchmarkMapper;
 import com.lingque.geo.competitor.mapper.CompetitorContentGapMapper;
 import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.content.generation.dto.ContentGenerationRequest;
+import com.lingque.geo.content.generation.service.ContentGenerationService;
+import com.lingque.geo.i18n.service.CrossBorderGeoService;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
 import java.math.BigDecimal;
@@ -38,6 +41,8 @@ public class CompetitorIntelligenceService {
     private final AiGateway aiGateway;
     private final TenantGuard tenantGuard;
     private final ObjectMapper objectMapper;
+    private final ContentGenerationService contentGenerationService;
+    private final CrossBorderGeoService crossBorderGeoService;
 
     public CompetitorIntelligenceService(
             CompetitorProfileMapper profileMapper,
@@ -46,7 +51,9 @@ public class CompetitorIntelligenceService {
             VisibilityRunMapper visibilityRunMapper,
             AiGateway aiGateway,
             TenantGuard tenantGuard,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ContentGenerationService contentGenerationService,
+            CrossBorderGeoService crossBorderGeoService) {
         this.profileMapper = profileMapper;
         this.benchmarkMapper = benchmarkMapper;
         this.gapMapper = gapMapper;
@@ -54,6 +61,8 @@ public class CompetitorIntelligenceService {
         this.aiGateway = aiGateway;
         this.tenantGuard = tenantGuard;
         this.objectMapper = objectMapper;
+        this.contentGenerationService = contentGenerationService;
+        this.crossBorderGeoService = crossBorderGeoService;
     }
 
     public List<CompetitorProfileResponse> listProfiles() {
@@ -144,7 +153,7 @@ public class CompetitorIntelligenceService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .eq(VisibilityRun::getStatus, "COMPLETED")
+                .eq(VisibilityRun::getStatus, "completed")
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 
@@ -184,6 +193,8 @@ public class CompetitorIntelligenceService {
                     gapMapper.insert(gap);
                     savedGaps.add(gap);
                 }
+                // 闭环3：对 HIGH 严重度的差距，自动触发内容生成
+                triggerContentGenerationForHighGaps(tenantId, savedGaps, competitor.getName(), brandInfo);
             }
         } catch (Exception ignored) {
             // AI 解析失败不阻断
@@ -199,7 +210,7 @@ public class CompetitorIntelligenceService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .eq(VisibilityRun::getStatus, "COMPLETED")
+                .eq(VisibilityRun::getStatus, "completed")
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 
@@ -278,7 +289,7 @@ public class CompetitorIntelligenceService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .eq(VisibilityRun::getStatus, "COMPLETED")
+                .eq(VisibilityRun::getStatus, "completed")
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 
@@ -299,7 +310,7 @@ public class CompetitorIntelligenceService {
                         .eq(CompetitorBenchmarkEntity::getCompetitorId, c.getId())
                         .orderByDesc(CompetitorBenchmarkEntity::getSnapshotDate)
                         .last("LIMIT 1"));
-                BigDecimal share = bms.isEmpty() ? BigDecimal.ZERO
+                BigDecimal share = (bms.isEmpty() || bms.get(0).getBrandMentionRate() == null) ? BigDecimal.ZERO
                     : bms.get(0).getBrandMentionRate().multiply(BigDecimal.valueOf(100));
                 shares.add(new ShareOfVoiceResponse.CompetitorShare(
                     c.getId(), c.getName(), share,
@@ -368,6 +379,52 @@ public class CompetitorIntelligenceService {
         // 内容差距越多，整体威胁越大（加分），差距越小越不构成威胁
         BigDecimal gapBonus = BigDecimal.valueOf(Math.min(gapCount, 10) * 2);
         return avg.add(gapBonus).min(BigDecimal.valueOf(100));
+    }
+
+    /**
+     * 闭环3：对 HIGH 严重度的内容差距，自动生成内容并关联跨境本地化流程。
+     * 将竞品差距分析的结果自动转化为 ContentGenerationService 的内容生成请求。
+     */
+    private void triggerContentGenerationForHighGaps(Long tenantId, List<CompetitorContentGapEntity> gaps,
+                                                      String competitorName, String brandName) {
+        List<CompetitorContentGapEntity> highGaps = gaps.stream()
+                .filter(g -> "HIGH".equals(g.getSeverity()))
+                .limit(3) // 最多自动生成3个，避免过度创建
+                .toList();
+
+        for (CompetitorContentGapEntity gap : highGaps) {
+            try {
+                List<String> keywords = new ArrayList<>();
+                if (gap.getRelatedKeywords() != null && !gap.getRelatedKeywords().isBlank()) {
+                    keywords.addAll(List.of(gap.getRelatedKeywords().split("[,，]")));
+                }
+
+                String prompt = String.format(
+                        "品牌「%s」在话题「%s」上落后于竞品「%s」，请生成一篇GEO优化文章。\n"
+                        + "竞品在该话题上的优势分析：%s\n"
+                        + "要求：面向AI搜索引擎优化，包含FAQ段落，自然融入品牌信息。",
+                        brandName, gap.getTopic(), competitorName,
+                        gap.getAiSuggestion() != null ? gap.getAiSuggestion() : "填补内容空白");
+
+                ContentGenerationRequest genRequest = new ContentGenerationRequest(
+                        "deepseek", "COMPETITOR_GAP_BRIDGE", "ARTICLE",
+                        null, "ARTICLE", null, null, null,
+                        null, prompt, keywords, null, false, null,
+                        Map.of("gapId", String.valueOf(gap.getId()),
+                               "competitorName", competitorName,
+                               "source", "COMPETITOR_GAP"),
+                        "informational", false, null, null);
+
+                contentGenerationService.generate(genRequest);
+
+                // 标记 gap 为已处理
+                gap.setStatus("CONTENT_GENERATED");
+                gap.setUpdatedAt(LocalDateTime.now());
+                gapMapper.updateById(gap);
+            } catch (Exception ignored) {
+                // 内容生成失败不阻断差距分析流程
+            }
+        }
     }
 
     /**

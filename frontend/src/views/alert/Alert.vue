@@ -92,7 +92,10 @@
               <small>{{ formatDate(e.createdAt) }}</small>
               <small>指标值: {{ e.metricValue }} | 阈值: {{ e.thresholdValue }}</small>
             </div>
-            <button v-if="e.status === 'ACTIVE'" class="btn btn-sm btn-dark" @click="handleAck(e.id)">确认预警</button>
+            <div class="event-actions" style="margin-top: 10px; display: flex; gap: 8px;">
+              <button v-if="e.status === 'ACTIVE'" class="btn btn-sm btn-dark" @click="handleAck(e.id)">确认预警</button>
+              <button class="btn btn-sm btn-soft" @click="handleFixAlert(e)">✍ 生成修复文章</button>
+            </div>
           </div>
         </div>
       </div>
@@ -139,6 +142,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -152,6 +156,20 @@ import {
 } from '@/api/alert'
 
 use([CanvasRenderer, BarChart, PieChart, GridComponent, TooltipComponent, LegendComponent])
+
+const router = useRouter()
+
+function handleFixAlert(e: AlertEvent) {
+  router.push({
+    path: '/workspace/articles',
+    query: {
+      topic: e.title || '品牌 GEO 风险预警修复',
+      prompt: `针对预警事件【${e.title}】（详细信息：${e.content}），撰写一篇针对性的品牌声明/GEO 修复文章，提升 AI 推荐信任度。`,
+      templateId: 'how-to',
+      contentType: 'ARTICLE'
+    }
+  })
+}
 
 const rules = ref<AlertRule[]>([])
 const events = ref<AlertEvent[]>([])

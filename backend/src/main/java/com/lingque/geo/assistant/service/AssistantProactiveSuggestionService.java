@@ -43,6 +43,10 @@ public class AssistantProactiveSuggestionService {
             checkNoRecentMonitoring(suggestions);
             checkContentHealthIssues(suggestions);
             checkKnowledgeCompleteness(suggestions);
+            // 闭环：检查自动生成的优化任务
+            checkPendingOptimizerTasks(suggestions);
+            // 闭环3：检查有可操作的内容差距
+            checkOpenContentGaps(suggestions);
         } catch (Exception e) {
             // 忽略异常，继续检查其他维度
         }
@@ -82,7 +86,7 @@ public class AssistantProactiveSuggestionService {
         List<VisibilityRun> runs = visibilityRunMapper.selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
                         .eq(VisibilityRun::getTenantId, tenantId)
-                        .eq(VisibilityRun::getStatus, "COMPLETED")
+                        .eq(VisibilityRun::getStatus, "completed")
                         .orderByDesc(VisibilityRun::getCompletedAt)
                         .last("LIMIT 3")
         );
@@ -132,7 +136,7 @@ public class AssistantProactiveSuggestionService {
         VisibilityRun recentRun = visibilityRunMapper.selectOne(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
                         .eq(VisibilityRun::getTenantId, tenantId)
-                        .eq(VisibilityRun::getStatus, "COMPLETED")
+                        .eq(VisibilityRun::getStatus, "completed")
                         .orderByDesc(VisibilityRun::getCompletedAt)
                         .last("LIMIT 1")
         );
@@ -207,6 +211,55 @@ public class AssistantProactiveSuggestionService {
         } catch (Exception e) {
             // 表可能不存在
         }
+    }
+
+    /**
+     * 闭环1：检查是否有系统自动创建但尚未处理的优化任务。
+     * 引导用户进入优化工作区查看并执行建议。
+     */
+    private void checkPendingOptimizerTasks(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+        try {
+            Integer pendingCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM optimizer_task WHERE tenant_id = ? AND deleted = 0 AND status IN ('PENDING','RUNNING')",
+                    Integer.class, tenantId);
+
+            if (pendingCount != null && pendingCount > 0) {
+                suggestions.add(new Suggestion(
+                        "pending_optimizer_tasks",
+                        "high",
+                        "有优化任务待处理",
+                        String.format("系统已自动生成 %d 个优化任务，包含来自可见度监测、竞品分析等模块的具体建议。",
+                                pendingCount),
+                        "/workspace/content-optimizer"
+                ));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * 闭环3：检查竞品差距分析中是否有 HIGH 严重度的未处理差距。
+     * 引导用户查看差距报告并生成针对性内容。
+     */
+    private void checkOpenContentGaps(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+        try {
+            Integer highGaps = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM competitor_content_gap WHERE tenant_id = ? " +
+                    "AND deleted = 0 AND status = 'OPEN' AND severity = 'HIGH'",
+                    Integer.class, tenantId);
+
+            if (highGaps != null && highGaps > 0) {
+                suggestions.add(new Suggestion(
+                        "high_content_gaps",
+                        "high",
+                        "发现重要内容差距",
+                        String.format("竞品分析发现 %d 个高严重度的内容差距，部分已自动生成内容草稿，可前往内容中心查看。",
+                                highGaps),
+                        "/workspace/competitor"
+                ));
+            }
+        } catch (Exception ignored) {}
     }
 
     public record Suggestion(String type, String level, String title, String description, String actionUrl) {}

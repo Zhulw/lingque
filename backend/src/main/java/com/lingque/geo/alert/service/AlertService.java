@@ -275,7 +275,7 @@ public class AlertService {
             event.setAlertType(rule.getAlertType());
             event.setTitle(title);
             event.setContent(content);
-            event.setSeverity(metricValue != null && metricValue.compareTo(new BigDecimal("50")) > 0 ? "HIGH" : "MEDIUM");
+            event.setSeverity(computeSeverity(metricValue, rule.getThresholdValue(), rule.getThresholdOperator()));
             event.setMetricValue(metricValue);
             event.setThresholdValue(rule.getThresholdValue());
             event.setRelatedRunId(lastRun.getId());
@@ -292,6 +292,9 @@ public class AlertService {
             Long userId = UserContext.getUserId();
             if (userId != null) {
                 String level = event.getSeverity().equals("HIGH") ? "HIGH" : "MEDIUM";
+                // 闭环4：根据预警类型生成上下文相关的 action 链接，引导用户直达优化入口
+                String actionUrl = resolveActionUrl(event.getAlertType(), lastRun.getId(),
+                        rule.getTargetCompetitorId(), rule.getId());
                 notificationService.pushNotification(
                     tenantId,
                     userId,
@@ -301,7 +304,7 @@ public class AlertService {
                     level,
                     "ALERT_EVENT",
                     event.getId(),
-                    "/workspace/alert"
+                    actionUrl
                 );
 
                 // Send email notification if enabled
@@ -310,10 +313,28 @@ public class AlertService {
         }
     }
 
+    /**
+     * 闭环4：根据预警类型返回对应的操作入口链接。
+     * 通知不再是"告知性"的，而是"可执行"的——用户点击即可进入对应优化流程。
+     */
+    private String resolveActionUrl(String alertType, Long runId, Long competitorId, Long ruleId) {
+        return switch (alertType) {
+            case "VISIBILITY_DROP" -> "/workspace/monitoring/runs/" + (runId != null ? runId : "");
+            case "CITATION_LOST" -> "/workspace/content-health";
+            case "COMPETITOR_SURGE" -> "/workspace/competitor";
+            case "NEW_COMPETITOR" -> "/workspace/competitor?tab=profiles";
+            case "CONTENT_HALLUCINATION" -> "/workspace/content-health";
+            case "KEYWORD_RANK_DROP" -> "/workspace/content-optimizer";
+            case "SOURCE_DIVERSITY_WARNING" -> "/workspace/brand";
+            case "SEASONAL_FLUCTUATION" -> "/workspace/dashboard";
+            default -> "/workspace/alert?ruleId=" + (ruleId != null ? ruleId : "");
+        };
+    }
+
     private void sendAlertEmailIfEnabled(Long tenantId, String title, String content,
                                           String severity, String alertType) {
         try {
-            var settingEntity = notificationSettingService.getSettings();
+            var settingEntity = notificationSettingService.getSettings(tenantId);
             if (settingEntity == null || !Boolean.TRUE.equals(settingEntity.emailNotification())) {
                 return;
             }
@@ -342,6 +363,28 @@ public class AlertService {
             case "EQ" -> cmp == 0;
             default -> false;
         };
+    }
+
+    /**
+     * 根据指标值与阈值的偏离程度计算严重等级。
+     * 指标值为 0-1 范围的小数（如品牌提及率），阈值由用户设定（如 10 表示 10%），按偏离比例判断等级。
+     */
+    private String computeSeverity(BigDecimal metricValue, BigDecimal thresholdValue, String operator) {
+        if (metricValue == null || thresholdValue == null || thresholdValue.compareTo(BigDecimal.ZERO) == 0) {
+            return "MEDIUM";
+        }
+        String op = normalizeOperator(operator);
+        boolean isLowerWorse = "LT".equals(op) || "LTE".equals(op);
+        // 将指标值转为百分比后与阈值比较偏离程度
+        BigDecimal metricPercent = metricValue.multiply(BigDecimal.valueOf(100));
+        BigDecimal deviationRatio = metricPercent.divide(thresholdValue, 2, java.math.RoundingMode.HALF_UP);
+        if (isLowerWorse) {
+            // 越低越严重：指标值低于阈值的50%为HIGH
+            return deviationRatio.compareTo(new BigDecimal("0.5")) < 0 ? "HIGH" : "MEDIUM";
+        } else {
+            // 越高越严重：指标值超过阈值的200%为HIGH
+            return deviationRatio.compareTo(new BigDecimal("2.0")) > 0 ? "HIGH" : "MEDIUM";
+        }
     }
 
     private String normalizeOperator(String operator) {

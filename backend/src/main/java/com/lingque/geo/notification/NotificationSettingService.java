@@ -24,6 +24,13 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
 
     public NotificationSettingResponse getSettings() {
         Long tenantId = tenantGuard.requireTenantId();
+        return getSettings(tenantId);
+    }
+
+    public NotificationSettingResponse getSettings(Long tenantId) {
+        if (tenantId == null) {
+            return new NotificationSettingResponse(null, true, true, new BigDecimal("10.00"), false, null, null);
+        }
         
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)

@@ -23,6 +23,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -57,24 +58,34 @@ public class OptimizerService {
     Long tenantId = tenantGuard.requireTenantId();
     Long userId = tenantGuard.requireUserId();
 
-    OptimizerTaskEntity task = new OptimizerTaskEntity();
-    task.tenantId = tenantId;
-    task.userId = userId;
-    task.name = request.name();
-    task.brandName = request.brandName();
-    task.industry = request.industry();
-    task.targetKeywords = toJson(request.targetKeywords());
-    task.status = "PENDING";
-    task.suggestionCount = 0;
-    task.highPriorityCount = 0;
-    task.visibilityRunId = request.visibilityRunId();
-    task.deleted = 0;
-    taskMapper.insert(task);
+        OptimizerTaskEntity task = new OptimizerTaskEntity();
+        task.tenantId = tenantId;
+        task.userId = userId;
+        task.name = request.name();
+        task.brandName = request.brandName();
+        task.industry = request.industry();
+        task.targetKeywords = toJson(request.targetKeywords());
+        task.status = "PENDING";
+        task.suggestionCount = 0;
+        task.highPriorityCount = 0;
+        task.visibilityRunId = request.visibilityRunId();
+        task.deleted = 0;
+        taskMapper.insert(task);
 
-    runOptimization(task);
+        runOptimization(task);
 
-    return getTask(task.id);
-  }
+        return getTask(task.id);
+    }
+
+    /**
+     * 闭环1：从 VisibilityRun 自动创建的优化任务直接入库并异步执行。
+     * 不依赖 UserContext，由系统自动触发。
+     */
+    @Transactional
+    public void createAndRunFromEntity(OptimizerTaskEntity task) {
+        taskMapper.insert(task);
+        CompletableFuture.runAsync(() -> runOptimization(task));
+    }
 
   public void runOptimization(OptimizerTaskEntity task) {
     try {

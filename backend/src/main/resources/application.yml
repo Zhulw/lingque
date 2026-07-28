@@ -78,7 +78,7 @@ lingque:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:
-    secret: ${LINGQUE_JWT_SECRET}
+    secret: ${LINGQUE_JWT_SECRET:local-dev-jwt-secret-key-for-lingque-geo-platform-at-least-48-bytes-long}
     expiration: ${LINGQUE_JWT_EXPIRATION:86400000}
   storage:
     type: local

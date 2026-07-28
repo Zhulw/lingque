@@ -51,6 +51,8 @@ import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
 import com.lingque.geo.knowledge.service.KnowledgeCitationService;
+import com.lingque.geo.recheck.service.ArticleRecheckService;
+import com.lingque.geo.recheck.dto.ArticleRecheckRunRequest;
 import com.lingque.geo.knowledge.service.KnowledgeContextService;
 import com.lingque.geo.content.generation.service.ContentGenerationProgressService;
 import com.lingque.geo.ai.gateway.AiGateway;
@@ -86,6 +88,7 @@ public class ContentGenerationService {
     private final ContentTemplateService contentTemplateService;
     private final KnowledgeCitationService knowledgeCitationService;
     private final ContentGenerationProgressService progressService;
+    private final ArticleRecheckService articleRecheckService;
 
     public ContentGenerationService(
             AiGateway aiGateway,
@@ -102,7 +105,8 @@ public class ContentGenerationService {
             TenantGuard tenantGuard,
             ContentTemplateService contentTemplateService,
             KnowledgeCitationService knowledgeCitationService,
-            ContentGenerationProgressService progressService
+            ContentGenerationProgressService progressService,
+            ArticleRecheckService articleRecheckService
     ) {
         this.aiGateway = aiGateway;
         this.generationRecordMapper = generationRecordMapper;
@@ -119,6 +123,7 @@ public class ContentGenerationService {
         this.contentTemplateService = contentTemplateService;
         this.knowledgeCitationService = knowledgeCitationService;
         this.progressService = progressService;
+        this.articleRecheckService = articleRecheckService;
     }
 
     public ContentGenerationResponse generate(ContentGenerationRequest request) {
@@ -3189,7 +3194,6 @@ public class ContentGenerationService {
 
     // ==================== 批量发布 + 记录统计 ====================
 
-    @Transactional
     public List<SiteArticlePublishResponse> batchPublishSite(List<String> articleIds) {
         if (articleIds == null || articleIds.isEmpty()) {
             throw new BizException("请选择至少一篇文章");
@@ -3202,8 +3206,26 @@ public class ContentGenerationService {
             try {
                 results.add(publishSiteArticle(id));
             } catch (Exception e) {
-                results.add(new SiteArticlePublishResponse(id, "failed", null, "发布失败: " + e.getMessage()));
+                results.add(new SiteArticlePublishResponse(id, "failed", null, null));
             }
+        }
+        // 闭环2：发布完成后异步触发回测，验证发布效果
+        List<String> successIds = results.stream()
+                .filter(r -> "published".equals(r.publishStatus()) || "success".equals(r.publishStatus()))
+                .map(SiteArticlePublishResponse::articleId)
+                .toList();
+        if (!successIds.isEmpty()) {
+            CompletableFuture.runAsync(() -> {
+                for (String articleId : successIds) {
+                    try {
+                        articleRecheckService.startRun(articleId,
+                                new ArticleRecheckRunRequest(null, null, null, null, 5,
+                                        List.of("deepseek"), null));
+                    } catch (Exception e) {
+                        // 回测触发失败不影响发布流程
+                    }
+                }
+            });
         }
         return results;
     }
