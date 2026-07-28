@@ -30,9 +30,21 @@ public class CrawlerProgressController {
         } catch (NumberFormatException e) {
             throw new com.lingque.geo.common.exception.BizException("任务ID格式不正确");
         }
-        crawlerService.getTask(taskId);
-
+        com.lingque.geo.crawler.dto.CrawlerTaskResponse task = crawlerService.getTask(taskId);
         String taskKey = "crawler:" + id;
-        return SseProgressEmitter.create(id, () -> taskProgressService.get(taskKey));
+        return SseProgressEmitter.create(id, () -> {
+            TaskProgressService.ProgressState state = taskProgressService.get(taskKey);
+            if (state == null && task != null && ("COMPLETED".equals(task.status()) || "FAILED".equals(task.status()))) {
+                boolean isSuccess = "COMPLETED".equals(task.status());
+                return new TaskProgressService.ProgressState(
+                        taskKey,
+                        isSuccess ? "complete" : "failed",
+                        isSuccess ? 100 : 0,
+                        isSuccess ? "success" : "failed",
+                        isSuccess ? "抓取完成" : (task.errorMessage() != null ? task.errorMessage() : "抓取失败")
+                );
+            }
+            return state;
+        });
     }
 }

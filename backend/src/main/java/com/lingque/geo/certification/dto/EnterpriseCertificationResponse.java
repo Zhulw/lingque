@@ -28,7 +28,9 @@ public record EnterpriseCertificationResponse(
     OffsetDateTime submittedAt,
     OffsetDateTime reviewedAt,
     OffsetDateTime createdAt,
-    OffsetDateTime updatedAt
+    OffsetDateTime updatedAt,
+    String submittedBy,
+    String submitterRole
 ) {
 
   public static EnterpriseCertificationResponse unverified(String tenantId, String tenantName) {
@@ -55,6 +57,8 @@ public record EnterpriseCertificationResponse(
         null,
         null,
         null,
+        null,
+        null,
         null
     );
   }
@@ -63,6 +67,16 @@ public record EnterpriseCertificationResponse(
       EnterpriseCertificationEntity entity,
       FileRecordEntity licenseFile,
       String tenantName
+  ) {
+    return from(entity, licenseFile, tenantName, null, null);
+  }
+
+  public static EnterpriseCertificationResponse from(
+      EnterpriseCertificationEntity entity,
+      FileRecordEntity licenseFile,
+      String tenantName,
+      String submitterUserName,
+      String submitterRole
   ) {
     String fileId = entity.licenseFileId == null ? null : String.valueOf(entity.licenseFileId);
     return new EnterpriseCertificationResponse(
@@ -88,7 +102,9 @@ public record EnterpriseCertificationResponse(
         entity.submittedAt,
         entity.reviewedAt,
         entity.createdAt,
-        entity.updatedAt
+        entity.updatedAt,
+        submitterUserName,
+        submitterRole
     );
   }
 }

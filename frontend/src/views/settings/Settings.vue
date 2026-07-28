@@ -47,8 +47,7 @@
                   <input 
                     type="password" 
                     v-model="getFormItem(provider.code).apiKey" 
-                    placeholder="输入API Key"
-                    :disabled="provider.apiKeyStatus === 'configured'"
+                    :placeholder="provider.apiKeyStatus === 'configured' ? '已配置 (输入以更新 API Key)' : '输入 API Key'"
                   />
                   <span v-if="provider.apiKeyStatus === 'configured'" class="configured-hint">
                     已配置
@@ -84,7 +83,6 @@
                 <input 
                   type="number" 
                   v-model="getFormItem(provider.code).maxRetries" 
-                  :value="provider.maxRetries"
                   min="0" max="5"
                 />
               </div>
@@ -145,10 +143,10 @@
             </div>
           </div>
 
-          <div v-if="notificationSettings.emailNotification" class="setting-item" style="flex-direction: column; align-items: flex-start;">
+          <div class="setting-item" style="flex-direction: column; align-items: flex-start;">
             <div class="setting-info" style="width: 100%;">
               <h3>收件邮箱</h3>
-              <p>预警邮件将发送到此邮箱地址</p>
+              <p>预警邮件与监测报告将同步发送到此邮箱地址</p>
             </div>
             <div style="width: 100%; margin-top: 12px;">
               <input
@@ -266,7 +264,11 @@ const advancedSettings = reactive({
 })
 
 async function loadProviders() {
-  providers.value = await listAiProviders()
+  try {
+    providers.value = await listAiProviders()
+  } catch (error) {
+    console.error('加载 AI Provider 失败:', error)
+  }
 }
 
 async function loadNotificationSettings() {
@@ -320,16 +322,25 @@ async function saveAdvancedSettings() {
 }
 
 function toggleConfig(code: string) {
-  editingCode.value = editingCode.value === code ? null : code
-  getFormItem(code)
+  if (editingCode.value === code) {
+    editingCode.value = null
+  } else {
+    editingCode.value = code
+    delete editForm[code]
+    getFormItem(code)
+  }
 }
 
 async function testProvider(code: string) {
-  const result = await testAiProvider(code)
-  if (result.available) {
-    alert(`${code} 连通性测试通过`)
-  } else {
-    alert(`${code} 测试失败，请检查API Key配置`)
+  try {
+    const result = await testAiProvider(code)
+    if (result.available) {
+      alert(`${code} 连通性测试通过`)
+    } else {
+      alert(`${code} 测试失败，请检查 API Key 配置`)
+    }
+  } catch (error: any) {
+    alert(`${code} 测试失败: ` + (error?.message || '网络或配置异常'))
   }
 }
 
@@ -337,19 +348,24 @@ async function saveProvider(code: string) {
   const form = editForm[code]
   if (!form) return
   
-  const request: ProviderUpdateRequest = {
-    enabled: true,
-    baseUrl: form.baseUrl || undefined,
-    model: form.model || undefined,
-    apiKey: form.apiKey || undefined,
-    timeoutSeconds: form.timeoutSeconds || undefined,
-    maxRetries: form.maxRetries || undefined
+  try {
+    const request: ProviderUpdateRequest = {
+      enabled: true,
+      baseUrl: form.baseUrl || undefined,
+      model: form.model || undefined,
+      apiKey: form.apiKey || undefined,
+      timeoutSeconds: form.timeoutSeconds || undefined,
+      maxRetries: form.maxRetries || undefined
+    }
+    
+    await updateAiProvider(code, request)
+    editingCode.value = null
+    delete editForm[code]
+    await loadProviders()
+    alert('配置已保存')
+  } catch (error: any) {
+    alert('保存失败: ' + (error?.message || '未知错误'))
   }
-  
-  await updateAiProvider(code, request)
-  editingCode.value = null
-  await loadProviders()
-  alert('配置已保存')
 }
 
 onMounted(() => {

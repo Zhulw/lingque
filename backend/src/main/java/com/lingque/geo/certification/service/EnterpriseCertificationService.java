@@ -16,6 +16,8 @@ import com.lingque.geo.file.mapper.FileRecordMapper;
 import com.lingque.geo.file.service.FileService;
 import com.lingque.geo.tenant.entity.TenantEntity;
 import com.lingque.geo.tenant.mapper.TenantMapper;
+import com.lingque.geo.user.entity.SysUserEntity;
+import com.lingque.geo.user.mapper.SysUserMapper;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -38,17 +40,20 @@ public class EnterpriseCertificationService
   private final FileRecordMapper fileRecordMapper;
   private final FileService fileService;
   private final TenantMapper tenantMapper;
+  private final SysUserMapper sysUserMapper;
 
   public EnterpriseCertificationService(
       TenantGuard tenantGuard,
       FileRecordMapper fileRecordMapper,
       FileService fileService,
-      TenantMapper tenantMapper
+      TenantMapper tenantMapper,
+      SysUserMapper sysUserMapper
   ) {
     this.tenantGuard = tenantGuard;
     this.fileRecordMapper = fileRecordMapper;
     this.fileService = fileService;
     this.tenantMapper = tenantMapper;
+    this.sysUserMapper = sysUserMapper;
   }
 
   public EnterpriseCertificationResponse getCurrent() {
@@ -65,7 +70,6 @@ public class EnterpriseCertificationService
 
   @Transactional
   public EnterpriseCertificationResponse submit(EnterpriseCertificationSubmitRequest request) {
-    tenantGuard.requireTenantAdmin();
     Long tenantId = tenantGuard.requireTenantId();
     Long userId = tenantGuard.requireUserId();
     TenantEntity tenant = loadTenant(tenantId);
@@ -145,7 +149,26 @@ public class EnterpriseCertificationService
 
     List<EnterpriseCertificationResponse> records = resultPage.getRecords()
         .stream()
-        .map(entity -> toResponse(entity, loadTenant(entity.tenantId)))
+        .map(entity -> {
+          String submitterUserName = null;
+          String submitterRole = null;
+          if (entity.submittedBy != null) {
+            SysUserEntity submitter = sysUserMapper.selectById(entity.submittedBy);
+            if (submitter != null) {
+              submitterUserName = submitter.username;
+              submitterRole = submitter.role;
+            }
+          }
+          return EnterpriseCertificationResponse.from(
+              entity,
+              entity.licenseFileId == null
+                  ? null
+                  : fileRecordMapper.selectById(entity.licenseFileId),
+              loadTenant(entity.tenantId).name,
+              submitterUserName,
+              submitterRole
+          );
+        })
         .toList();
 
     return PageResponse.of(
@@ -200,6 +223,40 @@ public class EnterpriseCertificationService
     }
 
     return toResponse(entity, tenant);
+  }
+
+  @Transactional
+  public EnterpriseCertificationResponse promoteSubmitter(String id) {
+    tenantGuard.requirePlatformAdmin();
+    EnterpriseCertificationEntity entity = loadById(id);
+
+    if (!STATUS_APPROVED.equals(entity.status)) {
+      throw new BizException("仅已通过的认证申请可以提升为管理员");
+    }
+    if (entity.submittedBy == null) {
+      throw new BizException("该认证申请缺少提交人信息，无法提升");
+    }
+
+    SysUserEntity user = sysUserMapper.selectById(entity.submittedBy);
+    if (user == null || Integer.valueOf(1).equals(user.deleted)) {
+      throw new BizException("提交人账号不存在，无法提升");
+    }
+
+    String currentRole = user.role == null ? "" : user.role.trim().toUpperCase(Locale.ROOT);
+    if ("TENANT_ADMIN".equals(currentRole)) {
+      throw new BizException("该用户已是租户管理员，无需重复提升");
+    }
+
+    user.role = "TENANT_ADMIN";
+    sysUserMapper.updateById(user);
+
+    TenantEntity tenant = loadTenant(entity.tenantId);
+    FileRecordEntity file = entity.licenseFileId == null
+        ? null
+        : fileRecordMapper.selectById(entity.licenseFileId);
+    return EnterpriseCertificationResponse.from(
+        entity, file, tenant.name, user.username, user.role
+    );
   }
 
   private EnterpriseCertificationEntity getByTenantId(Long tenantId) {

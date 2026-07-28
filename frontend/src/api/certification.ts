@@ -30,6 +30,8 @@ export interface EnterpriseCertification {
   reviewedAt: string | null
   createdAt: string | null
   updatedAt: string | null
+  submittedBy: string | null
+  submitterRole: string | null
 }
 
 export interface EnterpriseCertificationSubmitRequest {
@@ -87,6 +89,13 @@ export async function reviewEnterpriseCertification(
   const response = await request.put<ApiResponse<EnterpriseCertification>>(
     `/enterprise-certifications/${id}/review`,
     data
+  )
+  return response.data.data
+}
+
+export async function promoteEnterpriseCertification(id: string) {
+  const response = await request.put<ApiResponse<EnterpriseCertification>>(
+    `/enterprise-certifications/${id}/promote`
   )
   return response.data.data
 }

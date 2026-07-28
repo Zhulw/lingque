@@ -1,8 +1,8 @@
 import request, { type ApiResponse, type PageResponse } from './request'
 
 export interface User {
-  id: number
-  tenantId: number
+  id: number | string
+  tenantId: number | string
   username: string
   email: string | null
   phone: string | null
@@ -14,6 +14,7 @@ export interface User {
 }
 
 export interface UserCreateRequest {
+  tenantId?: number
   username: string
   email?: string
   phone?: string
@@ -45,7 +46,7 @@ export async function getUsers(params?: {
   return response.data.data
 }
 
-export async function getUserById(id: number): Promise<User> {
+export async function getUserById(id: number | string): Promise<User> {
   const response = await request.get<ApiResponse<User>>(`/users/${id}`)
   return response.data.data
 }
@@ -55,13 +56,29 @@ export async function createUser(data: UserCreateRequest): Promise<User> {
   return response.data.data
 }
 
-export async function updateUser(id: number, data: UserUpdateRequest): Promise<User> {
+export async function updateUser(id: number | string, data: UserUpdateRequest): Promise<User> {
   const response = await request.put<ApiResponse<User>>(`/users/${id}`, data)
   return response.data.data
 }
 
-export async function deleteUser(id: number): Promise<void> {
+export async function deleteUser(id: number | string): Promise<void> {
   await request.delete<ApiResponse<void>>(`/users/${id}`)
+}
+
+export async function resetUserPassword(id: number | string, newPassword: string): Promise<void> {
+  await request.post<ApiResponse<void>>(`/users/${id}/reset-password`, { newPassword })
+}
+
+export interface UserStats {
+  totalUsers: number
+  activeCount: number
+  disabledCount: number
+  tenantCount: number
+}
+
+export async function getUserStats(): Promise<UserStats> {
+  const response = await request.get<ApiResponse<UserStats>>('/users/stats')
+  return response.data.data
 }
 
 export const roleLabels: Record<string, string> = {

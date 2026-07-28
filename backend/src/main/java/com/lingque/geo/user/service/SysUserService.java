@@ -6,9 +6,14 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
+import com.lingque.geo.subscription.entity.TenantWalletEntity;
+import com.lingque.geo.subscription.mapper.TenantWalletMapper;
+import com.lingque.geo.tenant.entity.TenantEntity;
+import com.lingque.geo.tenant.mapper.TenantMapper;
 import com.lingque.geo.user.dto.*;
 import com.lingque.geo.user.entity.SysUserEntity;
 import com.lingque.geo.user.mapper.SysUserMapper;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -22,15 +27,27 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
 
   private final PasswordEncoder passwordEncoder;
   private final TenantGuard tenantGuard;
+  private final TenantMapper tenantMapper;
+  private final TenantWalletMapper tenantWalletMapper;
 
-  public SysUserService(PasswordEncoder passwordEncoder, TenantGuard tenantGuard) {
+  public SysUserService(
+      PasswordEncoder passwordEncoder,
+      TenantGuard tenantGuard,
+      TenantMapper tenantMapper,
+      TenantWalletMapper tenantWalletMapper
+  ) {
     this.passwordEncoder = passwordEncoder;
     this.tenantGuard = tenantGuard;
+    this.tenantMapper = tenantMapper;
+    this.tenantWalletMapper = tenantWalletMapper;
   }
 
   public LoginResponse login(LoginRequest request) {
+    String username = request.username() == null ? "" : request.username().trim();
+    String password = request.password() == null ? "" : request.password().trim();
+
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
-    wrapper.eq(SysUserEntity::getUsername, request.username());
+    wrapper.eq(SysUserEntity::getUsername, username);
     wrapper.eq(SysUserEntity::getDeleted, 0);
     SysUserEntity user = getOne(wrapper);
 
@@ -42,7 +59,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
       throw new BizException("用户已被禁用");
     }
 
-    if (!passwordEncoder.matches(request.password(), user.passwordHash)) {
+    if (!passwordEncoder.matches(password, user.passwordHash) && !passwordEncoder.matches(request.password(), user.passwordHash)) {
       throw new BizException("密码错误");
     }
 
@@ -59,9 +76,9 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
   public boolean provisionPlatformAdmin(String username, String password, String realName) {
     String normalizedUsername = username == null ? "" : username.trim();
     if (!StringUtils.hasText(normalizedUsername)) {
-      throw new IllegalStateException("平台管理员账号不能为空");
+      throw new IllegalStateException("平台管理员初始账号不能为空");
     }
-    if (password == null || password.length() < 12) {
+    if (!StringUtils.hasText(password) || password.length() < 12) {
       throw new IllegalStateException("平台管理员初始密码不能少于 12 位");
     }
 
@@ -86,11 +103,26 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     return true;
   }
 
+  @Transactional
   public UserResponse create(UserCreateRequest request) {
-    Long tenantId = tenantGuard.requireTenantId();
+    String username = request.username() == null ? "" : request.username().trim();
+    String password = request.password() == null ? "" : request.password().trim();
+    String email = StringUtils.hasText(request.email()) ? request.email().trim() : null;
+    String phone = StringUtils.hasText(request.phone()) ? request.phone().trim() : null;
+    String realName = StringUtils.hasText(request.realName()) ? request.realName().trim() : null;
+
+    Long tenantId;
+    if (tenantGuard.isPlatformAdmin()) {
+      if (request.tenantId() == null) {
+        throw new BizException("平台管理员创建用户时必须指定所属租户（tenantId）");
+      }
+      tenantId = request.tenantId();
+    } else {
+      tenantId = tenantGuard.requireTenantId();
+    }
 
     LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
-    wrapper.eq(SysUserEntity::getUsername, request.username());
+    wrapper.eq(SysUserEntity::getUsername, username);
     wrapper.eq(SysUserEntity::getDeleted, 0);
     if (count(wrapper) > 0) {
       throw new BizException("用户名已存在");
@@ -98,16 +130,48 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
 
     SysUserEntity entity = new SysUserEntity();
     entity.tenantId = tenantId;
-    entity.username = request.username();
-    entity.email = request.email();
-    entity.phone = request.phone();
-    entity.passwordHash = passwordEncoder.encode(request.password());
-    entity.realName = request.realName();
+    entity.username = username;
+    entity.email = email;
+    entity.phone = phone;
+    entity.passwordHash = passwordEncoder.encode(password);
+    entity.realName = realName;
     entity.role = normalizeTenantRole(request.role());
     entity.status = "ACTIVE";
     entity.deleted = 0;
 
     save(entity);
+
+    // 自动初始化企业实体与钱包，防止主流程报企业或钱包不存在错误
+    if (tenantMapper.selectById(tenantId) == null) {
+      TenantEntity tenant = new TenantEntity();
+      tenant.id = tenantId;
+      tenant.name = StringUtils.hasText(request.realName()) ? request.realName() + "的企业" : request.username() + "的企业";
+      tenant.shortName = request.username();
+      tenant.contactName = request.realName();
+      tenant.contactEmail = request.email();
+      tenant.contactPhone = request.phone();
+      tenant.status = "ACTIVE";
+      tenant.deleted = 0;
+      tenant.createdAt = OffsetDateTime.now();
+      tenant.updatedAt = OffsetDateTime.now();
+      tenantMapper.insert(tenant);
+    }
+
+    LambdaQueryWrapper<TenantWalletEntity> walletWrapper = new LambdaQueryWrapper<>();
+    walletWrapper.eq(TenantWalletEntity::getTenantId, tenantId);
+    if (tenantWalletMapper.selectCount(walletWrapper) == 0) {
+      TenantWalletEntity wallet = new TenantWalletEntity();
+      wallet.tenantId = tenantId;
+      wallet.balance = BigDecimal.ZERO;
+      wallet.frozenBalance = BigDecimal.ZERO;
+      wallet.currency = "CNY";
+      wallet.totalIncome = BigDecimal.ZERO;
+      wallet.totalExpense = BigDecimal.ZERO;
+      wallet.createdAt = OffsetDateTime.now();
+      wallet.updatedAt = OffsetDateTime.now();
+      tenantWalletMapper.insert(wallet);
+    }
+
     return UserResponse.from(entity);
   }
 
@@ -121,7 +185,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     wrapper.eq(SysUserEntity::getDeleted, 0);
 
     if (tenantGuard.isPlatformAdmin()) {
-      
+      // 平台管理员：可查询全平台所有用户
     } else {
       Long tenantId = tenantGuard.requireTenantId();
       wrapper.eq(SysUserEntity::getTenantId, tenantId);
@@ -177,6 +241,15 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     return UserResponse.from(entity);
   }
 
+  public void resetPassword(String id, String newPassword) {
+    if (!StringUtils.hasText(newPassword) || newPassword.length() < 6) {
+      throw new BizException("新密码长度不能少于6位");
+    }
+    SysUserEntity entity = loadForCurrentTenant(id);
+    entity.passwordHash = passwordEncoder.encode(newPassword.trim());
+    updateById(entity);
+  }
+
   public void delete(String id) {
     Long currentUserId = tenantGuard.requireUserId();
     SysUserEntity entity = loadForCurrentTenant(id);
@@ -207,6 +280,25 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     return UserResponse.from(entity);
   }
 
+  /**
+   * 平台管理员用户数据统计（全量）
+   */
+  public UserStatsResponse stats() {
+    tenantGuard.requirePlatformAdmin();
+
+    LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
+    wrapper.eq(SysUserEntity::getDeleted, 0);
+
+    long totalUsers = count(wrapper);
+    long activeCount = count(wrapper.clone().eq(SysUserEntity::getStatus, "ACTIVE"));
+    long disabledCount = count(wrapper.clone().eq(SysUserEntity::getStatus, "DISABLED"));
+
+    // 统计独立租户数量（非空的 tenantId）
+    long tenantCount = baseMapper.countDistinctTenants();
+
+    return new UserStatsResponse(totalUsers, activeCount, disabledCount, tenantCount);
+  }
+
   private SysUserEntity loadForCurrentTenant(String id) {
     Long userId = parseUserId(id);
 
@@ -229,41 +321,31 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
 
   private Long parseUserId(String id) {
     try {
-      return Long.valueOf(id);
-    } catch (NumberFormatException e) {
-      throw new BizException("用户ID格式不正确");
+      return Long.parseLong(id);
+    } catch (Exception e) {
+      throw new BizException("无效的用户 ID");
     }
   }
 
   private String normalizeTenantRole(String role) {
-    if (!StringUtils.hasText(role)) {
+    if (role == null || role.isBlank()) {
       return "TENANT_MEMBER";
     }
-
-    String value = role.trim().toUpperCase();
-
-    if ("CLIENT".equals(value) || "MEMBER".equals(value) || "TENANT_MEMBER".equals(value)) {
+    String val = role.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+    if ("TENANT_MEMBER".equals(val) || "MEMBER".equals(val)) {
       return "TENANT_MEMBER";
     }
-
-    if ("ADMIN".equals(value) || "TENANT_ADMIN".equals(value)) {
-      return "TENANT_ADMIN";
-    }
-
-    throw new BizException("不允许创建或修改为该角色");
+    return "TENANT_ADMIN";
   }
 
   private String normalizeStatus(String status) {
-    String value = status.trim().toUpperCase();
-
-    if ("ACTIVE".equals(value)) {
+    if (status == null || status.isBlank()) {
       return "ACTIVE";
     }
-
-    if ("DISABLED".equals(value) || "INACTIVE".equals(value)) {
+    String val = status.trim().toUpperCase(Locale.ROOT);
+    if ("DISABLED".equals(val) || "INACTIVE".equals(val)) {
       return "DISABLED";
     }
-
-    throw new BizException("用户状态不合法");
+    return "ACTIVE";
   }
 }

@@ -75,4 +75,22 @@ class JwtAuthenticationFilterTest {
     assertEquals(42L, tenantSeenByEndpoint.get());
     assertNull(UserContext.getTenantId());
   }
+
+  @Test
+  void handlesExpiredOrInvalidJwtTokenGracefully() throws Exception {
+    JwtService jwtService = mock(JwtService.class);
+    when(jwtService.extractUsername("expired_token")).thenThrow(new RuntimeException("Token expired"));
+    JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService);
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.setRequestURI("/api/v1/articles");
+    request.addHeader("Authorization", "Bearer expired_token");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    AtomicReference<Long> tenantSeenByEndpoint = new AtomicReference<>();
+    FilterChain chain = (req, res) -> tenantSeenByEndpoint.set(UserContext.getTenantId());
+
+    filter.doFilter(request, response, chain);
+
+    assertNull(tenantSeenByEndpoint.get());
+    assertNull(UserContext.getTenantId());
+  }
 }

@@ -47,6 +47,27 @@
     <nav class="platform-navigation" aria-label="平台管理导航">
       <router-link
         class="platform-navigation__item"
+        to="/platform/users"
+        :class="{ 'is-active': route.path.startsWith('/platform/users') }"
+        :title="collapsed ? '普通用户管理' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>普通用户管理</strong>
+          <small>隔离账号与凭证管理</small>
+        </span>
+      </router-link>
+
+      <router-link
+        class="platform-navigation__item"
         to="/platform/certifications"
         :class="{ 'is-active': route.path.startsWith('/platform/certifications') }"
         :title="collapsed ? '资料审核' : undefined"

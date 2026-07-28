@@ -81,13 +81,8 @@ export function useMembersPage() {
   }
 
   async function removeUser(user: User) {
-    try {
-      await deleteUser(user.id)
-      await loadUsers()
-    } catch (error: unknown) {
-      const err = error as Error
-      console.error('删除失败:', err.message)
-    }
+    await deleteUser(user.id)
+    await loadUsers()
   }
 
   return {

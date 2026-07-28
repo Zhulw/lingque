@@ -68,7 +68,7 @@ request.interceptors.request.use(
 )
 
 function isPublicRequest(url?: string) {
-  return !!url && url.includes('/public/')
+  return !!url && (url.includes('/public/') || url.includes('/auth/login') || url.includes('/auth/captcha'))
 }
 
 function redirectToLogin() {

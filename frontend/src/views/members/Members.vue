@@ -86,7 +86,12 @@ async function handleSave(payload: MemberForm) {
 
 async function handleDelete(user: User) {
   if (confirm(`确定要删除成员「${user.username}」吗？`)) {
-    await removeUser(user)
+    try {
+      await removeUser(user)
+    } catch (error: unknown) {
+      const err = error as Error
+      alert(err?.message || '删除失败')
+    }
   }
 }
 </script>

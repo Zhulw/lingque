@@ -243,6 +243,15 @@ const routes: RouteRecordRaw[] = [
           title: '资料审核',
           platformSection: 'certifications'
         }
+      },
+      {
+        path: 'users',
+        name: 'PlatformUsers',
+        component: () => import('@/views/platform/PlatformUsers.vue'),
+        meta: {
+          title: '普通用户管理',
+          platformSection: 'users'
+        }
       }
     ]
   },
