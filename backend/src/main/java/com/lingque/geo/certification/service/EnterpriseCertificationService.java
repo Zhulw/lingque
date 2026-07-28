@@ -65,7 +65,13 @@ public class EnterpriseCertificationService
   public EnterpriseCertificationResponse getCurrent() {
     Long tenantId = tenantGuard.getTenantIdOrNull();
     Long userId = tenantGuard.requireUserId();
-    EnterpriseCertificationEntity entity = tenantId != null ? getByTenantId(tenantId) : getBySubmittedBy(userId);
+    EnterpriseCertificationEntity entity = null;
+    if (tenantId != null) {
+      entity = getByTenantId(tenantId);
+    }
+    if (entity == null && userId != null) {
+      entity = getBySubmittedBy(userId);
+    }
 
     if (entity == null) {
       String tenantName = tenantId != null ? loadTenant(tenantId).name : "未实名认证账号";

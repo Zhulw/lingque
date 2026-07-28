@@ -143,16 +143,39 @@
             </div>
           </div>
 
-          <div class="setting-item" style="flex-direction: column; align-items: flex-start;">
-            <div class="setting-info" style="width: 100%;">
+          <div class="setting-item">
+            <div class="setting-info">
               <h3>收件邮箱</h3>
               <p>预警邮件与监测报告将同步发送到此邮箱地址</p>
             </div>
-            <div style="width: 100%; margin-top: 12px;">
+            <input
+              v-model="notificationSettings.recipientEmail"
+              type="email"
+              placeholder="请输入收件邮箱，多个邮箱用英文逗号分隔"
+              style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+            />
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>告警阈值(%)</h3>
+              <p>当品牌可见度低于此百分比时触发告警通知</p>
+            </div>
+            <div class="setting-control">
+              <input type="number" v-model="notificationSettings.alertThreshold" min="0" max="100" class="number-input" />
+            </div>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>Webhook URL</h3>
+              <p>触发告警时推送通知到指定的 Webhook 地址（支持钉钉、企微、飞书等）</p>
+            </div>
+            <div class="setting-control" style="flex: 1;">
               <input
-                v-model="notificationSettings.recipientEmail"
-                type="email"
-                placeholder="请输入收件邮箱，多个邮箱用英文逗号分隔"
+                v-model="notificationSettings.webhookUrl"
+                type="url"
+                placeholder="请输入 Webhook 地址，如 https://hooks.example.com/..."
                 style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
               />
             </div>
@@ -217,8 +240,10 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
 import { listAiProviders, testAiProvider, updateAiProvider, type AiProviderConfig, type ProviderUpdateRequest } from '@/api/ai-providers'
 import { getNotificationSettings, updateNotificationSettings, type NotificationSettingResponse, type NotificationSettingUpdateRequest } from '@/api/notifications'
+import { getAdvancedSettings, updateAdvancedSettings, type SystemSettingsResponse, type SystemSettingsUpdateRequest } from '@/api/settings'
 
 const tabs = [
   { key: 'ai-engines', label: 'AI引擎配置' },
@@ -253,7 +278,9 @@ const notificationSettings = reactive({
   visibilityChange: true,
   competitorReplace: true,
   emailNotification: false,
-  recipientEmail: ''
+  recipientEmail: '',
+  alertThreshold: 30,
+  webhookUrl: ''
 })
 
 const advancedSettings = reactive({
@@ -279,6 +306,8 @@ async function loadNotificationSettings() {
       notificationSettings.competitorReplace = result.competitorReplace ?? true
       notificationSettings.emailNotification = result.emailNotification ?? false
       notificationSettings.recipientEmail = result.recipientEmail ?? ''
+      notificationSettings.alertThreshold = result.alertThreshold ?? 30
+      notificationSettings.webhookUrl = result.webhookUrl ?? ''
     }
   } catch (error) {
     console.error('加载通知设置失败:', error)
@@ -291,33 +320,55 @@ async function saveNotificationSettings() {
       visibilityChange: notificationSettings.visibilityChange,
       competitorReplace: notificationSettings.competitorReplace,
       emailNotification: notificationSettings.emailNotification,
-      recipientEmail: notificationSettings.recipientEmail || undefined
+      recipientEmail: notificationSettings.recipientEmail || undefined,
+      alertThreshold: notificationSettings.alertThreshold,
+      webhookUrl: notificationSettings.webhookUrl || undefined
     }
     await updateNotificationSettings(request)
-    alert('通知设置已保存')
+    ElMessage.success('通知设置已保存')
   } catch (error) {
     console.error('保存通知设置失败:', error)
-    alert('保存通知设置失败，请重试')
+    ElMessage.error('保存通知设置失败，请重试')
   }
 }
 
-function loadAdvancedSettings() {
+async function loadAdvancedSettings() {
   try {
-    const saved = localStorage.getItem('lingque_advanced_settings')
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      Object.assign(advancedSettings, parsed)
+    // 优先从后端 API 加载
+    const result = await getAdvancedSettings()
+    if (result) {
+      advancedSettings.concurrencyLimit = result.concurrencyLimit ?? 5
+      advancedSettings.visibilityThreshold = result.visibilityThreshold ?? 30
+      advancedSettings.competitorSensitivity = result.competitorSensitivity ?? 'medium'
+      advancedSettings.dataRetentionDays = result.dataRetentionDays ?? 90
     }
-  } catch { /* ignore */ }
+  } catch {
+    // 降级：从 localStorage 加载旧数据
+    try {
+      const saved = localStorage.getItem('lingque_advanced_settings')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        Object.assign(advancedSettings, parsed)
+      }
+    } catch { /* ignore */ }
+  }
 }
 
 async function saveAdvancedSettings() {
   try {
+    const request: SystemSettingsUpdateRequest = {
+      concurrencyLimit: advancedSettings.concurrencyLimit,
+      visibilityThreshold: advancedSettings.visibilityThreshold,
+      competitorSensitivity: advancedSettings.competitorSensitivity,
+      dataRetentionDays: advancedSettings.dataRetentionDays
+    }
+    await updateAdvancedSettings(request)
+    // 同步到 localStorage 作为降级备份
     localStorage.setItem('lingque_advanced_settings', JSON.stringify(advancedSettings))
-    alert('高级设置已保存')
+    ElMessage.success('高级设置已保存')
   } catch (error) {
     console.error('保存高级设置失败:', error)
-    alert('保存失败，请重试')
+    ElMessage.error('保存失败，请重试')
   }
 }
 
@@ -335,12 +386,12 @@ async function testProvider(code: string) {
   try {
     const result = await testAiProvider(code)
     if (result.available) {
-      alert(`${code} 连通性测试通过`)
+      ElMessage.success(`${code} 连通性测试通过`)
     } else {
-      alert(`${code} 测试失败，请检查 API Key 配置`)
+      ElMessage.warning(`${code} 测试失败，请检查 API Key 配置`)
     }
   } catch (error: any) {
-    alert(`${code} 测试失败: ` + (error?.message || '网络或配置异常'))
+    ElMessage.error(`${code} 测试失败: ` + (error?.message || '网络或配置异常'))
   }
 }
 
@@ -362,9 +413,9 @@ async function saveProvider(code: string) {
     editingCode.value = null
     delete editForm[code]
     await loadProviders()
-    alert('配置已保存')
+    ElMessage.success('配置已保存')
   } catch (error: any) {
-    alert('保存失败: ' + (error?.message || '未知错误'))
+    ElMessage.error('保存失败: ' + (error?.message || '未知错误'))
   }
 }
 

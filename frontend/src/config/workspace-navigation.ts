@@ -72,11 +72,22 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
   {
     id: 'home',
     label: '首页',
-    description: 'GEO 运营总览',
+    description: 'GEO 运营总览与全自动飞轮',
     path: '/workspace/dashboard',
     icon: 'home',
-    children: [],
-    exactPaths: ['/workspace/dashboard', '/dashboard']
+    children: [
+      {
+        label: '概览仪表盘',
+        path: '/workspace/dashboard',
+        icon: 'home'
+      },
+      {
+        label: '7步飞轮引擎',
+        path: '/workspace/flywheel',
+        icon: 'optimizer'
+      }
+    ],
+    exactPaths: ['/workspace/dashboard', '/dashboard', '/workspace/flywheel', '/flywheel']
   },
   {
     id: 'identity',

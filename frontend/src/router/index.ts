@@ -50,6 +50,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'GEO 运营工作台', workspaceSection: 'home' }
       },
       {
+        path: 'flywheel',
+        alias: '/flywheel',
+        name: 'FlywheelDashboard',
+        component: () => import('@/views/flywheel/FlywheelDashboard.vue'),
+        meta: { title: 'GEO 飞轮闭环', workspaceSection: 'home' }
+      },
+      {
         path: 'monitoring',
         alias: '/monitoring',
         name: 'MonitoringDashboard',

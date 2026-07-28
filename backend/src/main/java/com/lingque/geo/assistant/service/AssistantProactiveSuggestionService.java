@@ -1,6 +1,8 @@
 package com.lingque.geo.assistant.service;
 
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.flywheel.service.FlywheelService;
+import com.lingque.geo.flywheel.dto.FlywheelPipelineResponse;
 import com.lingque.geo.health.service.GeoHealthScoreService;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
@@ -21,15 +23,18 @@ public class AssistantProactiveSuggestionService {
     private final VisibilityRunMapper visibilityRunMapper;
     private final GeoHealthScoreService healthScoreService;
     private final JdbcTemplate jdbcTemplate;
+    private final FlywheelService flywheelService;
 
     public AssistantProactiveSuggestionService(TenantGuard tenantGuard,
                                                VisibilityRunMapper visibilityRunMapper,
                                                GeoHealthScoreService healthScoreService,
-                                               JdbcTemplate jdbcTemplate) {
+                                               JdbcTemplate jdbcTemplate,
+                                               FlywheelService flywheelService) {
         this.tenantGuard = tenantGuard;
         this.visibilityRunMapper = visibilityRunMapper;
         this.healthScoreService = healthScoreService;
         this.jdbcTemplate = jdbcTemplate;
+        this.flywheelService = flywheelService;
     }
 
     public List<Suggestion> generateProactiveSuggestions() {
@@ -37,16 +42,19 @@ public class AssistantProactiveSuggestionService {
         List<Suggestion> suggestions = new ArrayList<>();
 
         try {
+            // 飞轮引擎：优先检查（最高优先级，确保出现在 Top 3 中）
+            checkFlywheelHealthLow(suggestions);
+            checkFlywheelStalled(suggestions);
+            // 闭环3：检查有可操作的内容差距
+            checkOpenContentGaps(suggestions);
+            // 闭环：检查自动生成的优化任务
+            checkPendingOptimizerTasks(suggestions);
             checkNewVisibilityData(suggestions);
             checkVisibilityDrop(suggestions);
             checkLowHealthScore(suggestions);
             checkNoRecentMonitoring(suggestions);
             checkContentHealthIssues(suggestions);
             checkKnowledgeCompleteness(suggestions);
-            // 闭环：检查自动生成的优化任务
-            checkPendingOptimizerTasks(suggestions);
-            // 闭环3：检查有可操作的内容差距
-            checkOpenContentGaps(suggestions);
         } catch (Exception e) {
             // 忽略异常，继续检查其他维度
         }
@@ -263,4 +271,50 @@ public class AssistantProactiveSuggestionService {
     }
 
     public record Suggestion(String type, String level, String title, String description, String actionUrl) {}
+
+    /**
+     * 飞轮引擎：检查全域健康得分是否偏低
+     */
+    private void checkFlywheelHealthLow(List<Suggestion> suggestions) {
+        try {
+            FlywheelPipelineResponse pipeline = flywheelService.getPipelineStatus();
+            int healthScore = pipeline.overallHealthScore();
+            if (healthScore < 50) {
+                suggestions.add(new Suggestion(
+                    "flywheel_health_low",
+                    "high",
+                    "飞轮全域健康得分偏低",
+                    String.format("当前飞轮健康得分仅 %d/100 分，建议前往飞轮引擎推动各项运营以提升品牌 AI 可见度。", healthScore),
+                    "/workspace/flywheel"
+                ));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * 飞轮引擎：检查是否长时间未推进阶段
+     */
+    private void checkFlywheelStalled(List<Suggestion> suggestions) {
+        try {
+            FlywheelPipelineResponse pipeline = flywheelService.getPipelineStatus();
+            boolean isAutopilot = pipeline.isAutopilotEnabled();
+            int activeStage = pipeline.activeStageIndex();
+            // 如果未开启 Autopilot 且卡在前 3 个阶段，建议推进
+            if (!isAutopilot && activeStage <= 3) {
+                String stageNames = switch (activeStage) {
+                    case 1 -> "监测发现";
+                    case 2 -> "诊断分析";
+                    case 3 -> "优化生成";
+                    default -> "当前阶段";
+                };
+                suggestions.add(new Suggestion(
+                    "flywheel_stalled",
+                    "medium",
+                    "建议推进飞轮运营",
+                    String.format("飞轮引擎目前停在「%s」阶段，建议推进以持续提升品牌 AI 可见度。", stageNames),
+                    "/workspace/flywheel"
+                ));
+            }
+        } catch (Exception ignored) {}
+    }
 }

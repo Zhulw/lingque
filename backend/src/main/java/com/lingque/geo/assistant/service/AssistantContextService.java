@@ -18,6 +18,8 @@ import com.lingque.geo.competitor.mapper.CompetitorContentGapMapper;
 import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
 import com.lingque.geo.contenthealth.entity.ContentHealthAuditEntity;
 import com.lingque.geo.contenthealth.mapper.ContentHealthAuditMapper;
+import com.lingque.geo.flywheel.service.FlywheelService;
+import com.lingque.geo.flywheel.dto.FlywheelPipelineResponse;
 import com.lingque.geo.i18n.entity.GeoLocaleEntity;
 import com.lingque.geo.i18n.mapper.CrossBorderRunMapper;
 import com.lingque.geo.i18n.mapper.GeoLocaleMapper;
@@ -66,6 +68,7 @@ public class AssistantContextService {
     private final GeoLocaleMapper geoLocaleMapper;
     private final CrossBorderRunMapper crossBorderRunMapper;
     private final SchemaTemplateMapper schemaTemplateMapper;
+    private final FlywheelService flywheelService;
 
     public AssistantContextService(TenantGuard tenantGuard,
                                    TenantSubscriptionMapper tenantSubscriptionMapper,
@@ -83,7 +86,8 @@ public class AssistantContextService {
                                    ContentHealthAuditMapper contentHealthAuditMapper,
                                    GeoLocaleMapper geoLocaleMapper,
                                    CrossBorderRunMapper crossBorderRunMapper,
-                                   SchemaTemplateMapper schemaTemplateMapper) {
+                                   SchemaTemplateMapper schemaTemplateMapper,
+                                   FlywheelService flywheelService) {
         this.tenantGuard = tenantGuard;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.subscriptionPlanMapper = subscriptionPlanMapper;
@@ -101,6 +105,7 @@ public class AssistantContextService {
         this.geoLocaleMapper = geoLocaleMapper;
         this.crossBorderRunMapper = crossBorderRunMapper;
         this.schemaTemplateMapper = schemaTemplateMapper;
+        this.flywheelService = flywheelService;
     }
 
     /**
@@ -123,6 +128,7 @@ public class AssistantContextService {
         appendContentHealthInfo(sb, tenantId);
         appendCrossBorderInfo(sb, tenantId);
         appendSchemaInfo(sb, tenantId);
+        appendFlywheelInfo(sb, tenantId);
 
         sb.append("=== 数据摘要结束 ===\n");
         return sb.toString();
@@ -381,6 +387,25 @@ public class AssistantContextService {
             case "API_REQUEST" -> "通用 API 调用";
             default -> resourceType;
         };
+    }
+
+    private void appendFlywheelInfo(StringBuilder sb, Long tenantId) {
+        try {
+            FlywheelPipelineResponse pipeline = flywheelService.getPipelineStatus();
+            sb.append("飞轮引擎：\n");
+            sb.append("  - 全域健康得分：").append(pipeline.overallHealthScore()).append("/100\n");
+            sb.append("  - 当前阶段：第 ").append(pipeline.activeStageIndex()).append(" 阶段\n");
+            sb.append("  - 整体状态：").append(pipeline.overallStatus()).append("\n");
+            sb.append("  - Autopilot：").append(pipeline.isAutopilotEnabled() ? "已开启全自动托管" : "手动决策模式").append("\n");
+            if (pipeline.stages() != null) {
+                long completedStages = pipeline.stages().stream()
+                    .filter(s -> "COMPLETED".equals(s.status()) || "RUNNING".equals(s.status()))
+                    .count();
+                sb.append("  - 阶段完成度：").append(completedStages).append("/7\n");
+            }
+        } catch (Exception e) {
+            sb.append("飞轮引擎：数据暂不可用\n");
+        }
     }
 
     private String formatDate(OffsetDateTime dateTime) {
