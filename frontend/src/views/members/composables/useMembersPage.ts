@@ -8,6 +8,7 @@ import {
   type UserUpdateRequest
 } from '@/api/user'
 import { createDefaultMemberForm, userToForm, type MemberForm } from '../utils'
+import { notifyError } from '@/utils/feedback'
 
 export function useMembersPage() {
   const users = ref<User[]>([])
@@ -17,6 +18,7 @@ export function useMembersPage() {
   const saving = ref(false)
   const errorMessage = ref('')
   const form = ref<MemberForm>(createDefaultMemberForm())
+  const lastCreatedUser = ref<User | null>(null)
 
   async function loadUsers() {
     loading.value = true
@@ -27,7 +29,7 @@ export function useMembersPage() {
         pageSize: 50,
         keyword: searchKeyword.value || undefined
       })
-      users.value = result.records
+      users.value = result.records || []
     } catch {
       users.value = []
     } finally {
@@ -38,17 +40,20 @@ export function useMembersPage() {
   function prepareCreate() {
     editingUser.value = null
     form.value = createDefaultMemberForm()
+    lastCreatedUser.value = null
   }
 
   function prepareEdit(user: User) {
     editingUser.value = user
     form.value = userToForm(user)
+    lastCreatedUser.value = null
   }
 
-  async function saveUser(payload: MemberForm) {
+  async function saveUser(payload: MemberForm): Promise<boolean> {
     errorMessage.value = ''
 
     if (!editingUser.value && (!payload.username || !payload.password)) {
+      errorMessage.value = '请填写用户名与密码'
       return false
     }
 
@@ -57,15 +62,24 @@ export function useMembersPage() {
     try {
       if (editingUser.value) {
         const updateData: UserUpdateRequest = {
-          email: payload.email,
-          phone: payload.phone,
-          realName: payload.realName,
+          email: payload.email || undefined,
+          phone: payload.phone || undefined,
+          realName: payload.realName || undefined,
           role: payload.role,
           status: payload.status
         }
         await updateUser(editingUser.value.id, updateData)
       } else {
-        await createUser(payload)
+        const created = await createUser({
+          tenantId: payload.tenantId,
+          username: payload.username.trim(),
+          password: payload.password.trim(),
+          email: payload.email ? payload.email.trim() : undefined,
+          phone: payload.phone ? payload.phone.trim() : undefined,
+          realName: payload.realName ? payload.realName.trim() : undefined,
+          role: payload.role
+        })
+        lastCreatedUser.value = created
       }
 
       await loadUsers()
@@ -84,9 +98,10 @@ export function useMembersPage() {
     try {
       await deleteUser(user.id)
       await loadUsers()
+      return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('删除失败:', err.message)
+      notifyError(error, '删除成员失败')
+      return false
     }
   }
 
@@ -98,6 +113,7 @@ export function useMembersPage() {
     saving,
     errorMessage,
     form,
+    lastCreatedUser,
     loadUsers,
     prepareCreate,
     prepareEdit,

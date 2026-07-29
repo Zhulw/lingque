@@ -44,9 +44,6 @@
         <small>当前企业空间</small>
         <strong>{{ workspaceName }}</strong>
       </span>
-      <svg class="workspace-switcher__chevron" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m7 10 5 5 5-5"></path>
-      </svg>
     </div>
 
     <nav class="workspace-navigation" aria-label="工作台主导航">
@@ -55,7 +52,7 @@
         :key="section.id"
         class="workspace-navigation__section"
         :class="{
-          'is-active': activeSection.id === section.id,
+          'is-active': !settingsActive && activeSection.id === section.id,
           'is-expanded': expandedSectionId === section.id
         }"
       >
@@ -63,7 +60,7 @@
           class="workspace-navigation__primary"
           :to="section.path"
           :title="collapsed ? `${section.label}：${section.description}` : undefined"
-          :aria-current="activeSection.id === section.id ? 'page' : undefined"
+          :aria-current="!settingsActive && activeSection.id === section.id ? 'page' : undefined"
           :aria-expanded="
             visibleChildren(section).length
               ? expandedSectionId === section.id
@@ -102,26 +99,23 @@
               (!collapsed || mobileOpen) && expandedSectionId === section.id
           }"
           :aria-hidden="
-            (!collapsed || mobileOpen) && expandedSectionId === section.id
-              ? undefined
-              : 'true'
+            childMenuNavigable(section) ? undefined : 'true'
           "
         >
           <div class="workspace-navigation__children-clip">
+            <strong class="workspace-navigation__flyout-title">{{ section.label }}</strong>
             <div class="workspace-navigation__children">
               <router-link
                 v-for="child in visibleChildren(section)"
                 :key="child.path"
                 :to="child.path"
                 :tabindex="
-                  (!collapsed || mobileOpen) && expandedSectionId === section.id
-                    ? undefined
-                    : -1
+                  childMenuNavigable(section) ? undefined : -1
                 "
                 :class="{ 'is-active': isChildActive(section.id, child.path) }"
                 @click="emit('close-mobile')"
-              >
-                <span class="workspace-navigation__child-icon" aria-hidden="true">
+                >
+                  <span class="workspace-navigation__child-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24">
                     <path
                       v-for="path in workspaceIconPaths[child.icon]"
@@ -129,14 +123,8 @@
                       :d="path"
                     ></path>
                   </svg>
-                </span>
-                <span>{{ child.label }}</span>
-                <em
-                  v-if="child.badgeKey === 'pendingPublish' && pendingPublishCount"
-                  class="workspace-navigation__badge"
-                >
-                  {{ pendingPublishCount }}
-                </em>
+                  </span>
+                  <span>{{ child.label }}</span>
               </router-link>
             </div>
           </div>
@@ -197,7 +185,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { getPublishRecords } from '@/api/content'
 import { useAuthStore } from '@/stores/auth'
 import {
   canAccessNavigationItem,
@@ -227,7 +214,6 @@ const authStore = useAuthStore()
 const OFFICIAL_LOGO_SRC = '/lingque-official-logo-v4.png'
 const currentRole = computed(() => normalizeWorkspaceRole(authStore.userRole))
 const activeSection = computed(() => getActiveWorkspaceSection(route.path, route.query))
-const pendingPublishCount = ref('')
 const settingsOpen = ref(false)
 const settingsPopoverRef = ref<HTMLElement | null>(null)
 const expandedSectionId = ref<string>(
@@ -253,13 +239,28 @@ function visibleChildren(section: WorkspaceNavigationSection) {
 }
 
 function isChildActive(_sectionId: string, target: string) {
-  return isWorkspaceTargetActive(target, route.path, route.query)
+  const section = workspaceNavigation.find((item) => item.id === _sectionId)
+  const matchingTargets = visibleChildren(section!).filter((item) => {
+    return isWorkspaceTargetActive(item.path, route.path, route.query)
+  })
+  const mostSpecificTarget = matchingTargets.sort((a, b) => b.path.length - a.path.length)[0]
+  return mostSpecificTarget?.path === target
+}
+
+function childMenuNavigable(section: WorkspaceNavigationSection) {
+  if (props.collapsed && !props.mobileOpen) return true
+  return expandedSectionId.value === section.id
 }
 
 function handlePrimaryNavigation(section: WorkspaceNavigationSection, event: MouseEvent) {
   emit('close-mobile')
 
   if (!visibleChildren(section).length) {
+    expandedSectionId.value = ''
+    return
+  }
+
+  if (props.collapsed && !props.mobileOpen) {
     expandedSectionId.value = ''
     return
   }
@@ -307,15 +308,6 @@ function handleDismissKey(event: KeyboardEvent) {
   expandedSectionId.value = ''
 }
 
-async function loadPendingPublishCount() {
-  try {
-    const records = await getPublishRecords({ status: 'PENDING' })
-    pendingPublishCount.value = records.length > 0 ? String(records.length) : ''
-  } catch {
-    pendingPublishCount.value = ''
-  }
-}
-
 watch(
   () => route.fullPath,
   () => {
@@ -337,7 +329,6 @@ watch(
 )
 
 onMounted(() => {
-  loadPendingPublishCount()
   document.addEventListener('pointerdown', handleDocumentPointerDown, true)
   window.addEventListener('keydown', handleDismissKey)
 })

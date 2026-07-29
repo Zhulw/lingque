@@ -207,10 +207,8 @@ export async function getContentGenerationTask(recordId: string): Promise<Conten
   return unwrap<ContentGenerationTaskResponse>(response)
 }
 
-export function getGenerationProgressSseUrl(recordId: string, token?: string | null): string {
-  const base = `/api/v1/content/generations/${recordId}/progress`
-  if (!token) return base
-  return `${base}?access_token=${encodeURIComponent(token)}`
+export function getGenerationProgressSseUrl(recordId: string): string {
+  return `/api/v1/content/generations/${recordId}/progress`
 }
 
 export async function saveGeneratedArticle(data: GeneratedArticleSaveRequest): Promise<GeneratedArticleSaveResponse> {
@@ -536,4 +534,3 @@ export async function getArticleRecheckResults(runId: string): Promise<ArticleRe
   const response = await request.get(`/recheck/runs/${runId}/results`)
   return unwrap<ArticleRecheckResult[]>(response)
 }
-

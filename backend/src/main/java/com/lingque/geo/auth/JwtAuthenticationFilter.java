@@ -29,26 +29,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     try {
       String jwt = resolveToken(request);
       if (jwt != null) {
-        String username = jwtService.extractUsername(jwt);
-        if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-          if (jwtService.validateToken(jwt, username)) {
-            Long userId = jwtService.extractUserId(jwt);
-            Long tenantId = jwtService.extractTenantId(jwt);
-            String role = normalizeRole(jwtService.extractRole(jwt));
+        try {
+          String username = jwtService.extractUsername(jwt);
+          if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            if (jwtService.validateToken(jwt, username)) {
+              Long userId = jwtService.extractUserId(jwt);
+              Long tenantId = jwtService.extractTenantId(jwt);
+              String role = normalizeRole(jwtService.extractRole(jwt));
 
-            UserContext.setUserId(userId);
-            UserContext.setTenantId(tenantId);
-            UserContext.setRole(role);
-            UserContext.setUsername(username);
+              UserContext.setUserId(userId);
+              UserContext.setTenantId(tenantId);
+              UserContext.setRole(role);
+              UserContext.setUsername(username);
 
-            UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                username,
-                null,
-                List.of(new SimpleGrantedAuthority("ROLE_" + role))
-            );
-            authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            SecurityContextHolder.getContext().setAuthentication(authToken);
+              UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                  username,
+                  null,
+                  List.of(new SimpleGrantedAuthority("ROLE_" + role))
+              );
+              authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+              SecurityContextHolder.getContext().setAuthentication(authToken);
+            }
           }
+        } catch (Exception e) {
+          logger.debug("Invalid or expired JWT token: " + e.getMessage());
         }
       }
 
@@ -63,23 +67,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     if (authHeader != null && authHeader.startsWith("Bearer ")) {
       return authHeader.substring(7);
     }
-    if (isSseProgressRequest(request)) {
-      String accessToken = request.getParameter("access_token");
-      if (accessToken != null && !accessToken.isBlank()) {
-        return accessToken;
-      }
-    }
     return null;
-  }
-
-  private boolean isSseProgressRequest(HttpServletRequest request) {
-    String uri = request.getRequestURI();
-    if (uri == null) {
-      return false;
-    }
-    return uri.matches(".*/crawler/tasks/[^/]+/progress$")
-        || uri.matches(".*/knowledge/web-crawl/tasks/[^/]+/progress$")
-        || uri.matches(".*/content/generations/[^/]+/progress$");
   }
 
   private String normalizeRole(String role) {

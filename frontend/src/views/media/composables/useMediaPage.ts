@@ -9,6 +9,7 @@ import {
   type MediaOutlet
 } from '@/api/media'
 import { createDefaultMediaForm, mediaToForm, splitTags } from '../utils'
+import { notifyError } from '@/utils/feedback'
 
 export function useMediaPage() {
   const mediaList = ref<MediaOutlet[]>([])
@@ -67,8 +68,7 @@ export function useMediaPage() {
       await loadMedia()
       return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('保存失败:', err.message)
+      notifyError(error, '保存渠道失败')
       return false
     } finally {
       saving.value = false
@@ -79,9 +79,10 @@ export function useMediaPage() {
     try {
       await deleteMedia(media.id)
       await loadMedia()
+      return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('删除失败:', err.message)
+      notifyError(error, '删除渠道失败')
+      return false
     }
   }
 

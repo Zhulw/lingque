@@ -1,7 +1,7 @@
 <template>
   <section class="coming-soon">
     <div class="coming-soon__copy">
-      <div class="coming-soon__breadcrumb">建资产 / {{ title }}</div>
+      <div class="coming-soon__breadcrumb">企业资产 / {{ title }}</div>
       <span class="coming-soon__status">规划中 · 敬请期待</span>
       <h1>{{ title }}</h1>
       <p>{{ description }}</p>

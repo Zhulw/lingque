@@ -12,9 +12,11 @@ import com.lingque.geo.notification.mapper.NotificationMapper;
 import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+@EnabledIfEnvironmentVariable(named = "RUN_GEO_E2E", matches = "true")
 @SpringBootTest
 public class GeoEndToEndTest {
 

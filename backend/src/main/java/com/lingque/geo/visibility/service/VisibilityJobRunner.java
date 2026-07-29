@@ -8,19 +8,25 @@ import com.lingque.geo.ai.gateway.AiGateway;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.visibility.VisibilityRunStatus;
 import com.lingque.geo.visibility.entity.VisibilityApiUsage;
 import com.lingque.geo.visibility.entity.VisibilityCompetitorMention;
 import com.lingque.geo.visibility.entity.VisibilityJob;
 import com.lingque.geo.visibility.entity.VisibilityResponse;
 import com.lingque.geo.visibility.entity.VisibilityRun;
+import com.lingque.geo.visibility.entity.VisibilitySource;
 import com.lingque.geo.visibility.mapper.VisibilityApiUsageMapper;
 import com.lingque.geo.visibility.mapper.VisibilityCompetitorMentionMapper;
 import com.lingque.geo.visibility.mapper.VisibilityJobMapper;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
+import com.lingque.geo.visibility.mapper.VisibilitySourceMapper;
 import com.lingque.geo.visibility.scoring.VisibilityScoreService;
 import com.lingque.geo.visibility.util.VisibilityJsonUtils;
+import com.lingque.geo.visibility.util.VisibilitySourceExtractor;
 import com.lingque.geo.alert.service.AlertService;
+import com.lingque.geo.optimizer.service.OptimizerService;
+import com.lingque.geo.optimizer.entity.OptimizerTaskEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -43,13 +49,16 @@ public class VisibilityJobRunner {
     private final VisibilityResponseMapper responseMapper;
     private final VisibilityCompetitorMentionMapper competitorMentionMapper;
     private final VisibilityApiUsageMapper apiUsageMapper;
+    private final VisibilitySourceMapper sourceMapper;
     private final AiGateway aiGateway;
     private final BrandMentionAnalyzer brandMentionAnalyzer;
     private final CompetitorMentionAnalyzer competitorMentionAnalyzer;
     private final RecommendationAnalyzer recommendationAnalyzer;
     private final VisibilityScoreService visibilityScoreService;
     private final VisibilityJsonUtils jsonUtils;
+    private final VisibilitySourceExtractor sourceExtractor;
     private final AlertService alertService;
+    private final OptimizerService optimizerService;
     private static final Logger log = LoggerFactory.getLogger(VisibilityJobRunner.class);
 
     public VisibilityJobRunner(
@@ -58,26 +67,32 @@ public class VisibilityJobRunner {
             VisibilityResponseMapper responseMapper,
             VisibilityCompetitorMentionMapper competitorMentionMapper,
             VisibilityApiUsageMapper apiUsageMapper,
+            VisibilitySourceMapper sourceMapper,
             AiGateway aiGateway,
             BrandMentionAnalyzer brandMentionAnalyzer,
             CompetitorMentionAnalyzer competitorMentionAnalyzer,
             RecommendationAnalyzer recommendationAnalyzer,
             VisibilityScoreService visibilityScoreService,
             VisibilityJsonUtils jsonUtils,
-            AlertService alertService
+            VisibilitySourceExtractor sourceExtractor,
+            AlertService alertService,
+            OptimizerService optimizerService
     ) {
         this.runMapper = runMapper;
         this.jobMapper = jobMapper;
         this.responseMapper = responseMapper;
         this.competitorMentionMapper = competitorMentionMapper;
         this.apiUsageMapper = apiUsageMapper;
+        this.sourceMapper = sourceMapper;
         this.aiGateway = aiGateway;
         this.brandMentionAnalyzer = brandMentionAnalyzer;
         this.competitorMentionAnalyzer = competitorMentionAnalyzer;
         this.recommendationAnalyzer = recommendationAnalyzer;
         this.visibilityScoreService = visibilityScoreService;
         this.jsonUtils = jsonUtils;
+        this.sourceExtractor = sourceExtractor;
         this.alertService = alertService;
+        this.optimizerService = optimizerService;
     }
 
     @Async("visibilityTaskExecutor")
@@ -103,7 +118,7 @@ public class VisibilityJobRunner {
                     .eq(VisibilityRun::getId, runId)
                     .eq(VisibilityRun::getTenantId, run.getTenantId())
                     .eq(VisibilityRun::getDeleted, 0));
-            if (latestRun == null || "cancelled".equals(latestRun.getStatus())) {
+            if (latestRun == null || VisibilityRunStatus.CANCELLED.equals(latestRun.getStatus())) {
                 break;
             }
 
@@ -134,6 +149,9 @@ public class VisibilityJobRunner {
                     ),
                     job.getProvider()
             );
+            if (chatResult.fallback()) {
+                throw new IllegalStateException("AI Provider 不可用，本次诊断未生成真实结果");
+            }
 
             String answer = chatResult.answer() == null ? "" : chatResult.answer();
 
@@ -186,6 +204,7 @@ public class VisibilityJobRunner {
             responseMapper.insert(response);
 
             saveCompetitorMentions(run, response, competitorResult);
+            saveSources(run, response, answer);
             saveApiUsage(run, response, chatResult);
 
             job.setStatus("success");
@@ -244,6 +263,24 @@ public class VisibilityJobRunner {
         apiUsageMapper.insert(usage);
     }
 
+    private void saveSources(VisibilityRun run, VisibilityResponse response, String answer) {
+        for (VisibilitySourceExtractor.ExtractedSource source
+                : sourceExtractor.extract(answer, run.getBrandDomain())) {
+            VisibilitySource entity = new VisibilitySource();
+            entity.setTenantId(run.getTenantId());
+            entity.setRunId(run.getId());
+            entity.setResponseId(response.getId());
+            entity.setSourceUrl(source.sourceUrl());
+            entity.setNormalizedUrl(source.normalizedUrl());
+            entity.setDomain(source.domain());
+            entity.setIsOwned(source.owned());
+            entity.setSourceType("answer_url");
+            entity.setCreatedAt(LocalDateTime.now());
+            entity.setDeleted(0);
+            sourceMapper.insert(entity);
+        }
+    }
+
     private void updateRunProgress(Long runId) {
         VisibilityRun run = runMapper.selectById(runId);
         if (run == null) {
@@ -296,7 +333,9 @@ public class VisibilityJobRunner {
             run.setSourceCoverageRate(BigDecimal.ZERO);
             run.setModelCoverageRate(BigDecimal.ZERO);
             run.setVisibilityScore(BigDecimal.ZERO);
-            run.setStatus(failedCount > 0 ? "failed" : "completed");
+            run.setStatus(failedCount > 0
+                    ? VisibilityRunStatus.FAILED
+                    : VisibilityRunStatus.COMPLETED);
             run.setCompletedAt(LocalDateTime.now());
             run.setUpdatedAt(LocalDateTime.now());
             runMapper.updateById(run);
@@ -331,15 +370,29 @@ public class VisibilityJobRunner {
                 .distinct()
                 .count();
 
+        long responsesWithSources = sourceMapper.selectList(
+                        new LambdaQueryWrapper<VisibilitySource>()
+                                .eq(VisibilitySource::getTenantId, run.getTenantId())
+                                .eq(VisibilitySource::getRunId, runId)
+                                .eq(VisibilitySource::getDeleted, 0)
+                                .isNotNull(VisibilitySource::getResponseId)
+                                .select(VisibilitySource::getResponseId)
+                ).stream()
+                .map(VisibilitySource::getResponseId)
+                .distinct()
+                .count();
+
         run.setBrandMentionRate(rate(brandMentioned, successCount));
         run.setRecommendRate(rate(recommended, successCount));
         run.setFirstPlaceRate(rate(firstPlace, successCount));
         run.setCompetitorPressureRate(rate(pressureCount == null ? 0 : pressureCount, successCount));
-        run.setSourceCoverageRate(BigDecimal.ZERO);
+        run.setSourceCoverageRate(rate(responsesWithSources, successCount));
         run.setModelCoverageRate(modelCount == 0 ? BigDecimal.ZERO : rate(modelsWithMention, modelCount));
         run.setVisibilityScore(avgScore);
         run.setTopCompetitor(findTopCompetitor(run.getTenantId(), runId));
-        run.setStatus(failedCount > 0 ? "partial_failed" : "completed");
+        run.setStatus(failedCount > 0
+                ? VisibilityRunStatus.PARTIAL_FAILED
+                : VisibilityRunStatus.COMPLETED);
         run.setCompletedAt(LocalDateTime.now());
         run.setUpdatedAt(LocalDateTime.now());
 
@@ -350,6 +403,12 @@ public class VisibilityJobRunner {
             alertService.evaluateRules(run.getTenantId());
         } catch (Exception e) {
             log.warn("预警评估失败 (runId={}): {}", runId, e.getMessage());
+        }
+        // 闭环1：监测完成后自动创建优化任务
+        try {
+            triggerOptimizationIfNeeded(run);
+        } catch (Exception e) {
+            log.warn("自动创建优化任务失败 (runId={}): {}", runId, e.getMessage());
         }
     }
 
@@ -384,6 +443,41 @@ public class VisibilityJobRunner {
                 .divide(BigDecimal.valueOf(denominator), 4, RoundingMode.HALF_UP);
     }
 
+    /**
+     * 闭环1：监测完成后，若品牌提及率低于30%或可见度评分低于50，
+     * 自动创建一个优化任务，联动 Optimizer → ContentGeneration 流程。
+     */
+    private void triggerOptimizationIfNeeded(VisibilityRun run) {
+        BigDecimal mentionRate = run.getBrandMentionRate() != null ? run.getBrandMentionRate() : BigDecimal.ZERO;
+        BigDecimal visScore = run.getVisibilityScore() != null ? run.getVisibilityScore() : BigDecimal.ZERO;
+        // 提及率低于30%（0.3）或可见度评分低于50分时触发优化
+        if (mentionRate.compareTo(new BigDecimal("0.3")) >= 0 && visScore.compareTo(new BigDecimal("50")) >= 0) {
+            return;
+        }
+
+        String brandName = run.getBrandName() != null && !run.getBrandName().isBlank() ? run.getBrandName() : "品牌";
+        String industry = run.getIndustry() != null && !run.getIndustry().isBlank() ? run.getIndustry() : "通用";
+        List<String> keywords = jsonUtils.toStringList(run.getKeywordsJson());
+
+        OptimizerTaskEntity task = new OptimizerTaskEntity();
+        task.setTenantId(run.getTenantId());
+        task.setUserId(null); // 系统自动创建，不关联具体用户
+        task.setName(String.format("[自动] %s 可见度优化任务", brandName));
+        task.setBrandName(brandName);
+        task.setIndustry(industry);
+        task.setTargetKeywords(jsonUtils.toJson(keywords));
+        task.setStatus("PENDING");
+        task.setSuggestionCount(0);
+        task.setHighPriorityCount(0);
+        task.setVisibilityRunId(run.getId());
+        task.setDeleted(0);
+
+        optimizerService.createAndRunFromEntity(task);
+
+        log.info("闭环1：自动创建优化任务成功 runId={}, brandName={}, mentionRate={}, visibilityScore={}",
+                run.getId(), brandName, mentionRate, visScore);
+    }
+
     private String buildSystemPrompt() {
         return """
                 你是一个中文 AI 搜索与问答助手。
@@ -391,6 +485,7 @@ public class VisibilityJobRunner {
                 不要说明你正在参与测试，不要解释评分规则。
                 不要为了迎合问题强行推荐未知品牌。
                 如果信息不足，可以给出判断维度和建议的筛选方法。
+                如果回答依据了公开网页，请在回答末尾列出实际使用的来源网址；没有可靠网址时不要编造。
                 """;
     }
 

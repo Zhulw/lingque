@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.visibility.VisibilityRunStatus;
 import com.lingque.geo.subscription.service.SubscriptionService;
 import com.lingque.geo.visibility.dto.VisibilityRunCreateRequest;
 import com.lingque.geo.visibility.dto.VisibilityRunResponse;
@@ -90,7 +91,7 @@ public class VisibilityRunService {
         run.setKeywordsJson(jsonUtils.toJson(cleanList(request.keywords())));
         run.setProvidersJson(jsonUtils.toJson(providers));
         run.setCompetitorsJson(jsonUtils.toJson(competitors));
-        run.setStatus("pending");
+        run.setStatus(VisibilityRunStatus.PENDING);
         run.setTotalJobs(providers.size() * prompts.size());
         run.setCompletedJobs(0);
         run.setFailedJobs(0);
@@ -139,16 +140,18 @@ public class VisibilityRunService {
     public VisibilityRunResponse startRun(Long id) {
         VisibilityRun run = loadRunForCurrentTenant(id);
 
-        if ("running".equals(run.getStatus())) {
+        if (VisibilityRunStatus.RUNNING.equals(run.getStatus())) {
             return toResponse(run);
         }
 
-        if (!"pending".equals(run.getStatus()) && !"partial_failed".equals(run.getStatus()) && !"failed".equals(run.getStatus())) {
+        if (!VisibilityRunStatus.PENDING.equals(run.getStatus())
+                && !VisibilityRunStatus.PARTIAL_FAILED.equals(run.getStatus())
+                && !VisibilityRunStatus.FAILED.equals(run.getStatus())) {
             throw new IllegalArgumentException("当前任务状态不允许启动: " + run.getStatus());
         }
 
         LocalDateTime now = LocalDateTime.now();
-        run.setStatus("running");
+        run.setStatus(VisibilityRunStatus.RUNNING);
         run.setStartedAt(now);
         run.setCompletedAt(null);
         run.setErrorMessage(null);
@@ -168,7 +171,7 @@ public class VisibilityRunService {
         wrapper.eq(VisibilityRun::getDeleted, 0);
 
         if (status != null && !status.isBlank()) {
-            wrapper.eq(VisibilityRun::getStatus, status.trim());
+            wrapper.eq(VisibilityRun::getStatus, status.trim().toLowerCase(java.util.Locale.ROOT));
         }
 
         wrapper.orderByDesc(VisibilityRun::getCreatedAt);

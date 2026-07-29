@@ -47,8 +47,7 @@
                   <input 
                     type="password" 
                     v-model="getFormItem(provider.code).apiKey" 
-                    placeholder="输入API Key"
-                    :disabled="provider.apiKeyStatus === 'configured'"
+                    :placeholder="provider.apiKeyStatus === 'configured' ? '已配置 (输入以更新 API Key)' : '输入 API Key'"
                   />
                   <span v-if="provider.apiKeyStatus === 'configured'" class="configured-hint">
                     已配置
@@ -84,7 +83,6 @@
                 <input 
                   type="number" 
                   v-model="getFormItem(provider.code).maxRetries" 
-                  :value="provider.maxRetries"
                   min="0" max="5"
                 />
               </div>
@@ -145,16 +143,39 @@
             </div>
           </div>
 
-          <div v-if="notificationSettings.emailNotification" class="setting-item" style="flex-direction: column; align-items: flex-start;">
-            <div class="setting-info" style="width: 100%;">
+          <div class="setting-item">
+            <div class="setting-info">
               <h3>收件邮箱</h3>
-              <p>预警邮件将发送到此邮箱地址</p>
+              <p>预警邮件与监测报告将同步发送到此邮箱地址</p>
             </div>
-            <div style="width: 100%; margin-top: 12px;">
+            <input
+              v-model="notificationSettings.recipientEmail"
+              type="email"
+              placeholder="请输入收件邮箱，多个邮箱用英文逗号分隔"
+              style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+            />
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>告警阈值(%)</h3>
+              <p>当品牌可见度低于此百分比时触发告警通知</p>
+            </div>
+            <div class="setting-control">
+              <input type="number" v-model="notificationSettings.alertThreshold" min="0" max="100" class="number-input" />
+            </div>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>Webhook URL</h3>
+              <p>触发告警时推送通知到指定的 Webhook 地址（支持钉钉、企微、飞书等）</p>
+            </div>
+            <div class="setting-control" style="flex: 1;">
               <input
-                v-model="notificationSettings.recipientEmail"
-                type="email"
-                placeholder="请输入收件邮箱，多个邮箱用英文逗号分隔"
+                v-model="notificationSettings.webhookUrl"
+                type="url"
+                placeholder="请输入 Webhook 地址，如 https://hooks.example.com/..."
                 style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
               />
             </div>
@@ -165,6 +186,9 @@
       <template v-else>
         <div class="advanced-settings">
           <h2>高级设置</h2>
+          <p class="local-settings-notice">
+            以下选项会同步到服务器，并在当前浏览器保留一份降级备份。
+          </p>
           <div class="setting-item">
             <div class="setting-info">
               <h3>并发请求限制</h3>
@@ -218,9 +242,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted } from 'vue'
 import { listAiProviders, testAiProvider, updateAiProvider, type AiProviderConfig, type ProviderUpdateRequest } from '@/api/ai-providers'
-import { getNotificationSettings, updateNotificationSettings, type NotificationSettingResponse, type NotificationSettingUpdateRequest } from '@/api/notifications'
+import { getNotificationSettings, updateNotificationSettings, type NotificationSettingUpdateRequest } from '@/api/notifications'
+import { getAdvancedSettings, updateAdvancedSettings, type SystemSettingsUpdateRequest } from '@/api/settings'
+import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
+import { notifyError, notifySuccess } from '@/utils/feedback'
 
 const tabs = [
   { key: 'ai-engines', label: 'AI引擎配置' },
@@ -255,7 +282,9 @@ const notificationSettings = reactive({
   visibilityChange: true,
   competitorReplace: true,
   emailNotification: false,
-  recipientEmail: ''
+  recipientEmail: '',
+  alertThreshold: 30,
+  webhookUrl: ''
 })
 
 const advancedSettings = reactive({
@@ -264,9 +293,38 @@ const advancedSettings = reactive({
   competitorSensitivity: 'medium',
   dataRetentionDays: 90
 })
+const notificationBaseline = ref('')
+const advancedBaseline = ref('')
+
+const providerFormDirty = computed(() => {
+  if (!editingCode.value) return false
+  const provider = providers.value.find((item) => item.code === editingCode.value)
+  const form = editForm[editingCode.value]
+  if (!provider || !form) return false
+
+  return !!form.apiKey
+    || (form.baseUrl || '') !== (provider.baseUrl || '')
+    || (form.model || '') !== (provider.model || '')
+    || Number(form.timeoutSeconds || 60) !== Number(provider.timeoutSeconds || 60)
+    || Number(form.maxRetries || 2) !== Number(provider.maxRetries || 2)
+})
+
+const hasUnsavedChanges = computed(() => {
+  return providerFormDirty.value
+    || (!!notificationBaseline.value
+      && JSON.stringify(notificationSettings) !== notificationBaseline.value)
+    || (!!advancedBaseline.value
+      && JSON.stringify(advancedSettings) !== advancedBaseline.value)
+})
+
+useUnsavedChangesGuard(hasUnsavedChanges)
 
 async function loadProviders() {
-  providers.value = await listAiProviders()
+  try {
+    providers.value = await listAiProviders()
+  } catch (error) {
+    notifyError(error, 'AI 引擎配置加载失败')
+  }
 }
 
 async function loadNotificationSettings() {
@@ -277,9 +335,12 @@ async function loadNotificationSettings() {
       notificationSettings.competitorReplace = result.competitorReplace ?? true
       notificationSettings.emailNotification = result.emailNotification ?? false
       notificationSettings.recipientEmail = result.recipientEmail ?? ''
+      notificationSettings.alertThreshold = result.alertThreshold ?? 30
+      notificationSettings.webhookUrl = result.webhookUrl ?? ''
     }
+    notificationBaseline.value = JSON.stringify(notificationSettings)
   } catch (error) {
-    console.error('加载通知设置失败:', error)
+    notifyError(error, '通知设置加载失败')
   }
 }
 
@@ -289,54 +350,90 @@ async function saveNotificationSettings() {
       visibilityChange: notificationSettings.visibilityChange,
       competitorReplace: notificationSettings.competitorReplace,
       emailNotification: notificationSettings.emailNotification,
-      recipientEmail: notificationSettings.recipientEmail || undefined
+      recipientEmail: notificationSettings.recipientEmail || undefined,
+      alertThreshold: notificationSettings.alertThreshold,
+      webhookUrl: notificationSettings.webhookUrl || undefined
     }
     await updateNotificationSettings(request)
-    alert('通知设置已保存')
+    notificationBaseline.value = JSON.stringify(notificationSettings)
+    notifySuccess('通知设置已保存')
   } catch (error) {
-    console.error('保存通知设置失败:', error)
-    alert('保存通知设置失败，请重试')
+    notifyError(error, '保存通知设置失败，请重试')
   }
 }
 
-function loadAdvancedSettings() {
+async function loadAdvancedSettings() {
   try {
-    const saved = localStorage.getItem('lingque_advanced_settings')
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      Object.assign(advancedSettings, parsed)
+    // 优先从后端 API 加载
+    const result = await getAdvancedSettings()
+    if (result) {
+      advancedSettings.concurrencyLimit = result.concurrencyLimit ?? 5
+      advancedSettings.visibilityThreshold = result.visibilityThreshold ?? 30
+      advancedSettings.competitorSensitivity = result.competitorSensitivity ?? 'medium'
+      advancedSettings.dataRetentionDays = result.dataRetentionDays ?? 90
     }
-  } catch { /* ignore */ }
+  } catch (error) {
+    // 降级：从 localStorage 加载旧数据
+    try {
+      const saved = localStorage.getItem('lingque_advanced_settings')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        Object.assign(advancedSettings, parsed)
+      }
+    } catch (fallbackError) {
+      notifyError(fallbackError, '高级设置加载失败')
+    }
+    notifyError(error, '服务器高级设置加载失败，已尝试读取浏览器备份')
+  } finally {
+    advancedBaseline.value = JSON.stringify(advancedSettings)
+  }
 }
 
 async function saveAdvancedSettings() {
   try {
+    const request: SystemSettingsUpdateRequest = {
+      concurrencyLimit: advancedSettings.concurrencyLimit,
+      visibilityThreshold: advancedSettings.visibilityThreshold,
+      competitorSensitivity: advancedSettings.competitorSensitivity,
+      dataRetentionDays: advancedSettings.dataRetentionDays
+    }
+    await updateAdvancedSettings(request)
+    // 同步到 localStorage 作为降级备份
     localStorage.setItem('lingque_advanced_settings', JSON.stringify(advancedSettings))
-    alert('高级设置已保存')
+    advancedBaseline.value = JSON.stringify(advancedSettings)
+    notifySuccess('高级设置已保存')
   } catch (error) {
-    console.error('保存高级设置失败:', error)
-    alert('保存失败，请重试')
+    notifyError(error, '保存高级设置失败，请重试')
   }
 }
 
 function toggleConfig(code: string) {
-  editingCode.value = editingCode.value === code ? null : code
-  getFormItem(code)
+  if (editingCode.value === code) {
+    editingCode.value = null
+  } else {
+    editingCode.value = code
+    delete editForm[code]
+    getFormItem(code)
+  }
 }
 
 async function testProvider(code: string) {
-  const result = await testAiProvider(code)
-  if (result.available) {
-    alert(`${code} 连通性测试通过`)
-  } else {
-    alert(`${code} 测试失败，请检查API Key配置`)
+  try {
+    const result = await testAiProvider(code)
+    if (result.available) {
+      notifySuccess(`${code} 连通性测试通过`)
+    } else {
+      notifyError('', `${code} 测试失败，请检查 API Key 配置`)
+    }
+  } catch (error) {
+    notifyError(error, `${code} 连通性测试失败`)
   }
 }
 
 async function saveProvider(code: string) {
   const form = editForm[code]
   if (!form) return
-  
+
   const request: ProviderUpdateRequest = {
     enabled: true,
     baseUrl: form.baseUrl || undefined,
@@ -345,11 +442,16 @@ async function saveProvider(code: string) {
     timeoutSeconds: form.timeoutSeconds || undefined,
     maxRetries: form.maxRetries || undefined
   }
-  
-  await updateAiProvider(code, request)
-  editingCode.value = null
-  await loadProviders()
-  alert('配置已保存')
+
+  try {
+    await updateAiProvider(code, request)
+    editingCode.value = null
+    delete editForm[code]
+    await loadProviders()
+    notifySuccess('AI 引擎配置已保存')
+  } catch (error) {
+    notifyError(error, 'AI 引擎配置保存失败')
+  }
 }
 
 onMounted(() => {
@@ -364,6 +466,17 @@ onMounted(() => {
   padding: 24px;
   max-width: 1200px;
   margin: 0 auto;
+}
+
+.local-settings-notice {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #fde7b0;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #8a5a12;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .page-header {

@@ -23,6 +23,7 @@ import com.lingque.geo.knowledge.service.KnowledgeContextService;
 import com.lingque.geo.content.generation.service.ContentGenerationProgressService;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
+import com.lingque.geo.recheck.service.ArticleRecheckService;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +69,8 @@ class ContentGenerationServiceTest {
     private KnowledgeCitationService knowledgeCitationService;
     @Mock
     private ContentGenerationProgressService progressService;
+    @Mock
+    private ArticleRecheckService articleRecheckService;
 
     private ObjectMapper objectMapper;
     private ContentGenerationService service;
@@ -92,7 +95,8 @@ class ContentGenerationServiceTest {
                 new TenantGuard(),
                 contentTemplateService,
                 knowledgeCitationService,
-                progressService
+                progressService,
+                articleRecheckService
         );
     }
 
@@ -214,24 +218,25 @@ class ContentGenerationServiceTest {
                 createKnowledgeItem("青禾餐饮门店管理", "青禾餐饮拥有完善的门店管理体系"),
                 createKnowledgeItem("品牌危机公关", "危机公关是维护品牌形象的重要环节"),
                 createKnowledgeItem("青禾餐饮定制菜单", "青禾餐饮支持企业客户定制专属菜单"),
-                createKnowledgeItem("品牌视觉设计", "视觉设计是品牌形象的直观体现"),
+                createKnowledgeItem("品牌视觉设计", "视觉设计是品牌定位的直观体现"),
                 createKnowledgeItem("青禾餐饮员工培训", "青禾餐饮注重员工培训，提升服务质量"),
                 createKnowledgeItem("品牌客户关系管理", "客户关系管理有助于增强品牌忠诚度")
         );
 
         List<Map<String, Object>> filtered = invokeFilterByTopicRelevance(items, "品牌形象", 10, 5);
 
-        assertEquals(9, filtered.size());
+        assertEquals(10, filtered.size());
         assertEquals("品牌形象建设策略", filtered.get(0).get("title"));
         assertEquals("品牌内容营销", filtered.get(1).get("title"));
         assertEquals("品牌社交媒体运营", filtered.get(2).get("title"));
         assertEquals("品牌危机公关", filtered.get(3).get("title"));
+        assertEquals("品牌视觉设计", filtered.get(4).get("title"));
 
-        assertEquals("青禾餐饮企业团餐", filtered.get(4).get("title"));
-        assertEquals("青禾餐饮食品安全", filtered.get(5).get("title"));
-        assertEquals("青禾餐饮外卖配送", filtered.get(6).get("title"));
-        assertEquals("青禾餐饮门店管理", filtered.get(7).get("title"));
-        assertEquals("青禾餐饮定制菜单", filtered.get(8).get("title"));
+        assertEquals("青禾餐饮企业团餐", filtered.get(5).get("title"));
+        assertEquals("青禾餐饮食品安全", filtered.get(6).get("title"));
+        assertEquals("青禾餐饮外卖配送", filtered.get(7).get("title"));
+        assertEquals("青禾餐饮门店管理", filtered.get(8).get("title"));
+        assertEquals("青禾餐饮定制菜单", filtered.get(9).get("title"));
     }
 
     @Test

@@ -97,6 +97,7 @@
             <tr>
               <th>企业主体</th>
               <th>企业空间</th>
+              <th>提交人</th>
               <th>提交时间</th>
               <th>审核状态</th>
               <th>审核时间</th>
@@ -106,6 +107,7 @@
           <tbody v-if="loading">
             <tr v-for="index in 5" :key="index" class="review-table__skeleton">
               <td><i></i><span></span></td>
+              <td><span></span></td>
               <td><span></span></td>
               <td><span></span></td>
               <td><span></span></td>
@@ -128,6 +130,15 @@
                 <strong class="tenant-name">{{ record.tenantName || '—' }}</strong>
                 <small class="tenant-id">空间 ID：{{ record.tenantId }}</small>
               </td>
+              <td>
+                <template v-if="record.submittedBy">
+                  <strong class="submitter-name">{{ record.submittedBy }}</strong>
+                  <small :class="['submitter-role', record.submitterRole === 'TENANT_ADMIN' ? 'is-admin' : 'is-member']">
+                    {{ record.submitterRole === 'TENANT_ADMIN' ? '管理员' : '普通成员' }}
+                  </small>
+                </template>
+                <span v-else class="text-muted">—</span>
+              </td>
               <td>{{ formatDateTime(record.submittedAt) }}</td>
               <td>
                 <span :class="['review-status', `is-${record.status.toLowerCase()}`]">
@@ -142,6 +153,15 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m9 6 6 6-6 6"></path>
                   </svg>
+                </button>
+                <button
+                  v-if="record.status === 'APPROVED' && record.submitterRole === 'TENANT_MEMBER'"
+                  class="review-action promote-action"
+                  type="button"
+                  :disabled="promoting === record.id"
+                  @click="handlePromote(record)"
+                >
+                  {{ promoting === record.id ? '提升中...' : '提升为管理员' }}
                 </button>
               </td>
             </tr>
@@ -195,6 +215,7 @@ import { ElMessage } from 'element-plus'
 import {
   getEnterpriseCertificationsForReview,
   reviewEnterpriseCertification,
+  promoteEnterpriseCertification,
   type EnterpriseCertification,
   type EnterpriseCertificationStatus
 } from '@/api/certification'
@@ -261,6 +282,7 @@ const drawerVisible = ref(false)
 const selectedRecord = ref<EnterpriseCertification | null>(null)
 const reviewing = ref(false)
 const reviewError = ref('')
+const promoting = ref<string | null>(null)
 
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const emptyTitle = computed(() => {
@@ -375,6 +397,23 @@ async function handleReview(payload: CertificationReviewPayload) {
     reviewError.value = error instanceof Error ? error.message : '审核操作失败，请稍后重试'
   } finally {
     reviewing.value = false
+  }
+}
+
+async function handlePromote(record: EnterpriseCertification) {
+  const id = record.id
+  if (!id) return
+  if (!confirm(`确认将「${record.submittedBy}」提升为「${record.tenantName}」的租户管理员？`)) return
+
+  promoting.value = id
+  try {
+    await promoteEnterpriseCertification(id)
+    ElMessage.success(`已将 ${record.submittedBy} 提升为租户管理员`)
+    await refreshAll()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '提升失败，请稍后重试')
+  } finally {
+    promoting.value = null
   }
 }
 
@@ -919,6 +958,43 @@ onMounted(refreshAll)
 .review-action svg {
   width: 13px;
   height: 13px;
+}
+
+.promote-action {
+  background: var(--lq-color-primary-soft, #eef0ff);
+  color: var(--lq-color-primary, #7c5cff);
+  border-color: var(--lq-color-primary-border, #dfe4ff);
+  margin-left: 6px;
+}
+
+.promote-action:hover {
+  background: var(--lq-color-primary, #7c5cff);
+  color: #fff;
+}
+
+.submitter-name {
+  display: block;
+  font-size: 13px;
+  color: var(--lq-color-text);
+}
+
+.submitter-role {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 650;
+  border-radius: 999px;
+}
+
+.submitter-role.is-member {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.submitter-role.is-admin {
+  background: #d1fae5;
+  color: #065f46;
 }
 
 .review-table__skeleton td > span,

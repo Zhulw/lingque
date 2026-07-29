@@ -209,6 +209,9 @@ const pageSuggestions = computed(() => {
   if (path.includes('/brand')) {
     return ['企业知识库怎么添加知识条目？', '知识库对 AI 可见度有什么用？', '如何组织企业知识结构？']
   }
+  if (path.includes('/flywheel')) {
+    return ['飞轮健康分是怎么计算的？', '如何开启 Autopilot 全自动托管？', '7 个阶段分别代表什么意思？', '飞轮推进后数据多久更新一次？']
+  }
   return ['我还有哪些额度？', '帮我看看最近的可见度数据', '内容工坊怎么创建文章？', '如何提升品牌 AI 可见度？']
 })
 
@@ -245,6 +248,10 @@ const quickCommands = computed(() => {
   }
   if (path.includes('/schema')) {
     commands.push({ label: '🏷 绑定 Schema', text: '帮我为文章生成并绑定合适的 Schema 标记' })
+  }
+  if (path.includes('/flywheel')) {
+    commands.push({ label: '🔄 飞轮分析', text: '帮我分析飞轮引擎的当前状态和健康得分' })
+    commands.push({ label: '🚀 推进建议', text: '飞轮健康分比较低，该怎么提升？' })
   }
   return commands.slice(0, 3)
 })

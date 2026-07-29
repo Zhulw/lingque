@@ -8,11 +8,10 @@ export type WorkspaceRole =
 
 export type WorkspaceSectionId =
   | 'home'
-  | 'identity'
   | 'assets'
-  | 'sources'
-  | 'distribution'
-  | 'analytics'
+  | 'visibility'
+  | 'content'
+  | 'monitoring'
 
 export type WorkspaceIconKey =
   | 'home'
@@ -71,92 +70,80 @@ export interface WorkspaceNavigationSection {
 export const workspaceNavigation: WorkspaceNavigationSection[] = [
   {
     id: 'home',
-    label: '首页',
-    description: 'GEO 运营总览',
+    label: '工作台',
+    description: '任务、指标与异常总览',
     path: '/workspace/dashboard',
     icon: 'home',
-    children: [],
-    exactPaths: ['/workspace/dashboard', '/dashboard']
-  },
-  {
-    id: 'identity',
-    label: '实名认证',
-    description: '认证企业经营主体',
-    path: '/workspace/identity',
-    icon: 'identity',
     children: [
       {
-        label: '认证主体',
-        path: '/workspace/identity',
-        icon: 'profile'
+        label: '概览仪表盘',
+        path: '/workspace/dashboard',
+        icon: 'home'
+      },
+      {
+        label: '7步飞轮引擎',
+        path: '/workspace/flywheel',
+        icon: 'optimizer'
       }
     ],
-    exactPaths: ['/workspace/identity', '/identity']
+    exactPaths: ['/workspace/dashboard', '/dashboard', '/workspace/flywheel', '/flywheel']
   },
   {
     id: 'assets',
-    label: '建资产',
-    description: '沉淀可信知识资产',
+    label: '企业资产',
+    description: '沉淀企业知识与业务输入',
     path: '/workspace/brand?section=knowledge',
     icon: 'assets',
     children: [
-      {
-        label: '关键词营销定位',
-        path: '/workspace/brand?section=positioning',
-        icon: 'positioning'
-      },
       {
         label: '企业知识库',
         path: '/workspace/brand?section=knowledge',
         icon: 'knowledge'
       },
       {
-        label: '转化目标',
-        path: '/workspace/brand?section=conversion',
-        icon: 'conversion'
-      },
-      {
-        label: '图片素材中心',
-        path: '/workspace/brand?section=image-assets',
-        icon: 'imageAssets'
-      },
-      {
-        label: '视频脚本创作',
-        path: '/workspace/brand?section=video-script',
-        icon: 'videoScript'
-      },
-      {
-        label: '视频模板与素材',
-        path: '/workspace/brand?section=video-assets',
-        icon: 'videoAssets'
-      }
-    ],
-    exactPaths: ['/workspace/eeat', '/eeat']
-  },
-  {
-    id: 'sources',
-    label: '布信源',
-    description: '诊断缺口并规划信源',
-    path: '/workspace/monitoring',
-    icon: 'sources',
-    children: [
-      {
-        label: 'AI 可见度诊断',
-        path: '/workspace/monitoring',
-        icon: 'visibility'
-      },
-      {
-        label: '关键词与问题',
+        label: '关键词与问题库',
         path: '/workspace/keywords',
         icon: 'keywords'
       },
       {
-        label: '竞品与内容缺口',
+        label: '素材能力规划',
+        path: '/workspace/brand?section=creative-assets',
+        icon: 'imageAssets'
+      }
+    ],
+    exactPaths: [
+      '/workspace/brand',
+      '/brand',
+      '/workspace/keywords',
+      '/keywords',
+      '/workspace/eeat',
+      '/eeat'
+    ]
+  },
+  {
+    id: 'visibility',
+    label: 'AI 可见度',
+    description: '诊断、竞品与优化建议',
+    path: '/workspace/monitoring',
+    icon: 'sources',
+    children: [
+      {
+        label: '诊断总览',
+        path: '/workspace/monitoring',
+        icon: 'visibility'
+      },
+      {
+        label: '检测任务',
+        path: '/workspace/monitoring/runs',
+        icon: 'analytics'
+      },
+      {
+        label: '竞品分析',
         path: '/workspace/competitor',
         icon: 'competitor'
       },
       {
-        label: '自动优化策略',
+        label: '优化建议',
         path: '/workspace/optimizer',
         icon: 'optimizer'
       },
@@ -169,32 +156,36 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     exactPaths: [
       '/workspace/monitoring',
       '/monitoring',
-      '/workspace/keywords',
-      '/keywords',
       '/workspace/competitor',
       '/competitor',
       '/workspace/optimizer',
       '/optimizer',
       '/workspace/cross-border',
       '/cross-border'
-    ]
+    ],
+    pathPrefixes: ['/workspace/monitoring/runs', '/monitoring/runs']
   },
   {
-    id: 'distribution',
-    label: '发全域',
-    description: '生成并发布可信内容',
+    id: 'content',
+    label: '内容运营',
+    description: '创作、发布与渠道管理',
     path: '/workspace/articles',
     icon: 'distribution',
     children: [
       {
-        label: '内容生成',
+        label: '内容创作',
         path: '/workspace/articles',
         icon: 'article'
       },
       {
-        label: '发布任务',
+        label: '发布中心',
         path: '/workspace/publish',
         icon: 'publish'
+      },
+      {
+        label: '渠道管理',
+        path: '/workspace/media',
+        icon: 'media'
       },
       {
         label: '自动发布',
@@ -210,12 +201,6 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: 'Schema 工具',
         path: '/workspace/schema',
         icon: 'schema'
-      },
-      {
-        label: '发布记录',
-        path: '/workspace/records',
-        icon: 'records',
-        badgeKey: 'pendingPublish'
       }
     ],
     exactPaths: [
@@ -229,28 +214,27 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       '/site',
       '/workspace/schema',
       '/schema',
-      '/workspace/records',
-      '/records',
       '/workspace/media',
       '/media'
     ]
   },
   {
-    id: 'analytics',
-    label: '盯数据',
-    description: '持续监测与回测优化',
-    path: '/workspace/monitoring/runs',
+    id: 'monitoring',
+    label: '效果监测',
+    description: '收录、回测与异常预警',
+    path: '/workspace/crawler',
     icon: 'analytics',
     children: [
       {
-        label: '检测任务与报告',
-        path: '/workspace/monitoring/runs',
-        icon: 'analytics'
-      },
-      {
-        label: 'AI 收录抓取',
+        label: 'AI 收录检测',
         path: '/workspace/crawler',
         icon: 'crawler'
+      },
+      {
+        label: '内容回测',
+        path: '/workspace/records',
+        icon: 'records',
+        badgeKey: 'pendingPublish'
       },
       {
         label: '实时预警',
@@ -271,6 +255,8 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     exactPaths: [
       '/workspace/crawler',
       '/crawler',
+      '/workspace/records',
+      '/records',
       '/workspace/alert',
       '/alert',
       '/workspace/content-health',
@@ -278,11 +264,16 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       '/workspace/shopping',
       '/shopping'
     ],
-    pathPrefixes: ['/workspace/monitoring/runs', '/monitoring/runs']
+    pathPrefixes: ['/workspace/recheck']
   }
 ]
 
 export const workspaceSettingsNavigation: WorkspaceNavigationChild[] = [
+  {
+    label: '企业认证',
+    path: '/workspace/identity',
+    icon: 'identity'
+  },
   {
     label: '成员权限',
     path: '/workspace/members',
@@ -399,6 +390,10 @@ export function getActiveWorkspaceSection(
   }
 
   return workspaceNavigation[0]
+}
+
+export function getWorkspaceSectionById(id?: string) {
+  return workspaceNavigation.find((item) => item.id === id)
 }
 
 export function isWorkspaceTargetActive(

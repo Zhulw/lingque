@@ -114,6 +114,7 @@ import {
   simulatePayment as apiSimulatePayment
 } from '@/api/subscription'
 import { formatAmount } from '../utils'
+import { notifyError } from '@/utils/feedback'
 
 const props = defineProps<{
   modelValue: boolean
@@ -199,7 +200,7 @@ async function submitRecharge() {
     startPolling()
   } catch (error) {
     console.error('创建充值订单失败:', error)
-    alert('创建充值订单失败')
+    notifyError(error, '创建充值订单失败')
   } finally {
     loading.value = false
   }
@@ -212,7 +213,7 @@ async function handleSimulatePayment() {
     await onRechargeSuccess()
   } catch (error) {
     console.error('支付失败:', error)
-    alert('支付失败')
+    notifyError(error, '支付失败')
   }
 }
 

@@ -36,6 +36,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import type { SiteConfig, SiteConfigCreateRequest } from '@/api/site'
+import { confirmAction, notifySuccess } from '@/utils/feedback'
 
 import SiteConfigDialog from './components/SiteConfigDialog.vue'
 import SiteConfigTable from './components/SiteConfigTable.vue'
@@ -71,12 +72,20 @@ async function handleSave(payload: SiteConfigCreateRequest) {
   const saved = await saveSite(payload)
   if (saved) {
     showDialog.value = false
+    notifySuccess(editingSite.value ? '站点配置已更新' : '品牌知识站已创建')
   }
 }
 
 async function handleDelete(site: SiteConfig) {
-  if (confirm(`确定要删除站点「${site.siteName}」吗？`)) {
-    await removeSite(site)
+  const confirmed = await confirmAction(`确定要删除站点「${site.siteName}」吗？`, {
+    title: '删除品牌知识站',
+    confirmButtonText: '删除',
+    tone: 'error'
+  })
+  if (!confirmed) return
+
+  if (await removeSite(site)) {
+    notifySuccess('品牌知识站已删除')
   }
 }
 </script>

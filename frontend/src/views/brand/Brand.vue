@@ -147,7 +147,15 @@ const route = useRoute()
 const router = useRouter()
 const hasLoadedKnowledge = ref(false)
 
-const assetSections = ['knowledge', 'positioning', 'conversion', 'image-assets', 'video-script', 'video-assets'] as const
+const assetSections = [
+  'knowledge',
+  'creative-assets',
+  'positioning',
+  'conversion',
+  'image-assets',
+  'video-script',
+  'video-assets'
+] as const
 type AssetSection = typeof assetSections[number]
 
 interface ComingSoonContent {
@@ -158,6 +166,12 @@ interface ComingSoonContent {
 }
 
 const comingSoonContents: Record<Exclude<AssetSection, 'knowledge'>, ComingSoonContent> = {
+  'creative-assets': {
+    title: '素材能力规划',
+    description: '图片、视频与脚本能力将统一围绕企业知识库建设，未来用于内容生产、模板管理和对外发布。',
+    scope: ['图片素材中心', '视频脚本创作', '视频模板与素材', '授权与使用规范'],
+    icon: 'imageAssets'
+  },
   positioning: {
     title: '关键词营销定位',
     description: '围绕品牌、产品、场景和用户问题建立统一的关键词策略，为后续 AI 可见度诊断与内容生成提供清晰方向。',

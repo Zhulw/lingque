@@ -27,7 +27,8 @@ export function useLoginPage() {
     try {
       const response = await authStore.login({
         username: form.value.username,
-        password: form.value.password
+        password: form.value.password,
+        captchaToken: form.value.captchaToken
       })
 
       if (remember.value) {

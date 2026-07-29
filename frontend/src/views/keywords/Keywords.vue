@@ -172,6 +172,9 @@ const route = useRoute()
 const router = useRouter()
 
 onMounted(() => {
+  if (route.query.search) {
+    filters.keyword = String(route.query.search)
+  }
   loadAll()
   if (route.query.action === 'create_keyword') {
     showDialog.value = true

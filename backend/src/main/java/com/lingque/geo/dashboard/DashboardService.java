@@ -13,12 +13,15 @@ import com.lingque.geo.i18n.entity.GeoLocaleEntity;
 import com.lingque.geo.i18n.mapper.GeoLocaleMapper;
 import com.lingque.geo.keyword.mapper.KeywordMapper;
 import com.lingque.geo.media.mapper.MediaOutletMapper;
-import com.lingque.geo.monitoring.entity.MonitoringRecordEntity;
-import com.lingque.geo.monitoring.mapper.MonitoringRecordMapper;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
+import com.lingque.geo.visibility.VisibilityRunStatus;
+import com.lingque.geo.visibility.entity.VisibilityResponse;
+import com.lingque.geo.visibility.entity.VisibilityRun;
+import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
+import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.OffsetDateTime;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -30,7 +33,8 @@ public class DashboardService {
     private final MediaOutletMapper mediaOutletMapper;
     private final KeywordMapper keywordMapper;
     private final PublishingTaskMapper publishingTaskMapper;
-    private final MonitoringRecordMapper monitoringRecordMapper;
+    private final VisibilityRunMapper visibilityRunMapper;
+    private final VisibilityResponseMapper visibilityResponseMapper;
     private final CompetitorProfileMapper competitorProfileMapper;
     private final AlertEventMapper alertEventMapper;
     private final ContentHealthAuditMapper contentHealthAuditMapper;
@@ -42,7 +46,8 @@ public class DashboardService {
             MediaOutletMapper mediaOutletMapper,
             KeywordMapper keywordMapper,
             PublishingTaskMapper publishingTaskMapper,
-            MonitoringRecordMapper monitoringRecordMapper,
+            VisibilityRunMapper visibilityRunMapper,
+            VisibilityResponseMapper visibilityResponseMapper,
             CompetitorProfileMapper competitorProfileMapper,
             AlertEventMapper alertEventMapper,
             ContentHealthAuditMapper contentHealthAuditMapper,
@@ -53,7 +58,8 @@ public class DashboardService {
         this.mediaOutletMapper = mediaOutletMapper;
         this.keywordMapper = keywordMapper;
         this.publishingTaskMapper = publishingTaskMapper;
-        this.monitoringRecordMapper = monitoringRecordMapper;
+        this.visibilityRunMapper = visibilityRunMapper;
+        this.visibilityResponseMapper = visibilityResponseMapper;
         this.competitorProfileMapper = competitorProfileMapper;
         this.alertEventMapper = alertEventMapper;
         this.contentHealthAuditMapper = contentHealthAuditMapper;
@@ -99,37 +105,62 @@ public class DashboardService {
         stats.put("taskCount", taskCount);
         stats.put("completedTaskCount", completedTaskCount);
 
-        LambdaQueryWrapper<MonitoringRecordEntity> latestRecordWrapper = new LambdaQueryWrapper<>();
-        latestRecordWrapper.eq(MonitoringRecordEntity::getTenantId, tenantId);
-        latestRecordWrapper.orderByDesc(MonitoringRecordEntity::getRecordedAt).last("LIMIT 1");
-        MonitoringRecordEntity latestRecord = monitoringRecordMapper.selectOne(latestRecordWrapper);
+        VisibilityRun latestRun = visibilityRunMapper.selectOne(
+                new LambdaQueryWrapper<VisibilityRun>()
+                        .eq(VisibilityRun::getTenantId, tenantId)
+                        .eq(VisibilityRun::getDeleted, 0)
+                        .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
+                        .orderByDesc(VisibilityRun::getCreatedAt)
+                        .last("LIMIT 1")
+        );
 
         BigDecimal mentionRate = BigDecimal.ZERO;
         BigDecimal recommendRate = BigDecimal.ZERO;
 
-        int totalMentions = 0;
+        long totalMentions = 0;
 
-        if (latestRecord != null) {
-            mentionRate = latestRecord.mentionRate != null ? latestRecord.mentionRate : BigDecimal.ZERO;
-            recommendRate = latestRecord.recommendRate != null ? latestRecord.recommendRate : BigDecimal.ZERO;
-            totalMentions = latestRecord.totalMentions != null ? latestRecord.totalMentions : 0;
+        if (latestRun != null) {
+            mentionRate = toPercentPoints(latestRun.getBrandMentionRate());
+            recommendRate = toPercentPoints(latestRun.getRecommendRate());
+            totalMentions = visibilityResponseMapper.selectList(
+                    new LambdaQueryWrapper<VisibilityResponse>()
+                            .eq(VisibilityResponse::getTenantId, tenantId)
+                            .eq(VisibilityResponse::getRunId, latestRun.getId())
+                            .eq(VisibilityResponse::getStatus, "success")
+                            .eq(VisibilityResponse::getBrandMentioned, true)
+                            .eq(VisibilityResponse::getDeleted, 0)
+                            .select(VisibilityResponse::getMentionCount)
+            ).stream()
+                    .map(VisibilityResponse::getMentionCount)
+                    .filter(java.util.Objects::nonNull)
+                    .mapToLong(Integer::longValue)
+                    .sum();
         }
 
         stats.put("mentionRate", mentionRate);
         stats.put("recommendRate", recommendRate);
         stats.put("totalMentions", totalMentions);
 
-        OffsetDateTime thirtyDaysAgo = OffsetDateTime.now().minusDays(30);
-        LambdaQueryWrapper<MonitoringRecordEntity> oldRecordWrapper = new LambdaQueryWrapper<>();
-        oldRecordWrapper.eq(MonitoringRecordEntity::getTenantId, tenantId);
-        oldRecordWrapper.lt(MonitoringRecordEntity::getRecordedAt, thirtyDaysAgo);
-        oldRecordWrapper.orderByDesc(MonitoringRecordEntity::getRecordedAt).last("LIMIT 1");
-        MonitoringRecordEntity oldRecord = monitoringRecordMapper.selectOne(oldRecordWrapper);
+        LocalDateTime thirtyDaysAgo = LocalDateTime.now().minusDays(30);
+        VisibilityRun oldRun = visibilityRunMapper.selectOne(
+                new LambdaQueryWrapper<VisibilityRun>()
+                        .eq(VisibilityRun::getTenantId, tenantId)
+                        .eq(VisibilityRun::getDeleted, 0)
+                        .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
+                        .le(VisibilityRun::getCreatedAt, thirtyDaysAgo)
+                        .orderByDesc(VisibilityRun::getCreatedAt)
+                        .last("LIMIT 1")
+        );
 
         BigDecimal growthRate = BigDecimal.ZERO;
-        if (oldRecord != null && oldRecord.mentionRate != null && oldRecord.mentionRate.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal oldValue = oldRecord.mentionRate;
-            BigDecimal newValue = mentionRate;
+        if (oldRun != null
+                && oldRun.getBrandMentionRate() != null
+                && oldRun.getBrandMentionRate().compareTo(BigDecimal.ZERO) > 0
+                && latestRun != null) {
+            BigDecimal oldValue = oldRun.getBrandMentionRate();
+            BigDecimal newValue = latestRun.getBrandMentionRate() == null
+                    ? BigDecimal.ZERO
+                    : latestRun.getBrandMentionRate();
             growthRate = newValue.subtract(oldValue)
                     .divide(oldValue, 4, RoundingMode.HALF_UP)
                     .multiply(BigDecimal.valueOf(100))
@@ -179,5 +210,13 @@ public class DashboardService {
         stats.put("crossBorderLocaleCount", crossBorderLocaleCount);
 
         return stats;
+    }
+
+    private BigDecimal toPercentPoints(BigDecimal ratio) {
+        if (ratio == null) {
+            return BigDecimal.ZERO;
+        }
+        return ratio.multiply(BigDecimal.valueOf(100))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 }

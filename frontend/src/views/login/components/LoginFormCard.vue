@@ -1,8 +1,8 @@
 <template>
-  <form class="login-card" @submit.prevent="$emit('submit')">
+  <form class="login-card" @submit.prevent="handleSubmit">
     <div class="card-header">
       <h2>账号登录</h2>
-      <p>请输入账号密码进入灵雀 GEO 工作台</p>
+      <p>请输入账号密码并完成安全验证进入工作台</p>
     </div>
 
     <div class="login-field">
@@ -26,6 +26,11 @@
       />
     </div>
 
+    <div class="captcha-section">
+      <label class="captcha-label">安全人机验证</label>
+      <SliderCaptcha @success="onCaptchaSuccess" @fail="onCaptchaFail" />
+    </div>
+
     <div class="form-row">
       <label class="remember">
         <input
@@ -38,8 +43,14 @@
       <span class="account-tip">账号由系统管理员统一分配</span>
     </div>
 
-    <button class="login-btn" type="submit" :disabled="loading">
-      {{ loading ? '登录中...' : '登录并进入工作台' }}
+    <button 
+      class="login-btn" 
+      type="submit" 
+      :disabled="loading || !captchaVerified"
+    >
+      <span v-if="loading">登录中...</span>
+      <span v-else-if="!captchaVerified">请先完成拼图验证</span>
+      <span v-else>登录并进入工作台</span>
     </button>
 
     <div v-if="errorMsg" class="login-error">{{ errorMsg }}</div>
@@ -51,7 +62,9 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import type { LoginRequest } from '@/api/auth'
+import SliderCaptcha from '@/components/captcha/SliderCaptcha.vue'
 
 const props = defineProps<{
   modelValue: LoginRequest
@@ -65,6 +78,29 @@ const emit = defineEmits<{
   (event: 'update:remember', value: boolean): void
   (event: 'submit'): void
 }>()
+
+const captchaVerified = ref(false)
+
+function onCaptchaSuccess(token: string) {
+  captchaVerified.value = true
+  emit('update:modelValue', {
+    ...props.modelValue,
+    captchaToken: token
+  })
+}
+
+function onCaptchaFail() {
+  captchaVerified.value = false
+  emit('update:modelValue', {
+    ...props.modelValue,
+    captchaToken: undefined
+  })
+}
+
+function handleSubmit() {
+  if (!captchaVerified.value) return
+  emit('submit')
+}
 
 function updateField(field: keyof LoginRequest, event: Event) {
   const target = event.target as HTMLInputElement
@@ -82,7 +118,7 @@ function updateRemember(event: Event) {
 
 <style scoped>
 .login-card {
-  padding: 34px;
+  padding: 32px;
   border: 1px solid rgba(7, 59, 54, 0.08);
   border-radius: 26px;
   background: rgba(255, 255, 255, 0.94);
@@ -92,22 +128,23 @@ function updateRemember(event: Event) {
 .card-header h2 {
   margin: 0 0 8px;
   color: #073b36;
-  font-size: 30px;
+  font-size: 28px;
   letter-spacing: -0.04em;
 }
 
 .card-header p {
-  margin: 0 0 26px;
+  margin: 0 0 20px;
   color: #6d7f7b;
-  line-height: 1.7;
+  font-size: 13px;
+  line-height: 1.6;
   font-weight: 600;
 }
 
 .login-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 15px 0;
+  gap: 6px;
+  margin: 12px 0;
 }
 
 .login-field label {
@@ -117,10 +154,10 @@ function updateRemember(event: Event) {
 }
 
 .login-field input {
-  height: 50px;
+  height: 46px;
   padding: 0 15px;
   border: 1px solid #e2e8e5;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #fff;
   color: #073b36;
   font: inherit;
@@ -133,12 +170,27 @@ function updateRemember(event: Event) {
   box-shadow: 0 0 0 4px rgba(41, 167, 143, 0.12);
 }
 
+.captcha-section {
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.captcha-label {
+  align-self: flex-start;
+  color: #073b36;
+  font-size: 13px;
+  font-weight: 900;
+  margin-bottom: 8px;
+}
+
 .form-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin: 16px 0;
+  margin: 14px 0;
 }
 
 .remember {
@@ -158,12 +210,12 @@ function updateRemember(event: Event) {
 
 .login-btn {
   width: 100%;
-  height: 52px;
+  height: 50px;
   border: 0;
-  border-radius: 15px;
+  border-radius: 14px;
   background: #073b36;
   color: #fff;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 950;
   cursor: pointer;
   box-shadow: 0 16px 34px rgba(7, 59, 54, 0.16);
@@ -176,8 +228,10 @@ function updateRemember(event: Event) {
 }
 
 .login-btn:disabled {
-  opacity: 0.72;
+  opacity: 0.65;
+  background: #94a3b8;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .login-error {
@@ -191,18 +245,18 @@ function updateRemember(event: Event) {
 }
 
 .login-note {
-  margin-top: 16px;
-  padding: 13px 14px;
-  border-radius: 14px;
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
   background: #f2f8f5;
   color: #526b66;
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 @media (max-width: 560px) {
   .login-card {
-    padding: 28px;
+    padding: 24px;
   }
 
   .form-row {

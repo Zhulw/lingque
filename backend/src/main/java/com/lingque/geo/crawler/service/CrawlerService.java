@@ -375,6 +375,9 @@ public class CrawlerService {
                     new AiChatRequest(systemPrompt, question, Map.of()),
                     providerCode
             );
+            if (chatResult.fallback()) {
+                throw new IllegalStateException("AI Provider 不可用，本次检测未生成真实结果");
+            }
 
             String answer = chatResult.answer();
             result.answer = answer;

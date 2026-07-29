@@ -19,6 +19,7 @@ import {
   type KeywordQuestionTemplate,
   type KeywordTemplateIndustry
 } from '@/api/knowledge'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 import {
   createKeywordEditForm,
   createKeywordForm,
@@ -498,6 +499,7 @@ export function useKeywordsPage() {
     errorText.value = ''
 
     try {
+      const isEditing = !!editingItem.value
       if (editingItem.value) {
         await updateKeywordQuestionItem(editingItem.value.id, payload)
       } else {
@@ -505,6 +507,7 @@ export function useKeywordsPage() {
       }
       showDialog.value = false
       await loadAll()
+      notifySuccess(isEditing ? '关键词或问题已更新' : '关键词或问题已创建')
     } catch (error) {
       errorText.value = error instanceof Error ? error.message : '保存失败'
     } finally {
@@ -513,10 +516,19 @@ export function useKeywordsPage() {
   }
 
   async function handleDelete(item: KeywordQuestionItem) {
-    if (!confirm(`确定删除「${item.text}」吗？`)) return
+    const confirmed = await confirmAction(
+      `确定要删除「${item.text}」吗？删除后无法恢复。`,
+      { title: '删除关键词或问题', confirmButtonText: '删除', tone: 'error' }
+    )
+    if (!confirmed) return
 
-    await deleteKeywordQuestionItem(item.id)
-    await loadAll()
+    try {
+      await deleteKeywordQuestionItem(item.id)
+      await loadAll()
+      notifySuccess('关键词或问题已删除')
+    } catch (error) {
+      notifyError(error, '删除关键词或问题失败')
+    }
   }
 
   return {

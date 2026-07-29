@@ -17,8 +17,8 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 FROM eclipse-temurin:21-jre
 
-# 安装健康检查所需的 curl
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
+# 安装健康检查工具与 PDF 中文渲染字体。
+RUN apt-get update && apt-get install -y --no-install-recommends curl fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

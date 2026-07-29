@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <span>AI CRAWLER</span>
-        <h1>AI 收录抓取</h1>
+        <h1>AI 收录检测</h1>
         <p>向多个 AI 搜索引擎发送品牌相关问题，检测品牌是否被 AI 收录及在回答中的出现情况。</p>
       </div>
       <div class="page-actions" style="display: flex; align-items: center; gap: 12px;">
@@ -101,9 +101,9 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessageBox, ElMessage } from 'element-plus'
 import type { CrawlerResult, CrawlerTaskCreateRequest } from '@/api/crawler'
 import { deleteCrawlerTask, getReport } from '@/api/crawler'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 import CrawlerMetricCards from './components/CrawlerMetricCards.vue'
 import CrawlerReportDetail from './components/CrawlerReportDetail.vue'
@@ -202,26 +202,21 @@ async function loadReport(taskId: number) {
 
 async function handleDelete(task: any) {
   if (deleting.value) return
+  const confirmed = await confirmAction(
+    `确定要删除任务「${task.name}」吗？删除后无法恢复。`,
+    { title: '删除收录检测任务', confirmButtonText: '删除', tone: 'error' }
+  )
+  if (!confirmed) return
+
   try {
-    await ElMessageBox.confirm(
-      `确定要删除任务「${task.name}」吗？此操作不可撤销。`,
-      '删除确认',
-      {
-        confirmButtonText: '确定删除',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }
-    )
     deleting.value = true
     stopTracking(task.id)
     await deleteCrawlerTask(task.id)
-    ElMessage.success('任务已删除')
+    notifySuccess('收录检测任务已删除')
     await loadTasks()
   } catch (error: any) {
-    if (error === 'cancel' || error?.message === 'cancel') return
     console.error('删除任务失败:', error)
-    const errorMsg = error?.response?.data?.message || '删除任务失败，请稍后重试'
-    ElMessage.error(errorMsg)
+    notifyError(error, '删除收录检测任务失败，请稍后重试')
   } finally {
     deleting.value = false
   }

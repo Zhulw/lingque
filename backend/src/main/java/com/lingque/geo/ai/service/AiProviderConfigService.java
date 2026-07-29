@@ -94,7 +94,9 @@ public class AiProviderConfigService {
             if (dbConfig.getBaseUrl() != null) {
                 baseUrl = dbConfig.getBaseUrl();
             }
-            // 数据库不存储真实 apiKey，仅通过 api_key_status 提示是否已配置
+            if (dbConfig.getApiKeyEncrypted() != null && !dbConfig.getApiKeyEncrypted().isBlank()) {
+                apiKey = dbConfig.getApiKeyEncrypted();
+            }
             if (dbConfig.getModel() != null) {
                 model = dbConfig.getModel();
             }

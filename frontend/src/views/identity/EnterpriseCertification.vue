@@ -2,7 +2,7 @@
   <main class="enterprise-certification-page">
     <CertificationHero
       :status="certification.status"
-      :can-submit="authStore.isTenantAdmin && !formVisible"
+      :can-submit="(authStore.isTenantAdmin || authStore.isTenantMember) && !formVisible"
       @action="openForm"
     />
 
@@ -47,7 +47,7 @@
     <CertificationStatusPanel
       v-else
       :certification="certification"
-      :can-submit="authStore.isTenantAdmin"
+      :can-submit="authStore.isTenantAdmin || authStore.isTenantMember"
       @start="openForm"
       @view-license="viewLicense"
     />
@@ -97,6 +97,8 @@ const certification = ref<EnterpriseCertification>({
   licenseThumbnailUrl: null,
   status: 'UNVERIFIED',
   rejectReason: null,
+  submittedBy: null,
+  submitterRole: null,
   submittedAt: null,
   reviewedAt: null,
   createdAt: null,
@@ -116,7 +118,7 @@ async function loadCertification() {
 }
 
 function openForm() {
-  if (!authStore.isTenantAdmin) return
+  if (!authStore.isTenantAdmin && !authStore.isTenantMember) return
   if (!['UNVERIFIED', 'REJECTED'].includes(certification.value.status)) return
   notice.value = ''
   submitError.value = ''

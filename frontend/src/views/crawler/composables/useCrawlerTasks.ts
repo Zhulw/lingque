@@ -11,6 +11,7 @@ import {
   type CrawlerTask,
   type CrawlerTaskCreateRequest
 } from '@/api/crawler'
+import { AuthorizedEventSource } from '@/utils/authorized-event-source'
 
 const POLLING_INTERVAL_MS = 3_000
 
@@ -32,7 +33,7 @@ export function useCrawlerTasks() {
   const progressMessage = ref('')
   const trackedTaskId = ref<number | null>(null)
 
-  const eventSources = new Map<number, EventSource>()
+  const eventSources = new Map<number, AuthorizedEventSource>()
   const pollingTimers = new Map<number, number>()
 
   const totalIndexed = computed(() =>
@@ -109,11 +110,15 @@ export function useCrawlerTasks() {
 
   function startPollingFallback(taskId: number) {
     clearPolling(taskId)
+    let pollCount = 0
     const timer = window.setInterval(async () => {
+      pollCount++
       const updated = await refreshTask(taskId)
-      if (updated && (updated.status === 'COMPLETED' || updated.status === 'FAILED')) {
+      if (!updated || updated.status === 'COMPLETED' || updated.status === 'FAILED' || pollCount >= 40) {
         clearPolling(taskId)
-        await loadResults(taskId)
+        if (updated && updated.status === 'COMPLETED') {
+          await loadResults(taskId)
+        }
       }
     }, POLLING_INTERVAL_MS)
     pollingTimers.set(taskId, timer)
@@ -129,13 +134,13 @@ export function useCrawlerTasks() {
       progressMessage.value = '任务已提交，正在初始化...'
     }
 
-    if (typeof EventSource === 'undefined') {
+    if (typeof fetch === 'undefined') {
       startPollingFallback(taskId)
       return
     }
 
     try {
-      const es = new EventSource(getCrawlerProgressSseUrl(taskId))
+      const es = new AuthorizedEventSource(getCrawlerProgressSseUrl(taskId))
       eventSources.set(taskId, es)
 
       es.addEventListener('progress', (e: MessageEvent) => {

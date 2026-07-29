@@ -59,14 +59,27 @@ export interface DashboardStats {
   growthRate: number
 }
 
-type RawMonitoringRecord = {
-  id?: number
-  platform?: string
-  mentionRate?: number | string | null
+type RawVisibilityRun = {
+  id?: string | number
+  status?: string
+  brandMentionRate?: number | string | null
   recommendRate?: number | string | null
-  totalMentions?: number | string | null
-  recordedAt?: string
+  completedJobs?: number | string | null
+  completedAt?: string
   createdAt?: string
+}
+
+type RawVisibilityReport = {
+  overview?: {
+    completedAt?: string
+    createdAt?: string
+  }
+  responses?: Array<{
+    provider?: string
+    status?: string
+    brandMentioned?: boolean
+    recommended?: boolean
+  }>
 }
 
 const EMPTY_METRICS: DashboardMetricData = {
@@ -123,16 +136,21 @@ function formatDateLabel(date: Date) {
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-function buildTrend(records: RawMonitoringRecord[], days = 90): DashboardTrendData {
+function toPercentPoints(value: unknown) {
+  const ratio = toNullableNumber(value)
+  return ratio === null ? null : Number((ratio * 100).toFixed(2))
+}
+
+function buildTrend(records: RawVisibilityRun[], days = 90): DashboardTrendData {
   const grouped = new Map<string, { mention: number[]; recommend: number[] }>()
 
   records.forEach((record) => {
-    const key = dateKey(record.recordedAt || record.createdAt)
+    const key = dateKey(record.completedAt || record.createdAt)
     if (!key) return
 
     const bucket = grouped.get(key) || { mention: [], recommend: [] }
-    const mention = toNullableNumber(record.mentionRate)
-    const recommend = toNullableNumber(record.recommendRate)
+    const mention = toPercentPoints(record.brandMentionRate)
+    const recommend = toPercentPoints(record.recommendRate)
 
     if (mention !== null) bucket.mention.push(mention)
     if (recommend !== null) bucket.recommend.push(recommend)
@@ -164,22 +182,38 @@ function buildTrend(records: RawMonitoringRecord[], days = 90): DashboardTrendDa
   return { dates, mentionRates, recommendRates }
 }
 
-function buildPlatforms(records: RawMonitoringRecord[]): DashboardPlatformItem[] {
-  const latestByPlatform = new Map<string, RawMonitoringRecord>()
+function buildPlatforms(report?: RawVisibilityReport): DashboardPlatformItem[] {
+  const grouped = new Map<string, { total: number; mentioned: number; recommended: number }>()
 
-  records.forEach((record) => {
-    const name = record.platform?.trim()
-    if (!name || latestByPlatform.has(name)) return
-    latestByPlatform.set(name, record)
-  })
+  ;(report?.responses || [])
+    .filter((response) => String(response.status || '').toLowerCase() === 'success')
+    .forEach((response) => {
+      const provider = response.provider?.trim()
+      if (!provider) return
+      const item = grouped.get(provider) || { total: 0, mentioned: 0, recommended: 0 }
+      item.total += 1
+      if (response.brandMentioned) item.mentioned += 1
+      if (response.recommended) item.recommended += 1
+      grouped.set(provider, item)
+    })
 
-  return Array.from(latestByPlatform.entries())
-    .map(([name, record]) => ({
-      name,
-      icon: name.slice(0, 1).toUpperCase(),
-      mentionRate: toFiniteNumber(record.mentionRate),
-      recommendRate: toFiniteNumber(record.recommendRate),
-      recordedAt: record.recordedAt || record.createdAt || ''
+  const providerNames: Record<string, string> = {
+    deepseek: 'DeepSeek',
+    doubao: '豆包',
+    qwen: '通义千问',
+    kimi: 'Kimi',
+    baidu: '文心一言',
+    hunyuan: '腾讯混元'
+  }
+  const recordedAt = report?.overview?.completedAt || report?.overview?.createdAt || ''
+
+  return Array.from(grouped.entries())
+    .map(([provider, item]) => ({
+      name: providerNames[provider.toLowerCase()] || provider,
+      icon: (providerNames[provider.toLowerCase()] || provider).slice(0, 1).toUpperCase(),
+      mentionRate: item.total ? Number(((item.mentioned / item.total) * 100).toFixed(1)) : 0,
+      recommendRate: item.total ? Number(((item.recommended / item.total) * 100).toFixed(1)) : 0,
+      recordedAt
     }))
     .sort((a, b) => b.recommendRate - a.recommendRate)
     .slice(0, 6)
@@ -245,9 +279,9 @@ export function getDefaultDashboardOverview(): DashboardOverview {
 }
 
 export async function getDashboardOverview(): Promise<DashboardOverview> {
-  const [statsResult, monitoringResult, articlesResult] = await Promise.allSettled([
+  const [statsResult, visibilityResult, articlesResult] = await Promise.allSettled([
     request.get<ApiResponse<Record<string, unknown>>>('/dashboard/stats'),
-    request.get<ApiResponse<Record<string, unknown>>>('/monitoring/records', {
+    request.get<ApiResponse<Record<string, unknown>>>('/visibility/runs', {
       params: { pageNo: 1, pageSize: 500 }
     }),
     request.get<ApiResponse<unknown>>('/content/articles')
@@ -274,19 +308,32 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     }
   }
 
-  if (monitoringResult.status === 'fulfilled') {
-    const page = monitoringResult.value.data.data || {}
-    const records = unwrapRecords(page) as RawMonitoringRecord[]
-    overview.monitoringTotal = toFiniteNumber((page as Record<string, unknown>).total, records.length)
+  if (visibilityResult.status === 'fulfilled') {
+    const page = visibilityResult.value.data.data || {}
+    const records = (unwrapRecords(page) as RawVisibilityRun[])
+      .filter((record) => ['completed', 'partial_failed'].includes(String(record.status).toLowerCase()))
+    overview.monitoringTotal = records.length
     overview.hasMonitoringData = records.length > 0
     overview.trends = buildTrend(records)
-    overview.platforms = buildPlatforms(records)
 
     if (!overview.hasMonitoringData) {
       overview.metrics.mentionRate = null
       overview.metrics.recommendRate = null
       overview.metrics.brandMentionCount = null
       overview.metrics.growthRate = null
+    } else {
+      const latestRun = records[0]
+      if (latestRun?.id != null) {
+        try {
+          const reportResult = await request.get<ApiResponse<RawVisibilityReport>>(
+            `/visibility/runs/${latestRun.id}/report`
+          )
+          overview.platforms = buildPlatforms(reportResult.data.data)
+        } catch (error) {
+          console.warn('Latest visibility report unavailable:', error)
+          overview.platforms = []
+        }
+      }
     }
   }
 

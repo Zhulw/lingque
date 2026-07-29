@@ -56,6 +56,9 @@ public class VisibilityAnalysisService {
                         Map.of()
                 )
         );
+        if (chatResult.fallback()) {
+            throw new IllegalStateException("AI Provider 不可用，本次诊断未生成真实结果");
+        }
 
         String answer = chatResult.answer();
 

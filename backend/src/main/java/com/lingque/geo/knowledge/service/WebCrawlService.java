@@ -16,6 +16,7 @@ import com.lingque.geo.knowledge.dto.WebCrawlTaskResponse;
 import com.lingque.geo.knowledge.dto.WebCrawlResult.ExtractedKnowledgeItem;
 import com.lingque.geo.knowledge.entity.WebCrawlTaskEntity;
 import com.lingque.geo.knowledge.mapper.WebCrawlTaskMapper;
+import com.lingque.geo.knowledge.security.PublicHttpUrlValidator;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -48,6 +49,7 @@ public class WebCrawlService {
 
     private static final int MAX_URLS = 10;
     private static final int MAX_RETRIES = 2;
+    private static final int MAX_REDIRECTS = 5;
     private static final long RETRY_BASE_MS = 1_000L;
     private static final int MAX_BODY_LENGTH = 8_000;
 
@@ -89,7 +91,7 @@ public class WebCrawlService {
         this.tenantGuard = tenantGuard;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
     }
 
@@ -355,29 +357,65 @@ public class WebCrawlService {
     }
 
     private HttpResponse<String> fetchHtml(String url) throws Exception {
-        String userAgent = USER_AGENTS.get((int) (System.currentTimeMillis() % USER_AGENTS.size()));
-        HttpRequest httpRequest = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(Duration.ofSeconds(30))
-                .header("User-Agent", userAgent)
-                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-                .header("Cache-Control", "max-age=0")
-                .GET()
-                .build();
-        return httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+        URI current = PublicHttpUrlValidator.validate(url);
+
+        for (int redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
+            String userAgent = USER_AGENTS.get((int) (System.currentTimeMillis() % USER_AGENTS.size()));
+            HttpRequest httpRequest = HttpRequest.newBuilder()
+                    .uri(current)
+                    .timeout(Duration.ofSeconds(30))
+                    .header("User-Agent", userAgent)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                    .header("Cache-Control", "max-age=0")
+                    .GET()
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(
+                    httpRequest,
+                    HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (!isRedirect(response.statusCode())) {
+                return response;
+            }
+
+            if (redirectCount == MAX_REDIRECTS) {
+                throw new BizException("网页重定向次数过多");
+            }
+
+            String location = response.headers()
+                    .firstValue("location")
+                    .orElseThrow(() -> new BizException("网页重定向缺少目标地址"));
+            current = PublicHttpUrlValidator.validate(current.resolve(location).toString());
+        }
+
+        throw new BizException("网页重定向次数过多");
     }
 
     // ─────────────── private static helpers ───────────────
 
     private List<String> normalizeUrls(List<String> urls) {
-        if (urls == null) return List.of();
-        return urls.stream()
-                .filter(StringUtils::hasText)
-                .map(String::trim)
-                .filter(u -> u.startsWith("http://") || u.startsWith("https://"))
-                .distinct()
-                .toList();
+        if (urls == null) {
+            return List.of();
+        }
+
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String rawUrl : urls) {
+            if (!StringUtils.hasText(rawUrl)) {
+                continue;
+            }
+            normalized.add(PublicHttpUrlValidator.validate(rawUrl).toASCIIString());
+        }
+        return List.copyOf(normalized);
+    }
+
+    private boolean isRedirect(int statusCode) {
+        return statusCode == 301
+                || statusCode == 302
+                || statusCode == 303
+                || statusCode == 307
+                || statusCode == 308;
     }
 
     private Long parseBrandProfileId(String brandProfileId) {

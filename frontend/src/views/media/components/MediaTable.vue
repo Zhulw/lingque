@@ -68,7 +68,7 @@
       </table>
     </div>
     <div v-if="loading" class="loading">加载中...</div>
-    <div v-if="!loading && mediaList.length === 0" class="empty">暂无媒体资源</div>
+    <div v-if="!loading && mediaList.length === 0" class="empty">暂无发布渠道</div>
   </section>
 </template>
 

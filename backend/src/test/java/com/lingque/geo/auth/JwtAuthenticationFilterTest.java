@@ -54,25 +54,40 @@ class JwtAuthenticationFilterTest {
   }
 
   @Test
-  void acceptsQueryTokenForSseProgressAndClearsContextAfterRequest() throws Exception {
+  void rejectsQueryTokenForSseProgressAndClearsContextAfterRequest() throws Exception {
     JwtService jwtService = mock(JwtService.class);
-    when(jwtService.extractUsername("token")).thenReturn("member");
-    when(jwtService.validateToken("token", "member")).thenReturn(true);
-    when(jwtService.extractUserId("token")).thenReturn(7L);
-    when(jwtService.extractTenantId("token")).thenReturn(42L);
-    when(jwtService.extractRole("token")).thenReturn("TENANT_MEMBER");
-
     JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService);
+
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setRequestURI("/api/v1/crawler/tasks/100/progress");
     request.addParameter("access_token", "token");
+
     MockHttpServletResponse response = new MockHttpServletResponse();
     AtomicReference<Long> tenantSeenByEndpoint = new AtomicReference<>();
     FilterChain chain = (req, res) -> tenantSeenByEndpoint.set(UserContext.getTenantId());
 
     filter.doFilter(request, response, chain);
 
-    assertEquals(42L, tenantSeenByEndpoint.get());
+    assertNull(tenantSeenByEndpoint.get());
+    assertNull(UserContext.getTenantId());
+    verifyNoInteractions(jwtService);
+  }
+
+  @Test
+  void handlesExpiredOrInvalidJwtTokenGracefully() throws Exception {
+    JwtService jwtService = mock(JwtService.class);
+    when(jwtService.extractUsername("expired_token")).thenThrow(new RuntimeException("Token expired"));
+    JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService);
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.setRequestURI("/api/v1/articles");
+    request.addHeader("Authorization", "Bearer expired_token");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    AtomicReference<Long> tenantSeenByEndpoint = new AtomicReference<>();
+    FilterChain chain = (req, res) -> tenantSeenByEndpoint.set(UserContext.getTenantId());
+
+    filter.doFilter(request, response, chain);
+
+    assertNull(tenantSeenByEndpoint.get());
     assertNull(UserContext.getTenantId());
   }
 }

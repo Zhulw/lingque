@@ -2,8 +2,8 @@ import request, { type ApiResponse, setToken, setUserInfo } from './request'
 
 // 用户信息类型
 export interface UserInfo {
-  id: number
-  tenantId: number | null
+  id: number | string
+  tenantId: number | string | null
   username: string
   email: string | null
   phone: string | null
@@ -18,6 +18,7 @@ export interface UserInfo {
 export interface LoginRequest {
   username: string
   password: string
+  captchaToken?: string
 }
 
 // 登录响应
