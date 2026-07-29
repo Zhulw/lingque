@@ -28,7 +28,7 @@ const routes: RouteRecordRaw[] = [
     path: '/workspace/recheck/:runId',
     name: 'RecheckReport',
     component: () => import('@/views/recheck-report/RecheckReport.vue'),
-    meta: { requiresAuth: true, title: '文章回测报告', workspaceSection: 'analytics' }
+    meta: { requiresAuth: true, title: '文章回测报告', workspaceSection: 'monitoring' }
   },
   {
     path: '/workspace',
@@ -54,35 +54,35 @@ const routes: RouteRecordRaw[] = [
         alias: '/monitoring',
         name: 'MonitoringDashboard',
         component: () => import('@/views/monitoring/MonitoringDashboard.vue'),
-        meta: { title: 'AI 可见度诊断', workspaceSection: 'sources' }
+        meta: { title: '诊断总览', workspaceSection: 'visibility' }
       },
       {
         path: 'monitoring/runs',
         alias: '/monitoring/runs',
         name: 'MonitoringRuns',
         component: () => import('@/views/monitoring/MonitoringRuns.vue'),
-        meta: { title: '检测任务', workspaceSection: 'analytics' }
+        meta: { title: '检测任务', workspaceSection: 'visibility' }
       },
       {
         path: 'monitoring/runs/:id',
         alias: '/monitoring/runs/:id',
         name: 'MonitoringRunDetail',
         component: () => import('@/views/monitoring/MonitoringRunDetail.vue'),
-        meta: { title: '检测报告', workspaceSection: 'analytics' }
+        meta: { title: '检测报告', workspaceSection: 'visibility' }
       },
       {
         path: 'optimizer',
         alias: '/optimizer',
         name: 'Optimizer',
         component: () => import('@/views/optimizer/Optimizer.vue'),
-        meta: { title: '自动优化策略', workspaceSection: 'sources' }
+        meta: { title: '优化建议', workspaceSection: 'visibility' }
       },
       {
         path: 'crawler',
         alias: '/crawler',
         name: 'Crawler',
         component: () => import('@/views/crawler/Crawler.vue'),
-        meta: { title: 'AI 收录抓取', workspaceSection: 'analytics' }
+        meta: { title: 'AI 收录检测', workspaceSection: 'monitoring' }
       },
       {
         path: 'eeat',
@@ -96,7 +96,7 @@ const routes: RouteRecordRaw[] = [
         alias: '/identity',
         name: 'EnterpriseCertification',
         component: () => import('@/views/identity/EnterpriseCertification.vue'),
-        meta: { title: '企业实名认证', workspaceSection: 'identity' }
+        meta: { title: '企业认证', workspaceSection: 'settings' }
       },
       {
         path: 'brand',
@@ -110,42 +110,42 @@ const routes: RouteRecordRaw[] = [
         alias: '/keywords',
         name: 'Keywords',
         component: () => import('@/views/keywords/Keywords.vue'),
-        meta: { title: '关键词与问题', workspaceSection: 'sources' }
+        meta: { title: '关键词与问题库', workspaceSection: 'assets' }
       },
       {
         path: 'articles',
         alias: '/articles',
         name: 'Articles',
         component: () => import('@/views/articles/Articles.vue'),
-        meta: { title: '内容生成', workspaceSection: 'distribution' }
+        meta: { title: '内容创作', workspaceSection: 'content' }
       },
       {
         path: 'media',
         alias: '/media',
         name: 'Media',
         component: () => import('@/views/media/Media.vue'),
-        meta: { title: '媒体资源', workspaceSection: 'distribution' }
+        meta: { title: '渠道管理', workspaceSection: 'content' }
       },
       {
         path: 'publish',
         alias: '/publish',
         name: 'Publish',
         component: () => import('@/views/publish/Publish.vue'),
-        meta: { title: '发布任务', workspaceSection: 'distribution' }
+        meta: { title: '发布中心', workspaceSection: 'content' }
       },
       {
         path: 'automations',
         alias: '/automations',
         name: 'Automations',
         component: () => import('@/views/automations/Automations.vue'),
-        meta: { title: '自动发布', workspaceSection: 'distribution' }
+        meta: { title: '自动发布', workspaceSection: 'content' }
       },
       {
         path: 'records',
         alias: '/records',
         name: 'Records',
         component: () => import('@/views/records/Records.vue'),
-        meta: { title: '发布记录', workspaceSection: 'distribution' }
+        meta: { title: '内容回测', workspaceSection: 'monitoring' }
       },
       {
         path: 'wallet',
@@ -159,49 +159,49 @@ const routes: RouteRecordRaw[] = [
         alias: '/site',
         name: 'Site',
         component: () => import('@/views/site/Site.vue'),
-        meta: { title: '品牌知识站', workspaceSection: 'distribution' }
+        meta: { title: '品牌知识站', workspaceSection: 'content' }
       },
       {
         path: 'competitor',
         alias: '/competitor',
         name: 'Competitor',
         component: () => import('@/views/competitor/Competitor.vue'),
-        meta: { title: '竞品与内容缺口', workspaceSection: 'sources' }
+        meta: { title: '竞品分析', workspaceSection: 'visibility' }
       },
       {
         path: 'alert',
         alias: '/alert',
         name: 'Alert',
         component: () => import('@/views/alert/Alert.vue'),
-        meta: { title: 'AI 实时预警', workspaceSection: 'analytics' }
+        meta: { title: '实时预警', workspaceSection: 'monitoring' }
       },
       {
         path: 'content-health',
         alias: '/content-health',
         name: 'ContentHealth',
         component: () => import('@/views/content-health/ContentHealth.vue'),
-        meta: { title: '内容健康评分', workspaceSection: 'analytics' }
+        meta: { title: '内容健康', workspaceSection: 'monitoring' }
       },
       {
         path: 'schema',
         alias: '/schema',
         name: 'Schema',
         component: () => import('@/views/schema/Schema.vue'),
-        meta: { title: 'Schema 工具', workspaceSection: 'distribution' }
+        meta: { title: 'Schema 工具', workspaceSection: 'content' }
       },
       {
         path: 'cross-border',
         alias: '/cross-border',
         name: 'CrossBorder',
         component: () => import('@/views/cross-border/CrossBorder.vue'),
-        meta: { title: '跨境 GEO', workspaceSection: 'sources' }
+        meta: { title: '跨境 GEO', workspaceSection: 'visibility' }
       },
       {
         path: 'shopping',
         alias: '/shopping',
         name: 'Shopping',
         component: () => import('@/views/shopping/ShoppingTracking.vue'),
-        meta: { title: 'AI 购物搜索追踪', workspaceSection: 'analytics' }
+        meta: { title: 'AI 购物搜索追踪', workspaceSection: 'monitoring' }
       },
       {
         path: 'members',

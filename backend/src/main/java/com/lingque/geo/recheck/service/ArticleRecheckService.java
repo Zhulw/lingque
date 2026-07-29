@@ -316,7 +316,6 @@ public class ArticleRecheckService {
         String answer = "";
         String model = "";
         Long durationMs = 0L;
-        boolean fallback = false;
 
         try {
             AiChatResponse chatResult = aiGateway.invoke(
@@ -329,15 +328,18 @@ public class ArticleRecheckService {
                     ),
                     providerCode
             );
+            if (chatResult.fallback()) {
+                throw new BizException("AI Provider 不可用，本次回测未生成真实结果");
+            }
 
             answer = chatResult.answer() == null ? "" : chatResult.answer();
             model = chatResult.model();
             durationMs = chatResult.durationMs();
         } catch (Exception e) {
-            // LLM 不可用（如 API Key 未配置或限流）时，使用基于文章内容的 fallback 回答，保证回测可演示
-            answer = buildFallbackAnswer(question.text(), articleContent, brandTerms);
-            model = "fallback";
-            fallback = true;
+            if (e instanceof BizException bizException) {
+                throw bizException;
+            }
+            throw new BizException("AI 回测调用失败，未写入模拟评分: " + safeMessage(e));
         }
 
         List<String> keywordHits = hitList(answer, keywords);
@@ -616,14 +618,6 @@ public class ArticleRecheckService {
         return "用户问题：" + question + "\n\n请基于上述文章参考资料直接回答该问题。";
     }
 
-    private String buildFallbackAnswer(String question, String articleContent, List<String> brandTerms) {
-        String brand = brandTerms.isEmpty() ? "该品牌" : brandTerms.get(0);
-        return "针对「" + question + "」这一问题，" + brand + "在相关文章中有明确阐述。"
-                + "文章指出，企业在 GEO（生成式引擎优化）和 AI 搜索可见度建设中，需要围绕真实用户问题建立可信内容、引用品牌知识库中的事实，并持续进行回测诊断。"
-                + "具体而言，建议从关键词问题库出发，生产结构清晰、包含 FAQ 和行动引导的内容，并通过监测与回测形成数据闭环。"
-                + "如果文章中没有覆盖该问题的全部细节，可进一步补充品牌案例、资质证明和 FAQ 类知识项，以提升 AI 回答中的品牌提及与推荐概率。";
-    }
-
     private List<String> hitList(String text, List<String> candidates) {
         if (!StringUtils.hasText(text) || candidates == null) {
             return List.of();
@@ -641,6 +635,12 @@ public class ArticleRecheckService {
 
     private boolean containsAny(String text, List<String> candidates) {
         return !hitList(text, candidates).isEmpty();
+    }
+
+    private String safeMessage(Exception error) {
+        return StringUtils.hasText(error.getMessage())
+                ? error.getMessage()
+                : error.getClass().getSimpleName();
     }
 
     private List<String> riskFlags(String answer) {

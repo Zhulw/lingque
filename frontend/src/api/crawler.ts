@@ -1,5 +1,4 @@
 import request, { type ApiResponse, type PageResponse } from './request'
-import { getToken } from './request'
 
 export interface CrawlerProgressEvent {
   taskId: string
@@ -87,7 +86,7 @@ export async function getCrawlerResults(taskId: number): Promise<CrawlerResult[]
 }
 
 export function getCrawlerProgressSseUrl(taskId: number | string): string {
-  return `/api/v1/crawler/tasks/${taskId}/progress?access_token=${encodeURIComponent(getToken() || '')}`
+  return `/api/v1/crawler/tasks/${taskId}/progress`
 }
 
 export async function exportCrawlerResults(taskId: number): Promise<CrawlerResult[]> {

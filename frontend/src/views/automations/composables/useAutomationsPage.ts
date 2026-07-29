@@ -11,6 +11,7 @@ import {
   type AutomationCreateRequest
 } from '@/api/automation'
 import { automationToForm, createDefaultAutomationForm } from '../utils'
+import { notifyError } from '@/utils/feedback'
 
 export function useAutomationsPage() {
   const automations = ref<Automation[]>([])
@@ -61,8 +62,7 @@ export function useAutomationsPage() {
       await loadAutomations()
       return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('保存失败:', err.message)
+      notifyError(error, '保存自动发布任务失败')
       return false
     } finally {
       saving.value = false
@@ -75,8 +75,7 @@ export function useAutomationsPage() {
       await loadAutomations()
       return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('执行失败:', err.message)
+      notifyError(error, '执行自动发布任务失败')
       return false
     }
   }
@@ -86,8 +85,7 @@ export function useAutomationsPage() {
       await enableAutomation(automation.id)
       await loadAutomations()
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('启用失败:', err.message)
+      notifyError(error, '启用自动发布任务失败')
     }
   }
 
@@ -96,8 +94,7 @@ export function useAutomationsPage() {
       await disableAutomation(automation.id)
       await loadAutomations()
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('停用失败:', err.message)
+      notifyError(error, '停用自动发布任务失败')
     }
   }
 
@@ -105,9 +102,10 @@ export function useAutomationsPage() {
     try {
       await deleteAutomation(automation.id)
       await loadAutomations()
+      return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('删除失败:', err.message)
+      notifyError(error, '删除自动发布任务失败')
+      return false
     }
   }
 

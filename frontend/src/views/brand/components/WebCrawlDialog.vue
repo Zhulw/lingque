@@ -110,6 +110,7 @@ import {
   type WebCrawlExtractResult,
   type WebCrawlTask
 } from '@/api/knowledge'
+import { AuthorizedEventSource } from '@/utils/authorized-event-source'
 
 const props = defineProps<{
   visible: boolean
@@ -135,7 +136,7 @@ const progress = ref(0)
 const progressStage = ref('')
 const progressMessage = ref('')
 
-let eventSource: EventSource | null = null
+let eventSource: AuthorizedEventSource | null = null
 let pollingTimer: number | undefined
 
 // checkedKeys: url:idx -> boolean
@@ -243,13 +244,13 @@ function trackProgress(taskId: number) {
   progressStage.value = 'pending'
   progressMessage.value = '任务已提交'
 
-  if (typeof EventSource === 'undefined') {
+  if (typeof fetch === 'undefined') {
     startPollingFallback(taskId)
     return
   }
 
   try {
-    eventSource = new EventSource(getWebCrawlProgressSseUrl(taskId))
+    eventSource = new AuthorizedEventSource(getWebCrawlProgressSseUrl(taskId))
 
     eventSource.addEventListener('progress', (e: MessageEvent) => {
       try {

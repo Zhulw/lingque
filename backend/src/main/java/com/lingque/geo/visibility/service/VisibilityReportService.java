@@ -42,7 +42,10 @@ public class VisibilityReportService {
 
     public VisibilityRunReportResponse getReport(Long runId) {
         Long tenantId = tenantGuard.requireTenantId();
+        return getReportForTenant(runId, tenantId);
+    }
 
+    public VisibilityRunReportResponse getReportForTenant(Long runId, Long tenantId) {
         VisibilityRun run = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getId, runId)
                 .eq(VisibilityRun::getTenantId, tenantId)

@@ -120,6 +120,7 @@ import {
   type SchemaGenerateResponse, type SchemaTemplate, type SchemaStats
 } from '@/api/schema'
 import { getArticles, type Article } from '@/api/article'
+import { notifyError, notifySuccess } from '@/utils/feedback'
 
 const genForm = ref({ schemaType: 'Article', name: '', sourceUrl: '', content: '' })
 const generating = ref(false)
@@ -220,14 +221,22 @@ async function handleApplyToArticle() {
 
 async function copyJsonLd() {
   if (result.value?.jsonLd) {
-    await navigator.clipboard.writeText(result.value.jsonLd)
-    alert('已复制到剪贴板')
+    try {
+      await navigator.clipboard.writeText(result.value.jsonLd)
+      notifySuccess('已复制到剪贴板')
+    } catch (error) {
+      notifyError(error, '复制失败，请手动选择内容')
+    }
   }
 }
 
 async function copyTemplate(jsonLd: string) {
-  await navigator.clipboard.writeText(jsonLd)
-  alert('已复制到剪贴板')
+  try {
+    await navigator.clipboard.writeText(jsonLd)
+    notifySuccess('已复制到剪贴板')
+  } catch (error) {
+    notifyError(error, '复制失败，请手动选择内容')
+  }
 }
 </script>
 

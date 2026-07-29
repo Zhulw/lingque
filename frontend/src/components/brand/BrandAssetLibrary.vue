@@ -242,6 +242,7 @@ import {
   type BrandKnowledgeItem
 } from '@/api/knowledge'
 import { getFileObjectUrl, uploadFile } from '@/api/file'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 const props = defineProps<{
   brandProfileId?: string | number | null
@@ -481,10 +482,19 @@ async function addRelation() {
 }
 
 async function removeRelation(id: string) {
-  if (!confirm('确定解除该资料和知识项的关联吗？')) return
+  const confirmed = await confirmAction('确定解除该资料和知识项的关联吗？', {
+    title: '解除资料关联',
+    confirmButtonText: '解除关联'
+  })
+  if (!confirmed) return
 
-  await deleteAssetRelation(id)
-  await refreshRelations()
+  try {
+    await deleteAssetRelation(id)
+    await refreshRelations()
+    notifySuccess('资料关联已解除')
+  } catch (error) {
+    notifyError(error, '解除资料关联失败')
+  }
 }
 
 function switchTab(tab: TabValue) {
@@ -589,34 +599,55 @@ async function openAsset(asset: BrandKnowledgeAsset) {
 }
 
 async function deleteAsset(asset: BrandKnowledgeAsset) {
-  if (!confirm(`确定删除资料「${asset.title || asset.originalName || asset.fileName}」吗？`)) return
-  await deleteBrandKnowledgeAsset(asset.id)
-  selectedIds.value = selectedIds.value.filter(id => id !== asset.id)
+  const assetName = asset.title || asset.originalName || asset.fileName
+  const confirmed = await confirmAction(
+    `确定要删除资料「${assetName}」吗？删除后无法恢复。`,
+    { title: '删除企业资料', confirmButtonText: '删除', tone: 'error' }
+  )
+  if (!confirmed) return
 
-  if (selectedAsset.value?.id === asset.id) {
-    selectedAsset.value = null
-    relations.value = []
+  try {
+    await deleteBrandKnowledgeAsset(asset.id)
+    selectedIds.value = selectedIds.value.filter(id => id !== asset.id)
+
+    if (selectedAsset.value?.id === asset.id) {
+      selectedAsset.value = null
+      relations.value = []
+    }
+
+    await loadAssets()
+    notifySuccess('企业资料已删除')
+  } catch (error) {
+    notifyError(error, '删除企业资料失败')
   }
-
-  await loadAssets()
 }
 
 async function handleBatchDelete() {
   if (selectedIds.value.length === 0) return
-  if (!confirm(`确定删除已选的 ${selectedIds.value.length} 个资料吗？`)) return
+  const confirmed = await confirmAction(
+    `确定要删除已选的 ${selectedIds.value.length} 个资料吗？删除后无法恢复。`,
+    { title: '批量删除企业资料', confirmButtonText: '全部删除', tone: 'error' }
+  )
+  if (!confirmed) return
 
   const ids = [...selectedIds.value]
-  for (const id of ids) {
-    await deleteBrandKnowledgeAsset(id)
-  }
+  try {
+    for (const id of ids) {
+      await deleteBrandKnowledgeAsset(id)
+    }
 
-  if (selectedAsset.value && ids.includes(selectedAsset.value.id)) {
-    selectedAsset.value = null
-    relations.value = []
-  }
+    if (selectedAsset.value && ids.includes(selectedAsset.value.id)) {
+      selectedAsset.value = null
+      relations.value = []
+    }
 
-  selectedIds.value = []
-  await loadAssets()
+    selectedIds.value = []
+    await loadAssets()
+    notifySuccess(`已删除 ${ids.length} 个企业资料`)
+  } catch (error) {
+    await loadAssets()
+    notifyError(error, '批量删除未全部完成，请刷新后核对')
+  }
 }
 
 function fileBadge(asset: BrandKnowledgeAsset) {

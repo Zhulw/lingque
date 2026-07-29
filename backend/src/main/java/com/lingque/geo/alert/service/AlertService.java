@@ -17,7 +17,9 @@ import com.lingque.geo.notification.NotificationSettingService;
 import com.lingque.geo.notification.entity.NotificationSettingEntity;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
+import com.lingque.geo.visibility.VisibilityRunStatus;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -182,7 +184,7 @@ public class AlertService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .in(VisibilityRun::getStatus, "completed", "partial_failed")
+                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 
@@ -204,21 +206,21 @@ public class AlertService {
 
         switch (rule.getAlertType()) {
             case "VISIBILITY_DROP" -> {
-                metricValue = lastRun.getBrandMentionRate() != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO;
+                metricValue = toPercentPoints(lastRun.getBrandMentionRate());
                 if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
                     title = "品牌可见度下降预警";
                     content = "当前品牌提及率为 " + metricValue + "%，已触发预警阈值 " + rule.getThresholdValue() + "%";
                 }
             }
             case "CITATION_LOST" -> {
-                metricValue = lastRun.getBrandMentionRate() != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO;
+                metricValue = toPercentPoints(lastRun.getBrandMentionRate());
                 if (metricValue.compareTo(BigDecimal.ZERO) == 0) {
                     title = "引用丢失预警";
                     content = "最近一次检测中品牌未被任何 AI 引擎引用";
                 }
             }
             case "COMPETITOR_SURGE" -> {
-                metricValue = lastRun.getCompetitorPressureRate() != null ? lastRun.getCompetitorPressureRate() : BigDecimal.ZERO;
+                metricValue = toPercentPoints(lastRun.getCompetitorPressureRate());
                 if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
                     title = "竞品引用率突增";
                     content = "竞品压力指数达到 " + metricValue + "%，超过阈值 " + rule.getThresholdValue() + "%";
@@ -227,7 +229,7 @@ public class AlertService {
             case "NEW_COMPETITOR" -> {
                 String topComp = lastRun.getTopCompetitor();
                 if (topComp != null && !topComp.isBlank()) {
-                    metricValue = lastRun.getCompetitorPressureRate() != null ? lastRun.getCompetitorPressureRate() : BigDecimal.ZERO;
+                    metricValue = toPercentPoints(lastRun.getCompetitorPressureRate());
                     if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
                         title = "新竞品出现";
                         content = "检测到新的竞品「" + topComp + "」在 AI 回答中频繁出现，竞品压力指数 " + metricValue + "%";
@@ -235,8 +237,8 @@ public class AlertService {
                 }
             }
             case "CONTENT_HALLUCINATION" -> {
-                BigDecimal mentionRate = lastRun.getBrandMentionRate() != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO;
-                BigDecimal srcCoverage = lastRun.getSourceCoverageRate() != null ? lastRun.getSourceCoverageRate() : BigDecimal.ZERO;
+                BigDecimal mentionRate = toPercentPoints(lastRun.getBrandMentionRate());
+                BigDecimal srcCoverage = toPercentPoints(lastRun.getSourceCoverageRate());
                 metricValue = mentionRate;
                 if (mentionRate.compareTo(rule.getThresholdValue()) < 0
                     && srcCoverage.compareTo(new BigDecimal("30")) > 0) {
@@ -245,21 +247,21 @@ public class AlertService {
                 }
             }
             case "KEYWORD_RANK_DROP" -> {
-                metricValue = lastRun.getBrandMentionRate() != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO;
+                metricValue = toPercentPoints(lastRun.getBrandMentionRate());
                 if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
                     title = "关键词排名下降";
                     content = "品牌在目标关键词的排名出现明显下降，当前提及率为 " + metricValue + "%，低于阈值 " + rule.getThresholdValue() + "%";
                 }
             }
             case "SOURCE_DIVERSITY_WARNING" -> {
-                metricValue = lastRun.getSourceCoverageRate() != null ? lastRun.getSourceCoverageRate() : BigDecimal.ZERO;
+                metricValue = toPercentPoints(lastRun.getSourceCoverageRate());
                 if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
                     title = "信源多样性预警";
                     content = "品牌引用信源过于集中，来源覆盖率仅 " + metricValue + "%，建议扩展内容发布渠道";
                 }
             }
             case "SEASONAL_FLUCTUATION" -> {
-                metricValue = lastRun.getBrandMentionRate() != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO;
+                metricValue = toPercentPoints(lastRun.getBrandMentionRate());
                 if (compareThreshold(metricValue, rule.getThresholdValue(), rule.getThresholdOperator())) {
                     title = "季节性波动预警";
                     content = "品牌可见度出现季节性下降，当前提及率 " + metricValue + "%，低于预期阈值 " + rule.getThresholdValue() + "%";
@@ -342,6 +344,14 @@ public class AlertService {
             case "EQ" -> cmp == 0;
             default -> false;
         };
+    }
+
+    private BigDecimal toPercentPoints(BigDecimal ratio) {
+        if (ratio == null) {
+            return BigDecimal.ZERO;
+        }
+        return ratio.multiply(BigDecimal.valueOf(100))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private String normalizeOperator(String operator) {

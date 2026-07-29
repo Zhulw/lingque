@@ -8,6 +8,7 @@ import {
   type UserUpdateRequest
 } from '@/api/user'
 import { createDefaultMemberForm, userToForm, type MemberForm } from '../utils'
+import { notifyError } from '@/utils/feedback'
 
 export function useMembersPage() {
   const users = ref<User[]>([])
@@ -84,9 +85,10 @@ export function useMembersPage() {
     try {
       await deleteUser(user.id)
       await loadUsers()
+      return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('删除失败:', err.message)
+      notifyError(error, '删除成员失败')
+      return false
     }
   }
 

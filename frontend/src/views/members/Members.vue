@@ -38,6 +38,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import type { User } from '@/api/user'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 import MemberDialog from './components/MemberDialog.vue'
 import MemberTable from './components/MemberTable.vue'
@@ -76,17 +77,25 @@ async function handleSave(payload: MemberForm) {
   const saved = await saveUser(payload)
   if (saved) {
     showDialog.value = false
+    notifySuccess(editingUser.value ? '成员信息已更新' : '成员已添加')
     return
   }
 
   if (errorMessage.value) {
-    alert(errorMessage.value)
+    notifyError(errorMessage.value, '保存成员失败')
   }
 }
 
 async function handleDelete(user: User) {
-  if (confirm(`确定要删除成员「${user.username}」吗？`)) {
-    await removeUser(user)
+  const confirmed = await confirmAction(`确定要删除成员「${user.username}」吗？`, {
+    title: '删除成员',
+    confirmButtonText: '删除',
+    tone: 'error'
+  })
+  if (!confirmed) return
+
+  if (await removeUser(user)) {
+    notifySuccess('成员已删除')
   }
 }
 </script>

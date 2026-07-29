@@ -5,6 +5,7 @@ import {
   startVisibilityRun,
   type VisibilityRun
 } from '@/api/visibility'
+import { notifyError, notifySuccess } from '@/utils/feedback'
 
 type CreateRunPayload = Parameters<typeof createVisibilityRun>[0]
 
@@ -63,10 +64,9 @@ export function useVisibilityRuns() {
       await startVisibilityRun(id)
       await new Promise((resolve) => window.setTimeout(resolve, 800))
       await loadRuns()
+      notifySuccess('检测任务已启动')
     } catch (error) {
-      const message = error instanceof Error ? error.message : '启动任务失败'
-      window.alert(message)
-      console.error(error)
+      notifyError(error, '启动检测任务失败')
     } finally {
       startingIds.value = startingIds.value.filter((item) => item !== id)
     }

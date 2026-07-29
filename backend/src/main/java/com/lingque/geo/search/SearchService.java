@@ -9,6 +9,8 @@ import com.lingque.geo.keyword.mapper.KeywordMapper;
 import com.lingque.geo.media.entity.MediaOutletEntity;
 import com.lingque.geo.media.mapper.MediaOutletMapper;
 import com.lingque.geo.search.dto.*;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -93,7 +95,7 @@ public class SearchService {
                         article.id,
                         article.title,
                         article.summary != null ? article.summary : truncate(article.content, 100),
-                        "/articles/" + article.id,
+                        workspaceUrl("/workspace/articles", keyword),
                         article
                 ))
                 .toList();
@@ -120,7 +122,7 @@ public class SearchService {
                         kw.id,
                         kw.word,
                         kw.category != null ? kw.category : "关键词",
-                        "/keywords/" + kw.id,
+                        workspaceUrl("/workspace/keywords", keyword),
                         kw
                 ))
                 .toList();
@@ -151,8 +153,8 @@ public class SearchService {
                         "MEDIA",
                         media.id,
                         media.name,
-                        media.description != null ? media.description : "媒体平台",
-                        "/media/" + media.id,
+                        media.description != null ? media.description : "发布渠道",
+                        workspaceUrl("/workspace/media", keyword),
                         media
                 ))
                 .toList();
@@ -169,5 +171,9 @@ public class SearchService {
             return text;
         }
         return text.substring(0, maxLength) + "...";
+    }
+
+    private String workspaceUrl(String path, String keyword) {
+        return path + "?search=" + URLEncoder.encode(keyword, StandardCharsets.UTF_8);
     }
 }

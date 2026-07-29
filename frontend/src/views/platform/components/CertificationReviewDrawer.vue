@@ -208,11 +208,11 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
 import {
   getEnterpriseCertificationLicenseForReview,
   type EnterpriseCertification
 } from '@/api/certification'
+import { confirmAction } from '@/utils/feedback'
 
 export interface CertificationReviewPayload {
   id: string
@@ -286,23 +286,21 @@ function handleClose() {
 
 async function submitApprove() {
   if (!props.record?.id) return
-  try {
-    await ElMessageBox.confirm(
-      `确认通过“${props.record.companyName || '该企业'}”的实名认证？`,
-      '确认审核通过',
-      {
-        confirmButtonText: '确认通过',
-        cancelButtonText: '继续核对',
-        type: 'success'
-      }
-    )
-    emit('review', {
-      id: props.record.id,
-      status: 'APPROVED'
-    })
-  } catch {
-    // User cancelled the confirmation.
-  }
+  const confirmed = await confirmAction(
+    `确认通过“${props.record.companyName || '该企业'}”的实名认证？`,
+    {
+      title: '确认审核通过',
+      confirmButtonText: '确认通过',
+      cancelButtonText: '继续核对',
+      tone: 'success'
+    }
+  )
+  if (!confirmed) return
+
+  emit('review', {
+    id: props.record.id,
+    status: 'APPROVED'
+  })
 }
 
 function cancelReject() {

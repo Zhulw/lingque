@@ -19,6 +19,7 @@ import {
   type BrandKnowledgeItemRequest,
   type BrandKnowledgeSummary
 } from '@/api/knowledge'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 import {
   createKnowledgeForm,
   defaultProfileForm,
@@ -182,10 +183,19 @@ export function useBrandPage() {
   }
 
   async function removeItemRelation(itemId: string, relationId: string) {
-    if (!confirm('确定解除该知识项和资料的关联吗？')) return
+    const confirmed = await confirmAction('确定解除该知识项和资料的关联吗？', {
+      title: '解除资料关联',
+      confirmButtonText: '解除关联'
+    })
+    if (!confirmed) return
 
-    await deleteAssetRelation(relationId)
-    await loadItemRelations(itemId)
+    try {
+      await deleteAssetRelation(relationId)
+      await loadItemRelations(itemId)
+      notifySuccess('资料关联已解除')
+    } catch (error) {
+      notifyError(error, '解除资料关联失败')
+    }
   }
 
   function toggleCategory(category: string) {
@@ -254,6 +264,7 @@ export function useBrandPage() {
   }
 
   async function handleSaveProfile(payload: BrandProfileForm) {
+    const isEditing = !!currentProfile.value?.id
     const profilePayload = {
       ...payload,
       logoFileId: profileInitialForm.value.logoFileId,
@@ -277,6 +288,7 @@ export function useBrandPage() {
       showProfileDialog.value = false
       await setProfileLogoPreview(currentProfile.value?.logoUrl)
       await loadSummary()
+      notifySuccess(isEditing ? '品牌档案已更新' : '品牌档案已创建')
     } catch (error) {
       profileError.value = error instanceof Error ? error.message : '品牌档案保存失败'
     } finally {
@@ -325,6 +337,7 @@ export function useBrandPage() {
     errorText.value = ''
 
     try {
+      const isEditing = !!editingItem.value
       if (editingItem.value) {
         await updateBrandKnowledgeItem(editingItem.value.id, payload)
       } else {
@@ -332,6 +345,7 @@ export function useBrandPage() {
       }
       showDialog.value = false
       await loadAll()
+      notifySuccess(isEditing ? '知识条目已更新' : '知识条目已创建')
     } catch (error) {
       errorText.value = error instanceof Error ? error.message : '保存失败'
     } finally {
@@ -340,10 +354,19 @@ export function useBrandPage() {
   }
 
   async function handleDelete(item: BrandKnowledgeItem) {
-    if (!confirm(`确定删除知识项「${item.title}」吗？`)) return
+    const confirmed = await confirmAction(
+      `确定要删除知识条目「${item.title}」吗？删除后无法恢复。`,
+      { title: '删除知识条目', confirmButtonText: '删除', tone: 'error' }
+    )
+    if (!confirmed) return
 
-    await deleteBrandKnowledgeItem(item.id)
-    await loadAll()
+    try {
+      await deleteBrandKnowledgeItem(item.id)
+      await loadAll()
+      notifySuccess('知识条目已删除')
+    } catch (error) {
+      notifyError(error, '删除知识条目失败')
+    }
   }
 
   function clearProfileLogoPreview() {

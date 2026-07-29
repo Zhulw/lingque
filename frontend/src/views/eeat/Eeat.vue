@@ -64,6 +64,7 @@
 import { onMounted, ref } from 'vue'
 import type { EeatAssessment, EeatAssessmentCreateRequest } from '@/api/eeat'
 import { deleteEeatAssessment } from '@/api/eeat'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 import CreateEeatAssessmentDialog from './components/CreateEeatAssessmentDialog.vue'
 import EeatAssessmentDrawer from './components/EeatAssessmentDrawer.vue'
@@ -103,13 +104,19 @@ async function handleCreate(payload: EeatAssessmentCreateRequest) {
 }
 
 async function handleDelete(assessment: EeatAssessment) {
-  if (!confirm(`确定要删除评估任务「${assessment.name}」吗？此操作不可撤销。`)) return
+  const confirmed = await confirmAction(
+    `确定要删除评估任务「${assessment.name}」吗？删除后无法恢复。`,
+    { title: '删除评估任务', confirmButtonText: '删除', tone: 'error' }
+  )
+  if (!confirmed) return
+
   try {
     await deleteEeatAssessment(assessment.id)
     await loadAssessments()
+    notifySuccess('评估任务已删除')
   } catch (error) {
     console.error('删除评估任务失败:', error)
-    alert('删除评估任务失败，请稍后重试')
+    notifyError(error, '删除评估任务失败，请稍后重试')
   }
 }
 

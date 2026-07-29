@@ -18,6 +18,7 @@ import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
+import com.lingque.geo.visibility.VisibilityRunStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -144,7 +145,7 @@ public class CompetitorIntelligenceService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .eq(VisibilityRun::getStatus, "COMPLETED")
+                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 
@@ -199,7 +200,7 @@ public class CompetitorIntelligenceService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .eq(VisibilityRun::getStatus, "COMPLETED")
+                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 
@@ -278,7 +279,7 @@ public class CompetitorIntelligenceService {
         VisibilityRun lastRun = visibilityRunMapper.selectOne(
             new LambdaQueryWrapper<VisibilityRun>()
                 .eq(VisibilityRun::getTenantId, tenantId)
-                .eq(VisibilityRun::getStatus, "COMPLETED")
+                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
                 .orderByDesc(VisibilityRun::getCreatedAt)
                 .last("LIMIT 1"));
 

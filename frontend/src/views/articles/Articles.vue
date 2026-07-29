@@ -898,48 +898,7 @@
       </aside>
     </div>
 
-    <div v-if="uploadDialogVisible" class="dialog-mask" @click.self="closeUploadDialog">
-      <section class="dialog upload-dialog">
-        <div class="dialog-head">
-          <div>
-            <div class="eyebrow">UPLOAD ARTICLE</div>
-            <h2>上传文章</h2>
-            <p>支持 Markdown / Word / TXT / PDF，系统会自动解析标题、正文和标签。</p>
-          </div>
-          <button class="ghost-btn" type="button" @click="closeUploadDialog">关闭</button>
-        </div>
-
-        <div
-          class="upload-dropzone"
-          :class="{ active: isDragging }"
-          @dragenter.prevent="isDragging = true"
-          @dragover.prevent="isDragging = true"
-          @dragleave.prevent="isDragging = false"
-          @drop.prevent="handleUploadDrop"
-          @click="triggerFileInput"
-        >
-          <input :ref="setUploadInputRef" type="file" accept=".md,.markdown,.doc,.docx,.txt,.pdf" hidden @change="handleUploadFileChange" />
-          <div v-if="uploadFile" class="upload-file">
-            <strong>{{ uploadFile.name }}</strong>
-            <span>{{ formatFileSize(uploadFile.size) }}</span>
-          </div>
-          <div v-else class="upload-placeholder">
-            <strong>点击选择文件或拖拽到此处</strong>
-            <span>支持 .md .doc .docx .txt .pdf，单个文件不超过 20MB</span>
-          </div>
-        </div>
-
-        <div v-if="uploadError" class="upload-error">{{ uploadError }}</div>
-        <div v-if="uploadSuccess" class="upload-success">{{ uploadSuccess }}</div>
-
-        <div class="dialog-actions">
-          <button class="secondary-btn" type="button" @click="closeUploadDialog">取消</button>
-          <button class="primary-btn" type="button" :disabled="!uploadFile || uploading" @click="handleUpload">
-            {{ uploading ? '上传解析中...' : '开始上传' }}
-          </button>
-        </div>
-      </section>
-    </div>
+    <ArticleUploadDialog v-model="uploadDialogVisible" @uploaded="loadArticles" />
 
 </template>
 
@@ -964,14 +923,12 @@ import {
   startArticleRecheck,
   startContentGeneration,
   updateContentArticle,
-  uploadArticle,
   type ArticleApprovalRecord,
   type ArticleListItem,
   type ArticleMonitoringTrendResponse,
   type ArticleOptimizeResponse,
   type ArticlePublishResponse,
   type ArticleQualityScoreResponse,
-  type ArticleUploadResponse,
   type ArticleVersion,
   type ContentArticleDetail,
   type ContentGenerationRequest,
@@ -980,9 +937,12 @@ import {
   type GenerationProgressEvent
 } from '@/api/content'
 import { getBrandKnowledgeItems, getKnowledgeContext, type BrandKnowledgeItem, type KnowledgeContext } from '@/api/knowledge'
-import { getToken } from '@/api/request'
+import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
+import { AuthorizedEventSource } from '@/utils/authorized-event-source'
+import { confirmAction, notifyError, notifyInfo, notifySuccess } from '@/utils/feedback'
 import ArticleStatsGrid from './components/ArticleStatsGrid.vue'
 import ArticleTable from './components/ArticleTable.vue'
+import ArticleUploadDialog from './components/ArticleUploadDialog.vue'
 import ArticlesHero from './components/ArticlesHero.vue'
 import { normalizeArticles, type ArticleFilters } from './utils'
 
@@ -1007,10 +967,10 @@ const contextError = ref('')
 const knowledgeContext = ref<KnowledgeContext | null>(null)
 const generationProgress = ref(0)
 const generationStage = ref('')
-const sseSupported = ref(typeof EventSource !== 'undefined')
+const sseSupported = ref(typeof fetch !== 'undefined')
 
 let pollingTimer: number | undefined
-let eventSource: EventSource | null = null
+let eventSource: AuthorizedEventSource | null = null
 
 const keywordInput = ref('GEO优化, AI可见度, AI搜索优化')
 
@@ -1090,12 +1050,6 @@ const versionsExpanded = ref(false)
 const viewingVersion = ref<ArticleVersion | null>(null)
 
 const uploadDialogVisible = ref(false)
-const uploadInputRef = ref<HTMLInputElement | null>(null)
-const uploadFile = ref<File | null>(null)
-const uploading = ref(false)
-const uploadError = ref('')
-const uploadSuccess = ref('')
-const isDragging = ref(false)
 
 const publishingId = ref('')
 
@@ -1108,6 +1062,27 @@ const editor = reactive({
   keywordsInput: '',
   status: 'DRAFT'
 })
+
+const editorDirty = computed(() => {
+  const article = currentArticle.value
+  if (!article || !articleDrawerVisible.value || drawerMode.value !== 'edit') return false
+
+  return editor.title !== (article.title || '')
+    || editor.summary !== (article.summary || '')
+    || editor.content !== (article.content || '')
+    || editor.tagsInput !== (article.tags || []).join(', ')
+    || editor.keywordsInput !== (article.keywords || []).join(', ')
+    || editor.status !== (article.status || 'DRAFT')
+})
+
+const hasUnsavedChanges = computed(() => {
+  const generatedDraftPending = showCreatePanel.value
+    && !!generationResult.value
+    && !savedArticleId.value
+  return generatedDraftPending || editorDirty.value
+})
+
+useUnsavedChangesGuard(hasUnsavedChanges)
 
 const approvalActionHint = computed(() => {
   const map: Record<string, string> = {
@@ -1273,8 +1248,8 @@ function connectProgressSse(recordId: string) {
   }
 
   try {
-    const url = getGenerationProgressSseUrl(recordId, getToken())
-    eventSource = new EventSource(url)
+    const url = getGenerationProgressSseUrl(recordId)
+    eventSource = new AuthorizedEventSource(url)
 
     eventSource.onopen = () => {
       generationStatusText.value = '已建立实时进度连接'
@@ -1500,6 +1475,7 @@ async function handleSaveDraft() {
       keywords: generationResult.value.keywords,
       createdAt: new Date().toISOString()
     })
+    notifySuccess('文章草稿已保存')
   } catch (error: any) {
     saveError.value = error?.message || '保存草稿失败，请稍后重试'
   } finally {
@@ -1579,7 +1555,15 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
   }
 }
 
-function closeArticleDrawer() {
+async function closeArticleDrawer() {
+  if (editorDirty.value) {
+    const confirmed = await confirmAction('当前文章还有未保存的修改，确定关闭吗？', {
+      title: '尚未保存',
+      confirmButtonText: '放弃修改'
+    })
+    if (!confirmed) return
+  }
+
   articleDrawerVisible.value = false
   articleSaveMessage.value = ''
   articleSaveError.value = ''
@@ -1694,80 +1678,11 @@ async function handleOptimize(optimizeAll = false) {
 
 function openUploadDialog() {
   uploadDialogVisible.value = true
-  uploadFile.value = null
-  uploadError.value = ''
-  uploadSuccess.value = ''
-  isDragging.value = false
-}
-
-function closeUploadDialog() {
-  uploadDialogVisible.value = false
-  uploadFile.value = null
-  uploadError.value = ''
-  uploadSuccess.value = ''
-  isDragging.value = false
-}
-
-function setUploadInputRef(el: unknown) {
-  uploadInputRef.value = el as HTMLInputElement | null
-}
-
-function triggerFileInput() {
-  uploadInputRef.value?.click()
-}
-
-function handleUploadFileChange(event: Event) {
-  const target = event.target as HTMLInputElement
-  const file = target.files?.[0]
-  if (file) {
-    uploadFile.value = file
-    uploadError.value = ''
-    uploadSuccess.value = ''
-  }
-}
-
-function handleUploadDrop(event: DragEvent) {
-  isDragging.value = false
-  const file = event.dataTransfer?.files?.[0]
-  if (file) {
-    uploadFile.value = file
-    uploadError.value = ''
-    uploadSuccess.value = ''
-  }
-}
-
-function formatFileSize(size?: number) {
-  if (size === undefined || size === null) return '-'
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
-
-async function handleUpload() {
-  if (!uploadFile.value) return
-
-  uploading.value = true
-  uploadError.value = ''
-  uploadSuccess.value = ''
-
-  try {
-    const result: ArticleUploadResponse = await uploadArticle(uploadFile.value)
-    uploadSuccess.value = `上传成功：${result.title || result.articleId}`
-    uploadFile.value = null
-    if (uploadInputRef.value) {
-      uploadInputRef.value.value = ''
-    }
-    await loadArticles()
-  } catch (error: any) {
-    uploadError.value = error?.message || '上传解析失败，请检查文件格式或稍后重试'
-  } finally {
-    uploading.value = false
-  }
 }
 
 async function handleRecheck(item: ArticleListItem) {
   if (item.publishStatus !== 'published') {
-    alert('只有已发布文章才能进行回测')
+    notifyInfo('只有已发布文章才能进行回测')
     return
   }
   try {
@@ -1778,13 +1693,18 @@ async function handleRecheck(item: ArticleListItem) {
     })
     router.push(`/workspace/recheck/${run.runId}`)
   } catch (error: any) {
-    alert(error?.message || '发起回测失败，请稍后重试')
+    notifyError(error, '发起回测失败，请稍后重试')
   }
 }
 
 async function handlePublish(item: ArticleListItem) {
   if (publishingId.value === item.id) return
-  if (!confirm(`确定发布文章「${item.title}」吗？`)) return
+  const confirmed = await confirmAction(`确定发布文章「${item.title}」吗？`, {
+    title: '发布文章',
+    confirmButtonText: '确认发布',
+    tone: 'info'
+  })
+  if (!confirmed) return
 
   publishingId.value = item.id
   try {
@@ -1797,8 +1717,9 @@ async function handlePublish(item: ArticleListItem) {
         status: result.status || 'PUBLISHED'
       }
     }
+    notifySuccess('文章已发布')
   } catch (error: any) {
-    alert(error?.message || '发布失败，请稍后重试')
+    notifyError(error, '发布失败，请稍后重试')
   } finally {
     publishingId.value = ''
   }
@@ -1807,7 +1728,12 @@ async function handlePublish(item: ArticleListItem) {
 async function handleDrawerPublish() {
   if (!currentArticle.value) return
   const item = currentArticle.value
-  if (!confirm(`确定提交发布文章「${item.title}」吗？`)) return
+  const confirmed = await confirmAction(`确定提交发布文章「${item.title}」吗？`, {
+    title: '发布文章',
+    confirmButtonText: '确认发布',
+    tone: 'info'
+  })
+  if (!confirmed) return
 
   publishingId.value = item.id
   try {
@@ -1825,8 +1751,9 @@ async function handleDrawerPublish() {
         status: result.status || 'PUBLISHED'
       }
     }
+    notifySuccess('文章已发布')
   } catch (error: any) {
-    alert(error?.message || '发布失败，请稍后重试')
+    notifyError(error, '发布失败，请稍后重试')
   } finally {
     publishingId.value = ''
   }
@@ -1940,6 +1867,7 @@ async function handleUpdateArticle() {
     fillEditor(updated)
     articleSaveMessage.value = '修改已保存'
     drawerMode.value = 'view'
+    notifySuccess('文章修改已保存')
 
     const index = articles.value.findIndex(item => item.id === updated.id)
     if (index >= 0) {
@@ -2051,19 +1979,27 @@ watch(() => editor.keywordsInput, scheduleQualityScoreUpdate)
 watch(() => editor.tagsInput, scheduleQualityScoreUpdate)
 
 async function handleDeleteArticle(item: ArticleListItem) {
-  if (!confirm(`确定要删除文章「${item.title}」吗？此操作不可撤销。`)) return
+  const confirmed = await confirmAction(
+    `确定要删除文章「${item.title}」吗？删除后无法恢复。`,
+    { title: '删除文章', confirmButtonText: '删除', tone: 'error' }
+  )
+  if (!confirmed) return
+
   try {
     await deleteContentArticle(item.id)
     await loadArticles()
+    notifySuccess('文章已删除')
   } catch (error: any) {
     console.error('删除文章失败:', error)
-    const errorMsg = error?.response?.data?.message || '删除文章失败，请稍后重试'
-    alert(errorMsg)
+    notifyError(error, '删除文章失败，请稍后重试')
   }
 }
 
 onMounted(() => {
   restoreDraftFromLocal()
+  if (route.query.search) {
+    filters.keyword = String(route.query.search)
+  }
   loadArticles()
 
   const unfinishedTask = localStorage.getItem(TASK_KEY)
@@ -2092,1462 +2028,4 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
-.content-page {
-  min-height: 100%;
-  padding: 28px;
-  background: #f6f7fb;
-  color: #111827;
-}
-
-.hero,
-.create-panel,
-.result-panel,
-.table-card {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 22px;
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
-}
-
-.hero {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 30px;
-}
-
-.eyebrow {
-  margin-bottom: 8px;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: #6b7280;
-  font-weight: 700;
-}
-
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-h1 {
-  font-size: 32px;
-  line-height: 1.2;
-}
-
-h2 {
-  font-size: 22px;
-}
-
-.hero p,
-.panel-header p,
-.table-header p {
-  margin-top: 10px;
-  color: #6b7280;
-  line-height: 1.7;
-}
-
-.hero-actions,
-.panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.primary-btn,
-.secondary-btn,
-.ghost-btn,
-.link-btn {
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.primary-btn {
-  padding: 12px 18px;
-  background: #111827;
-  color: #ffffff;
-}
-
-.primary-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.secondary-btn {
-  padding: 12px 18px;
-  background: #eef2ff;
-  color: #1f2937;
-}
-
-.ghost-btn {
-  padding: 10px 14px;
-  background: #f3f4f6;
-  color: #374151;
-}
-
-.link-btn {
-  margin-right: 8px;
-  background: transparent;
-  color: #2563eb;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(160px, 1fr));
-  gap: 16px;
-  margin: 18px 0;
-}
-
-.stat-card {
-  padding: 20px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 18px;
-}
-
-.stat-card span,
-.score-card span,
-.quality-grid span {
-  display: block;
-  color: #6b7280;
-  font-size: 13px;
-}
-
-.stat-card strong {
-  display: block;
-  margin-top: 8px;
-  font-size: 28px;
-}
-
-.create-panel,
-.result-panel,
-.table-card {
-  margin-top: 18px;
-  padding: 24px;
-}
-
-.panel-header,
-.result-header,
-.table-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 22px;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(220px, 1fr));
-  gap: 16px;
-}
-
-.full-field {
-  display: block;
-  margin-top: 16px;
-}
-
-label span {
-  display: block;
-  margin-bottom: 8px;
-  color: #374151;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-input,
-select,
-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid #d1d5db;
-  border-radius: 12px;
-  padding: 12px 14px;
-  background: #ffffff;
-  color: #111827;
-  font: inherit;
-}
-
-textarea {
-  resize: vertical;
-  line-height: 1.7;
-}
-
-.option-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin: 18px 0;
-  color: #374151;
-}
-
-.option-row label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.option-row input {
-  width: auto;
-}
-
-.error-text {
-  color: #dc2626;
-  font-weight: 700;
-}
-
-.success-text {
-  color: #059669;
-  font-weight: 700;
-}
-
-.score-card {
-  min-width: 110px;
-  height: 90px;
-  border-radius: 18px;
-  background: #f9fafb;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  border: 1px solid #e5e7eb;
-}
-
-.score-card strong {
-  margin-top: 6px;
-  font-size: 30px;
-}
-
-.meta-row,
-.tag-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.meta-row span,
-.tag-row span,
-.article-tags span {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: #f3f4f6;
-  color: #374151;
-  font-size: 12px;
-}
-
-.schema-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.schema-badge {
-  padding: 6px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.schema-badge.yes {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.schema-badge.no {
-  background: #f3f4f6;
-  color: #6b7280;
-}
-
-.markdown-preview {
-  margin-top: 16px;
-  border-radius: 16px;
-  background: #0f172a;
-  color: #f8fafc;
-  overflow: auto;
-}
-
-.markdown-preview pre {
-  margin: 0;
-  padding: 22px;
-  white-space: pre-wrap;
-  line-height: 1.8;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-.faq-block,
-.cta-block {
-  margin-top: 18px;
-  padding: 18px;
-  border-radius: 16px;
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-}
-
-.faq-item {
-  margin-top: 14px;
-}
-
-.faq-item p,
-.cta-block p {
-  margin-top: 8px;
-  color: #4b5563;
-  line-height: 1.7;
-}
-
-.quality-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(120px, 1fr));
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.quality-grid div {
-  padding: 14px;
-  border-radius: 14px;
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-}
-
-.quality-grid strong {
-  display: block;
-  margin-top: 6px;
-  font-size: 20px;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr auto;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.table-wrap {
-  overflow: auto;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: #ffffff;
-}
-
-th,
-td {
-  padding: 14px 12px;
-  border-bottom: 1px solid #e5e7eb;
-  text-align: left;
-  vertical-align: top;
-  font-size: 14px;
-}
-
-th {
-  color: #6b7280;
-  font-size: 13px;
-  background: #f9fafb;
-}
-
-.article-title {
-  font-weight: 800;
-}
-
-.article-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.empty-cell {
-  padding: 34px;
-  text-align: center;
-  color: #6b7280;
-}
-
-@media (max-width: 900px) {
-  .hero,
-  .panel-header,
-  .result-header,
-  .table-header {
-    flex-direction: column;
-  }
-
-  .stats-grid,
-  .form-grid,
-  .quality-grid,
-  .filters {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ===== Content studio wide-screen refinement ===== */
-.content-page {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 24px 32px 40px;
-}
-
-.hero,
-.create-panel,
-.result-panel,
-.table-card {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.create-panel {
-  overflow: hidden;
-}
-
-.table-card {
-  min-height: 320px;
-}
-
-@media (min-width: 1440px) {
-  .content-page {
-    padding-left: 40px;
-    padding-right: 40px;
-  }
-
-  .form-grid {
-    grid-template-columns: repeat(2, minmax(320px, 1fr));
-  }
-
-  .filters {
-    grid-template-columns: minmax(360px, 1.4fr) minmax(220px, 1fr) minmax(220px, 1fr) auto;
-  }
-}
-
-@media (min-width: 1680px) {
-  .content-page {
-    padding-left: 48px;
-    padding-right: 48px;
-  }
-}
-
-
-
-/* ===== Article-level generation explanation ===== */
-.generation-explain {
-  margin: 20px 0;
-  padding: 18px;
-  border: 1px solid rgba(20, 83, 45, 0.12);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(240, 253, 244, 0.88), rgba(255, 255, 255, 0.96));
-}
-
-.drawer-explain {
-  margin-top: 18px;
-}
-
-.explain-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.explain-head h3 {
-  margin: 4px 0 0;
-  font-size: 18px;
-  color: #153b2f;
-}
-
-.explain-status {
-  padding: 7px 12px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.explain-status.active {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.explain-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.explain-card {
-  padding: 14px;
-  border-radius: 14px;
-  background: #fff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-}
-
-.explain-card span {
-  display: block;
-  font-size: 13px;
-  color: #64748b;
-}
-
-.explain-card strong {
-  display: block;
-  margin: 6px 0 4px;
-  font-size: 24px;
-  color: #14532d;
-}
-
-.explain-card small {
-  color: #94a3b8;
-  font-size: 12px;
-}
-
-.explain-detail,
-.quality-mini {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.explain-detail span,
-.quality-mini span {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  color: #475569;
-  font-size: 12px;
-}
-
-.explain-warning {
-  margin: 14px 0 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.article-generation-loading {
-  margin: 16px 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #f8fafc;
-  color: #64748b;
-  font-size: 13px;
-}
-
-@media (max-width: 960px) {
-  .explain-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .explain-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
-
-@media (max-width: 640px) {
-  .explain-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ===== Article drawer ===== */
-.drawer-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  justify-content: flex-end;
-  background: rgba(15, 23, 42, 0.36);
-  backdrop-filter: blur(4px);
-}
-
-.article-drawer {
-  width: min(860px, 88vw);
-  height: 100vh;
-  overflow: auto;
-  background: #ffffff;
-  box-shadow: -24px 0 60px rgba(15, 23, 42, 0.22);
-  padding: 26px;
-  box-sizing: border-box;
-}
-
-.drawer-header,
-.drawer-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.drawer-header {
-  padding-bottom: 18px;
-  border-bottom: 1px solid #e5e7eb;
-  margin-bottom: 20px;
-}
-
-.drawer-loading {
-  padding: 40px;
-  text-align: center;
-  color: #6b7280;
-}
-
-.article-view h1 {
-  font-size: 28px;
-  line-height: 1.35;
-  margin-bottom: 12px;
-}
-
-.article-summary {
-  color: #4b5563;
-  line-height: 1.8;
-  margin-bottom: 18px;
-}
-
-.article-content-preview {
-  margin-top: 18px;
-  border-radius: 16px;
-  background: #f8fafc;
-  border: 1px solid #e5e7eb;
-  overflow: auto;
-}
-
-.article-content-preview pre {
-  margin: 0;
-  padding: 22px;
-  white-space: pre-wrap;
-  line-height: 1.85;
-  font-family: inherit;
-  color: #111827;
-}
-
-.article-edit .full-field {
-  margin-top: 16px;
-}
-
-.article-edit textarea {
-  line-height: 1.75;
-}
-
-.drawer-actions {
-  justify-content: flex-start;
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid #e5e7eb;
-}
-
-
-/* ===== Knowledge enhanced generation badge ===== */
-.knowledge-usage-card {
-  display: flex;
-  justify-content: space-between;
-  gap: 18px;
-  align-items: center;
-  margin: 16px 0;
-  padding: 16px 18px;
-  border: 1px solid #bbf7d0;
-  border-radius: 16px;
-  background: #f0fdf4;
-}
-
-.knowledge-usage-card strong {
-  display: block;
-  color: #166534;
-  font-size: 15px;
-  margin-bottom: 4px;
-}
-
-.knowledge-usage-card span {
-  color: #166534;
-  font-size: 13px;
-}
-
-.knowledge-usage-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.knowledge-usage-metrics span {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: #dcfce7;
-  font-weight: 800;
-}
-
-@media (max-width: 900px) {
-  .knowledge-usage-card {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .knowledge-usage-metrics {
-    justify-content: flex-start;
-  }
-}
-
-
-/* ===== Knowledge context preview ===== */
-.knowledge-context-preview {
-  margin: 18px 0;
-  padding: 18px;
-  border: 1px solid #dbeafe;
-  border-radius: 18px;
-  background: #f8fbff;
-}
-
-.context-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 18px;
-}
-
-.context-head h3,
-.context-panel h4,
-.context-items h4 {
-  margin: 0;
-  color: #111827;
-}
-
-.context-head p {
-  margin-top: 8px;
-  color: #6b7280;
-  line-height: 1.7;
-}
-
-.context-error {
-  margin-top: 12px;
-  padding: 10px 12px;
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 12px;
-  font-weight: 700;
-}
-
-.context-body {
-  display: grid;
-  gap: 14px;
-  margin-top: 16px;
-}
-
-.context-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.context-metrics article,
-.context-panel,
-.context-item {
-  border: 1px solid #e5e7eb;
-  background: #ffffff;
-  border-radius: 16px;
-}
-
-.context-metrics article {
-  padding: 14px;
-  display: grid;
-  gap: 6px;
-}
-
-.context-metrics span {
-  color: #6b7280;
-  font-size: 12px;
-}
-
-.context-metrics strong {
-  color: #111827;
-  font-size: 20px;
-}
-
-.context-columns {
-  display: grid;
-  grid-template-columns: 1.1fr 0.9fr;
-  gap: 14px;
-}
-
-.context-panel {
-  padding: 16px;
-}
-
-.context-panel p {
-  margin-top: 8px;
-  color: #4b5563;
-  line-height: 1.7;
-}
-
-.context-panel ul {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  color: #4b5563;
-  line-height: 1.8;
-}
-
-.muted {
-  color: #6b7280;
-  font-size: 13px;
-}
-
-.context-items {
-  display: grid;
-  gap: 12px;
-}
-
-.context-item {
-  padding: 16px;
-}
-
-.context-item-top {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.context-item-top span {
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.context-item strong {
-  display: block;
-  color: #111827;
-  margin-bottom: 8px;
-}
-
-.context-item p {
-  color: #4b5563;
-  line-height: 1.7;
-}
-
-.context-evidence-list {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.context-evidence {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 10px;
-  border-radius: 12px;
-  background: #f9fafb;
-}
-
-.context-evidence span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #111827;
-  font-weight: 800;
-  font-size: 13px;
-}
-
-.context-evidence small {
-  color: #6b7280;
-  white-space: nowrap;
-}
-
-@media (max-width: 900px) {
-  .context-head,
-  .context-evidence {
-    flex-direction: column;
-  }
-
-  .context-metrics,
-  .context-columns {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ===== Upload dialog ===== */
-.upload-dialog {
-  width: min(560px, 88vw);
-}
-
-.upload-dropzone {
-  margin: 18px 0;
-  padding: 32px;
-  border: 2px dashed #d1d5db;
-  border-radius: 18px;
-  background: #f9fafb;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  text-align: center;
-}
-
-.upload-dropzone.active {
-  border-color: #2563eb;
-  background: #eff6ff;
-}
-
-.upload-file strong,
-.upload-placeholder strong {
-  display: block;
-  font-size: 16px;
-  color: #111827;
-}
-
-.upload-file span,
-.upload-placeholder span {
-  display: block;
-  margin-top: 8px;
-  font-size: 13px;
-  color: #6b7280;
-}
-
-.upload-error {
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #dc2626;
-  font-weight: 700;
-  font-size: 13px;
-}
-
-.upload-success {
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #047857;
-  font-weight: 700;
-  font-size: 13px;
-}
-
-/* ===== Approval & Version panels ===== */
-.approval-panel,
-.approval-readonly-panel,
-.version-history-panel {
-  margin-top: 18px;
-  padding: 18px;
-  border-radius: 18px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-}
-
-.approval-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.approval-head h3 {
-  margin: 4px 0 0;
-  font-size: 18px;
-  color: #111827;
-}
-
-.approval-status {
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: #f3f4f6;
-  color: #374151;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.approval-status.pending {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.approval-status.approved {
-  background: #d1fae5;
-  color: #065f46;
-}
-
-.approval-status.rejected,
-.approval-status.not_submitted {
-  background: #fee2e2;
-  color: #991b1b;
-}
-
-.approval-form {
-  display: grid;
-  gap: 14px;
-}
-
-.approval-form .full-field {
-  margin-top: 0;
-}
-
-.approval-hint {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #f8fafc;
-  color: #475569;
-  font-size: 13px;
-}
-
-.approval-loading,
-.approval-empty,
-.version-loading,
-.version-empty {
-  padding: 14px;
-  border-radius: 12px;
-  background: #f9fafb;
-  color: #6b7280;
-  font-size: 13px;
-  text-align: center;
-}
-
-.approval-records {
-  margin-top: 16px;
-  display: grid;
-  gap: 10px;
-}
-
-.approval-records h4 {
-  margin: 0 0 6px;
-  font-size: 14px;
-  color: #111827;
-}
-
-.approval-record {
-  padding: 14px;
-  border-radius: 14px;
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-}
-
-.approval-record-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.approval-record-action {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: #f3f4f6;
-  color: #374151;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.approval-record-action.approve {
-  background: #d1fae5;
-  color: #065f46;
-}
-
-.approval-record-action.reject {
-  background: #fee2e2;
-  color: #991b1b;
-}
-
-.approval-record-action.comment {
-  background: #e0f2fe;
-  color: #075985;
-}
-
-.approval-record-time {
-  color: #9ca3af;
-  font-size: 12px;
-}
-
-.approval-record-meta {
-  color: #6b7280;
-  font-size: 13px;
-  margin-bottom: 6px;
-}
-
-.approval-record-comment {
-  margin: 0;
-  color: #374151;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.toggle-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 0;
-  background: transparent;
-  border: none;
-  color: #111827;
-  font-weight: 700;
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.toggle-btn span:last-child {
-  color: #6b7280;
-  font-size: 13px;
-}
-
-.version-list {
-  display: grid;
-  gap: 10px;
-}
-
-.version-item {
-  padding: 14px;
-  border-radius: 14px;
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.version-item:hover,
-.version-item.active {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-}
-
-.version-item-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.version-item-top strong {
-  color: #111827;
-  font-size: 15px;
-}
-
-.version-status {
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #e5e7eb;
-  color: #374151;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.version-item-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  color: #6b7280;
-  font-size: 12px;
-  margin-bottom: 6px;
-}
-
-.version-summary {
-  margin: 0;
-  color: #4b5563;
-  font-size: 13px;
-  line-height: 1.6;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.version-preview {
-  margin-top: 16px;
-}
-
-.version-preview-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.knowledge-checkbox-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 200px;
-  overflow-y: auto;
-  padding: 10px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  background: #f9fafb;
-}
-
-.knowledge-checkbox-list.loading {
-  opacity: 0.6;
-}
-
-.knowledge-checkbox {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  transition: background 0.15s;
-}
-
-.knowledge-checkbox:hover {
-  background: #f3f4f6;
-}
-
-.knowledge-checkbox input[type="checkbox"] {
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-.knowledge-checkbox span {
-  font-size: 14px;
-  color: #374151;
-  line-height: 1.4;
-}
-
-.score-card-panel {
-  margin-top: 24px;
-  padding: 20px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 16px;
-}
-
-.score-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.score-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 16px;
-  background: #f9fafb;
-  border-radius: 12px;
-}
-
-.score-card.overall {
-  grid-column: span 3;
-  background: #111827;
-  color: #ffffff;
-}
-
-.score-card span {
-  font-size: 12px;
-  color: #6b7280;
-}
-
-.score-card.overall span {
-  color: #d1d5db;
-}
-
-.score-card strong {
-  font-size: 28px;
-  font-weight: 700;
-}
-
-.score-loading,
-.score-error,
-.optimize-error {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 8px;
-  background: #f3f4f6;
-  color: #374151;
-}
-
-.score-error,
-.optimize-error {
-  background: #fef2f2;
-  color: #991b1b;
-}
-
-.score-issues,
-.score-suggestions,
-.optimize-result {
-  margin-top: 16px;
-}
-
-.score-issues h4,
-.score-suggestions h4,
-.optimize-result h4 {
-  margin-bottom: 10px;
-  font-size: 14px;
-  color: #111827;
-}
-
-.score-issues ul {
-  margin: 0;
-  padding-left: 18px;
-  color: #991b1b;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.suggestion-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px;
-  margin-bottom: 8px;
-  background: #f9fafb;
-  border-radius: 8px;
-}
-
-.suggestion-item label {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 14px;
-  color: #374151;
-  line-height: 1.5;
-}
-
-.suggestion-item input[type="checkbox"] {
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-.suggestion-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.optimize-result {
-  padding: 16px;
-  background: #ecfdf5;
-  border-radius: 12px;
-  color: #065f46;
-}
-
-.score-compare {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.generation-progress {
-  margin: 18px 0;
-  padding: 16px 18px;
-  border: 1px solid #dbeafe;
-  border-radius: 16px;
-  background: #f8fbff;
-}
-
-.progress-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.progress-stage {
-  font-weight: 700;
-  color: #1e40af;
-}
-
-.progress-percent {
-  font-size: 14px;
-  color: #3b82f6;
-  font-weight: 800;
-}
-
-.progress-track {
-  height: 10px;
-  border-radius: 999px;
-  background: #dbeafe;
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #3b82f6, #2563eb);
-  transition: width 0.4s ease;
-}
-
-.progress-message {
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: #4b5563;
-}
-
-/* ===== Schema.org JSON-LD Preview ===== */
-.schema-preview {
-  margin-top: 18px;
-  padding: 18px;
-  border: 1px solid #dbeafe;
-  border-radius: 18px;
-  background: #f8fbff;
-}
-
-.schema-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-
-.schema-head h3 {
-  margin: 4px 0 0;
-  font-size: 18px;
-  color: #1e40af;
-}
-
-.schema-code {
-  margin: 0;
-  padding: 18px;
-  border-radius: 14px;
-  background: #0f172a;
-  color: #e2e8f0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.7;
-  overflow-x: auto;
-  max-height: 360px;
-}
-
-.quality-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(100px, 1fr));
-  gap: 12px;
-  margin-top: 18px;
-}
-
-@media (max-width: 1200px) {
-  .quality-grid {
-    grid-template-columns: repeat(4, minmax(100px, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .quality-grid {
-    grid-template-columns: repeat(2, minmax(100px, 1fr));
-  }
-}
-
-</style>
+<style scoped src="./articles.css"></style>

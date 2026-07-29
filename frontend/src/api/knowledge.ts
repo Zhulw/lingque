@@ -1,4 +1,4 @@
-import request, { getToken, type ApiResponse } from './request'
+import request, { type ApiResponse } from './request'
 
 function unwrap<T>(response: any): T {
   return response?.data?.data ?? response?.data ?? response
@@ -559,7 +559,7 @@ export async function getWebCrawlTask(id: number): Promise<WebCrawlTask> {
 }
 
 export function getWebCrawlProgressSseUrl(taskId: number | string): string {
-  return `/api/v1/knowledge/web-crawl/tasks/${taskId}/progress?access_token=${encodeURIComponent(getToken() || '')}`
+  return `/api/v1/knowledge/web-crawl/tasks/${taskId}/progress`
 }
 
 export async function importCrawledKnowledge(data: {

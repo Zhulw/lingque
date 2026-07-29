@@ -22,8 +22,6 @@
 
     <section class="workspace-main">
       <WorkspaceTopbar
-        :workspace-name="workspaceName"
-        :workspace-logo-src="workspaceLogoSrc"
         @open-mobile="mobileSidebarOpen = true"
       />
 

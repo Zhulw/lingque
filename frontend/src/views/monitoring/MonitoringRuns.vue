@@ -58,6 +58,7 @@ import { onMounted,ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { VisibilityRun } from '@/api/visibility'
 import { deleteVisibilityRun } from '@/api/visibility'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 import RunListTable from './components/runs/RunListTable.vue'
 import RunStatusTabs from './components/runs/RunStatusTabs.vue'
@@ -97,13 +98,19 @@ function goDetail(id: string) {
 }
 
 async function handleDelete(run: VisibilityRun) {
-  if (!confirm(`确定要删除检测任务「${run.name}」吗？此操作不可撤销。`)) return
+  const confirmed = await confirmAction(
+    `确定要删除检测任务「${run.name}」吗？删除后无法恢复。`,
+    { title: '删除检测任务', confirmButtonText: '删除', tone: 'error' }
+  )
+  if (!confirmed) return
+
   try {
     await deleteVisibilityRun(run.id)
     await loadRuns()
+    notifySuccess('检测任务已删除')
   } catch (error) {
     console.error('删除检测任务失败:', error)
-    alert('删除检测任务失败，请稍后重试')
+    notifyError(error, '删除检测任务失败，请稍后重试')
   }
 }
 </script>

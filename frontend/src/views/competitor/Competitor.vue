@@ -228,6 +228,7 @@ import {
   type CompetitorProfile, type CompetitorContentGap, type CompetitorBenchmark,
   type CompetitorOverview, type ShareOfVoice, type CompetitorComparison, type CompetitorTrend
 } from '@/api/competitor'
+import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 use([CanvasRenderer, BarChart, RadarChart, LineChart, GridComponent, TooltipComponent, RadarComponent, LegendComponent])
 
@@ -382,9 +383,9 @@ const radarOption = computed(() => {
   const grouped = new Map<string, CompetitorBenchmark>()
   benchmarks.value.forEach(b => { if (!grouped.has(b.competitorName) || b.visibilityScore > grouped.get(b.competitorName)!.visibilityScore) grouped.set(b.competitorName, b) })
   const items = Array.from(grouped.values())
-  const maxMention = Math.max(...items.map(b => b.brandMentionRate), 100)
-  const maxRecommend = Math.max(...items.map(b => b.recommendRate), 100)
-  const maxFirst = Math.max(...items.map(b => b.firstPlaceRate), 100)
+  const maxMention = 100
+  const maxRecommend = 100
+  const maxFirst = 100
   const maxCitation = Math.max(...items.map(b => b.citationCount), 10)
   return {
     tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
@@ -408,7 +409,13 @@ const radarOption = computed(() => {
     series: [{
       type: 'radar',
       data: items.map((b, i) => ({
-        value: [b.visibilityScore, b.brandMentionRate, b.recommendRate, b.firstPlaceRate, b.citationCount],
+        value: [
+          b.visibilityScore,
+          b.brandMentionRate * 100,
+          b.recommendRate * 100,
+          b.firstPlaceRate * 100,
+          b.citationCount
+        ],
         name: b.competitorName,
         lineStyle: { width: 2, color: colors[i % colors.length] },
         itemStyle: { color: colors[i % colors.length] },
@@ -441,14 +448,18 @@ async function loadData() {
       comparison.value = cmp
       trend.value = td
     }
-  } catch { /* ignore */ }
+  } catch (error) {
+    notifyError(error, '竞品分析数据加载失败')
+  }
   loading.value = false
 }
 
 async function loadTrend() {
   try {
     trend.value = await getCompetitorTrends(30, trendMetric.value)
-  } catch { /* ignore */ }
+  } catch (error) {
+    notifyError(error, '趋势数据加载失败')
+  }
 }
 
 onMounted(loadData)
@@ -467,16 +478,28 @@ async function handleCreate() {
     showCreateDialog.value = false
     form.value = { name: '', domain: '', industry: '', aliases: '', keywords: '' }
     await loadData()
-  } catch { /* ignore */ }
+    notifySuccess('竞品已添加')
+  } catch (error) {
+    notifyError(error, '添加竞品失败')
+  }
   creating.value = false
 }
 
 async function handleDelete(id: number) {
-  if (!confirm('确认删除此竞品？')) return
+  const profile = profiles.value.find((item) => item.id === id)
+  const confirmed = await confirmAction(
+    `确定要删除竞品「${profile?.name || '该竞品'}」吗？删除后无法恢复。`,
+    { title: '删除竞品', confirmButtonText: '删除', tone: 'error' }
+  )
+  if (!confirmed) return
+
   try {
     await deleteCompetitorProfile(id)
     await loadData()
-  } catch { /* ignore */ }
+    notifySuccess('竞品已删除')
+  } catch (error) {
+    notifyError(error, '删除竞品失败')
+  }
 }
 
 async function handleAnalyze(competitorId: number, _name: string) {
@@ -484,7 +507,10 @@ async function handleAnalyze(competitorId: number, _name: string) {
   try {
     await analyzeCompetitorGap(competitorId)
     await loadData()
-  } catch { /* ignore */ }
+    notifySuccess('竞品缺口分析已完成')
+  } catch (error) {
+    notifyError(error, '竞品缺口分析失败')
+  }
   analyzing.value = false
 }
 </script>

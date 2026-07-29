@@ -66,6 +66,7 @@ import { ref, computed, onMounted } from 'vue'
 import type { TenantSubscription, SubscriptionPlan, TenantWallet } from '@/api/subscription'
 import { getAllPlans, upgradeSubscription, getTenantWallet } from '@/api/subscription'
 import { formatAmount, formatDate } from '../utils'
+import { notifyError, notifyInfo, notifySuccess } from '@/utils/feedback'
 
 const props = defineProps<{
   subscription: TenantSubscription
@@ -114,12 +115,12 @@ async function upgradePlan() {
   
   const targetPlan = selectedPlan.value
   if (targetPlan.id === props.subscription.planId) {
-    alert('已是当前套餐，无需升级')
+    notifyInfo('已是当前套餐，无需升级')
     return
   }
   
   if (wallet.value && wallet.value.balance < targetPlan.price) {
-    alert('余额不足，请先充值')
+    notifyInfo('余额不足，请先充值')
     showUpgradeDialog.value = false
     return
   }
@@ -129,11 +130,11 @@ async function upgradePlan() {
     await upgradeSubscription(targetPlan.id)
     await loadWallet()
     emit('upgradeSuccess')
-    alert(`升级成功！已切换至${targetPlan.name}`)
+    notifySuccess(`升级成功，已切换至${targetPlan.name}`)
     showUpgradeDialog.value = false
   } catch (error) {
     console.error('套餐升级失败:', error)
-    alert('套餐升级失败')
+    notifyError(error, '套餐升级失败')
   } finally {
     loading.value = false
   }

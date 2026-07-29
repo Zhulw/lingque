@@ -165,6 +165,9 @@
       <template v-else>
         <div class="advanced-settings">
           <h2>高级设置</h2>
+          <p class="local-settings-notice">
+            以下选项目前仅保存在当前浏览器，不会同步到服务器，也不会改变后台任务的实际执行参数。
+          </p>
           <div class="setting-item">
             <div class="setting-info">
               <h3>并发请求限制</h3>
@@ -210,7 +213,7 @@
               </select>
             </div>
           </div>
-          <button class="save-btn" @click="saveAdvancedSettings" style="margin-top: 20px;">保存高级设置</button>
+          <button class="save-btn" @click="saveAdvancedSettings" style="margin-top: 20px;">保存到当前浏览器</button>
         </div>
       </template>
     </div>
@@ -218,9 +221,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted } from 'vue'
 import { listAiProviders, testAiProvider, updateAiProvider, type AiProviderConfig, type ProviderUpdateRequest } from '@/api/ai-providers'
-import { getNotificationSettings, updateNotificationSettings, type NotificationSettingResponse, type NotificationSettingUpdateRequest } from '@/api/notifications'
+import { getNotificationSettings, updateNotificationSettings, type NotificationSettingUpdateRequest } from '@/api/notifications'
+import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
+import { notifyError, notifyInfo, notifySuccess } from '@/utils/feedback'
 
 const tabs = [
   { key: 'ai-engines', label: 'AI引擎配置' },
@@ -264,9 +269,38 @@ const advancedSettings = reactive({
   competitorSensitivity: 'medium',
   dataRetentionDays: 90
 })
+const notificationBaseline = ref('')
+const advancedBaseline = ref('')
+
+const providerFormDirty = computed(() => {
+  if (!editingCode.value) return false
+  const provider = providers.value.find((item) => item.code === editingCode.value)
+  const form = editForm[editingCode.value]
+  if (!provider || !form) return false
+
+  return !!form.apiKey
+    || (form.baseUrl || '') !== (provider.baseUrl || '')
+    || (form.model || '') !== (provider.model || '')
+    || Number(form.timeoutSeconds || 60) !== Number(provider.timeoutSeconds || 60)
+    || Number(form.maxRetries || 2) !== Number(provider.maxRetries || 2)
+})
+
+const hasUnsavedChanges = computed(() => {
+  return providerFormDirty.value
+    || (!!notificationBaseline.value
+      && JSON.stringify(notificationSettings) !== notificationBaseline.value)
+    || (!!advancedBaseline.value
+      && JSON.stringify(advancedSettings) !== advancedBaseline.value)
+})
+
+useUnsavedChangesGuard(hasUnsavedChanges)
 
 async function loadProviders() {
-  providers.value = await listAiProviders()
+  try {
+    providers.value = await listAiProviders()
+  } catch (error) {
+    notifyError(error, 'AI 引擎配置加载失败')
+  }
 }
 
 async function loadNotificationSettings() {
@@ -278,8 +312,9 @@ async function loadNotificationSettings() {
       notificationSettings.emailNotification = result.emailNotification ?? false
       notificationSettings.recipientEmail = result.recipientEmail ?? ''
     }
+    notificationBaseline.value = JSON.stringify(notificationSettings)
   } catch (error) {
-    console.error('加载通知设置失败:', error)
+    notifyError(error, '通知设置加载失败')
   }
 }
 
@@ -292,10 +327,10 @@ async function saveNotificationSettings() {
       recipientEmail: notificationSettings.recipientEmail || undefined
     }
     await updateNotificationSettings(request)
-    alert('通知设置已保存')
+    notificationBaseline.value = JSON.stringify(notificationSettings)
+    notifySuccess('通知设置已保存')
   } catch (error) {
-    console.error('保存通知设置失败:', error)
-    alert('保存通知设置失败，请重试')
+    notifyError(error, '保存通知设置失败，请重试')
   }
 }
 
@@ -306,16 +341,20 @@ function loadAdvancedSettings() {
       const parsed = JSON.parse(saved)
       Object.assign(advancedSettings, parsed)
     }
-  } catch { /* ignore */ }
+  } catch (error) {
+    notifyError(error, '当前浏览器中的高级设置无法读取')
+  } finally {
+    advancedBaseline.value = JSON.stringify(advancedSettings)
+  }
 }
 
 async function saveAdvancedSettings() {
   try {
     localStorage.setItem('lingque_advanced_settings', JSON.stringify(advancedSettings))
-    alert('高级设置已保存')
+    advancedBaseline.value = JSON.stringify(advancedSettings)
+    notifyInfo('高级设置已保存到当前浏览器，尚未同步到服务器')
   } catch (error) {
-    console.error('保存高级设置失败:', error)
-    alert('保存失败，请重试')
+    notifyError(error, '保存高级设置失败，请重试')
   }
 }
 
@@ -325,11 +364,15 @@ function toggleConfig(code: string) {
 }
 
 async function testProvider(code: string) {
-  const result = await testAiProvider(code)
-  if (result.available) {
-    alert(`${code} 连通性测试通过`)
-  } else {
-    alert(`${code} 测试失败，请检查API Key配置`)
+  try {
+    const result = await testAiProvider(code)
+    if (result.available) {
+      notifySuccess(`${code} 连通性测试通过`)
+    } else {
+      notifyError('', `${code} 测试失败，请检查 API Key 配置`)
+    }
+  } catch (error) {
+    notifyError(error, `${code} 连通性测试失败`)
   }
 }
 
@@ -346,10 +389,14 @@ async function saveProvider(code: string) {
     maxRetries: form.maxRetries || undefined
   }
   
-  await updateAiProvider(code, request)
-  editingCode.value = null
-  await loadProviders()
-  alert('配置已保存')
+  try {
+    await updateAiProvider(code, request)
+    editingCode.value = null
+    await loadProviders()
+    notifySuccess('AI 引擎配置已保存')
+  } catch (error) {
+    notifyError(error, 'AI 引擎配置保存失败')
+  }
 }
 
 onMounted(() => {
@@ -364,6 +411,17 @@ onMounted(() => {
   padding: 24px;
   max-width: 1200px;
   margin: 0 auto;
+}
+
+.local-settings-notice {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #fde7b0;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #8a5a12;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .page-header {

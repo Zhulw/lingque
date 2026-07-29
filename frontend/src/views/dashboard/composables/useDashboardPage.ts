@@ -70,15 +70,7 @@ export function useDashboardPage() {
 
     return [
       {
-        phase: '实名认证',
-        title: '认证主体',
-        value: '查看状态',
-        note: '建立可信企业身份',
-        icon: 'identity',
-        route: '/workspace/identity'
-      },
-      {
-        phase: '建资产',
+        phase: '企业资产',
         title: '企业知识库',
         value: '进入知识库',
         note: '沉淀品牌事实与企业资料',
@@ -86,30 +78,40 @@ export function useDashboardPage() {
         route: '/workspace/brand?section=knowledge'
       },
       {
-        phase: '布信源',
-        title: '可信信源',
-        value: `${metrics.mediaCount} 个信源`,
-        note: '已接入发布渠道',
+        phase: 'AI 可见度',
+        title: '诊断基线',
+        value: overview.value.hasMonitoringData
+          ? `${overview.value.monitoringTotal} 次诊断`
+          : '待首次诊断',
+        note: '明确品牌提及与推荐表现',
+        icon: 'sources',
+        route: '/workspace/monitoring'
+      },
+      {
+        phase: '内容运营',
+        title: '渠道管理',
+        value: `${metrics.mediaCount} 个渠道`,
+        note: '配置内容发布渠道',
         icon: 'sources',
         route: '/workspace/media'
       },
       {
-        phase: '发全域',
-        title: '发布任务',
+        phase: '内容运营',
+        title: '发布中心',
         value: `${metrics.completedTaskCount}/${metrics.taskCount} 已完成`,
         note: '内容分发进度',
         icon: 'publish',
-        route: '/workspace/records'
+        route: '/workspace/publish'
       },
       {
-        phase: '盯数据',
-        title: '监测回测',
-        value: overview.value.hasMonitoringData
-          ? `${overview.value.monitoringTotal} 次监测`
-          : '待首次诊断',
-        note: '持续验证 AI 表现',
+        phase: '效果监测',
+        title: '收录与回测',
+        value: metrics.contentHealthAvgScore > 0
+          ? `${Math.round(metrics.contentHealthAvgScore)} 分`
+          : '等待内容数据',
+        note: '验证发布后的实际效果',
         icon: 'monitor',
-        route: '/workspace/monitoring'
+        route: '/workspace/records'
       }
     ]
   })
@@ -137,7 +139,7 @@ export function useDashboardPage() {
         title: '完成首次 AI 诊断',
         desc: '建立提及率与推荐率的初始基线。',
         level: 'primary',
-        route: '/workspace/monitoring/runs'
+        route: '/workspace/monitoring'
       })
     }
 
@@ -152,7 +154,7 @@ export function useDashboardPage() {
 
     if (metrics.mediaCount === 0) {
       actions.push({
-        title: '配置可信信源',
+        title: '配置发布渠道',
         desc: '接入可发布渠道，形成全域分发基础。',
         level: 'warning',
         route: '/workspace/media'

@@ -6,8 +6,9 @@ import com.lingque.geo.article.mapper.ArticleMapper;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.keyword.entity.KeywordEntity;
 import com.lingque.geo.keyword.mapper.KeywordMapper;
-import com.lingque.geo.monitoring.entity.MonitoringRecordEntity;
-import com.lingque.geo.monitoring.mapper.MonitoringRecordMapper;
+import com.lingque.geo.visibility.VisibilityRunStatus;
+import com.lingque.geo.visibility.entity.VisibilityRun;
+import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
 import com.lingque.geo.alert.entity.AlertEventEntity;
 import com.lingque.geo.alert.entity.AlertRuleEntity;
 import com.lingque.geo.alert.mapper.AlertEventMapper;
@@ -54,7 +55,7 @@ public class AssistantContextService {
     private final SubscriptionPlanMapper subscriptionPlanMapper;
     private final TenantWalletMapper tenantWalletMapper;
     private final UsageQuotaMapper usageQuotaMapper;
-    private final MonitoringRecordMapper monitoringRecordMapper;
+    private final VisibilityRunMapper visibilityRunMapper;
     private final ArticleMapper articleMapper;
     private final KeywordMapper keywordMapper;
     private final PublishingTaskMapper publishingTaskMapper;
@@ -72,7 +73,7 @@ public class AssistantContextService {
                                    SubscriptionPlanMapper subscriptionPlanMapper,
                                    TenantWalletMapper tenantWalletMapper,
                                    UsageQuotaMapper usageQuotaMapper,
-                                   MonitoringRecordMapper monitoringRecordMapper,
+                                   VisibilityRunMapper visibilityRunMapper,
                                    ArticleMapper articleMapper,
                                    KeywordMapper keywordMapper,
                                    PublishingTaskMapper publishingTaskMapper,
@@ -89,7 +90,7 @@ public class AssistantContextService {
         this.subscriptionPlanMapper = subscriptionPlanMapper;
         this.tenantWalletMapper = tenantWalletMapper;
         this.usageQuotaMapper = usageQuotaMapper;
-        this.monitoringRecordMapper = monitoringRecordMapper;
+        this.visibilityRunMapper = visibilityRunMapper;
         this.articleMapper = articleMapper;
         this.keywordMapper = keywordMapper;
         this.publishingTaskMapper = publishingTaskMapper;
@@ -190,31 +191,39 @@ public class AssistantContextService {
     }
 
     private void appendMonitoringInfo(StringBuilder sb, Long tenantId) {
-        List<MonitoringRecordEntity> records = monitoringRecordMapper.selectList(
-            new LambdaQueryWrapper<MonitoringRecordEntity>()
-                .eq(MonitoringRecordEntity::getTenantId, tenantId)
-                .orderByDesc(MonitoringRecordEntity::getRecordedAt)
-                .last("LIMIT 10")
+        VisibilityRun latestRun = visibilityRunMapper.selectOne(
+            new LambdaQueryWrapper<VisibilityRun>()
+                .eq(VisibilityRun::getTenantId, tenantId)
+                .eq(VisibilityRun::getDeleted, 0)
+                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
+                .orderByDesc(VisibilityRun::getCreatedAt)
+                .last("LIMIT 1")
         );
-        if (records.isEmpty()) {
+        if (latestRun == null) {
             sb.append("AI 可见度：暂无监测数据，建议先运行一次检测。\n");
             return;
         }
 
-        Map<String, MonitoringRecordEntity> latestByPlatform = records.stream()
-            .collect(Collectors.toMap(
-                r -> r.platform,
-                r -> r,
-                (existing, replacement) -> replacement
-            ));
-
         sb.append("最新 AI 可见度表现：\n");
-        for (MonitoringRecordEntity record : latestByPlatform.values()) {
-            sb.append("  - ").append(record.platform)
-                .append("：提及率 ").append(record.mentionRate)
-                .append("%，推荐率 ").append(record.recommendRate)
-                .append("%，总提及 ").append(record.totalMentions).append(" 次\n");
+        sb.append("  - 检测任务：").append(latestRun.getName())
+            .append("，品牌：").append(latestRun.getBrandName())
+            .append("，提及率 ").append(toPercentPoints(latestRun.getBrandMentionRate()))
+            .append("%，推荐率 ").append(toPercentPoints(latestRun.getRecommendRate()))
+            .append("%，可见度评分 ").append(latestRun.getVisibilityScore() == null
+                    ? BigDecimal.ZERO
+                    : latestRun.getVisibilityScore())
+            .append("，成功回答 ").append(latestRun.getCompletedJobs() == null
+                    ? 0
+                    : latestRun.getCompletedJobs())
+            .append(" 条\n");
+    }
+
+    private BigDecimal toPercentPoints(BigDecimal ratio) {
+        if (ratio == null) {
+            return BigDecimal.ZERO;
         }
+        return ratio.multiply(BigDecimal.valueOf(100))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private void appendContentStats(StringBuilder sb, Long tenantId) {

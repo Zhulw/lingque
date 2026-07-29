@@ -63,23 +63,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     if (authHeader != null && authHeader.startsWith("Bearer ")) {
       return authHeader.substring(7);
     }
-    if (isSseProgressRequest(request)) {
-      String accessToken = request.getParameter("access_token");
-      if (accessToken != null && !accessToken.isBlank()) {
-        return accessToken;
-      }
-    }
     return null;
-  }
-
-  private boolean isSseProgressRequest(HttpServletRequest request) {
-    String uri = request.getRequestURI();
-    if (uri == null) {
-      return false;
-    }
-    return uri.matches(".*/crawler/tasks/[^/]+/progress$")
-        || uri.matches(".*/knowledge/web-crawl/tasks/[^/]+/progress$")
-        || uri.matches(".*/content/generations/[^/]+/progress$");
   }
 
   private String normalizeRole(String role) {

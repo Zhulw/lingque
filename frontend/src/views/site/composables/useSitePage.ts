@@ -8,6 +8,7 @@ import {
   type SiteConfigCreateRequest
 } from '@/api/site'
 import { createDefaultSiteForm, siteToForm } from '../utils'
+import { notifyError } from '@/utils/feedback'
 
 export function useSitePage() {
   const sites = ref<SiteConfig[]>([])
@@ -53,8 +54,7 @@ export function useSitePage() {
       await loadSites()
       return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('保存失败:', err.message)
+      notifyError(error, '保存品牌知识站失败')
       return false
     } finally {
       saving.value = false
@@ -65,9 +65,10 @@ export function useSitePage() {
     try {
       await deleteSiteConfig(site.id)
       await loadSites()
+      return true
     } catch (error: unknown) {
-      const err = error as Error
-      console.error('删除失败:', err.message)
+      notifyError(error, '删除品牌知识站失败')
+      return false
     }
   }
 

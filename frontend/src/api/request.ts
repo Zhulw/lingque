@@ -97,7 +97,7 @@ request.interceptors.response.use(
       const data = error.response.data as ApiResponse | undefined
       const requestUrl = error.config?.url as string | undefined
 
-      if ((status === 401 || status === 403) && !isPublicRequest(requestUrl)) {
+      if (status === 401 && !isPublicRequest(requestUrl)) {
         clearAuthStorage()
         redirectToLogin()
       }

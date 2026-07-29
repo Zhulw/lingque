@@ -4,6 +4,7 @@ import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.health.service.GeoHealthScoreService;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
+import com.lingque.geo.visibility.VisibilityRunStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -56,7 +57,7 @@ public class AssistantProactiveSuggestionService {
         VisibilityRun latestRun = visibilityRunMapper.selectOne(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
                         .eq(VisibilityRun::getTenantId, tenantId)
-                        .eq(VisibilityRun::getStatus, "completed")
+                        .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
                         .orderByDesc(VisibilityRun::getCompletedAt)
                         .last("LIMIT 1")
         );
@@ -82,7 +83,7 @@ public class AssistantProactiveSuggestionService {
         List<VisibilityRun> runs = visibilityRunMapper.selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
                         .eq(VisibilityRun::getTenantId, tenantId)
-                        .eq(VisibilityRun::getStatus, "COMPLETED")
+                        .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
                         .orderByDesc(VisibilityRun::getCompletedAt)
                         .last("LIMIT 3")
         );
@@ -132,7 +133,7 @@ public class AssistantProactiveSuggestionService {
         VisibilityRun recentRun = visibilityRunMapper.selectOne(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<VisibilityRun>()
                         .eq(VisibilityRun::getTenantId, tenantId)
-                        .eq(VisibilityRun::getStatus, "COMPLETED")
+                        .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
                         .orderByDesc(VisibilityRun::getCompletedAt)
                         .last("LIMIT 1")
         );

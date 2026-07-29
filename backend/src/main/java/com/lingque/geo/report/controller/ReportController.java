@@ -42,7 +42,7 @@ public class ReportController {
     @PostMapping("/{runId}/share")
     public ApiResponse<ShareLinkResponse> generateShareLink(@PathVariable Long runId) {
         String token = exportService.generateShareLink(runId);
-        String link = "/report/share/" + token;
+        String link = "/api/v1/report/share/" + token;
         return ApiResponse.ok(new ShareLinkResponse(link, token));
     }
 

@@ -41,6 +41,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import type { Automation, AutomationCreateRequest } from '@/api/automation'
+import { confirmAction, notifySuccess } from '@/utils/feedback'
 
 import AutomationDialog from './components/AutomationDialog.vue'
 import AutomationTable from './components/AutomationTable.vue'
@@ -80,19 +81,27 @@ async function handleSave(payload: AutomationCreateRequest) {
   const saved = await saveAutomation(payload)
   if (saved) {
     showDialog.value = false
+    notifySuccess(editingAutomation.value ? '自动发布任务已更新' : '自动发布任务已创建')
   }
 }
 
 async function handleExecute(automation: Automation) {
   const executed = await execute(automation)
   if (executed) {
-    alert('任务已触发执行')
+    notifySuccess('任务已触发执行')
   }
 }
 
 async function handleDelete(automation: Automation) {
-  if (confirm(`确定要删除自动化任务「${automation.name}」吗？`)) {
-    await removeAutomation(automation)
+  const confirmed = await confirmAction(`确定要删除自动化任务「${automation.name}」吗？`, {
+    title: '删除自动发布任务',
+    confirmButtonText: '删除',
+    tone: 'error'
+  })
+  if (!confirmed) return
+
+  if (await removeAutomation(automation)) {
+    notifySuccess('自动发布任务已删除')
   }
 }
 </script>

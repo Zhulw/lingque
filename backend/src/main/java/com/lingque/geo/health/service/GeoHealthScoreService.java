@@ -303,36 +303,42 @@ public class GeoHealthScoreService {
         Map<String, Object> result = new LinkedHashMap<>();
         
         try {
-            Integer successCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM crawler_result WHERE tenant_id = ? AND deleted = 0 AND status = 'SUCCESS'",
-                    Integer.class, tenantId
-            );
-
-            Integer totalCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM crawler_result WHERE tenant_id = ? AND deleted = 0",
-                    Integer.class, tenantId
-            );
-
-            successCount = successCount != null ? successCount : 0;
-            totalCount = totalCount != null ? totalCount : 0;
+            List<Map<String, Object>> runs = jdbcTemplate.queryForList("""
+                    SELECT id, brand_mention_rate
+                    FROM visibility_run
+                    WHERE tenant_id = ?
+                      AND deleted = 0
+                      AND status IN ('completed', 'partial_failed')
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """, tenantId);
 
             BigDecimal visibilityRate = BigDecimal.ZERO;
-            if (totalCount > 0) {
-                visibilityRate = BigDecimal.valueOf(successCount)
-                        .multiply(BigDecimal.valueOf(100))
-                        .divide(BigDecimal.valueOf(totalCount), 2, java.math.RoundingMode.HALF_UP);
+            long engineCount = 0L;
+            if (!runs.isEmpty()) {
+                Map<String, Object> latestRun = runs.get(0);
+                Object rateValue = latestRun.get("brand_mention_rate");
+                BigDecimal ratio = rateValue instanceof BigDecimal value
+                        ? value
+                        : BigDecimal.ZERO;
+                visibilityRate = ratio.multiply(BigDecimal.valueOf(100))
+                        .setScale(2, java.math.RoundingMode.HALF_UP);
+
+                Object runId = latestRun.get("id");
+                Long count = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(DISTINCT provider)
+                        FROM visibility_response
+                        WHERE tenant_id = ?
+                          AND run_id = ?
+                          AND deleted = 0
+                          AND status = 'success'
+                        """, Long.class, tenantId, runId);
+                engineCount = count == null ? 0L : count;
             }
-
-            Long engineCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(DISTINCT provider) FROM crawler_result WHERE tenant_id = ? AND deleted = 0",
-                    Long.class, tenantId
-            );
-
-            engineCount = engineCount != null ? engineCount : 0L;
 
             int score = visibilityRate.intValue();
 
-            result.put("engineCount", engineCount.intValue());
+            result.put("engineCount", Math.toIntExact(engineCount));
             result.put("visibilityRate", visibilityRate);
             result.put("score", score);
         } catch (Exception e) {

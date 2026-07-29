@@ -221,17 +221,18 @@ class ContentGenerationServiceTest {
 
         List<Map<String, Object>> filtered = invokeFilterByTopicRelevance(items, "品牌形象", 10, 5);
 
-        assertEquals(9, filtered.size());
+        assertEquals(10, filtered.size());
         assertEquals("品牌形象建设策略", filtered.get(0).get("title"));
         assertEquals("品牌内容营销", filtered.get(1).get("title"));
         assertEquals("品牌社交媒体运营", filtered.get(2).get("title"));
         assertEquals("品牌危机公关", filtered.get(3).get("title"));
+        assertEquals("品牌视觉设计", filtered.get(4).get("title"));
 
-        assertEquals("青禾餐饮企业团餐", filtered.get(4).get("title"));
-        assertEquals("青禾餐饮食品安全", filtered.get(5).get("title"));
-        assertEquals("青禾餐饮外卖配送", filtered.get(6).get("title"));
-        assertEquals("青禾餐饮门店管理", filtered.get(7).get("title"));
-        assertEquals("青禾餐饮定制菜单", filtered.get(8).get("title"));
+        assertEquals("青禾餐饮企业团餐", filtered.get(5).get("title"));
+        assertEquals("青禾餐饮食品安全", filtered.get(6).get("title"));
+        assertEquals("青禾餐饮外卖配送", filtered.get(7).get("title"));
+        assertEquals("青禾餐饮门店管理", filtered.get(8).get("title"));
+        assertEquals("青禾餐饮定制菜单", filtered.get(9).get("title"));
     }
 
     @Test
