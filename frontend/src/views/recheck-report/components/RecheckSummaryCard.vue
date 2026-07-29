@@ -40,22 +40,52 @@
       </div>
     </div>
 
-    <p v-if="run.status === 'running'" class="running-text">
-      回测正在执行中，系统会自动刷新结果。
-    </p>
-    <p v-if="run.status === 'failed'" class="error-text">
-      {{ run.errorMessage || '回测失败' }}
-    </p>
+    <div v-if="run.status === 'COMPLETED' || run.status === 'success' || run.overallScore != null" class="flywheel-actions" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid #f1f5f9; display: flex; gap: 12px;">
+      <button class="primary-btn" type="button" @click="handleDepositKnowledge">
+        🧠 智脑反哺：沉淀入品牌知识库
+      </button>
+      <button class="secondary-btn" type="button" @click="handleOptimizeArticle">
+        ✍ 针对回测一键迭代优化
+      </button>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import type { ArticleRecheckRun } from '@/api/content'
 import { showPercent, showScore, statusLabel } from '../utils'
 
-defineProps<{
+const props = defineProps<{
   run: ArticleRecheckRun | null
 }>()
+
+const router = useRouter()
+
+function handleDepositKnowledge() {
+  if (!props.run) return
+  router.push({
+    path: '/workspace/brand',
+    query: {
+      action: 'add_fact',
+      title: props.run.runName,
+      content: `经过 GEO 回测验证（综合分 ${props.run.overallScore ?? '-'} 分，品牌提及率 ${Math.round((props.run.brandMentionRate ?? 0) * 100)}%），此主题具备高 AI 推荐权重。`
+    }
+  })
+}
+
+function handleOptimizeArticle() {
+  if (!props.run) return
+  router.push({
+    path: '/workspace/articles',
+    query: {
+      topic: props.run.runName,
+      prompt: `基于最新回测报告（综合得分 ${props.run.overallScore ?? '-'} 分，GEO 可引用性 ${props.run.geoCitationScore ?? '-'} 分），对原文章进行针对性强化，补充缺失的关键事实与问答。`,
+      templateId: 'pillar-page',
+      contentType: 'ARTICLE'
+    }
+  })
+}
 </script>
 
 <style scoped>
@@ -136,6 +166,29 @@ p {
   margin-top: 16px;
   color: #dc2626;
   font-weight: 900;
+}
+
+.primary-btn,
+.secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 900;
+  padding: 12px 18px;
+  font-size: 14px;
+}
+
+.primary-btn {
+  background: #111827;
+  color: #ffffff;
+}
+
+.secondary-btn {
+  background: #eef2ff;
+  color: #1f2937;
 }
 
 @media (max-width: 1100px) {

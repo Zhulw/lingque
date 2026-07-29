@@ -1,0 +1,4 @@
+# Dev Profile - 开发环境配置
+lingque:
+  payment:
+    simulate-enabled: true

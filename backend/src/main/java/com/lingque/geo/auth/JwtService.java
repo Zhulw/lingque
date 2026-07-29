@@ -30,17 +30,36 @@ public class JwtService {
 
   public Long extractUserId(String token) {
     Claims claims = extractAllClaims(token);
-    return claims.get("userId", Long.class);
+    Object val = claims.get("userId");
+    if (val instanceof Number number) {
+      return number.longValue();
+    }
+    if (val != null) {
+      try {
+        return Long.parseLong(val.toString());
+      } catch (Exception ignored) {}
+    }
+    return null;
   }
 
   public Long extractTenantId(String token) {
     Claims claims = extractAllClaims(token);
-    return claims.get("tenantId", Long.class);
+    Object val = claims.get("tenantId");
+    if (val instanceof Number number) {
+      return number.longValue();
+    }
+    if (val != null) {
+      try {
+        return Long.parseLong(val.toString());
+      } catch (Exception ignored) {}
+    }
+    return null;
   }
 
   public String extractRole(String token) {
     Claims claims = extractAllClaims(token);
-    return claims.get("role", String.class);
+    Object val = claims.get("role");
+    return val != null ? val.toString() : null;
   }
 
   public Date extractExpiration(String token) {

@@ -110,11 +110,15 @@ export function useCrawlerTasks() {
 
   function startPollingFallback(taskId: number) {
     clearPolling(taskId)
+    let pollCount = 0
     const timer = window.setInterval(async () => {
+      pollCount++
       const updated = await refreshTask(taskId)
-      if (updated && (updated.status === 'COMPLETED' || updated.status === 'FAILED')) {
+      if (!updated || updated.status === 'COMPLETED' || updated.status === 'FAILED' || pollCount >= 40) {
         clearPolling(taskId)
-        await loadResults(taskId)
+        if (updated && updated.status === 'COMPLETED') {
+          await loadResults(taskId)
+        }
       }
     }, POLLING_INTERVAL_MS)
     pollingTimers.set(taskId, timer)

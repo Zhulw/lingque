@@ -15,6 +15,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,6 +41,7 @@ public class EnterpriseCertificationController {
   }
 
   @PostMapping("/submit")
+  @PreAuthorize("hasAnyRole('TENANT_ADMIN', 'TENANT_MEMBER')")
   public ApiResponse<EnterpriseCertificationResponse> submit(
       @Valid @RequestBody EnterpriseCertificationSubmitRequest request
   ) {
@@ -47,6 +49,7 @@ public class EnterpriseCertificationController {
   }
 
   @GetMapping("/admin")
+  @PreAuthorize("hasRole('PLATFORM_ADMIN')")
   public ApiResponse<PageResponse<EnterpriseCertificationResponse>> pageForReview(
       @RequestParam(defaultValue = "1") long pageNo,
       @RequestParam(defaultValue = "20") long pageSize,
@@ -57,6 +60,7 @@ public class EnterpriseCertificationController {
   }
 
   @PutMapping("/{id}/review")
+  @PreAuthorize("hasRole('PLATFORM_ADMIN')")
   public ApiResponse<EnterpriseCertificationResponse> review(
       @PathVariable String id,
       @Valid @RequestBody EnterpriseCertificationReviewRequest request
@@ -64,7 +68,14 @@ public class EnterpriseCertificationController {
     return ApiResponse.ok(certificationService.review(id, request));
   }
 
+  @PutMapping("/{id}/promote")
+  @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+  public ApiResponse<EnterpriseCertificationResponse> promoteSubmitter(@PathVariable String id) {
+    return ApiResponse.ok(certificationService.promoteSubmitter(id));
+  }
+
   @GetMapping("/{id}/license")
+  @PreAuthorize("hasRole('PLATFORM_ADMIN')")
   public ResponseEntity<Resource> licenseForReview(@PathVariable String id) {
     FileService.DownloadFile file = certificationService.getLicenseForReview(id);
     MediaType mediaType = file.mimeType() != null && !file.mimeType().isBlank()

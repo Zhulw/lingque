@@ -52,6 +52,7 @@ export interface WorkspaceNavigationChild {
   label: string
   path: string
   icon: WorkspaceIconKey
+  badgeKey?: 'pendingPublish'
   roles?: WorkspaceRole[]
 }
 
@@ -73,8 +74,19 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     description: '任务、指标与异常总览',
     path: '/workspace/dashboard',
     icon: 'home',
-    children: [],
-    exactPaths: ['/workspace/dashboard', '/dashboard']
+    children: [
+      {
+        label: '概览仪表盘',
+        path: '/workspace/dashboard',
+        icon: 'home'
+      },
+      {
+        label: '7步飞轮引擎',
+        path: '/workspace/flywheel',
+        icon: 'optimizer'
+      }
+    ],
+    exactPaths: ['/workspace/dashboard', '/dashboard', '/workspace/flywheel', '/flywheel']
   },
   {
     id: 'assets',
@@ -100,6 +112,8 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       }
     ],
     exactPaths: [
+      '/workspace/brand',
+      '/brand',
       '/workspace/keywords',
       '/keywords',
       '/workspace/eeat',
@@ -132,6 +146,11 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: '优化建议',
         path: '/workspace/optimizer',
         icon: 'optimizer'
+      },
+      {
+        label: '跨境 GEO',
+        path: '/workspace/cross-border',
+        icon: 'globe'
       }
     ],
     exactPaths: [
@@ -169,9 +188,19 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         icon: 'media'
       },
       {
+        label: '自动发布',
+        path: '/workspace/automations',
+        icon: 'automation'
+      },
+      {
         label: '品牌知识站',
         path: '/workspace/site',
         icon: 'site'
+      },
+      {
+        label: 'Schema 工具',
+        path: '/workspace/schema',
+        icon: 'schema'
       }
     ],
     exactPaths: [
@@ -204,7 +233,8 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       {
         label: '内容回测',
         path: '/workspace/records',
-        icon: 'records'
+        icon: 'records',
+        badgeKey: 'pendingPublish'
       },
       {
         label: '实时预警',
@@ -215,6 +245,11 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: '内容健康',
         path: '/workspace/content-health',
         icon: 'health'
+      },
+      {
+        label: 'AI 购物追踪',
+        path: '/workspace/shopping',
+        icon: 'shopping'
       }
     ],
     exactPaths: [

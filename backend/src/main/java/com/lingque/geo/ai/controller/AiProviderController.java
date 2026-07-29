@@ -89,6 +89,7 @@ public class AiProviderController {
         if (request.apiKey != null && !request.apiKey.isBlank()) {
             existing.setApiKeyStatus("configured");
             existing.setApiKeyMasked("sk-********");
+            existing.setApiKeyEncrypted(request.apiKey);
         }
         if (request.timeoutSeconds != null) {
             existing.setTimeoutSeconds(request.timeoutSeconds);

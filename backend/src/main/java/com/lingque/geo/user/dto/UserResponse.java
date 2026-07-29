@@ -1,10 +1,14 @@
 package com.lingque.geo.user.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.lingque.geo.user.entity.SysUserEntity;
 import java.time.OffsetDateTime;
 
 public record UserResponse(
+    @JsonSerialize(using = ToStringSerializer.class)
     Long id,
+    @JsonSerialize(using = ToStringSerializer.class)
     Long tenantId,
     String username,
     String email,

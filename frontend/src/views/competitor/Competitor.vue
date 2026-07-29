@@ -100,7 +100,7 @@
       </table>
     </section>
 
-    <section class="panel" v-if="comparison.length > 1">
+    <section class="panel" v-if="comparison.length > 0">
       <div class="panel-head">
         <div>
           <h3>多维度对比矩阵</h3>
@@ -165,6 +165,9 @@
           <div class="gap-meta">
             <span>{{ formatDate(gap.createdAt) }}</span>
             <span>{{ gap.gapType ? gap.gapType : '内容差距' }}</span>
+            <button class="btn-link fix-gap-btn" type="button" @click="handleFixGap(gap)">
+              ✍ 一键生成对标修补文章
+            </button>
           </div>
           <div v-if="gap.relatedKeywords" class="gap-keywords">
             <span v-for="kw in gap.relatedKeywords.split(',')" :key="kw" class="keyword-tag">{{ kw.trim() }}</span>
@@ -216,6 +219,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -231,6 +235,21 @@ import {
 import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 use([CanvasRenderer, BarChart, RadarChart, LineChart, GridComponent, TooltipComponent, RadarComponent, LegendComponent])
+
+const router = useRouter()
+
+function handleFixGap(gap: CompetitorContentGap) {
+  router.push({
+    path: '/workspace/articles',
+    query: {
+      topic: gap.topic,
+      keywords: gap.relatedKeywords || '',
+      prompt: `针对竞品差距话题【${gap.topic}】（竞品：${gap.competitorName}），撰写一篇差异化对比与 GEO 优化文章。AI 改进建议：${gap.aiSuggestion || '请突出我方品牌核心亮点与权威案例。'}`,
+      templateId: 'comparison',
+      contentType: 'ARTICLE'
+    }
+  })
+}
 
 const profiles = ref<CompetitorProfile[]>([])
 const contentGaps = ref<CompetitorContentGap[]>([])
@@ -440,7 +459,7 @@ async function loadData() {
     benchmarks.value = b
     overview.value = ov
     shareOfVoice.value = sov
-    if (p.length > 1) {
+    if (p.length > 0) {
       const [cmp, td] = await Promise.all([
         getCompetitorComparison().catch(() => [] as CompetitorComparison[]),
         getCompetitorTrends(30, trendMetric.value).catch(() => null)

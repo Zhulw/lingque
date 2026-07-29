@@ -47,6 +47,9 @@ public class AssistantController {
 
     private String generateReply(String message) {
         String lower = message.toLowerCase();
+        if (lower.contains("飞轮") || lower.contains("flywheel") || lower.contains("健康分")) {
+            return "飞轮引擎是平台核心的 7 阶段自动化 GEO 运营闭环：监测发现 → 诊断分析 → 优化生成 → 发布分发 → 验证回溯 → 预警报告 → 回到监测。\n\n你可以去左侧菜单的【飞轮引擎】页面查看当前全域健康得分和各阶段状态。开启 Autopilot 后系统会全自动流转七个节点。\n\n如果健康分偏低，建议从小到大逐步推进：先从监测入手跑一轮 AI 可见度检测，然后根据诊断策略生成内容，发布到 AI 可抓取的信源库。";
+        }
         if (lower.contains("额度") || lower.contains("套餐")) {
             return "你可以去左侧菜单的【套餐与额度】页面查看当前套餐、余额和各项额度使用情况。如果额度不够，可以先充值再升级套餐。";
         }

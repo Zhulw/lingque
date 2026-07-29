@@ -276,6 +276,19 @@ import { useRouter } from 'vue-router'
 import type { CrawlerReportSummary, CategoryScore, CompetitorCount, OptimizationAction, QuestionResult } from '../types/CrawlerReportTypes'
 import type { PageData } from '@/api/assistant'
 
+const props = defineProps<{
+  visible: boolean
+  report: CrawlerReportSummary | null
+  loading?: boolean
+  error?: string
+}>()
+
+const emit = defineEmits<{
+  'update:visible': [value: boolean]
+}>()
+
+const router = useRouter()
+
 const registerPageDataProvider = inject<(callback: () => PageData | null) => void>('registerPageDataProvider')
 
 function getPageData(): PageData | null {
@@ -315,19 +328,6 @@ watch(() => props.report, () => {
     registerPageDataProvider(getPageData)
   }
 })
-
-const props = defineProps<{
-  visible: boolean
-  report: CrawlerReportSummary | null
-  loading?: boolean
-  error?: string
-}>()
-
-const emit = defineEmits<{
-  'update:visible': [value: boolean]
-}>()
-
-const router = useRouter()
 
 // ── 工具函数 ──
 const formatDate = (dateStr: string) => {

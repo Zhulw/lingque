@@ -76,10 +76,7 @@ export function usePublishRecords() {
 
     try {
       await retryPublishRecord(record.id)
-      if (record.publishStatus === 'failed') {
-        record.publishStatus = 'success'
-      }
-      await loadStats()
+      await loadAll()
     } catch (error: unknown) {
       errorText.value = error instanceof Error ? error.message : '重试失败'
     } finally {

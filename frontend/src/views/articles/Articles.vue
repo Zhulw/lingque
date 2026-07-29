@@ -2008,13 +2008,22 @@ onMounted(() => {
     startPolling(unfinishedTask)
   }
 
-  if (route.query.action === 'create_from_report') {
+  if (route.query.topic || route.query.prompt || route.query.keywords || route.query.action === 'create_from_report') {
     showCreatePanel.value = true
     if (route.query.topic) {
-      form.manualTopic = route.query.topic as string
+      form.manualTopic = String(route.query.topic)
     }
     if (route.query.prompt) {
-      form.prompt = route.query.prompt as string
+      form.prompt = String(route.query.prompt)
+    }
+    if (route.query.keywords) {
+      keywordInput.value = String(route.query.keywords)
+    }
+    if (route.query.templateId) {
+      form.templateId = String(route.query.templateId)
+    }
+    if (route.query.contentType) {
+      form.contentType = String(route.query.contentType)
     }
     setTimeout(() => {
       createPanelRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
