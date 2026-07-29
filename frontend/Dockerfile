@@ -5,8 +5,18 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci --prefer-offline --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    timeout 600 npm ci \
+      --prefer-offline \
+      --no-audit \
+      --no-fund \
+      --foreground-scripts \
+      --loglevel=verbose \
+      --maxsockets=5 \
+      --fetch-retries=2 \
+      --fetch-retry-mintimeout=1000 \
+      --fetch-retry-maxtimeout=10000 \
+      --fetch-timeout=60000
 
 COPY . .
 
