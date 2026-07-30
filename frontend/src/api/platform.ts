@@ -1,4 +1,4 @@
-import request, { type ApiResponse, type PageResponse } from './request'
+import request, { type ApiResponse } from './request'
 
 export interface PlatformArticle {
   id: number
@@ -43,6 +43,19 @@ export interface PlatformArticleQuery {
   limit?: number
 }
 
+export interface TrendItem {
+  day: string
+  count: number
+  pending_count: number
+  approved_count: number
+  rejected_count: number
+}
+
+export interface SourceDistItem {
+  source_type: string
+  count: number
+}
+
 export async function getPlatformArticleStats(): Promise<PlatformArticleStats> {
   const resp = await request.get<ApiResponse<PlatformArticleStats>>('/platform/content/stats')
   return resp.data.data
@@ -61,6 +74,49 @@ export async function getPlatformArticleCount(params: PlatformArticleQuery): Pro
 export async function getPlatformArticle(id: number): Promise<PlatformArticle> {
   const resp = await request.get<ApiResponse<PlatformArticle>>(`/platform/content/articles/${id}`)
   return resp.data.data
+}
+
+/** 审核单篇文章（approved / rejected） */
+export async function reviewPlatformArticle(id: number, decision: 'approved' | 'rejected'): Promise<void> {
+  await request.put(`/platform/content/articles/${id}/review`, { decision })
+}
+
+/** 批量审核文章 */
+export async function batchReviewArticles(ids: number[], decision: 'approved' | 'rejected'): Promise<number> {
+  const resp = await request.put<ApiResponse<{ affected: number }>>('/platform/content/articles/batch-review', { ids, decision })
+  return resp.data.data.affected
+}
+
+/** 更新文章状态 */
+export async function updatePlatformArticleStatus(id: number, status: string): Promise<void> {
+  await request.put(`/platform/content/articles/${id}/status`, { status })
+}
+
+/** 获取近7天趋势 */
+export async function getPlatformTrend(): Promise<TrendItem[]> {
+  const resp = await request.get<ApiResponse<TrendItem[]>>('/platform/content/stats/trend')
+  return resp.data.data
+}
+
+/** 获取来源分布 */
+export async function getPlatformSourceDistribution(): Promise<SourceDistItem[]> {
+  const resp = await request.get<ApiResponse<SourceDistItem[]>>('/platform/content/stats/source-distribution')
+  return resp.data.data
+}
+
+/** 导出 CSV（返回 Blob） */
+export async function exportPlatformArticlesCsv(params: PlatformArticleQuery): Promise<void> {
+  const resp = await request.get('/platform/content/articles/export', {
+    params,
+    responseType: 'blob'
+  })
+  const blob = resp.data as Blob
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `content-export-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 export const sourceTypeLabels: Record<string, string> = {

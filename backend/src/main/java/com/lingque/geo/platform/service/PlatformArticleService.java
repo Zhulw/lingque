@@ -1,16 +1,20 @@
 package com.lingque.geo.platform.service;
 
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.platform.dto.PlatformArticleResponse;
 import com.lingque.geo.platform.dto.PlatformArticleStatsResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.ResultSet;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.StringJoiner;
 
 /**
  * 平台管理员内容管理服务。
@@ -190,6 +194,181 @@ public class PlatformArticleService {
             """;
 
         return jdbcTemplate.queryForObject(sql, (rs, rowNum) -> mapRow(rs), id);
+    }
+
+    /**
+     * 审核文章（通过 or 驳回）。
+     */
+    @Transactional
+    public void reviewArticle(Long id, String decision) {
+        tenantGuard.requirePlatformAdmin();
+
+        if (!"approved".equals(decision) && !"rejected".equals(decision)) {
+            throw new BizException("审核决策无效，仅支持 approved 或 rejected");
+        }
+
+        int updated = jdbcTemplate.update(
+            "UPDATE article SET review_status = ?, updated_at = NOW() WHERE id = ? AND deleted = 0",
+            decision, id
+        );
+        if (updated == 0) {
+            throw new BizException("文章不存在或已删除");
+        }
+    }
+
+    /**
+     * 批量审核文章。
+     */
+    @Transactional
+    public int batchReview(List<Long> ids, String decision) {
+        tenantGuard.requirePlatformAdmin();
+
+        if (!"approved".equals(decision) && !"rejected".equals(decision)) {
+            throw new BizException("审核决策无效，仅支持 approved 或 rejected");
+        }
+        if (ids == null || ids.isEmpty()) {
+            throw new BizException("请选择至少一篇文章");
+        }
+
+        String placeholders = ids.stream().map(id -> "?").reduce((a, b) -> a + "," + b).orElse("");
+        List<Object> params = new ArrayList<>();
+        params.add(decision);
+        params.addAll(ids);
+
+        return jdbcTemplate.update(
+            "UPDATE article SET review_status = ?, updated_at = NOW() WHERE id IN (" + placeholders + ") AND deleted = 0",
+            params.toArray()
+        );
+    }
+
+    /**
+     * 更新文章状态（草稿/已发布/已归档）。
+     */
+    @Transactional
+    public void updateArticleStatus(Long id, String status) {
+        tenantGuard.requirePlatformAdmin();
+
+        if (!"DRAFT".equals(status) && !"PUBLISHED".equals(status) && !"ARCHIVED".equals(status)) {
+            throw new BizException("状态无效，仅支持 DRAFT、PUBLISHED 或 ARCHIVED");
+        }
+
+        int updated = jdbcTemplate.update(
+            "UPDATE article SET status = ?, updated_at = NOW() WHERE id = ? AND deleted = 0",
+            status, id
+        );
+        if (updated == 0) {
+            throw new BizException("文章不存在或已删除");
+        }
+    }
+
+    /**
+     * 获取近7天内容趋势统计。
+     */
+    public List<Map<String, Object>> getDailyTrend() {
+        tenantGuard.requirePlatformAdmin();
+
+        String sql = """
+            SELECT
+                DATE(created_at) AS day,
+                COUNT(*) AS count,
+                COUNT(*) FILTER (WHERE review_status = 'pending') AS pending_count,
+                COUNT(*) FILTER (WHERE review_status = 'approved') AS approved_count,
+                COUNT(*) FILTER (WHERE review_status = 'rejected') AS rejected_count
+            FROM article
+            WHERE deleted = 0 AND created_at >= CURRENT_DATE - INTERVAL '7 days'
+            GROUP BY DATE(created_at)
+            ORDER BY day
+            """;
+
+        return jdbcTemplate.queryForList(sql);
+    }
+
+    /**
+     * 获取来源分布统计。
+     */
+    public List<Map<String, Object>> getSourceDistribution() {
+        tenantGuard.requirePlatformAdmin();
+
+        String sql = """
+            SELECT
+                COALESCE(source_type, 'unknown') AS source_type,
+                COUNT(*) AS count
+            FROM article
+            WHERE deleted = 0
+            GROUP BY source_type
+            ORDER BY count DESC
+            """;
+
+        return jdbcTemplate.queryForList(sql);
+    }
+
+    /**
+     * 导出文章数据为 CSV 格式。
+     */
+    public String exportCsv(
+        String keyword, Long tenantId, Long authorId, String sourceType,
+        String reviewStatus, String publishStatus, String status
+    ) {
+        tenantGuard.requirePlatformAdmin();
+
+        List<PlatformArticleResponse> articles = listArticles(
+            keyword, tenantId, authorId, sourceType, reviewStatus,
+            publishStatus, status, 0, 10000
+        );
+
+        StringBuilder sb = new StringBuilder();
+        // BOM for Excel UTF-8 compatibility
+        sb.append('\uFEFF');
+        sb.append("ID,标题,所属租户,创建者,来源类型,内容类型,审核状态,发布状态,状态,质量分,标签,关键词,发布时间,更新时间\n");
+
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+        for (PlatformArticleResponse a : articles) {
+            StringJoiner row = new StringJoiner(",");
+            row.add(String.valueOf(a.id()));
+            row.add(csvEscape(a.title()));
+            row.add(csvEscape(a.tenantName()));
+            row.add(csvEscape(a.authorName()));
+            row.add(csvEscape(sourceLabel(a.sourceType())));
+            row.add(csvEscape(a.contentType()));
+            row.add(csvEscape(reviewLabel(a.reviewStatus())));
+            row.add(csvEscape(a.publishStatus()));
+            row.add(csvEscape(a.status()));
+            row.add(a.qualityScore() != null ? String.format("%.1f", a.qualityScore()) : "");
+            row.add(csvEscape(a.tags()));
+            row.add(csvEscape(a.keywords()));
+            row.add(a.createdAt() != null ? a.createdAt().format(fmt) : "");
+            row.add(a.updatedAt() != null ? a.updatedAt().format(fmt) : "");
+            sb.append(row).append('\n');
+        }
+
+        return sb.toString();
+    }
+
+    private static String csvEscape(String val) {
+        if (val == null) return "";
+        String escaped = val.replace("\"", "\"\"");
+        return "\"" + escaped + "\"";
+    }
+
+    private static String sourceLabel(String v) {
+        return switch (v == null ? "" : v) {
+            case "ai" -> "AI生成";
+            case "manual" -> "人工撰写";
+            case "crawler" -> "AI收录";
+            case "upload" -> "上传导入";
+            default -> v == null ? "" : v;
+        };
+    }
+
+    private static String reviewLabel(String v) {
+        return switch (v == null ? "" : v) {
+            case "not_submitted" -> "未提交";
+            case "pending" -> "待审核";
+            case "approved" -> "已通过";
+            case "rejected" -> "已驳回";
+            default -> v == null ? "" : v;
+        };
     }
 
     private PlatformArticleResponse mapRow(ResultSet rs) throws java.sql.SQLException {
