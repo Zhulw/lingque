@@ -23,6 +23,7 @@
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <mybatis-plus.version>3.5.15</mybatis-plus.version>
     <jjwt.version>0.12.6</jjwt.version>
+    <flyway.version>10.22.0</flyway.version>
   </properties>
 
   <dependencies>

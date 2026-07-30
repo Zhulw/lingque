@@ -259,6 +259,15 @@ const routes: RouteRecordRaw[] = [
           title: '普通用户管理',
           platformSection: 'users'
         }
+      },
+      {
+        path: 'content',
+        name: 'PlatformContent',
+        component: () => import('@/views/platform/PlatformArticles.vue'),
+        meta: {
+          title: '用户内容管理',
+          platformSection: 'content'
+        }
       }
     ]
   },

@@ -136,6 +136,9 @@
             <td class="text-muted">{{ formatDate(user.createdAt) }}</td>
             <td>
               <div class="action-btns">
+                <button class="action-btn text-teal" @click="viewUserContent(user)">
+                  查看内容
+                </button>
                 <button v-if="user.role === 'TENANT_MEMBER'" class="action-btn text-teal" @click="handlePromoteUser(user)">
                   提升为管理员
                 </button>
@@ -234,8 +237,11 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { getUsers, updateUser, resetUserPassword, deleteUser, createUser, getUserStats, promoteUser, demoteUser, type User } from '@/api/user'
 import { getTenants, type CurrentTenant } from '@/api/tenant'
+
+const router = useRouter()
 
 const users = ref<User[]>([])
 const loading = ref(false)
@@ -370,6 +376,16 @@ async function handleDemoteUser(user: User) {
   } catch (err: any) {
     alert(err?.response?.data?.message || err?.message || '降级操作失败')
   }
+}
+
+function viewUserContent(user: User) {
+  router.push({
+    path: '/platform/content',
+    query: {
+      authorId: String(user.id),
+      authorName: user.realName || user.username
+    }
+  })
 }
 
 function generateRandomPassword() {

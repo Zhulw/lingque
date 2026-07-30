@@ -46,8 +46,8 @@ public class CrawlerService {
     // 爬虫专用线程池，使用 CachedThreadPool 防止父子任务同池阻塞导致的线程池饥饿死锁
     private final java.util.concurrent.ExecutorService crawlerExecutor = java.util.concurrent.Executors.newCachedThreadPool();
 
-    // 同时最多向 2 个 provider 并发提问，避免触发限流
-    private static final int CONCURRENT_PROVIDER_LIMIT = 2;
+    // 同时最多向 5 个 provider 并发提问，与 AiGateway concurrencyLimit 保持一致
+    private static final int CONCURRENT_PROVIDER_LIMIT = 5;
     // 单个问题失败时最多重试 2 次
     private static final int MAX_RETRIES = 2;
 

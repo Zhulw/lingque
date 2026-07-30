@@ -68,6 +68,28 @@
 
       <router-link
         class="platform-navigation__item"
+        to="/platform/content"
+        :class="{ 'is-active': route.path.startsWith('/platform/content') }"
+        :title="collapsed ? '用户内容管理' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+            <polyline points="10 9 9 9 8 9"></polyline>
+          </svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>用户内容管理</strong>
+          <small>跨租户内容管控与审核</small>
+        </span>
+      </router-link>
+
+      <router-link
+        class="platform-navigation__item"
         to="/platform/certifications"
         :class="{ 'is-active': route.path.startsWith('/platform/certifications') }"
         :title="collapsed ? '资料审核' : undefined"
