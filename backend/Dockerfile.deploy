@@ -1,0 +1,15 @@
+FROM eclipse-temurin:21-jre
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY target/lingque-geo-java-api-0.1.0.jar /app/app.jar
+
+EXPOSE 4000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:4000/api/v1/actuator/health || exit 1
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
