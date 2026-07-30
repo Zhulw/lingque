@@ -30,6 +30,25 @@ export interface SchemaStats {
   articleWithSchemaCount: number
 }
 
+export interface SchemaTypeMeta {
+  type: string
+  label: string
+  category: string
+  description: string
+  googleSupport: string
+  requiredFields: string[]
+  recommendedFields: string[]
+}
+
+export interface SchemaValidateResponse {
+  valid: boolean
+  message: string
+  detectedType: string
+  missingRequiredFields: string[]
+  missingRecommendedFields: string[]
+  syntaxErrors: string[]
+}
+
 export const schemaTypeOptions = [
   { value: 'Article', label: '文章 (Article)' },
   { value: 'Organization', label: '组织 (Organization)' },
@@ -46,8 +65,8 @@ export async function generateSchema(data: SchemaGenerateRequest): Promise<Schem
   return res.data.data
 }
 
-export async function validateSchema(jsonLd: string): Promise<SchemaGenerateResponse> {
-  const res = await request.post<ApiResponse<SchemaGenerateResponse>>('/schema/validate', { jsonLd })
+export async function validateSchema(jsonLd: string): Promise<SchemaValidateResponse> {
+  const res = await request.post<ApiResponse<SchemaValidateResponse>>('/schema/validate', { jsonLd })
   return res.data.data
 }
 
@@ -61,8 +80,17 @@ export async function getSchemaTemplate(id: number): Promise<SchemaTemplate> {
   return res.data.data
 }
 
+export async function deleteSchemaTemplate(id: number): Promise<void> {
+  await request.delete<ApiResponse<void>>(`/schema/templates/${id}`)
+}
+
 export async function getSchemaStats(): Promise<SchemaStats> {
   const res = await request.get<ApiResponse<SchemaStats>>('/schema/stats')
+  return res.data.data
+}
+
+export async function getSchemaTypes(): Promise<SchemaTypeMeta[]> {
+  const res = await request.get<ApiResponse<SchemaTypeMeta[]>>('/schema/types')
   return res.data.data
 }
 

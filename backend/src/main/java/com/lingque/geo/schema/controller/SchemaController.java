@@ -4,6 +4,7 @@ import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.schema.dto.*;
 import com.lingque.geo.schema.service.SchemaGeneratorService;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,8 +24,8 @@ public class SchemaController {
     }
 
     @PostMapping("/validate")
-    public ApiResponse<SchemaGenerateResponse> validate(@RequestBody SchemaValidateRequest request) {
-        return ApiResponse.ok(service.validate(request));
+    public ApiResponse<SchemaValidateResponse> validate(@RequestBody SchemaValidateRequest request) {
+        return ApiResponse.ok(service.validateDetailed(request));
     }
 
     /**
@@ -47,12 +48,26 @@ public class SchemaController {
     }
 
     @GetMapping("/templates")
-    public ApiResponse<java.util.List<SchemaTemplateResponse>> listTemplates() {
+    public ApiResponse<List<SchemaTemplateResponse>> listTemplates() {
         return ApiResponse.ok(service.listTemplates());
     }
 
     @GetMapping("/templates/{id}")
     public ApiResponse<SchemaTemplateResponse> getTemplate(@PathVariable Long id) {
         return ApiResponse.ok(service.getTemplate(id));
+    }
+
+    @DeleteMapping("/templates/{id}")
+    public ApiResponse<Void> deleteTemplate(@PathVariable Long id) {
+        service.deleteTemplate(id);
+        return ApiResponse.ok(null);
+    }
+
+    /**
+     * 获取支持的 Schema 类型及其元数据（必填字段、推荐字段、描述、分类）。
+     */
+    @GetMapping("/types")
+    public ApiResponse<List<SchemaTypeMeta>> getSchemaTypes() {
+        return ApiResponse.ok(SchemaTypeMeta.all());
     }
 }

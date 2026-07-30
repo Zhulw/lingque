@@ -161,6 +161,73 @@ public class SchemaGeneratorService {
         return new SchemaGenerateResponse(req.jsonLd(), "unknown", valid, message);
     }
 
+    /**
+     * 详细校验，返回字段级别的错误信息。
+     */
+    public SchemaValidateResponse validateDetailed(SchemaValidateRequest req) {
+        String jsonLd = req.jsonLd();
+        if (jsonLd == null || jsonLd.isBlank()) {
+            return SchemaValidateResponse.fail("unknown", List.of(), List.of(), List.of("输入为空"));
+        }
+
+        // 尝试解析 JSON
+        JsonNode node;
+        try {
+            node = objectMapper.readTree(jsonLd);
+        } catch (Exception e) {
+            return SchemaValidateResponse.fail("unknown", List.of(), List.of(), List.of("JSON 解析失败: " + e.getMessage()));
+        }
+
+        String detectedType = node.has("@type") ? node.get("@type").asText() : "unknown";
+        if ("unknown".equals(detectedType)) {
+            return SchemaValidateResponse.fail("unknown", List.of(), List.of(), List.of("缺少 @type 字段"));
+        }
+
+        // 查找对应类型的元数据
+        SchemaTypeMeta meta = SchemaTypeMeta.all().stream()
+                .filter(m -> m.type().equals(detectedType))
+                .findFirst().orElse(null);
+
+        if (meta == null) {
+            boolean hasContext = node.has("@context");
+            return new SchemaValidateResponse(hasContext, hasContext ? "校验通过（未识别类型但格式正确）" : "缺少 @context 字段", detectedType, List.of(), List.of(), hasContext ? List.of() : List.of("缺少 @context"));
+        }
+
+        // 检查必填字段
+        List<String> missingRequired = meta.requiredFields().stream()
+                .filter(field -> !node.has(field))
+                .toList();
+
+        // 检查推荐字段
+        List<String> missingRecommended = meta.recommendedFields().stream()
+                .filter(field -> !node.has(field))
+                .toList();
+
+        // 检查 @context
+        List<String> syntaxErrors = new java.util.ArrayList<>();
+        if (!node.has("@context")) {
+            syntaxErrors.add("缺少 @context 字段");
+        }
+
+        return SchemaValidateResponse.fail(detectedType, missingRequired, missingRecommended, syntaxErrors);
+    }
+
+    /**
+     * 删除 Schema 模板（软删除）。
+     */
+    public void deleteTemplate(Long id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        SchemaTemplateEntity entity = templateMapper.selectOne(
+                new LambdaQueryWrapper<SchemaTemplateEntity>()
+                        .eq(SchemaTemplateEntity::getId, id)
+                        .eq(SchemaTemplateEntity::getTenantId, tenantId));
+        if (entity == null) {
+            throw new BizException("模板不存在");
+        }
+        entity.setDeleted(1);
+        templateMapper.updateById(entity);
+    }
+
     public List<SchemaTemplateResponse> listTemplates() {
         Long tenantId = tenantGuard.requireTenantId();
         return templateMapper.selectList(
