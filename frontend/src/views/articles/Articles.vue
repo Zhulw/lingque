@@ -393,6 +393,9 @@
         <button class="secondary-btn" type="button" @click="handleGenerate" :disabled="generating">
           重新生成
         </button>
+        <button class="secondary-btn" type="button" @click="openImageModal" :disabled="generating">
+          🎨 AI 智能文章配图
+        </button>
         <button class="primary-btn" type="button" @click="handleSaveDraft" :disabled="saving || !!savedArticleId">
           {{ savedArticleId ? '已保存草稿' : saving ? '保存中...' : '保存为草稿' }}
         </button>
@@ -900,6 +903,77 @@
 
     <ArticleUploadDialog v-model="uploadDialogVisible" @uploaded="loadArticles" />
 
+    <!-- AI 文生图模态框 -->
+    <div v-if="imageModalVisible" class="modal-mask" @click.self="closeImageModal">
+      <div class="modal-card image-gen-modal">
+        <div class="modal-header">
+          <h3>🎨 AI 智能文章配图 (通义万相 Wanx 2.1 驱动)</h3>
+          <button class="close-btn" type="button" @click="closeImageModal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-item">
+            <label>画面描述 / 提示词 (Prompt)</label>
+            <textarea
+              v-model="imagePrompt"
+              rows="3"
+              class="text-input"
+              placeholder="请输入图片中文场景描述，如：高科技企业数据中心海报，现代商业蓝调..."
+            ></textarea>
+          </div>
+          <div class="form-item">
+            <label>图片比例 / 尺寸</label>
+            <div class="size-radio-group">
+              <button
+                type="button"
+                :class="['size-btn', { active: imageSize === '1024*1024' }]"
+                @click="imageSize = '1024*1024'"
+              >
+                1:1 方图 (1024×1024)
+              </button>
+              <button
+                type="button"
+                :class="['size-btn', { active: imageSize === '1280*720' }]"
+                @click="imageSize = '1280*720'"
+              >
+                16:9 横屏 (1280×720)
+              </button>
+              <button
+                type="button"
+                :class="['size-btn', { active: imageSize === '720*1280' }]"
+                @click="imageSize = '720*1280'"
+              >
+                9:16 竖屏 (720×1280)
+              </button>
+            </div>
+          </div>
+
+          <div v-if="imageGenerating" class="image-gen-loading">
+            <div class="spinner"></div>
+            <p>通义万相大模型正在构图绘制中（约需 5-15 秒），请稍候...</p>
+          </div>
+
+          <div v-else-if="generatedImageUrl" class="generated-image-preview">
+            <img :src="generatedImageUrl" alt="AI配图" />
+            <div class="image-action-bar">
+              <button class="secondary-btn" type="button" @click="copyImageUrl">复制图片链接</button>
+              <button class="primary-btn" type="button" @click="insertImageToContent">插入文章正文 🚀</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="secondary-btn" type="button" @click="closeImageModal">取消</button>
+          <button
+            class="primary-btn"
+            type="button"
+            :disabled="imageGenerating"
+            @click="handleGenerateImage"
+          >
+            {{ imageGenerating ? '绘制生成中...' : '开始生成图片 🎨' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
 </template>
 
 <script setup lang="ts">
@@ -917,6 +991,7 @@ import {
   getContentArticle,
   getContentGenerationTask,
   getGenerationProgressSseUrl,
+  generateArticleImage,
   optimizeArticle,
   publishArticle,
   saveGeneratedArticle,
@@ -1036,6 +1111,67 @@ const selectedSuggestions = ref<string[]>([])
 const monitoringTrend = ref<ArticleMonitoringTrendResponse | null>(null)
 const monitoringTrendLoading = ref(false)
 const monitoringTrendExpanded = ref(false)
+
+// AI Image Generation state
+const imageModalVisible = ref(false)
+const imagePrompt = ref('')
+const imageSize = ref('1024*1024')
+const imageGenerating = ref(false)
+const generatedImageUrl = ref('')
+
+function openImageModal() {
+  const currentTitle = generationResult.value?.title || editor.title || currentArticle.value?.title || ''
+  imagePrompt.value = currentTitle
+    ? `${currentTitle}，高清科技概念商务插图，现代商业设计风格`
+    : '企业科技与 GEO 智能优化海报封面，高质感现代设计'
+  generatedImageUrl.value = ''
+  imageModalVisible.value = true
+}
+
+function closeImageModal() {
+  imageModalVisible.value = false
+}
+
+async function handleGenerateImage() {
+  if (!imagePrompt.value.trim()) {
+    notifyInfo('请输入图片生成提示词')
+    return
+  }
+  imageGenerating.value = true
+  try {
+    const res = await generateArticleImage({
+      prompt: imagePrompt.value.trim(),
+      size: imageSize.value,
+      title: generationResult.value?.title || editor.title || currentArticle.value?.title
+    })
+    generatedImageUrl.value = res.url
+    notifySuccess('AI 智能图片生成成功！')
+  } catch (err: any) {
+    notifyError(err, '图片生成失败')
+  } finally {
+    imageGenerating.value = false
+  }
+}
+
+function copyImageUrl() {
+  if (!generatedImageUrl.value) return
+  navigator.clipboard.writeText(generatedImageUrl.value).then(() => {
+    notifySuccess('图片 URL 已成功复制到剪贴板')
+  })
+}
+
+function insertImageToContent() {
+  if (!generatedImageUrl.value) return
+  const markdownImg = `\n\n![AI文章配图](${generatedImageUrl.value})\n\n`
+  if (generationResult.value) {
+    generationResult.value.content += markdownImg
+  }
+  if (editor.content) {
+    editor.content += markdownImg
+  }
+  notifySuccess('已成功将 AI 配图插入文章正文！')
+  closeImageModal()
+}
 
 const approvalRecords = ref<ArticleApprovalRecord[]>([])
 const approvalLoading = ref(false)

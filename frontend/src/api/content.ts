@@ -534,3 +534,22 @@ export async function getArticleRecheckResults(runId: string): Promise<ArticleRe
   const response = await request.get(`/recheck/runs/${runId}/results`)
   return unwrap<ArticleRecheckResult[]>(response)
 }
+
+export interface ImageGenerationRequest {
+  prompt: string
+  size?: string
+  title?: string
+}
+
+export interface ImageGenerationResponse {
+  url: string
+  prompt: string
+  size: string
+}
+
+export async function generateArticleImage(data: ImageGenerationRequest): Promise<ImageGenerationResponse> {
+  const response = await request.post('/content/articles/generate-image', data, {
+    timeout: 180000
+  })
+  return unwrap<ImageGenerationResponse>(response)
+}
