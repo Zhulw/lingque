@@ -1,97 +1,209 @@
 <template>
   <div class="settings-page">
+    <!-- 页面头部 -->
     <div class="page-header">
-      <h1>系统设置</h1>
-      <p>管理AI引擎配置、通知设置等系统参数</p>
+      <div class="header-glow"></div>
+      <div class="page-title-area">
+        <div class="page-title-icon">⚙️</div>
+        <div>
+          <h1>系统设置</h1>
+          <p>管理 AI 引擎、通知预警与系统运行参数，保障平台高效稳定运行</p>
+        </div>
+      </div>
+      <div class="header-stats">
+        <div class="header-stat">
+          <strong>{{ enabledCount }}</strong>
+          <span>已启用引擎</span>
+        </div>
+        <div class="header-stat">
+          <strong>{{ providers.length }}</strong>
+          <span>可用引擎</span>
+        </div>
+        <div class="header-stat">
+          <strong>{{ configuredKeyCount }}</strong>
+          <span>已配置 Key</span>
+        </div>
+      </div>
     </div>
 
+    <!-- Tab 导航 -->
     <div class="settings-tabs">
-      <button 
-        v-for="tab in tabs" 
+      <button
+        v-for="tab in tabs"
         :key="tab.key"
         :class="['tab-btn', { active: activeTab === tab.key }]"
-        @click="activeTab = tab.key"
+        @click="switchTab(tab.key)"
       >
-        {{ tab.label }}
+        <span class="tab-icon">{{ tab.icon }}</span>
+        <span>{{ tab.label }}</span>
       </button>
     </div>
 
     <div class="settings-content">
+      <!-- ===== AI 引擎配置 ===== -->
       <template v-if="activeTab === 'ai-engines'">
+        <div class="section-head">
+          <div>
+            <h2>AI 引擎配置</h2>
+            <p>配置各 AI 服务商的 API Key、模型与调用参数，配置后可测试连通性</p>
+          </div>
+        </div>
         <div class="engine-list">
-          <div 
-            v-for="provider in providers" 
+          <div
+            v-for="provider in providers"
             :key="provider.code"
             class="engine-card"
+            :class="{ disabled: !provider.enabled }"
           >
             <div class="engine-header">
               <span class="engine-icon">{{ provider.icon }}</span>
               <div class="engine-info">
-                <h3>{{ provider.name }}</h3>
-                <span :class="['status-badge', provider.enabled ? 'active' : 'disabled']">
-                  {{ provider.enabled ? '已配置' : '未配置' }}
-                </span>
+                <div class="engine-name-row">
+                  <h3>{{ provider.name }}</h3>
+                  <span class="model-tag" v-if="provider.model">{{ provider.model }}</span>
+                </div>
+                <div class="engine-status-row">
+                  <span
+                    v-if="provider.apiKeyStatus === 'configured'"
+                    class="status-badge key-ready"
+                  >
+                    已配置 Key
+                  </span>
+                  <span
+                    v-else
+                    class="status-badge key-missing"
+                  >
+                    未配置 Key
+                  </span>
+                  <span
+                    class="status-badge"
+                    :class="provider.enabled ? 'enabled' : 'disabled'"
+                  >
+                    {{ provider.enabled ? '已启用' : '已停用' }}
+                  </span>
+                </div>
+                <div class="engine-meta">
+                  <span>每日限额 {{ provider.dailyLimit ?? '不限制' }}</span>
+                  <span>并发 {{ provider.concurrencyLimit ?? 1 }}</span>
+                  <span>超时 {{ provider.timeoutSeconds ?? 60 }}s</span>
+                  <span>重试 {{ provider.maxRetries ?? 2 }} 次</span>
+                </div>
               </div>
-              <button 
-                class="config-btn" 
-                @click="toggleConfig(provider.code)"
-              >
-                {{ editingCode === provider.code ? '收起' : '配置' }}
-              </button>
+              <div class="engine-actions">
+                <button
+                  class="enable-toggle"
+                  :class="{ on: provider.enabled }"
+                  :disabled="togglingCode === provider.code"
+                  @click="toggleProviderEnabled(provider)"
+                >
+                  <span class="toggle-dot"></span>
+                  {{ provider.enabled ? '已启用' : '已停用' }}
+                </button>
+                <button
+                  class="config-btn"
+                  :class="{ active: editingCode === provider.code }"
+                  @click="toggleConfig(provider.code)"
+                >
+                  {{ editingCode === provider.code ? '收起配置' : '配置' }}
+                </button>
+              </div>
             </div>
 
             <div v-if="editingCode === provider.code" class="engine-config">
-              <div class="config-row">
-                <label>API Key</label>
-                <div class="input-group">
-                  <input 
-                    type="password" 
-                    v-model="getFormItem(provider.code).apiKey" 
-                    :placeholder="provider.apiKeyStatus === 'configured' ? '已配置 (输入以更新 API Key)' : '输入 API Key'"
+              <div class="config-grid">
+                <div class="config-row">
+                  <label>API Key</label>
+                  <div class="input-group">
+                    <input
+                      type="password"
+                      v-model="getFormItem(provider.code).apiKey"
+                      :placeholder="provider.apiKeyStatus === 'configured' ? '已配置 (输入以更新 API Key)' : '输入 API Key'"
+                    />
+                    <span v-if="provider.apiKeyStatus === 'configured'" class="configured-hint">
+                      已配置
+                    </span>
+                  </div>
+                </div>
+                <div class="config-row">
+                  <label>Base URL</label>
+                  <input
+                    type="text"
+                    v-model="getFormItem(provider.code).baseUrl"
+                    placeholder="https://api.example.com"
                   />
-                  <span v-if="provider.apiKeyStatus === 'configured'" class="configured-hint">
-                    已配置
-                  </span>
+                </div>
+                <div class="config-row">
+                  <label>模型</label>
+                  <input
+                    type="text"
+                    v-model="getFormItem(provider.code).model"
+                    placeholder="例如: deepseek-chat"
+                  />
+                </div>
+                <div class="config-row">
+                  <label>超时时间(秒)</label>
+                  <input
+                    type="number"
+                    v-model.number="getFormItem(provider.code).timeoutSeconds"
+                    min="10"
+                    max="300"
+                  />
+                </div>
+                <div class="config-row">
+                  <label>重试次数</label>
+                  <input
+                    type="number"
+                    v-model.number="getFormItem(provider.code).maxRetries"
+                    min="0"
+                    max="5"
+                  />
+                </div>
+                <div class="config-row">
+                  <label>每日限额(次)</label>
+                  <input
+                    type="number"
+                    v-model.number="getFormItem(provider.code).dailyLimit"
+                    min="0"
+                    placeholder="0 表示不限制"
+                  />
+                </div>
+                <div class="config-row">
+                  <label>并发限制</label>
+                  <input
+                    type="number"
+                    v-model.number="getFormItem(provider.code).concurrencyLimit"
+                    min="1"
+                    max="50"
+                  />
+                </div>
+                <div class="config-row">
+                  <label>启用引擎</label>
+                  <button
+                    class="enable-toggle config-enable"
+                    :class="{ on: getFormItem(provider.code).enabled }"
+                    @click="getFormItem(provider.code).enabled = !getFormItem(provider.code).enabled"
+                  >
+                    <span class="toggle-dot"></span>
+                    {{ getFormItem(provider.code).enabled ? '启用' : '停用' }}
+                  </button>
                 </div>
               </div>
-              <div class="config-row">
-                <label>Base URL</label>
-                <input 
-                  type="text" 
-                  v-model="getFormItem(provider.code).baseUrl" 
-                  placeholder="https://api.example.com"
-                />
-              </div>
-              <div class="config-row">
-                <label>模型</label>
-                <input 
-                  type="text" 
-                  v-model="getFormItem(provider.code).model" 
-                  placeholder="例如: gpt-4o"
-                />
-              </div>
-              <div class="config-row">
-                <label>超时时间(秒)</label>
-                <input 
-                  type="number" 
-                  v-model="getFormItem(provider.code).timeoutSeconds" 
-                  min="10" max="300"
-                />
-              </div>
-              <div class="config-row">
-                <label>重试次数</label>
-                <input 
-                  type="number" 
-                  v-model="getFormItem(provider.code).maxRetries" 
-                  min="0" max="5"
-                />
-              </div>
-              <div class="config-row actions">
-                <button class="test-btn" @click="testProvider(provider.code)">
-                  测试连通性
+              <div class="config-actions">
+                <button
+                  class="test-btn"
+                  :disabled="testingCode === provider.code"
+                  @click="testProvider(provider.code)"
+                >
+                  <span v-if="testingCode === provider.code" class="spinner"></span>
+                  {{ testingCode === provider.code ? '测试中...' : '测试连通性' }}
                 </button>
-                <button class="save-btn" @click="saveProvider(provider.code)">
-                  保存配置
+                <button
+                  class="save-btn"
+                  :disabled="savingCode === provider.code"
+                  @click="saveProvider(provider.code)"
+                >
+                  <span v-if="savingCode === provider.code" class="spinner light"></span>
+                  {{ savingCode === provider.code ? '保存中...' : '保存配置' }}
                 </button>
               </div>
             </div>
@@ -99,50 +211,76 @@
         </div>
       </template>
 
+      <!-- ===== 通知设置 ===== -->
       <template v-else-if="activeTab === 'notifications'">
-        <div class="notification-settings">
-          <div class="notification-header">
+        <div class="section-head">
+          <div>
             <h2>通知设置</h2>
-            <button class="save-btn" @click="saveNotificationSettings">保存设置</button>
+            <p>配置预警触发条件与推送渠道，品牌可见度异常时第一时间获知</p>
+          </div>
+          <button
+            class="save-btn"
+            :disabled="savingNotifications"
+            @click="saveNotificationSettings"
+          >
+            <span v-if="savingNotifications" class="spinner light"></span>
+            {{ savingNotifications ? '保存中...' : '保存设置' }}
+          </button>
+        </div>
+
+        <div class="settings-group">
+          <div class="group-title">
+            <span class="group-icon">🔔</span>
+            通知触发
           </div>
           <div class="setting-item">
             <div class="setting-info">
               <h3>可见度变化通知</h3>
               <p>当品牌可见度发生变化时接收通知</p>
             </div>
-            <div class="setting-toggle">
-              <button :class="['toggle', { on: notificationSettings.visibilityChange }]" 
-                      @click="notificationSettings.visibilityChange = !notificationSettings.visibilityChange">
-                {{ notificationSettings.visibilityChange ? '开启' : '关闭' }}
-              </button>
-            </div>
+            <button
+              :class="['toggle', { on: notificationSettings.visibilityChange }]"
+              @click="notificationSettings.visibilityChange = !notificationSettings.visibilityChange"
+            >
+              <span class="toggle-dot"></span>
+              {{ notificationSettings.visibilityChange ? '开启' : '关闭' }}
+            </button>
           </div>
           <div class="setting-item">
             <div class="setting-info">
               <h3>竞品替代预警</h3>
               <p>当品牌被竞品替代时接收通知</p>
             </div>
-            <div class="setting-toggle">
-              <button :class="['toggle', { on: notificationSettings.competitorReplace }]" 
-                      @click="notificationSettings.competitorReplace = !notificationSettings.competitorReplace">
-                {{ notificationSettings.competitorReplace ? '开启' : '关闭' }}
-              </button>
-            </div>
+            <button
+              :class="['toggle', { on: notificationSettings.competitorReplace }]"
+              @click="notificationSettings.competitorReplace = !notificationSettings.competitorReplace"
+            >
+              <span class="toggle-dot"></span>
+              {{ notificationSettings.competitorReplace ? '开启' : '关闭' }}
+            </button>
           </div>
+        </div>
 
+        <div class="settings-group">
+          <div class="group-title">
+            <span class="group-icon">📨</span>
+            告警推送
+          </div>
           <div class="setting-item">
             <div class="setting-info">
-              <h3>邮件通知</h3>
-              <p>预警触发时同步发送邮件到指定邮箱</p>
+              <h3>告警阈值(%)</h3>
+              <p>当品牌可见度低于此百分比时触发告警通知</p>
             </div>
-            <div class="setting-toggle">
-              <button :class="['toggle', { on: notificationSettings.emailNotification }]" 
-                      @click="notificationSettings.emailNotification = !notificationSettings.emailNotification">
-                {{ notificationSettings.emailNotification ? '开启' : '关闭' }}
-              </button>
+            <div class="setting-control">
+              <input
+                type="number"
+                v-model.number="notificationSettings.alertThreshold"
+                min="0"
+                max="100"
+                class="number-input"
+              />
             </div>
           </div>
-
           <div class="setting-item">
             <div class="setting-info">
               <h3>收件邮箱</h3>
@@ -151,116 +289,136 @@
             <input
               v-model="notificationSettings.recipientEmail"
               type="email"
-              placeholder="请输入收件邮箱，多个邮箱用英文逗号分隔"
-              style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+              class="text-input"
+              placeholder="多个邮箱用英文逗号分隔"
             />
           </div>
-
           <div class="setting-item">
             <div class="setting-info">
-              <h3>告警阈值(%)</h3>
-              <p>当品牌可见度低于此百分比时触发告警通知</p>
+              <h3>Webhook 地址</h3>
+              <p>触发告警时推送通知到指定 Webhook（支持钉钉、企微、飞书）</p>
             </div>
-            <div class="setting-control">
-              <input type="number" v-model="notificationSettings.alertThreshold" min="0" max="100" class="number-input" />
-            </div>
+            <input
+              v-model="notificationSettings.webhookUrl"
+              type="url"
+              class="text-input"
+              placeholder="https://hooks.example.com/..."
+            />
           </div>
-
           <div class="setting-item">
             <div class="setting-info">
-              <h3>Webhook URL</h3>
-              <p>触发告警时推送通知到指定的 Webhook 地址（支持钉钉、企微、飞书等）</p>
+              <h3>邮件通知</h3>
+              <p>预警触发时同步发送邮件到指定邮箱</p>
             </div>
-            <div class="setting-control" style="flex: 1;">
-              <input
-                v-model="notificationSettings.webhookUrl"
-                type="url"
-                placeholder="请输入 Webhook 地址，如 https://hooks.example.com/..."
-                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
-              />
-            </div>
+            <button
+              :class="['toggle', { on: notificationSettings.emailNotification }]"
+              @click="notificationSettings.emailNotification = !notificationSettings.emailNotification"
+            >
+              <span class="toggle-dot"></span>
+              {{ notificationSettings.emailNotification ? '开启' : '关闭' }}
+            </button>
           </div>
+        </div>
 
-          <div class="smtp-config-section" style="margin-top: 24px; padding-top: 20px; border-top: 1px dashed #e2e8f0;">
-            <h3 style="font-size: 15px; font-weight: 600; margin-bottom: 14px; color: #0f172a; display: flex; align-items: center; gap: 6px;">
-              ✉️ 发件人 SMTP 服务器配置
-            </h3>
-            <div class="setting-item">
-              <div class="setting-info">
-                <h3>SMTP 主机地址</h3>
-                <p>如 smtp.qq.com / smtp.163.com / smtp.qiye.aliyun.com</p>
-              </div>
-              <input
-                v-model="notificationSettings.smtpHost"
-                type="text"
-                placeholder="如 smtp.qq.com"
-                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
-              />
+        <div class="settings-group">
+          <div class="group-title">
+            <span class="group-icon">✉️</span>
+            发件人 SMTP 服务器配置
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>SMTP 主机地址</h3>
+              <p>如 smtp.qq.com / smtp.163.com / smtp.qiye.aliyun.com</p>
             </div>
-            <div class="setting-item">
-              <div class="setting-info">
-                <h3>SMTP 端口号</h3>
-                <p>SSL 加密端口推荐为 465 或 994；TLS 端口推荐为 587 或 25</p>
-              </div>
-              <input
-                v-model.number="notificationSettings.smtpPort"
-                type="number"
-                placeholder="465"
-                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
-              />
+            <input
+              v-model="notificationSettings.smtpHost"
+              type="text"
+              class="text-input"
+              placeholder="如 smtp.qq.com"
+            />
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>SMTP 端口号</h3>
+              <p>SSL 加密端口推荐 465 或 994；TLS 端口推荐 587 或 25</p>
             </div>
-            <div class="setting-item">
-              <div class="setting-info">
-                <h3>发件人邮箱账号</h3>
-                <p>例如 2364692332@qq.com</p>
-              </div>
-              <input
-                v-model="notificationSettings.smtpUsername"
-                type="text"
-                placeholder="例如 2364692332@qq.com"
-                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
-              />
+            <input
+              v-model.number="notificationSettings.smtpPort"
+              type="number"
+              class="number-input"
+              placeholder="465"
+            />
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>发件人邮箱账号</h3>
+              <p>SMTP 登录账号，例如 2364692332@qq.com</p>
             </div>
-            <div class="setting-item">
-              <div class="setting-info">
-                <h3>POP3/SMTP 授权码或密码</h3>
-                <p>QQ/163 邮箱须使用 16 位 POP3/SMTP 授权码，而非登录密码</p>
-              </div>
-              <input
-                v-model="notificationSettings.smtpPassword"
-                type="password"
-                placeholder="输入授权码或新密码"
-                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
-              />
+            <input
+              v-model="notificationSettings.smtpUsername"
+              type="text"
+              class="text-input"
+              placeholder="例如 2364692332@qq.com"
+            />
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>授权码或密码</h3>
+              <p>QQ/163 邮箱须使用 16 位 POP3/SMTP 授权码，而非登录密码</p>
             </div>
-            <div class="setting-item" style="justify-content: flex-end; gap: 12px; border-bottom: none; padding-top: 12px;">
-              <button
-                class="test-btn"
-                type="button"
-                :disabled="testingMail"
-                @click="handleSendTestMail"
-                style="padding: 9px 20px; border-radius: 6px; cursor: pointer; font-size: 14px; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;"
-              >
-                {{ testingMail ? '发送中...' : '发送测试邮件 📩' }}
-              </button>
-            </div>
+            <input
+              v-model="notificationSettings.smtpPassword"
+              type="password"
+              class="text-input"
+              placeholder="输入授权码或新密码"
+            />
+          </div>
+          <div class="setting-item smtp-actions">
+            <button
+              class="test-btn"
+              type="button"
+              :disabled="testingMail"
+              @click="handleSendTestMail"
+            >
+              <span v-if="testingMail" class="spinner"></span>
+              {{ testingMail ? '发送中...' : '发送测试邮件 📩' }}
+            </button>
+            <span class="smtp-hint">保存配置后，可先发送测试邮件验证发件通道是否可用</span>
           </div>
         </div>
       </template>
 
+      <!-- ===== 高级设置 ===== -->
       <template v-else>
-        <div class="advanced-settings">
-          <h2>高级设置</h2>
-          <p class="local-settings-notice">
-            以下选项会同步到服务器，并在当前浏览器保留一份降级备份。
-          </p>
+        <div class="section-head">
+          <div>
+            <h2>高级设置</h2>
+            <p>调整平台运行参数，以下选项会同步到服务器并保留浏览器降级备份</p>
+          </div>
+          <button
+            class="save-btn"
+            :disabled="savingAdvanced"
+            @click="saveAdvancedSettings"
+          >
+            <span v-if="savingAdvanced" class="spinner light"></span>
+            {{ savingAdvanced ? '保存中...' : '保存高级设置' }}
+          </button>
+        </div>
+
+        <div class="settings-group">
           <div class="setting-item">
             <div class="setting-info">
               <h3>并发请求限制</h3>
-              <p>同时向AI引擎发送的最大请求数</p>
+              <p>同时向 AI 引擎发送的最大请求数，过高可能触发服务商限流</p>
             </div>
             <div class="setting-control">
-              <input type="number" v-model="advancedSettings.concurrencyLimit" min="1" max="20" class="number-input" />
+              <input
+                type="number"
+                v-model.number="advancedSettings.concurrencyLimit"
+                min="1"
+                max="20"
+                class="number-input"
+              />
             </div>
           </div>
           <div class="setting-item">
@@ -269,7 +427,13 @@
               <p>当品牌可见度低于此阈值时触发告警</p>
             </div>
             <div class="setting-control">
-              <input type="number" v-model="advancedSettings.visibilityThreshold" min="0" max="100" class="number-input" />
+              <input
+                type="number"
+                v-model.number="advancedSettings.visibilityThreshold"
+                min="0"
+                max="100"
+                class="number-input"
+              />
             </div>
           </div>
           <div class="setting-item">
@@ -279,9 +443,9 @@
             </div>
             <div class="setting-control">
               <select v-model="advancedSettings.competitorSensitivity" class="select-input">
-                <option value="low">低（变化>20%通知）</option>
-                <option value="medium">中（变化>10%通知）</option>
-                <option value="high">高（变化>5%通知）</option>
+                <option value="low">低（变化 &gt;20% 通知）</option>
+                <option value="medium">中（变化 &gt;10% 通知）</option>
+                <option value="high">高（变化 &gt;5% 通知）</option>
               </select>
             </div>
           </div>
@@ -291,15 +455,14 @@
               <p>超过此天数的监测数据将被自动清理</p>
             </div>
             <div class="setting-control">
-              <select v-model="advancedSettings.dataRetentionDays" class="select-input">
-                <option :value="30">30天</option>
-                <option :value="90">90天</option>
-                <option :value="180">180天</option>
-                <option :value="365">365天</option>
+              <select v-model.number="advancedSettings.dataRetentionDays" class="select-input">
+                <option :value="30">30 天</option>
+                <option :value="90">90 天</option>
+                <option :value="180">180 天</option>
+                <option :value="365">365 天</option>
               </select>
             </div>
           </div>
-          <button class="save-btn" @click="saveAdvancedSettings" style="margin-top: 20px;">保存高级设置</button>
         </div>
       </template>
     </div>
@@ -314,31 +477,49 @@ import { getAdvancedSettings, updateAdvancedSettings, type SystemSettingsUpdateR
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import { notifyError, notifySuccess } from '@/utils/feedback'
 
+interface ProviderEditForm {
+  apiKey?: string
+  baseUrl?: string
+  model?: string
+  timeoutSeconds?: number
+  maxRetries?: number
+  dailyLimit?: number
+  concurrencyLimit?: number
+  enabled?: boolean
+}
+
 const tabs = [
-  { key: 'ai-engines', label: 'AI引擎配置' },
-  { key: 'notifications', label: '通知设置' },
-  { key: 'advanced', label: '高级设置' }
+  { key: 'ai-engines', label: 'AI引擎配置', icon: '🤖' },
+  { key: 'notifications', label: '通知设置', icon: '🔔' },
+  { key: 'advanced', label: '高级设置', icon: '🚀' }
 ]
 
 const activeTab = ref('ai-engines')
 const providers = ref<AiProviderConfig[]>([])
 const editingCode = ref<string | null>(null)
-const editForm = reactive<Record<string, { apiKey?: string; baseUrl?: string; model?: string; timeoutSeconds?: number; maxRetries?: number }>>({})
+const editForm = reactive<Record<string, ProviderEditForm>>({})
 const testingMail = ref(false)
+const savingNotifications = ref(false)
+const savingAdvanced = ref(false)
+const testingCode = ref<string | null>(null)
+const savingCode = ref<string | null>(null)
+const togglingCode = ref<string | null>(null)
+
+const enabledCount = computed(() => providers.value.filter(p => p.enabled).length)
+const configuredKeyCount = computed(() => providers.value.filter(p => p.apiKeyStatus === 'configured').length)
 
 function getFormItem(code: string) {
   if (!editForm[code]) {
     const provider = providers.value.find(p => p.code === code)
-    if (provider) {
-      editForm[code] = {
-        apiKey: '',
-        baseUrl: provider.baseUrl || '',
-        model: provider.model || '',
-        timeoutSeconds: provider.timeoutSeconds || 60,
-        maxRetries: provider.maxRetries || 2
-      }
-    } else {
-      editForm[code] = { apiKey: '', baseUrl: '', model: '', timeoutSeconds: 60, maxRetries: 2 }
+    editForm[code] = {
+      apiKey: '',
+      baseUrl: provider?.baseUrl || '',
+      model: provider?.model || '',
+      timeoutSeconds: provider?.timeoutSeconds || 60,
+      maxRetries: provider?.maxRetries ?? 2,
+      dailyLimit: provider?.dailyLimit ?? 0,
+      concurrencyLimit: provider?.concurrencyLimit ?? 1,
+      enabled: provider?.enabled ?? true
     }
   }
   return editForm[code]
@@ -376,7 +557,10 @@ const providerFormDirty = computed(() => {
     || (form.baseUrl || '') !== (provider.baseUrl || '')
     || (form.model || '') !== (provider.model || '')
     || Number(form.timeoutSeconds || 60) !== Number(provider.timeoutSeconds || 60)
-    || Number(form.maxRetries || 2) !== Number(provider.maxRetries || 2)
+    || Number(form.maxRetries ?? 2) !== Number(provider.maxRetries ?? 2)
+    || Number(form.dailyLimit || 0) !== Number(provider.dailyLimit || 0)
+    || Number(form.concurrencyLimit || 1) !== Number(provider.concurrencyLimit || 1)
+    || Boolean(form.enabled) !== Boolean(provider.enabled)
 })
 
 const hasUnsavedChanges = computed(() => {
@@ -388,6 +572,10 @@ const hasUnsavedChanges = computed(() => {
 })
 
 useUnsavedChangesGuard(hasUnsavedChanges)
+
+function switchTab(key: string) {
+  activeTab.value = key
+}
 
 async function loadProviders() {
   try {
@@ -419,6 +607,7 @@ async function loadNotificationSettings() {
 }
 
 async function saveNotificationSettings() {
+  savingNotifications.value = true
   try {
     const request: NotificationSettingUpdateRequest = {
       visibilityChange: notificationSettings.visibilityChange,
@@ -437,6 +626,8 @@ async function saveNotificationSettings() {
     notifySuccess('通知设置已保存')
   } catch (error) {
     notifyError(error, '保存通知设置失败，请重试')
+  } finally {
+    savingNotifications.value = false
   }
 }
 
@@ -458,7 +649,6 @@ async function handleSendTestMail() {
 
 async function loadAdvancedSettings() {
   try {
-    // 优先从后端 API 加载
     const result = await getAdvancedSettings()
     if (result) {
       advancedSettings.concurrencyLimit = result.concurrencyLimit ?? 5
@@ -467,7 +657,6 @@ async function loadAdvancedSettings() {
       advancedSettings.dataRetentionDays = result.dataRetentionDays ?? 90
     }
   } catch (error) {
-    // 降级：从 localStorage 加载旧数据
     try {
       const saved = localStorage.getItem('lingque_advanced_settings')
       if (saved) {
@@ -484,6 +673,7 @@ async function loadAdvancedSettings() {
 }
 
 async function saveAdvancedSettings() {
+  savingAdvanced.value = true
   try {
     const request: SystemSettingsUpdateRequest = {
       concurrencyLimit: advancedSettings.concurrencyLimit,
@@ -492,12 +682,13 @@ async function saveAdvancedSettings() {
       dataRetentionDays: advancedSettings.dataRetentionDays
     }
     await updateAdvancedSettings(request)
-    // 同步到 localStorage 作为降级备份
     localStorage.setItem('lingque_advanced_settings', JSON.stringify(advancedSettings))
     advancedBaseline.value = JSON.stringify(advancedSettings)
     notifySuccess('高级设置已保存')
   } catch (error) {
     notifyError(error, '保存高级设置失败，请重试')
+  } finally {
+    savingAdvanced.value = false
   }
 }
 
@@ -508,6 +699,20 @@ function toggleConfig(code: string) {
     editingCode.value = code
     delete editForm[code]
     getFormItem(code)
+  }
+}
+
+/** 卡片上的启用/停用快捷开关 */
+async function toggleProviderEnabled(provider: AiProviderConfig) {
+  togglingCode.value = provider.code
+  try {
+    await updateAiProvider(provider.code, { enabled: !provider.enabled })
+    await loadProviders()
+    notifySuccess(`${provider.name} 已${provider.enabled ? '停用' : '启用'}`)
+  } catch (error) {
+    notifyError(error, '切换引擎状态失败')
+  } finally {
+    togglingCode.value = null
   }
 }
 
@@ -522,6 +727,7 @@ async function testProvider(code: string) {
     maxRetries: form?.maxRetries || undefined
   }
 
+  testingCode.value = code
   try {
     const result = await testAiProvider(code, request)
     if (result.available) {
@@ -531,6 +737,8 @@ async function testProvider(code: string) {
     }
   } catch (error: any) {
     notifyError(error, `${code} 连通性测试失败`)
+  } finally {
+    testingCode.value = null
   }
 }
 
@@ -539,14 +747,17 @@ async function saveProvider(code: string) {
   if (!form) return
 
   const request: ProviderUpdateRequest = {
-    enabled: true,
+    enabled: form.enabled,
     baseUrl: form.baseUrl || undefined,
     model: form.model || undefined,
     apiKey: form.apiKey || undefined,
     timeoutSeconds: form.timeoutSeconds || undefined,
-    maxRetries: form.maxRetries || undefined
+    maxRetries: form.maxRetries || undefined,
+    dailyLimit: form.dailyLimit || undefined,
+    concurrencyLimit: form.concurrencyLimit || undefined
   }
 
+  savingCode.value = code
   try {
     await updateAiProvider(code, request)
     editingCode.value = null
@@ -555,6 +766,8 @@ async function saveProvider(code: string) {
     notifySuccess('AI 引擎配置已保存')
   } catch (error) {
     notifyError(error, 'AI 引擎配置保存失败')
+  } finally {
+    savingCode.value = null
   }
 }
 
@@ -572,151 +785,412 @@ onMounted(() => {
   margin: 0 auto;
 }
 
-.local-settings-notice {
-  margin: 0 0 18px;
-  padding: 12px 14px;
-  border: 1px solid #fde7b0;
-  border-radius: 10px;
-  background: #fffaf0;
-  color: #8a5a12;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
+/* ===== 页面头部 ===== */
 .page-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 32px;
   margin-bottom: 24px;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #0f172a 0%, #1e3a8a 60%, #2563eb 100%);
+  color: #fff;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
 }
 
-.page-header h1 {
+.header-glow {
+  position: absolute;
+  top: -60px;
+  right: -40px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.35) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.page-title-area {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  z-index: 1;
+}
+
+.page-title-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 26px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+}
+
+.page-title-area h1 {
   font-size: 24px;
-  font-weight: 600;
-  margin-bottom: 8px;
+  font-weight: 800;
+  margin: 0 0 4px;
 }
 
-.page-header p {
-  color: #666;
+.page-title-area p {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
 }
 
+.header-stats {
+  position: relative;
+  display: flex;
+  gap: 28px;
+  z-index: 1;
+}
+
+.header-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.header-stat strong {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #7dd3fc;
+}
+
+.header-stat span {
+  margin-top: 4px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ===== Tab 导航 ===== */
 .settings-tabs {
   display: flex;
-  gap: 16px;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #eee;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 6px;
+  background: #f1f5f9;
+  border-radius: 14px;
+  border: 1px solid #eef0f4;
 }
 
 .tab-btn {
-  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+  padding: 11px 16px;
   border: none;
+  border-radius: 10px;
   background: transparent;
   font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
   cursor: pointer;
-  border-bottom: 2px solid transparent;
-  color: #666;
+  transition: all 0.2s;
+}
+
+.tab-btn:hover {
+  color: #2563eb;
 }
 
 .tab-btn.active {
-  color: #1890ff;
-  border-bottom-color: #1890ff;
-}
-
-.settings-content {
   background: #fff;
-  border-radius: 8px;
-  padding: 24px;
+  color: #2563eb;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
 }
 
+.tab-icon {
+  font-size: 16px;
+}
+
+/* ===== 内容区 ===== */
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.section-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 4px;
+}
+
+.section-head p {
+  margin: 0;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+/* ===== AI 引擎卡片 ===== */
 .engine-list {
   display: grid;
   gap: 16px;
 }
 
 .engine-card {
-  border: 1px solid #eee;
-  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
   overflow: hidden;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+
+.engine-card:hover {
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  border-color: #c7d2fe;
+}
+
+.engine-card.disabled {
+  opacity: 0.72;
 }
 
 .engine-header {
   display: flex;
   align-items: center;
-  padding: 16px;
-  background: #fafafa;
+  gap: 16px;
+  padding: 20px 22px;
 }
 
 .engine-icon {
-  font-size: 28px;
-  margin-right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  font-size: 24px;
+  background: #f1f5f9;
+  flex-shrink: 0;
 }
 
 .engine-info {
   flex: 1;
+  min-width: 0;
 }
 
-.engine-info h3 {
+.engine-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.engine-name-row h3 {
   font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.model-tag {
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 600;
-  margin-bottom: 4px;
+  color: #1d4ed8;
+  background: #dbeafe;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.engine-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .status-badge {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 20px;
 }
 
-.status-badge.active {
-  background: #f6ffed;
-  color: #52c41a;
+.status-badge.key-ready {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.status-badge.key-missing {
+  background: #fff7ed;
+  color: #ea580c;
+}
+
+.status-badge.enabled {
+  background: #eff6ff;
+  color: #2563eb;
 }
 
 .status-badge.disabled {
-  background: #fff2f0;
-  color: #ff4d4f;
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.engine-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.engine-meta span::before {
+  content: '·';
+  margin-right: 6px;
+  color: #cbd5e1;
+}
+
+.engine-meta span:first-child::before {
+  content: '';
+  margin: 0;
+}
+
+.engine-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ===== 启用/停用开关 ===== */
+.enable-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 20px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.enable-toggle .toggle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9ca3af;
+  transition: background 0.2s;
+}
+
+.enable-toggle.on {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #2563eb;
+}
+
+.enable-toggle.on .toggle-dot {
+  background: #2563eb;
+}
+
+.enable-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .config-btn {
-  padding: 6px 12px;
-  border: 1px solid #1890ff;
+  padding: 8px 16px;
+  border: 1px solid #d1d5db;
   background: #fff;
-  color: #1890ff;
-  border-radius: 4px;
+  color: #374151;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s;
+  white-space: nowrap;
 }
 
 .config-btn:hover {
-  background: #e6f7ff;
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
 }
 
+.config-btn.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+/* ===== 引擎配置表单 ===== */
 .engine-config {
-  padding: 16px;
-  border-top: 1px solid #eee;
+  padding: 20px 22px;
+  border-top: 1px solid #f1f5f9;
+  background: #fafbff;
+}
+
+.config-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+}
+
+@media (max-width: 768px) {
+  .config-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .config-row {
   display: flex;
   align-items: center;
-  margin-bottom: 12px;
+  gap: 12px;
 }
 
 .config-row label {
-  width: 120px;
-  font-size: 14px;
-  color: #666;
+  width: 96px;
+  font-size: 13px;
+  color: #64748b;
+  flex-shrink: 0;
 }
 
 .config-row input {
   flex: 1;
-  padding: 8px 12px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.config-row input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
 .input-group {
   flex: 1;
   position: relative;
+  min-width: 0;
 }
 
 .input-group input {
@@ -728,150 +1202,261 @@ onMounted(() => {
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #52c41a;
+  color: #059669;
   font-size: 12px;
+  font-weight: 600;
 }
 
-.config-row.actions {
+.config-enable {
+  flex: 1;
+  justify-content: center;
+}
+
+.config-actions {
+  display: flex;
   justify-content: flex-end;
   gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed #e2e8f0;
 }
 
-.test-btn, .save-btn {
-  padding: 8px 16px;
+/* ===== 按钮 ===== */
+.test-btn,
+.save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 20px;
   border: none;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s;
 }
 
 .test-btn {
-  background: #f5f5f5;
-  color: #666;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.test-btn:hover:not(:disabled) {
+  background: #e2e8f0;
 }
 
 .save-btn {
-  background: #1890ff;
+  background: #2563eb;
   color: #fff;
 }
 
-.notification-header {
+.save-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.test-btn:disabled,
+.save-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ===== 通知/高级设置分组 ===== */
+.settings-group {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 8px 24px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+}
+
+.group-title {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
-}
-
-.notification-header h2 {
-  font-size: 18px;
-  margin-bottom: 0;
-}
-
-.notification-header .save-btn {
-  padding: 6px 16px;
-  background: #1890ff;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
+  gap: 8px;
+  padding: 18px 0 6px;
   font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
-.notification-header .save-btn:hover {
-  background: #40a9ff;
+.group-icon {
+  font-size: 16px;
 }
 
 .setting-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 24px;
   padding: 16px 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.setting-item:last-child {
+  border-bottom: none;
 }
 
 .setting-info h3 {
-  font-size: 16px;
-  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0 0 4px;
 }
 
 .setting-info p {
-  font-size: 13px;
-  color: #666;
-}
-
-.toggle {
-  padding: 6px 16px;
-  border-radius: 16px;
-  border: 1px solid #ddd;
-  background: #f5f5f5;
-  color: #999;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.toggle.on {
-  background: #1890ff;
-  color: #fff;
-  border-color: #1890ff;
-}
-
-.feature-placeholder {
-  text-align: center;
-  padding: 60px 20px;
-  color: #999;
-}
-
-.feature-placeholder .icon {
-  font-size: 48px;
-  margin-bottom: 16px;
-}
-
-.feature-placeholder h3 {
-  font-size: 18px;
-  margin-bottom: 8px;
-  color: #666;
-}
-
-.advanced-settings h2 {
-  font-size: 18px;
-  margin-bottom: 24px;
-  color: #0f172a;
+  font-size: 12px;
+  color: #94a3b8;
+  margin: 0;
 }
 
 .setting-control {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 20px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.toggle .toggle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  transition: background 0.2s;
+}
+
+.toggle.on {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.toggle.on .toggle-dot {
+  background: #fff;
 }
 
 .number-input {
   width: 120px;
-  padding: 8px 12px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  font-size: 14px;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
   text-align: center;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.number-input:focus,
+.select-input:focus,
+.text-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
 .select-input {
-  padding: 8px 12px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  font-size: 14px;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
   background: #fff;
   min-width: 200px;
+  outline: none;
 }
 
-.advanced-settings .save-btn {
-  padding: 10px 24px;
-  background: #1890ff;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
+.text-input {
+  width: 320px;
+  max-width: 60%;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
 }
 
-.advanced-settings .save-btn:hover {
-  background: #40a9ff;
+.smtp-actions {
+  align-items: center;
+  gap: 16px;
+}
+
+.smtp-hint {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(37, 99, 235, 0.25);
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.spinner.light {
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header-stats {
+    gap: 24px;
+  }
+
+  .header-stat {
+    align-items: flex-start;
+  }
+
+  .engine-header {
+    flex-wrap: wrap;
+  }
+
+  .engine-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .text-input {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .setting-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .setting-control {
+    width: 100%;
+  }
 }
 </style>

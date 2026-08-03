@@ -22,6 +22,7 @@ export interface ProviderUpdateRequest {
   timeoutSeconds?: number
   maxRetries?: number
   dailyLimit?: number
+  concurrencyLimit?: number
 }
 
 export async function listAiProviders(): Promise<AiProviderConfig[]> {

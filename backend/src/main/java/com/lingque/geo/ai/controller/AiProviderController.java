@@ -100,6 +100,9 @@ public class AiProviderController {
         if (request.dailyLimit != null) {
             existing.setDailyLimit(request.dailyLimit);
         }
+        if (request.concurrencyLimit != null) {
+            existing.setConcurrencyLimit(request.concurrencyLimit);
+        }
         
         existing.setUpdatedAt(LocalDateTime.now());
         
@@ -324,6 +327,7 @@ public class AiProviderController {
         String apiKey,
         Integer timeoutSeconds,
         Integer maxRetries,
-        Integer dailyLimit
+        Integer dailyLimit,
+        Integer concurrencyLimit
     ) {}
 }
