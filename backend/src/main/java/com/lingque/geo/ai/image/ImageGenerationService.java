@@ -2,6 +2,8 @@ package com.lingque.geo.ai.image;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.ai.config.AiProviderProperties;
+import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.ai.service.AiProviderConfigService;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.file.dto.FileResponse;
 import com.lingque.geo.file.service.FileService;
@@ -59,15 +61,19 @@ public class ImageGenerationService {
             "1024*1024", "720*1280", "1280*720", "576*1024", "1024*576"
     );
 
+    private final AiProviderConfigService aiProviderConfigService;
+
     public ImageGenerationService(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
             FileService fileService,
-            AiProviderProperties providerProperties) {
+            AiProviderProperties providerProperties,
+            com.lingque.geo.ai.service.AiProviderConfigService aiProviderConfigService) {
         this.restClientBuilder = restClientBuilder;
         this.objectMapper = objectMapper;
         this.fileService = fileService;
         this.providerProperties = providerProperties;
+        this.aiProviderConfigService = aiProviderConfigService;
     }
 
     /**
@@ -213,6 +219,14 @@ public class ImageGenerationService {
     private String resolveApiKey() {
         if (StringUtils.hasText(apiKey)) {
             return apiKey.trim();
+        }
+        try {
+            var qwenConfig = aiProviderConfigService.resolve(null, "qwen", AiScenario.CONTENT_GENERATION);
+            if (qwenConfig != null && StringUtils.hasText(qwenConfig.apiKey())) {
+                return qwenConfig.apiKey().trim();
+            }
+        } catch (Exception e) {
+            logger.warn("从 DB 获取 Qwen API Key 异常: {}", e.getMessage());
         }
         // 回退到通义千问（DashScope 同款 key）
         String qwenKey = providerProperties.getProvider("qwen").getApiKey();

@@ -8,6 +8,10 @@ export interface NotificationSettingResponse {
   emailNotification: boolean
   webhookUrl: string | null
   recipientEmail: string | null
+  smtpHost?: string | null
+  smtpPort?: number | null
+  smtpUsername?: string | null
+  smtpPassword?: string | null
 }
 
 export interface NotificationSettingUpdateRequest {
@@ -17,6 +21,10 @@ export interface NotificationSettingUpdateRequest {
   emailNotification?: boolean
   webhookUrl?: string
   recipientEmail?: string
+  smtpHost?: string
+  smtpPort?: number
+  smtpUsername?: string
+  smtpPassword?: string
 }
 
 export async function getNotificationSettings(): Promise<NotificationSettingResponse> {
@@ -26,5 +34,12 @@ export async function getNotificationSettings(): Promise<NotificationSettingResp
 
 export async function updateNotificationSettings(data: NotificationSettingUpdateRequest): Promise<NotificationSettingResponse> {
   const response = await request.put<ApiResponse<NotificationSettingResponse>>('/notifications/settings', data)
+  return response.data.data
+}
+
+export async function sendTestMail(toEmail?: string): Promise<string> {
+  const response = await request.post<ApiResponse<string>>('/notifications/mail-test', null, {
+    params: { to: toEmail }
+  })
   return response.data.data
 }

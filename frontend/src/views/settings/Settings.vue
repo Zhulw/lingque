@@ -180,6 +180,71 @@
               />
             </div>
           </div>
+
+          <div class="smtp-config-section" style="margin-top: 24px; padding-top: 20px; border-top: 1px dashed #e2e8f0;">
+            <h3 style="font-size: 15px; font-weight: 600; margin-bottom: 14px; color: #0f172a; display: flex; align-items: center; gap: 6px;">
+              ✉️ 发件人 SMTP 服务器配置
+            </h3>
+            <div class="setting-item">
+              <div class="setting-info">
+                <h3>SMTP 主机地址</h3>
+                <p>如 smtp.qq.com / smtp.163.com / smtp.qiye.aliyun.com</p>
+              </div>
+              <input
+                v-model="notificationSettings.smtpHost"
+                type="text"
+                placeholder="如 smtp.qq.com"
+                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+              />
+            </div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <h3>SMTP 端口号</h3>
+                <p>SSL 加密端口推荐为 465 或 994；TLS 端口推荐为 587 或 25</p>
+              </div>
+              <input
+                v-model.number="notificationSettings.smtpPort"
+                type="number"
+                placeholder="465"
+                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+              />
+            </div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <h3>发件人邮箱账号</h3>
+                <p>例如 2364692332@qq.com</p>
+              </div>
+              <input
+                v-model="notificationSettings.smtpUsername"
+                type="text"
+                placeholder="例如 2364692332@qq.com"
+                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+              />
+            </div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <h3>POP3/SMTP 授权码或密码</h3>
+                <p>QQ/163 邮箱须使用 16 位 POP3/SMTP 授权码，而非登录密码</p>
+              </div>
+              <input
+                v-model="notificationSettings.smtpPassword"
+                type="password"
+                placeholder="输入授权码或新密码"
+                style="width: 100%; max-width: 480px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+              />
+            </div>
+            <div class="setting-item" style="justify-content: flex-end; gap: 12px; border-bottom: none; padding-top: 12px;">
+              <button
+                class="test-btn"
+                type="button"
+                :disabled="testingMail"
+                @click="handleSendTestMail"
+                style="padding: 9px 20px; border-radius: 6px; cursor: pointer; font-size: 14px; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;"
+              >
+                {{ testingMail ? '发送中...' : '发送测试邮件 📩' }}
+              </button>
+            </div>
+          </div>
         </div>
       </template>
 
@@ -244,7 +309,7 @@
 <script setup lang="ts">
 import { computed, ref, reactive, onMounted } from 'vue'
 import { listAiProviders, testAiProvider, updateAiProvider, type AiProviderConfig, type ProviderUpdateRequest } from '@/api/ai-providers'
-import { getNotificationSettings, updateNotificationSettings, type NotificationSettingUpdateRequest } from '@/api/notifications'
+import { getNotificationSettings, sendTestMail, updateNotificationSettings, type NotificationSettingUpdateRequest } from '@/api/notifications'
 import { getAdvancedSettings, updateAdvancedSettings, type SystemSettingsUpdateRequest } from '@/api/settings'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import { notifyError, notifySuccess } from '@/utils/feedback'
@@ -259,6 +324,7 @@ const activeTab = ref('ai-engines')
 const providers = ref<AiProviderConfig[]>([])
 const editingCode = ref<string | null>(null)
 const editForm = reactive<Record<string, { apiKey?: string; baseUrl?: string; model?: string; timeoutSeconds?: number; maxRetries?: number }>>({})
+const testingMail = ref(false)
 
 function getFormItem(code: string) {
   if (!editForm[code]) {
@@ -284,7 +350,11 @@ const notificationSettings = reactive({
   emailNotification: false,
   recipientEmail: '',
   alertThreshold: 30,
-  webhookUrl: ''
+  webhookUrl: '',
+  smtpHost: '',
+  smtpPort: 465,
+  smtpUsername: '',
+  smtpPassword: ''
 })
 
 const advancedSettings = reactive({
@@ -337,6 +407,10 @@ async function loadNotificationSettings() {
       notificationSettings.recipientEmail = result.recipientEmail ?? ''
       notificationSettings.alertThreshold = result.alertThreshold ?? 30
       notificationSettings.webhookUrl = result.webhookUrl ?? ''
+      notificationSettings.smtpHost = result.smtpHost ?? ''
+      notificationSettings.smtpPort = result.smtpPort ?? 465
+      notificationSettings.smtpUsername = result.smtpUsername ?? ''
+      notificationSettings.smtpPassword = result.smtpPassword ?? ''
     }
     notificationBaseline.value = JSON.stringify(notificationSettings)
   } catch (error) {
@@ -352,13 +426,33 @@ async function saveNotificationSettings() {
       emailNotification: notificationSettings.emailNotification,
       recipientEmail: notificationSettings.recipientEmail || undefined,
       alertThreshold: notificationSettings.alertThreshold,
-      webhookUrl: notificationSettings.webhookUrl || undefined
+      webhookUrl: notificationSettings.webhookUrl || undefined,
+      smtpHost: notificationSettings.smtpHost || undefined,
+      smtpPort: notificationSettings.smtpPort || undefined,
+      smtpUsername: notificationSettings.smtpUsername || undefined,
+      smtpPassword: notificationSettings.smtpPassword || undefined
     }
     await updateNotificationSettings(request)
     notificationBaseline.value = JSON.stringify(notificationSettings)
     notifySuccess('通知设置已保存')
   } catch (error) {
     notifyError(error, '保存通知设置失败，请重试')
+  }
+}
+
+async function handleSendTestMail() {
+  if (!notificationSettings.recipientEmail) {
+    notifyError('', '请先输入收件邮箱')
+    return
+  }
+  testingMail.value = true
+  try {
+    const res = await sendTestMail(notificationSettings.recipientEmail)
+    notifySuccess(res || '测试邮件发送成功！请检查收件箱。')
+  } catch (error) {
+    notifyError(error, '测试邮件发送失败，请检查发件人账号、端口及授权码')
+  } finally {
+    testingMail.value = false
   }
 }
 
