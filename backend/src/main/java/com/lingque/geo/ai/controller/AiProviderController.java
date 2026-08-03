@@ -135,17 +135,26 @@ public class AiProviderController {
     public ApiResponse<Map<String, Object>> testProvider(
             @PathVariable String code,
             @RequestBody(required = false) ProviderUpdateRequest request) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) {
+            tenantId = 1L;
+        }
         AiProviderConfig currentConfig = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
 
         String baseUrl = request != null && request.baseUrl != null && !request.baseUrl.isBlank()
                 ? request.baseUrl.trim() : currentConfig.baseUrl();
         String model = request != null && request.model != null && !request.model.isBlank()
                 ? request.model.trim() : currentConfig.model();
-        String apiKey = request != null && request.apiKey != null && !request.apiKey.isBlank()
-                ? request.apiKey.trim() : currentConfig.apiKey();
 
-        if (apiKey != null && apiKey.startsWith("sk-***")) {
+        String apiKey = null;
+        if (request != null && request.apiKey != null && !request.apiKey.isBlank()) {
+            String inputKey = request.apiKey.trim();
+            if (inputKey.startsWith("sk-***") || inputKey.contains("******")) {
+                apiKey = currentConfig.apiKey();
+            } else {
+                apiKey = inputKey;
+            }
+        } else {
             apiKey = currentConfig.apiKey();
         }
 
@@ -153,20 +162,32 @@ public class AiProviderController {
             return ApiResponse.ok(Map.of(
                 "code", code,
                 "available", false,
-                "message", "未配置 API Key，请先输入有效的 Key"
+                "message", "未配置 API Key，请先输入 API Key"
             ));
         }
 
         if (!org.springframework.util.StringUtils.hasText(baseUrl)) {
-            baseUrl = properties.getProvider(code) != null ? properties.getProvider(code).getBaseUrl() : "https://api.openai.com/v1";
+            baseUrl = properties.getProvider(code) != null ? properties.getProvider(code).getBaseUrl() : "";
         }
         if (!org.springframework.util.StringUtils.hasText(model)) {
-            model = properties.getProvider(code) != null ? properties.getProvider(code).getModel() : "gpt-3.5-turbo";
+            model = properties.getProvider(code) != null ? properties.getProvider(code).getModel() : "";
         }
 
-        String targetUrl = baseUrl.endsWith("/") ? baseUrl + "chat/completions" : baseUrl + "/chat/completions";
-        if (baseUrl.contains("/chat/completions")) {
-            targetUrl = baseUrl;
+        String normalizedBaseUrl = baseUrl;
+        if (normalizedBaseUrl.endsWith("/chat/completions")) {
+            normalizedBaseUrl = normalizedBaseUrl.substring(0, normalizedBaseUrl.length() - "/chat/completions".length());
+        } else if (normalizedBaseUrl.endsWith("/chat/completions/")) {
+            normalizedBaseUrl = normalizedBaseUrl.substring(0, normalizedBaseUrl.length() - "/chat/completions/".length());
+        }
+
+        if (!normalizedBaseUrl.endsWith("/")) {
+            normalizedBaseUrl = normalizedBaseUrl + "/";
+        }
+
+        if (code.equalsIgnoreCase("deepseek") && !normalizedBaseUrl.contains("/v1/")) {
+            normalizedBaseUrl = normalizedBaseUrl + "v1/";
+        } else if (code.equalsIgnoreCase("qwen") && !normalizedBaseUrl.contains("/compatible-mode/v1/") && !normalizedBaseUrl.contains("/v1/")) {
+            normalizedBaseUrl = normalizedBaseUrl + "compatible-mode/v1/";
         }
 
         try {
@@ -175,6 +196,7 @@ public class AiProviderController {
             factory.setReadTimeout(10000);
 
             org.springframework.web.client.RestClient client = org.springframework.web.client.RestClient.builder()
+                    .baseUrl(normalizedBaseUrl)
                     .requestFactory(factory)
                     .defaultHeader(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                     .build();
@@ -186,7 +208,7 @@ public class AiProviderController {
             );
 
             client.post()
-                    .uri(targetUrl)
+                    .uri("chat/completions")
                     .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
