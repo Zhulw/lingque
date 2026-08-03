@@ -114,6 +114,22 @@
         <label><input v-model="form.options.avoidCompetitorAttack" type="checkbox" /> 避免攻击竞品</label>
         <label><input v-model="form.generateSchema" type="checkbox" /> 生成 Schema.org 标记</label>
         <label><input v-model="form.forceKnowledgeItems" type="checkbox" @change="onForceKnowledgeChange" /> 强制引用知识项</label>
+        <label>
+          <input v-model="form.options.generateImages" type="checkbox" @change="onImageGenChange" />
+          生成文章配图（通义万相）
+        </label>
+      </div>
+
+      <div v-if="form.options.generateImages" class="option-row">
+        <label>
+          <span>配图数量</span>
+          <select v-model="form.options.imageCount">
+            <option :value="1">1 张</option>
+            <option :value="2">2 张</option>
+            <option :value="3">3 张</option>
+          </select>
+        </label>
+        <small class="option-hint">开启后 AI 将根据文章内容规划插图位置，使用通义万相生成并自动插入正文。</small>
       </div>
 
       <div v-if="form.forceKnowledgeItems" class="knowledge-select-panel">
@@ -328,9 +344,7 @@
         </p>
       </section>
 
-      <article class="markdown-preview">
-        <pre>{{ generationResult.content }}</pre>
-      </article>
+      <article class="markdown-preview" v-html="renderMarkdown(displayGenerationContent)"></article>
 
       <div v-if="generationResult.faq?.length" class="faq-block">
         <h3>FAQ</h3>
@@ -389,12 +403,46 @@
         </div>
       </div>
 
+      <section class="geo-workbench-section">
+        <div class="workbench-header">
+          <div class="eyebrow">GEO WORKBENCH</div>
+          <h3>GEO 竞争力工作台</h3>
+          <p>从引用分诊断、多模型引用模拟到结构化组件一键注入，全面提高大模型采纳率。</p>
+        </div>
+
+        <GeoEnhancementToolbar
+          :loading="geoEnhanceLoading"
+          @enhance="handleGeoEnhance"
+        />
+
+        <div class="geo-workbench-grid">
+          <div class="workbench-left">
+            <AiCitationSimulator
+              :result="geoSimResult"
+              :loading="geoSimLoading"
+              @simulate="runCitationSimulation($event)"
+            />
+          </div>
+          <div class="workbench-right">
+            <GeoAuditSidebar
+              :result="geoAuditResult"
+              :loading="geoAuditLoading"
+              @audit="runGeoAudit()"
+              @apply-fix="handleGeoEnhance([$event === 'INJECT_TLDR' ? 'TLDR' : $event === 'INJECT_FACT_TABLE' ? 'FACT_TABLE' : $event === 'INJECT_QA' ? 'DIRECT_QA' : 'SCHEMA'])"
+            />
+          </div>
+        </div>
+
+        <GeoBrandAdvocacyPanel
+          :article-title="generationResult?.title"
+          :content="generationResult?.content"
+          :schema-json-ld="generationResult?.schemaJsonLd"
+        />
+      </section>
+
       <div class="panel-actions">
         <button class="secondary-btn" type="button" @click="handleGenerate" :disabled="generating">
           重新生成
-        </button>
-        <button class="secondary-btn" type="button" @click="openImageModal" :disabled="generating">
-          🎨 AI 智能文章配图
         </button>
         <button class="primary-btn" type="button" @click="handleSaveDraft" :disabled="saving || !!savedArticleId">
           {{ savedArticleId ? '已保存草稿' : saving ? '保存中...' : '保存为草稿' }}
@@ -403,6 +451,11 @@
         <span v-if="saveError" class="error-text">{{ saveError }}</span>
       </div>
     </section>
+
+    <div v-if="articlesError" class="articles-error">
+      <strong>文章资产加载失败</strong>
+      <span>{{ articlesError }}。请确认当前账号已加入企业空间（有租户上下文）；平台管理员需切换到具体租户后才可查看文章。</span>
+    </div>
 
     <ArticleTable
       :model-value="filters"
@@ -417,17 +470,31 @@
     />
   </div>
 
+    <Teleport to="body">
     <div v-if="articleDrawerVisible" class="drawer-mask" @click.self="closeArticleDrawer">
       <aside class="article-drawer">
         <div class="drawer-header">
-          <div>
+          <div class="drawer-heading">
             <div class="eyebrow">{{ drawerMode === 'edit' ? 'EDIT ARTICLE' : 'ARTICLE PREVIEW' }}</div>
             <h2>{{ drawerMode === 'edit' ? '编辑文章' : '查看文章' }}</h2>
           </div>
-          <button class="ghost-btn" type="button" @click="closeArticleDrawer">关闭</button>
+          <div class="drawer-header-right">
+            <span v-if="currentArticle && drawerMode === 'view'" class="drawer-status" :class="currentArticle.status">
+              {{ statusLabel(currentArticle.status) }}
+            </span>
+            <button class="drawer-close" type="button" aria-label="关闭" @click="closeArticleDrawer">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M5 5l10 10M15 5L5 15" />
+              </svg>
+            </button>
+          </div>
         </div>
 
-        <div v-if="articleLoading" class="drawer-loading">文章加载中...</div>
+        <div class="drawer-body">
+          <div v-if="articleLoading" class="drawer-loading">
+            <span class="spinner"></span>
+            <span>文章加载中...</span>
+          </div>
 
         <template v-else>
           <div v-if="drawerMode === 'view' && currentArticle" class="article-view">
@@ -689,9 +756,7 @@
               </div>
             </section>
 
-            <article class="article-content-preview">
-              <pre>{{ currentArticle.content }}</pre>
-            </article>
+            <article class="article-content-preview" v-html="renderMarkdown(displayArticleContent)"></article>
 
             <div class="drawer-actions">
               <button class="secondary-btn" type="button" @click="switchToEdit">编辑文章</button>
@@ -898,81 +963,12 @@
             </div>
           </div>
         </template>
+        </div>
       </aside>
     </div>
+    </Teleport>
 
     <ArticleUploadDialog v-model="uploadDialogVisible" @uploaded="loadArticles" />
-
-    <!-- AI 文生图模态框 -->
-    <div v-if="imageModalVisible" class="modal-mask" @click.self="closeImageModal">
-      <div class="modal-card image-gen-modal">
-        <div class="modal-header">
-          <h3>🎨 AI 智能文章配图 (通义万相 Wanx 2.1 驱动)</h3>
-          <button class="close-btn" type="button" @click="closeImageModal">✕</button>
-        </div>
-        <div class="modal-body">
-          <div class="form-item">
-            <label>画面描述 / 提示词 (Prompt)</label>
-            <textarea
-              v-model="imagePrompt"
-              rows="3"
-              class="text-input"
-              placeholder="请输入图片中文场景描述，如：高科技企业数据中心海报，现代商业蓝调..."
-            ></textarea>
-          </div>
-          <div class="form-item">
-            <label>图片比例 / 尺寸</label>
-            <div class="size-radio-group">
-              <button
-                type="button"
-                :class="['size-btn', { active: imageSize === '1024*1024' }]"
-                @click="imageSize = '1024*1024'"
-              >
-                1:1 方图 (1024×1024)
-              </button>
-              <button
-                type="button"
-                :class="['size-btn', { active: imageSize === '1280*720' }]"
-                @click="imageSize = '1280*720'"
-              >
-                16:9 横屏 (1280×720)
-              </button>
-              <button
-                type="button"
-                :class="['size-btn', { active: imageSize === '720*1280' }]"
-                @click="imageSize = '720*1280'"
-              >
-                9:16 竖屏 (720×1280)
-              </button>
-            </div>
-          </div>
-
-          <div v-if="imageGenerating" class="image-gen-loading">
-            <div class="spinner"></div>
-            <p>通义万相大模型正在构图绘制中（约需 5-15 秒），请稍候...</p>
-          </div>
-
-          <div v-else-if="generatedImageUrl" class="generated-image-preview">
-            <img :src="generatedImageUrl" alt="AI配图" />
-            <div class="image-action-bar">
-              <button class="secondary-btn" type="button" @click="copyImageUrl">复制图片链接</button>
-              <button class="primary-btn" type="button" @click="insertImageToContent">插入文章正文 🚀</button>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="secondary-btn" type="button" @click="closeImageModal">取消</button>
-          <button
-            class="primary-btn"
-            type="button"
-            :disabled="imageGenerating"
-            @click="handleGenerateImage"
-          >
-            {{ imageGenerating ? '绘制生成中...' : '开始生成图片 🎨' }}
-          </button>
-        </div>
-      </div>
-    </div>
 
 </template>
 
@@ -991,7 +987,6 @@ import {
   getContentArticle,
   getContentGenerationTask,
   getGenerationProgressSseUrl,
-  generateArticleImage,
   optimizeArticle,
   publishArticle,
   saveGeneratedArticle,
@@ -1009,7 +1004,12 @@ import {
   type ContentGenerationRequest,
   type ContentGenerationResponse,
   type ContentScoreCard,
-  type GenerationProgressEvent
+  type GenerationProgressEvent,
+  evaluateGeo,
+  simulateCitation,
+  enhanceGeoStructure,
+  type GeoEvaluationResult,
+  type GeoCitationSimulationResult
 } from '@/api/content'
 import { getBrandKnowledgeItems, getKnowledgeContext, type BrandKnowledgeItem, type KnowledgeContext } from '@/api/knowledge'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
@@ -1019,7 +1019,13 @@ import ArticleStatsGrid from './components/ArticleStatsGrid.vue'
 import ArticleTable from './components/ArticleTable.vue'
 import ArticleUploadDialog from './components/ArticleUploadDialog.vue'
 import ArticlesHero from './components/ArticlesHero.vue'
+import GeoAuditSidebar from './components/GeoAuditSidebar.vue'
+import AiCitationSimulator from './components/AiCitationSimulator.vue'
+import GeoEnhancementToolbar from './components/GeoEnhancementToolbar.vue'
+import GeoBrandAdvocacyPanel from './components/GeoBrandAdvocacyPanel.vue'
 import { normalizeArticles, type ArticleFilters } from './utils'
+import { getFileObjectUrl } from '@/api/file'
+import { renderMarkdown } from '../public-article/utils'
 
 const router = useRouter()
 const route = useRoute()
@@ -1027,7 +1033,7 @@ const route = useRoute()
 const DRAFT_KEY = 'lingque_content_generation_draft'
 const TASK_KEY = 'lingque_content_generation_task'
 
-const showCreatePanel = ref(false)
+const showCreatePanel = ref(true)
 const createPanelRef = ref<HTMLElement | null>(null)
 const generating = ref(false)
 const saving = ref(false)
@@ -1035,6 +1041,27 @@ const generateError = ref('')
 const saveError = ref('')
 const generationStatusText = ref('')
 const generationResult = ref<ContentGenerationResponse | null>(null)
+
+// 文章正文展示用内容：将 /api/v1/files 图片转成 blob URL 供 <img> 直接渲染
+const displayGenerationContent = ref('')
+const displayArticleContent = ref('')
+
+async function resolveContentImages(content: string): Promise<string> {
+  if (!content || !content.includes('![')) return content
+  let resolved = content
+  const matches = content.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)
+  for (const match of matches) {
+    const url = match[2]
+    if (!url.startsWith('/api/v1/files/')) continue
+    try {
+      const blobUrl = await getFileObjectUrl(url)
+      resolved = resolved.split(`](${url})`).join(`](${blobUrl})`)
+    } catch (error) {
+      console.warn('文章图片加载失败', url, error)
+    }
+  }
+  return resolved
+}
 const savedArticleId = ref('')
 const activeRecordId = ref('')
 const contextLoading = ref(false)
@@ -1043,6 +1070,105 @@ const knowledgeContext = ref<KnowledgeContext | null>(null)
 const generationProgress = ref(0)
 const generationStage = ref('')
 const sseSupported = ref(typeof fetch !== 'undefined')
+
+// GEO Workbench State
+const geoAuditResult = ref<GeoEvaluationResult | null>(null)
+const geoAuditLoading = ref(false)
+const geoSimResult = ref<GeoCitationSimulationResult | null>(null)
+const geoSimLoading = ref(false)
+const geoEnhanceLoading = ref(false)
+
+const runGeoAudit = async (customContent?: string, customTitle?: string) => {
+  const rawContent = typeof customContent === 'string' && customContent ? customContent : ''
+  const rawTitle = typeof customTitle === 'string' && customTitle ? customTitle : ''
+
+  const contentToAudit = rawContent || generationResult.value?.content || editor.content || currentArticle.value?.content || ''
+  const titleToAudit = rawTitle || generationResult.value?.title || editor.title || currentArticle.value?.title || ''
+
+  if (!contentToAudit || !contentToAudit.trim()) {
+    notifyInfo('请先在上方输入主题点击【开始生成】，或在文章列表中选择一篇文章进行 GEO 引用分诊断')
+    return
+  }
+  geoAuditLoading.value = true
+  try {
+    const res = await evaluateGeo({
+      content: contentToAudit,
+      title: titleToAudit,
+      targetKeywords: form.targetKeywords || [],
+      searchIntent: form.searchIntent || 'informational',
+      brandName: '灵雀GEO'
+    })
+    geoAuditResult.value = res
+  } catch (err: any) {
+    notifyError(err, 'GEO 引用分诊断失败')
+  } finally {
+    geoAuditLoading.value = false
+  }
+}
+
+const runCitationSimulation = async (providerOrEvent: any = 'deepseek', customContent?: string, customTitle?: string) => {
+  const provider = typeof providerOrEvent === 'string' && providerOrEvent && !providerOrEvent.includes(' ') && providerOrEvent.length < 30 ? providerOrEvent : 'deepseek'
+  const rawContent = typeof customContent === 'string' && customContent ? customContent : (typeof providerOrEvent === 'string' && providerOrEvent.length >= 30 ? providerOrEvent : '')
+  const rawTitle = typeof customTitle === 'string' && customTitle ? customTitle : ''
+
+  const contentToSim = rawContent || generationResult.value?.content || editor.content || currentArticle.value?.content || ''
+  const titleToSim = rawTitle || generationResult.value?.title || editor.title || currentArticle.value?.title || ''
+
+  if (!contentToSim || !contentToSim.trim()) {
+    notifyInfo('请先在上方输入主题点击【开始生成】，或在文章列表中选择一篇文章进行 AI 引用模拟')
+    return
+  }
+  geoSimLoading.value = true
+  try {
+    const res = await simulateCitation({
+      content: contentToSim,
+      title: titleToSim,
+      provider
+    })
+    geoSimResult.value = res
+  } catch (err: any) {
+    notifyError(err, 'AI 引用模拟失败')
+  } finally {
+    geoSimLoading.value = false
+  }
+}
+
+const handleGeoEnhance = async (types: string[]) => {
+  const contentToEnhance = generationResult.value?.content || editor.content || currentArticle.value?.content || ''
+  const titleToEnhance = generationResult.value?.title || editor.title || currentArticle.value?.title || ''
+  if (!contentToEnhance) {
+    notifyInfo('请先在上方输入主题点击【开始生成】，或在文章列表中选择一篇文章')
+    return
+  }
+  geoEnhanceLoading.value = true
+  try {
+    const res = await enhanceGeoStructure({
+      content: contentToEnhance,
+      title: titleToEnhance,
+      enhancementTypes: types
+    })
+    if (generationResult.value) {
+      generationResult.value.content = res.enhancedContent
+      if (res.schemaJson) generationResult.value.schemaJsonLd = res.schemaJson
+    }
+    if (editor.content) {
+      editor.content = res.enhancedContent
+    }
+    notifySuccess(`已成功一键注入: ${res.addedModules.join('、')}`)
+    runGeoAudit(res.enhancedContent, titleToEnhance)
+  } catch (err: any) {
+    notifyError(err, 'GEO 结构增强失败')
+  } finally {
+    geoEnhanceLoading.value = false
+  }
+}
+
+watch(generationResult, (newVal) => {
+  if (newVal && newVal.content) {
+    runGeoAudit(newVal.content, newVal.title)
+    runCitationSimulation('deepseek', newVal.content, newVal.title)
+  }
+})
 
 let pollingTimer: number | undefined
 let eventSource: AuthorizedEventSource | null = null
@@ -1070,7 +1196,9 @@ const form = reactive<ContentGenerationRequest>({
     includeSummary: true,
     includeFaq: true,
     includeCta: true,
-    avoidCompetitorAttack: true
+    avoidCompetitorAttack: true,
+    generateImages: false,
+    imageCount: 2
   }
 })
 
@@ -1084,6 +1212,7 @@ const filters = reactive({
 }) as ArticleFilters
 
 const articles = ref<ArticleListItem[]>([])
+const articlesError = ref('')
 
 const articleDrawerVisible = ref(false)
 const articleLoading = ref(false)
@@ -1111,67 +1240,6 @@ const selectedSuggestions = ref<string[]>([])
 const monitoringTrend = ref<ArticleMonitoringTrendResponse | null>(null)
 const monitoringTrendLoading = ref(false)
 const monitoringTrendExpanded = ref(false)
-
-// AI Image Generation state
-const imageModalVisible = ref(false)
-const imagePrompt = ref('')
-const imageSize = ref('1024*1024')
-const imageGenerating = ref(false)
-const generatedImageUrl = ref('')
-
-function openImageModal() {
-  const currentTitle = generationResult.value?.title || editor.title || currentArticle.value?.title || ''
-  imagePrompt.value = currentTitle
-    ? `${currentTitle}，高清科技概念商务插图，现代商业设计风格`
-    : '企业科技与 GEO 智能优化海报封面，高质感现代设计'
-  generatedImageUrl.value = ''
-  imageModalVisible.value = true
-}
-
-function closeImageModal() {
-  imageModalVisible.value = false
-}
-
-async function handleGenerateImage() {
-  if (!imagePrompt.value.trim()) {
-    notifyInfo('请输入图片生成提示词')
-    return
-  }
-  imageGenerating.value = true
-  try {
-    const res = await generateArticleImage({
-      prompt: imagePrompt.value.trim(),
-      size: imageSize.value,
-      title: generationResult.value?.title || editor.title || currentArticle.value?.title
-    })
-    generatedImageUrl.value = res.url
-    notifySuccess('AI 智能图片生成成功！')
-  } catch (err: any) {
-    notifyError(err, '图片生成失败')
-  } finally {
-    imageGenerating.value = false
-  }
-}
-
-function copyImageUrl() {
-  if (!generatedImageUrl.value) return
-  navigator.clipboard.writeText(generatedImageUrl.value).then(() => {
-    notifySuccess('图片 URL 已成功复制到剪贴板')
-  })
-}
-
-function insertImageToContent() {
-  if (!generatedImageUrl.value) return
-  const markdownImg = `\n\n![AI文章配图](${generatedImageUrl.value})\n\n`
-  if (generationResult.value) {
-    generationResult.value.content += markdownImg
-  }
-  if (editor.content) {
-    editor.content += markdownImg
-  }
-  notifySuccess('已成功将 AI 配图插入文章正文！')
-  closeImageModal()
-}
 
 const approvalRecords = ref<ArticleApprovalRecord[]>([])
 const approvalLoading = ref(false)
@@ -1434,10 +1502,19 @@ async function pollGeneration(recordId: string) {
 
     if (task.status === 'success' && task.result) {
       generationResult.value = task.result
+      displayGenerationContent.value = task.result.content || ''
+      resolveContentImages(task.result.content || '').then((resolved) => {
+        displayGenerationContent.value = resolved
+      })
       generating.value = false
       generationProgress.value = 100
       generationStage.value = 'complete'
-      generationStatusText.value = '生成完成，可以预览并保存为草稿'
+      const hasImages = /!\[[^\]]*\]\(([^)\s]+)\)/.test(task.result.content || '')
+      if (form.options.generateImages && !hasImages) {
+        generationStatusText.value = '生成完成。未插入配图：可能是未配置通义万相 API Key（WANX_API_KEY/QWEN_API_KEY），可在保存草稿后手动补充图片。'
+      } else {
+        generationStatusText.value = '生成完成，可以预览并保存为草稿'
+      }
       activeRecordId.value = ''
       localStorage.removeItem(TASK_KEY)
       clearGenerationTracking()
@@ -1543,6 +1620,13 @@ function onForceKnowledgeChange() {
   }
   if (!form.forceKnowledgeItems) {
     form.knowledgeItemIds = []
+  }
+}
+
+function onImageGenChange() {
+  if (form.options.generateImages && form.provider !== 'qwen') {
+    // 配图固定由通义万相（DashScope）生成，若当前供应商不是通义千问，提示但不强制切换
+    form.provider = 'qwen'
   }
 }
 
@@ -1670,6 +1754,10 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
   try {
     const article = await getContentArticle(id)
     currentArticle.value = article
+    displayArticleContent.value = article.content || ''
+    resolveContentImages(article.content || '').then((resolved) => {
+      displayArticleContent.value = resolved
+    })
     fillEditor(article)
 
     if (mode === 'view') {
@@ -2028,6 +2116,7 @@ async function handleUpdateArticle() {
 }
 
 async function loadArticles() {
+  articlesError.value = ''
   try {
     const data = await getArticleList({
       keyword: filters.keyword || undefined,
@@ -2054,8 +2143,10 @@ async function loadArticles() {
       articles.value = normalizeArticles(data.items)
       return
     }
-  } catch {
-    // 旧文章列表接口如果暂未适配，不影响 AI 创作主链路。
+  } catch (error: any) {
+    // 列表加载失败（如平台管理员无租户上下文），给出可见提示而不是静默空列表
+    articles.value = []
+    articlesError.value = error?.message || '文章列表加载失败'
   }
 }
 

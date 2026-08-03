@@ -106,6 +106,62 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     return FileResponse.from(loadForCurrentTenant(id));
   }
 
+  /**
+   * 保存由 AI 生成的图片（字节流），与上传共用同一套存储与缩略图逻辑。
+   */
+  public FileResponse storeImage(byte[] data, String originalName) {
+    Long tenantId = tenantGuard.getTenantIdOrNull();
+    Long userId = tenantGuard.requireUserId();
+
+    if (data == null || data.length == 0) {
+      throw new BizException("图片数据为空");
+    }
+
+    String cleanName = cleanOriginalFilename(originalName);
+    String fileType = getFileExtension(cleanName);
+    if (!StringUtils.hasText(fileType)) {
+      fileType = "png";
+      cleanName = cleanName + "." + fileType;
+    }
+
+    String fileName = UUID.randomUUID() + "." + fileType;
+    String folderName = tenantId != null ? String.valueOf(tenantId) : "user_" + userId;
+    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
+    try {
+      Files.createDirectories(tenantRoot);
+
+      Path filePath = tenantRoot.resolve(fileName).normalize();
+      assertPathInTenantRoot(filePath, tenantRoot);
+
+      Files.write(filePath, data);
+
+      FileRecordEntity entity = new FileRecordEntity();
+      entity.tenantId = tenantId;
+      entity.fileName = fileName;
+      entity.originalName = cleanName;
+      entity.filePath = filePath.toString();
+      entity.fileUrl = null;
+      entity.fileSize = (long) data.length;
+      entity.fileType = fileType;
+      entity.mimeType = "image/" + fileType;
+      entity.storageType = "local";
+      entity.thumbnailStatus = isThumbnailSupported(fileType) ? "pending" : "none";
+      entity.createdBy = userId;
+      entity.deleted = 0;
+
+      save(entity);
+
+      entity.fileUrl = "/api/v1/files/" + entity.id + "/download";
+      updateById(entity);
+
+      generateThumbnailIfNeeded(entity, filePath, tenantRoot);
+
+      return FileResponse.from(entity);
+    } catch (IOException e) {
+      throw new BizException("图片保存失败: " + e.getMessage());
+    }
+  }
+
   public DownloadFile getDownloadFileById(String id) {
     FileRecordEntity entity = loadForCurrentTenant(id);
     return buildDownloadFile(entity);
@@ -250,8 +306,9 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   private DownloadFile buildThumbnailFile(FileRecordEntity entity) {
+    // 缩略图未生成成功或物理文件已丢失时，回退返回原图，避免缩略图端点 400 导致前端预览失败
     if (!"success".equals(entity.thumbnailStatus) || !StringUtils.hasText(entity.thumbnailPath)) {
-      throw new BizException("缩略图不存在");
+      return buildDownloadFile(entity);
     }
 
     String folderName = entity.tenantId != null ? String.valueOf(entity.tenantId) : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
@@ -261,7 +318,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     assertPathInTenantRoot(thumbnailPath, tenantRoot);
 
     if (!Files.exists(thumbnailPath) || !Files.isRegularFile(thumbnailPath)) {
-      throw new BizException("缩略图不存在");
+      return buildDownloadFile(entity);
     }
 
     return new DownloadFile(

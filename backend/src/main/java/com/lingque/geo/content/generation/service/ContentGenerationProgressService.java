@@ -43,6 +43,10 @@ public class ContentGenerationProgressService {
         update(recordId, "generate_body", 70, "running", "生成正文内容");
     }
 
+    public void generateImages(String recordId) {
+        update(recordId, "generate_images", 85, "running", "正在生成文章配图");
+    }
+
     public void score(String recordId) {
         update(recordId, "score", 90, "running", "质量评分与风控检查");
     }

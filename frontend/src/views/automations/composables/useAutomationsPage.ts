@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   createAutomation,
   deleteAutomation,
@@ -17,9 +17,34 @@ export function useAutomationsPage() {
   const automations = ref<Automation[]>([])
   const loading = ref(true)
   const filterStatus = ref('')
+  const keyword = ref('')
   const editingAutomation = ref<Automation | null>(null)
   const saving = ref(false)
   const form = ref<AutomationCreateRequest>(createDefaultAutomationForm())
+
+  const filteredAutomations = computed(() => {
+    const kw = keyword.value.trim().toLowerCase()
+    if (!kw) return automations.value
+    return automations.value.filter(
+      (item) => item.name.toLowerCase().includes(kw) || (item.description || '').toLowerCase().includes(kw)
+    )
+  })
+
+  const stats = computed(() => {
+    const total = automations.value.length
+    const active = automations.value.filter((item) => item.status === 'ACTIVE').length
+    const inactive = total - active
+    const totalRuns = automations.value.reduce((acc, item) => acc + (item.runCount || 0), 0)
+    const totalSuccess = automations.value.reduce((acc, item) => acc + (item.successCount || 0), 0)
+    const successRate = totalRuns ? Math.round((totalSuccess / totalRuns) * 100) : 0
+    return { total, active, inactive, totalRuns, successRate }
+  })
+
+  function resetFilters() {
+    filterStatus.value = ''
+    keyword.value = ''
+    loadAutomations()
+  }
 
   async function loadAutomations() {
     loading.value = true
@@ -111,12 +136,16 @@ export function useAutomationsPage() {
 
   return {
     automations,
+    filteredAutomations,
     loading,
     filterStatus,
+    keyword,
     editingAutomation,
     saving,
     form,
+    stats,
     loadAutomations,
+    resetFilters,
     prepareCreate,
     prepareEdit,
     saveAutomation,

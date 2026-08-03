@@ -43,6 +43,8 @@ export interface ContentGenerationRequest {
     includeFaq: boolean
     includeCta: boolean
     avoidCompetitorAttack: boolean
+    generateImages?: boolean
+    imageCount?: number
   }
 }
 
@@ -552,4 +554,76 @@ export async function generateArticleImage(data: ImageGenerationRequest): Promis
     timeout: 180000
   })
   return unwrap<ImageGenerationResponse>(response)
+}
+
+// ===== GEO 竞争力工作台 =====
+
+export interface GeoEvaluateRequest {
+  content: string
+  title?: string
+  targetKeywords?: string[]
+  searchIntent?: string
+  brandName?: string
+}
+
+export interface GeoIssue {
+  type: string
+  severity: string
+  title: string
+  suggestion: string
+}
+
+export interface GeoEvaluationResult {
+  overallScore: number
+  citationScore: number
+  mentionScore: number
+  factualityScore: number
+  structureScore: number
+  issues: GeoIssue[]
+  strengths: string[]
+  summary: string
+}
+
+export interface GeoSimulateCitationRequest {
+  content: string
+  title?: string
+  provider?: string
+}
+
+export interface GeoCitationSimulationResult {
+  provider: string
+  cited: boolean
+  likelihood: string
+  score: number
+  summary: string
+  quotes: string[]
+  suggestions: string[]
+  mentionType: string
+}
+
+export interface GeoEnhanceRequest {
+  content: string
+  title?: string
+  enhancementTypes?: string[]
+}
+
+export interface GeoEnhancementResult {
+  enhancedContent: string
+  schemaJson?: string | null
+  addedModules: string[]
+}
+
+export async function evaluateGeo(data: GeoEvaluateRequest): Promise<GeoEvaluationResult> {
+  const response = await request.post('/content/geo/evaluate', data, { timeout: 120000 })
+  return unwrap<GeoEvaluationResult>(response)
+}
+
+export async function simulateCitation(data: GeoSimulateCitationRequest): Promise<GeoCitationSimulationResult> {
+  const response = await request.post('/content/geo/simulate-citation', data, { timeout: 120000 })
+  return unwrap<GeoCitationSimulationResult>(response)
+}
+
+export async function enhanceGeoStructure(data: GeoEnhanceRequest): Promise<GeoEnhancementResult> {
+  const response = await request.post('/content/geo/enhance', data, { timeout: 120000 })
+  return unwrap<GeoEnhancementResult>(response)
 }

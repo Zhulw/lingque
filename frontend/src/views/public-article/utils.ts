@@ -18,6 +18,26 @@ function renderInlineMarkdown(value: string) {
     .replace(/`(.+?)`/g, '<code>$1</code>')
 }
 
+const IMAGE_PATTERN = /^!\[([^\]]*)\]\(([^)\s]+)\)$/
+
+// 只有真实可访问的配图（已解析的 blob 或系统文件服务的 URL）才渲染 <img>，
+// 其余（AI 幻觉的 /images/xxx.png、外链等）渲染为优雅占位，避免破图图标。
+function isResolvableImage(src: string) {
+  return src.startsWith('blob:') || src.startsWith('/api/v1/files/') || src.startsWith('data:')
+}
+
+function renderImageLine(line: string) {
+  const match = line.match(IMAGE_PATTERN)
+  if (!match) return null
+  const alt = match[1]
+  const src = match[2]
+  if (!isResolvableImage(src)) {
+    const label = alt || '配图'
+    return `<figure class="content-image content-image-missing" title="配图暂不可用：${src}"><span class="content-image-placeholder">配图待生成</span><figcaption>${label}</figcaption></figure>`
+  }
+  return `<figure class="content-image"><img src="${src}" alt="${alt}" loading="lazy" /></figure>`
+}
+
 export function renderMarkdown(value?: string) {
   if (!value) return ''
 
@@ -42,6 +62,13 @@ export function renderMarkdown(value?: string) {
 
     if (!line) {
       closeLists()
+      continue
+    }
+
+    const imageHtml = renderImageLine(line)
+    if (imageHtml) {
+      closeLists()
+      html.push(imageHtml)
       continue
     }
 

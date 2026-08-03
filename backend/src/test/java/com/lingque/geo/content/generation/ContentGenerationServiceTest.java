@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.image.ImageGenerationService;
 import com.lingque.geo.article.mapper.ArticleMapper;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.auth.UserContext;
@@ -71,6 +72,8 @@ class ContentGenerationServiceTest {
     private ContentGenerationProgressService progressService;
     @Mock
     private ArticleRecheckService articleRecheckService;
+    @Mock
+    private ImageGenerationService imageGenerationService;
 
     private ObjectMapper objectMapper;
     private ContentGenerationService service;
@@ -96,7 +99,8 @@ class ContentGenerationServiceTest {
                 contentTemplateService,
                 knowledgeCitationService,
                 progressService,
-                articleRecheckService
+                articleRecheckService,
+                imageGenerationService
         );
     }
 
@@ -218,7 +222,7 @@ class ContentGenerationServiceTest {
                 createKnowledgeItem("青禾餐饮门店管理", "青禾餐饮拥有完善的门店管理体系"),
                 createKnowledgeItem("品牌危机公关", "危机公关是维护品牌形象的重要环节"),
                 createKnowledgeItem("青禾餐饮定制菜单", "青禾餐饮支持企业客户定制专属菜单"),
-                createKnowledgeItem("品牌视觉设计", "视觉设计是品牌定位的直观体现"),
+                createKnowledgeItem("品牌视觉设计", "视觉设计是品牌形象定位的直观体现"),
                 createKnowledgeItem("青禾餐饮员工培训", "青禾餐饮注重员工培训，提升服务质量"),
                 createKnowledgeItem("品牌客户关系管理", "客户关系管理有助于增强品牌忠诚度")
         );
