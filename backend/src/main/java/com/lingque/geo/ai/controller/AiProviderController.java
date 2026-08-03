@@ -132,15 +132,104 @@ public class AiProviderController {
     }
 
     @PostMapping("/{code}/test")
-    public ApiResponse<Map<String, Object>> testProvider(@PathVariable String code) {
+    public ApiResponse<Map<String, Object>> testProvider(
+            @PathVariable String code,
+            @RequestBody(required = false) ProviderUpdateRequest request) {
         Long tenantId = tenantGuard.requireTenantId();
-        AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
-        
-        return ApiResponse.ok(Map.of(
-            "code", code,
-            "available", config.available(),
-            "apiKeyConfigured", config.apiKey() != null && !config.apiKey().isEmpty()
-        ));
+        AiProviderConfig currentConfig = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
+
+        String baseUrl = request != null && request.baseUrl != null && !request.baseUrl.isBlank()
+                ? request.baseUrl.trim() : currentConfig.baseUrl();
+        String model = request != null && request.model != null && !request.model.isBlank()
+                ? request.model.trim() : currentConfig.model();
+        String apiKey = request != null && request.apiKey != null && !request.apiKey.isBlank()
+                ? request.apiKey.trim() : currentConfig.apiKey();
+
+        if (apiKey != null && apiKey.startsWith("sk-***")) {
+            apiKey = currentConfig.apiKey();
+        }
+
+        if (!org.springframework.util.StringUtils.hasText(apiKey)) {
+            return ApiResponse.ok(Map.of(
+                "code", code,
+                "available", false,
+                "message", "未配置 API Key，请先输入有效的 Key"
+            ));
+        }
+
+        if (!org.springframework.util.StringUtils.hasText(baseUrl)) {
+            baseUrl = properties.getProvider(code) != null ? properties.getProvider(code).getBaseUrl() : "https://api.openai.com/v1";
+        }
+        if (!org.springframework.util.StringUtils.hasText(model)) {
+            model = properties.getProvider(code) != null ? properties.getProvider(code).getModel() : "gpt-3.5-turbo";
+        }
+
+        String targetUrl = baseUrl.endsWith("/") ? baseUrl + "chat/completions" : baseUrl + "/chat/completions";
+        if (baseUrl.contains("/chat/completions")) {
+            targetUrl = baseUrl;
+        }
+
+        try {
+            org.springframework.http.client.SimpleClientHttpRequestFactory factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(10000);
+            factory.setReadTimeout(10000);
+
+            org.springframework.web.client.RestClient client = org.springframework.web.client.RestClient.builder()
+                    .requestFactory(factory)
+                    .defaultHeader(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                    .build();
+
+            Map<String, Object> body = Map.of(
+                "model", model,
+                "messages", List.of(Map.of("role", "user", "content", "hi")),
+                "max_tokens", 5
+            );
+
+            client.post()
+                    .uri(targetUrl)
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+
+            return ApiResponse.ok(Map.of(
+                "code", code,
+                "available", true,
+                "message", "连通性测试通过，API Key 真实有效！"
+            ));
+        } catch (org.springframework.web.client.RestClientResponseException e) {
+            String respBody = e.getResponseBodyAsString();
+            String errorMsg = extractErrorMessage(respBody, e.getMessage());
+            return ApiResponse.ok(Map.of(
+                "code", code,
+                "available", false,
+                "message", "API Key 校验失败(" + e.getStatusCode().value() + "): " + errorMsg
+            ));
+        } catch (Exception e) {
+            return ApiResponse.ok(Map.of(
+                "code", code,
+                "available", false,
+                "message", "网络连接异常: " + e.getMessage()
+            ));
+        }
+    }
+
+    private String extractErrorMessage(String body, String fallback) {
+        if (body != null && !body.isBlank()) {
+            if (body.contains("\"message\"")) {
+                try {
+                    int idx = body.indexOf("\"message\"");
+                    int start = body.indexOf(":", idx) + 1;
+                    int end = body.indexOf(",", start);
+                    if (end == -1) end = body.indexOf("}", start);
+                    if (start > 0 && end > start) {
+                        return body.substring(start, end).replace("\"", "").trim();
+                    }
+                } catch (Exception ignored) {}
+            }
+            return body.length() > 200 ? body.substring(0, 200) + "..." : body;
+        }
+        return fallback;
     }
 
     public record ProviderConfigDTO(

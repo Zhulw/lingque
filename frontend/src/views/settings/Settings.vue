@@ -512,14 +512,24 @@ function toggleConfig(code: string) {
 }
 
 async function testProvider(code: string) {
+  const form = editForm[code]
+  const request: ProviderUpdateRequest = {
+    enabled: true,
+    baseUrl: form?.baseUrl || undefined,
+    model: form?.model || undefined,
+    apiKey: form?.apiKey || undefined,
+    timeoutSeconds: form?.timeoutSeconds || undefined,
+    maxRetries: form?.maxRetries || undefined
+  }
+
   try {
-    const result = await testAiProvider(code)
+    const result = await testAiProvider(code, request)
     if (result.available) {
-      notifySuccess(`${code} 连通性测试通过`)
+      notifySuccess(result.message || `${code} 连通性测试通过，API Key 真实有效！`)
     } else {
-      notifyError('', `${code} 测试失败，请检查 API Key 配置`)
+      notifyError('', result.message || `${code} 测试失败，请检查 API Key 配置`)
     }
-  } catch (error) {
+  } catch (error: any) {
     notifyError(error, `${code} 连通性测试失败`)
   }
 }

@@ -39,8 +39,15 @@ export async function updateAiProvider(code: string, data: ProviderUpdateRequest
   return response.data.data
 }
 
-export async function testAiProvider(code: string): Promise<{ available: boolean; apiKeyConfigured: boolean }> {
-  const response = await request.post<ApiResponse<{ available: boolean; apiKeyConfigured: boolean }>>(`/ai-providers/${code}/test`)
+export interface TestProviderResponse {
+  code: string
+  available: boolean
+  message?: string
+  apiKeyConfigured?: boolean
+}
+
+export async function testAiProvider(code: string, data?: ProviderUpdateRequest): Promise<TestProviderResponse> {
+  const response = await request.post<ApiResponse<TestProviderResponse>>(`/ai-providers/${code}/test`, data || {})
   return response.data.data
 }
 
