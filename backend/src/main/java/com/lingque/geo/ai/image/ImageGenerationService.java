@@ -112,11 +112,10 @@ public class ImageGenerationService {
         }
 
         // 3. 下载图片并保存到系统文件存储
+        // 注意：通义万相返回的是 OSS 私有签名 URL，下载时不能携带 Authorization 头，
+        // 否则 OSS 签名校验会因多余请求头而失败（403 SignatureDoesNotMatch）。
         try {
-            byte[] imageBytes = client.get()
-                    .uri(remoteImageUrl)
-                    .retrieve()
-                    .body(byte[].class);
+            byte[] imageBytes = downloadRemoteImage(remoteImageUrl);
             String baseName = StringUtils.hasText(originalName)
                     ? originalName.replaceAll("[\\\\/:*?\"<>|]", "_")
                     : "ai-generated-image";
@@ -126,6 +125,32 @@ public class ImageGenerationService {
             return saved.fileUrl();
         } catch (Exception e) {
             throw new BizException("文生图结果保存失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 下载远程图片字节流。
+     *
+     * <p>通义万相返回的 OSS 私有签名 URL 包含 {@code %2B}/{@code %3D} 等转义字符，
+     * 若经 RestClient/URI 组件解析可能被二次编码导致签名失效（403 SignatureDoesNotMatch）。
+     * 因此这里直接使用 {@link java.net.HttpURLConnection} 原样发起 GET，不做任何 URL 重写。
+     */
+    private byte[] downloadRemoteImage(String remoteImageUrl) {
+        java.net.HttpURLConnection conn = null;
+        try {
+            java.net.URL url = new java.net.URL(remoteImageUrl);
+            conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(30000);
+            conn.setReadTimeout(timeoutSeconds * 1000);
+            conn.setInstanceFollowRedirects(true);
+            try (java.io.InputStream in = conn.getInputStream()) {
+                return in.readAllBytes();
+            } finally {
+                conn.disconnect();
+            }
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("下载远程图片失败", e);
         }
     }
 

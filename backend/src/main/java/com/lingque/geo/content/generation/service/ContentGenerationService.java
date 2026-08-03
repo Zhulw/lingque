@@ -143,9 +143,14 @@ public class ContentGenerationService {
 
         CompletableFuture.runAsync(() -> {
             try {
+                // 异步线程没有登录用户上下文，需在此恢复，供配图保存文件等链路使用
+                UserContext.setUserId(prepared.userId());
+                UserContext.setTenantId(prepared.tenantId());
                 finishGeneration(prepared);
             } catch (Exception ignored) {
                 // finishGeneration 内部已经负责把状态更新为 failed。
+            } finally {
+                UserContext.clear();
             }
         });
 
@@ -264,6 +269,7 @@ public class ContentGenerationService {
         return new PreparedGeneration(
                 record.getId(),
                 tenantId,
+                userId,
                 providerCode,
                 scene,
                 contentType,
@@ -615,6 +621,7 @@ public class ContentGenerationService {
     private record PreparedGeneration(
             Long recordId,
             Long tenantId,
+            Long userId,
             String providerCode,
             String scene,
             String contentType,
