@@ -15,16 +15,21 @@ import org.springframework.stereotype.Service;
  *
  * <p>优先级：数据库按租户覆盖配置 > 环境变量默认配置。
  */
+import com.lingque.geo.auth.TenantGuard;
+
 @Service
 public class AiProviderConfigService {
 
     private final AiProviderProperties properties;
     private final VisibilityProviderConfigMapper dbConfigMapper;
+    private final TenantGuard tenantGuard;
 
     public AiProviderConfigService(AiProviderProperties properties,
-                                   VisibilityProviderConfigMapper dbConfigMapper) {
+                                   VisibilityProviderConfigMapper dbConfigMapper,
+                                   TenantGuard tenantGuard) {
         this.properties = properties;
         this.dbConfigMapper = dbConfigMapper;
+        this.tenantGuard = tenantGuard;
     }
 
     /**
@@ -33,13 +38,17 @@ public class AiProviderConfigService {
      * <p>若数据库中存在按租户覆盖配置，则覆盖环境变量默认值。
      */
     public AiProviderConfig resolve(Long tenantId, String providerCode, AiScenario scenario) {
+        if (tenantId == null) {
+            tenantId = tenantGuard.getTenantIdOrNull();
+            if (tenantId == null) {
+                tenantId = 1L;
+            }
+        }
+
         AiProviderProperties.ProviderConfig defaultConfig = properties.getProvider(providerCode)
                 .effective(scenario);
 
-        VisibilityProviderConfig dbConfig = null;
-        if (tenantId != null) {
-            dbConfig = findDbConfig(tenantId, providerCode, scenario);
-        }
+        VisibilityProviderConfig dbConfig = findDbConfig(tenantId, providerCode, scenario);
 
         return merge(defaultConfig, dbConfig, providerCode, scenario, tenantId);
     }

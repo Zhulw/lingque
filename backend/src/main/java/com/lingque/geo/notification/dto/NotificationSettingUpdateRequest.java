@@ -8,5 +8,9 @@ public record NotificationSettingUpdateRequest(
         BigDecimal alertThreshold,
         Boolean emailNotification,
         String webhookUrl,
-        String recipientEmail
+        String recipientEmail,
+        String smtpHost,
+        Integer smtpPort,
+        String smtpUsername,
+        String smtpPassword
 ) {}

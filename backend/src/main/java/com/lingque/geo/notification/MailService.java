@@ -12,6 +12,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.Properties;
 
+import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.notification.entity.NotificationSettingEntity;
+import org.springframework.util.StringUtils;
+
 @Service
 public class MailService {
 
@@ -56,29 +60,68 @@ public class MailService {
     }
 
     public boolean sendAlertEmail(String to, String subject, String htmlBody) {
-        if (!configured) {
-            log.warn("邮件服务未配置，跳过发送邮件到 {}", to);
+        return sendAlertEmail(to, subject, htmlBody, (NotificationSettingEntity) null);
+    }
+
+    public boolean sendAlertEmail(String to, String subject, String htmlBody, NotificationSettingEntity setting) {
+        JavaMailSender senderToUse = this.mailSender;
+        String fromAddressToUse = this.fromAddress;
+
+        if (setting != null && StringUtils.hasText(setting.getSmtpHost())
+                && StringUtils.hasText(setting.getSmtpUsername())
+                && StringUtils.hasText(setting.getSmtpPassword())) {
+            JavaMailSenderImpl impl = new JavaMailSenderImpl();
+            impl.setHost(setting.getSmtpHost().trim());
+            int port = setting.getSmtpPort() != null && setting.getSmtpPort() > 0 ? setting.getSmtpPort() : 465;
+            impl.setPort(port);
+            impl.setUsername(setting.getSmtpUsername().trim());
+            impl.setPassword(setting.getSmtpPassword().trim());
+            impl.setProtocol("smtp");
+
+            Properties props = impl.getJavaMailProperties();
+            props.put("mail.smtp.auth", "true");
+            props.put("mail.smtp.connectiontimeout", "15000");
+            props.put("mail.smtp.timeout", "15000");
+            props.put("mail.smtp.writetimeout", "15000");
+
+            if (port == 465 || port == 994) {
+                props.put("mail.smtp.ssl.enable", "true");
+                props.put("mail.smtp.ssl.trust", "*");
+                props.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
+                props.put("mail.smtp.socketFactory.port", String.valueOf(port));
+                props.put("mail.smtp.starttls.enable", "false");
+            } else {
+                props.put("mail.smtp.starttls.enable", "true");
+                props.put("mail.smtp.ssl.enable", "false");
+            }
+
+            senderToUse = impl;
+            fromAddressToUse = setting.getSmtpUsername().trim();
+        }
+
+        if (senderToUse == null) {
+            log.warn("邮件服务未配置（无论是环境变量还是系统设置），跳过发送邮件到 {}", to);
             return false;
         }
-        if (to == null || to.isBlank()) {
+        if (!StringUtils.hasText(to)) {
             log.warn("收件邮箱地址为空，跳过发送邮件");
             return false;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = senderToUse.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setTo(to.split(","));
             helper.setSubject(subject);
             helper.setText(htmlBody, true);
-            helper.setFrom(fromAddress);
+            helper.setFrom(fromAddressToUse);
 
-            mailSender.send(message);
-            log.info("预警邮件已发送: to={}, subject={}", to, subject);
+            senderToUse.send(message);
+            log.info("预警邮件已成功发送: to={}, subject={}", to, subject);
             return true;
-        } catch (MessagingException | MailException e) {
+        } catch (Exception e) {
             log.error("发送预警邮件失败: to={}, error={}", to, e.getMessage());
-            return false;
+            throw new BizException("发送邮件失败: " + e.getMessage());
         }
     }
 

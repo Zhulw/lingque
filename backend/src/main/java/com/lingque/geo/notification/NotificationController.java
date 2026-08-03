@@ -4,6 +4,7 @@ import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.notification.dto.*;
+import com.lingque.geo.notification.entity.NotificationSettingEntity;
 import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.List;
@@ -122,12 +123,28 @@ public class NotificationController {
      * [测试专用] 发送测试邮件
      */
     @PostMapping("/mail-test")
-    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> sendTestEmail(
-            @Valid @RequestBody MailTestRequest request) {
-        if (!mailService.isConfigured()) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(new ApiResponse<>(503, "邮件服务未配置，请检查 LINGQUE_MAIL_HOST 等环境变量", null));
+            @RequestParam(required = false) String to,
+            @RequestBody(required = false) MailTestRequest request) {
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) {
+            tenantId = 1L;
+        }
+
+        String targetEmail = to;
+        if ((targetEmail == null || targetEmail.isBlank()) && request != null) {
+            targetEmail = request.email();
+        }
+
+        NotificationSettingEntity settingEntity = notificationSettingService.getEntity(tenantId);
+
+        if ((targetEmail == null || targetEmail.isBlank()) && settingEntity != null && settingEntity.getRecipientEmail() != null) {
+            targetEmail = settingEntity.getRecipientEmail();
+        }
+
+        if (targetEmail == null || targetEmail.isBlank()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ApiResponse<>(400, "请提供有效的收件邮箱地址", null));
         }
 
         String htmlBody = """
@@ -137,27 +154,34 @@ public class NotificationController {
             <body style="font-family: -apple-system, sans-serif; padding: 20px;">
               <div style="max-width: 500px; margin: 0 auto; background: #fff; border-radius: 12px; border: 1px solid #e5e7eb; padding: 24px;">
                 <h2 style="color: #2563eb;">灵雀 GEO 邮件测试</h2>
-                <p style="color: #4b5563; line-height: 1.6;">这是一封测试邮件，用于验证 SMTP 邮件发送功能是否正常。</p>
+                <p style="color: #4b5563; line-height: 1.6;">这是一封测试邮件，用于验证系统设置中的发件人 SMTP 服务器配置是否正常。</p>
                 <p style="color: #4b5563;">收件地址：%s</p>
                 <p style="margin-top: 24px; font-size: 12px; color: #9ca3af;">此邮件由灵雀 GEO 增长平台自动发送</p>
               </div>
             </body>
             </html>
-            """.formatted(request.email());
+            """.formatted(targetEmail);
 
-        boolean sent = mailService.sendAlertEmail(
-            request.email(),
-            "[灵雀GEO] 邮件发送测试",
-            htmlBody
-        );
-        if (!sent) {
+        try {
+            boolean sent = mailService.sendAlertEmail(
+                targetEmail,
+                "[灵雀GEO] 邮件发送测试",
+                htmlBody,
+                settingEntity
+            );
+
+            if (!sent) {
+                return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                    .body(new ApiResponse<>(502, "邮件发送失败，请检查系统设置中的 SMTP 账号与授权码", null));
+            }
+        } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                .body(new ApiResponse<>(502, "邮件发送失败，请检查 SMTP 配置与服务状态", null));
+                .body(new ApiResponse<>(502, e.getMessage(), null));
         }
 
         Map<String, Object> result = new HashMap<>();
         result.put("status", "sent");
-        result.put("to", request.email());
+        result.put("to", targetEmail);
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 

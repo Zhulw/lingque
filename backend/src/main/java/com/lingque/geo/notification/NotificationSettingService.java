@@ -27,9 +27,12 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         return getSettings(tenantId);
     }
 
-    public NotificationSettingResponse getSettings(Long tenantId) {
+    public NotificationSettingEntity getEntity(Long tenantId) {
         if (tenantId == null) {
-            return new NotificationSettingResponse(null, true, true, new BigDecimal("10.00"), false, null, null);
+            tenantId = tenantGuard.getTenantIdOrNull();
+            if (tenantId == null) {
+                tenantId = 1L;
+            }
         }
         
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
@@ -42,7 +45,11 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
             entity = createDefaultSettings(tenantId);
         }
         
-        return buildResponse(entity);
+        return entity;
+    }
+
+    public NotificationSettingResponse getSettings(Long tenantId) {
+        return buildResponse(getEntity(tenantId));
     }
 
     @Transactional
@@ -77,6 +84,18 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         if (request.recipientEmail() != null) {
             entity.setRecipientEmail(request.recipientEmail());
         }
+        if (request.smtpHost() != null) {
+            entity.setSmtpHost(request.smtpHost());
+        }
+        if (request.smtpPort() != null) {
+            entity.setSmtpPort(request.smtpPort());
+        }
+        if (request.smtpUsername() != null) {
+            entity.setSmtpUsername(request.smtpUsername());
+        }
+        if (request.smtpPassword() != null && !request.smtpPassword().isBlank()) {
+            entity.setSmtpPassword(request.smtpPassword());
+        }
         
         entity.setUpdatedAt(Timestamp.from(Instant.now()));
         updateById(entity);
@@ -106,7 +125,11 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
                 entity.getAlertThreshold(),
                 entity.getEmailNotification(),
                 entity.getWebhookUrl(),
-                entity.getRecipientEmail()
+                entity.getRecipientEmail(),
+                entity.getSmtpHost(),
+                entity.getSmtpPort(),
+                entity.getSmtpUsername(),
+                entity.getSmtpPassword() != null && !entity.getSmtpPassword().isBlank() ? "******" : null
         );
     }
 
