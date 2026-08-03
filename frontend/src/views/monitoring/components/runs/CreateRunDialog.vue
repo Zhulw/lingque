@@ -9,6 +9,10 @@
         <button type="button" @click="closeDialog">×</button>
       </div>
 
+      <RouterLink v-if="settingsStore.availableProviders.length === 0" class="error" to="/workspace/settings">
+        暂无可用模型，请先到系统设置配置并测试连通性
+      </RouterLink>
+
       <div class="form-grid">
         <label>
           <span>任务名称</span>
@@ -86,7 +90,7 @@
         <button class="btn btn-soft" type="button" @click="closeDialog">
           取消
         </button>
-        <button class="btn btn-dark" type="button" :disabled="creating" @click="submitForm">
+        <button class="btn btn-dark" type="button" :disabled="creating || selectedProviders.length === 0" @click="submitForm">
           {{ creating ? '创建中...' : '创建任务' }}
         </button>
       </div>
