@@ -4,6 +4,7 @@ import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.system.dto.SystemSettingsResponse;
 import com.lingque.geo.system.dto.SystemSettingsUpdateRequest;
 import com.lingque.geo.system.service.SystemSettingsService;
+import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -28,7 +29,7 @@ public class SystemSettingsController {
   }
 
   @PutMapping("/advanced")
-  public ApiResponse<SystemSettingsResponse> updateAdvanced(@RequestBody SystemSettingsUpdateRequest request) {
+  public ApiResponse<SystemSettingsResponse> updateAdvanced(@Valid @RequestBody SystemSettingsUpdateRequest request) {
     return ApiResponse.ok(systemSettingsService.update(request));
   }
 }

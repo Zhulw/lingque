@@ -12,6 +12,11 @@
       </div>
     </div>
 
+    <div v-if="errorMessage" class="health-error" role="alert">
+      <span>{{ errorMessage }}</span>
+      <button type="button" @click="loadReports">重试</button>
+    </div>
+
     <div class="metric-cards">
       <div class="metric-card">
         <small>已审计内容</small>
@@ -95,6 +100,7 @@ import {
   getContentHealthReports, auditContent,
   type ContentHealthReport
 } from '@/api/contentHealth'
+import { notifyError, notifySuccess } from '@/utils/feedback'
 
 use([CanvasRenderer, RadarChart, RadarComponent, TooltipComponent])
 
@@ -103,6 +109,7 @@ const loading = ref(false)
 const auditing = ref(false)
 const showAuditDialog = ref(false)
 const selected = ref<ContentHealthReport | null>(null)
+const errorMessage = ref('')
 const auditForm = ref({ title: '', sourceUrl: '', content: '' })
 
 const avgScore = computed(() => {
@@ -228,26 +235,42 @@ function selectReport(r: ContentHealthReport) { selected.value = r }
 
 async function loadReports() {
   loading.value = true
-  try { reports.value = await getContentHealthReports() } catch { /* */ }
-  loading.value = false
+  errorMessage.value = ''
+  try {
+    reports.value = await getContentHealthReports()
+  } catch (error) {
+    errorMessage.value = '内容健康报告加载失败，请稍后重试'
+    notifyError(error, errorMessage.value)
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(loadReports)
 
 async function handleAudit() {
-  if (!auditForm.value.title || !auditForm.value.content) return
+  if (!auditForm.value.title.trim() || !auditForm.value.content.trim()) {
+    notifyError('', '请填写文章标题和正文内容')
+    return
+  }
   auditing.value = true
   try {
     await auditContent(auditForm.value)
     showAuditDialog.value = false
     auditForm.value = { title: '', sourceUrl: '', content: '' }
     await loadReports()
-  } catch { /* */ }
-  auditing.value = false
+    notifySuccess('内容健康审计已完成')
+  } catch (error) {
+    notifyError(error, '内容健康审计失败，请稍后重试')
+  } finally {
+    auditing.value = false
+  }
 }
 </script>
 
 <style scoped>
+.health-error { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; color: #b91c1c; }
+.health-error button { border: 0; background: transparent; color: inherit; font-weight: 700; cursor: pointer; }
 .metric-cards { display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
 .metric-card { flex: 1; min-width: 160px; padding: 20px; border-radius: 16px; background: #fff; }
 .metric-card.radar-card { flex: 1.5; min-width: 200px; }

@@ -8,7 +8,7 @@
       </div>
 
       <div class="page-actions">
-        <button class="btn btn-soft" type="button" @click="loadRuns">
+        <button class="btn btn-soft" type="button" :disabled="loading" @click="loadDashboard">
           刷新
         </button>
 
@@ -18,11 +18,17 @@
       </div>
     </div>
 
+    <div v-if="errorMessage" class="dashboard-error" role="alert">
+      <span>{{ errorMessage }}</span>
+      <button type="button" @click="loadDashboard">重试</button>
+    </div>
     <DashboardStatCards
       :latest-run="latestRun"
       :latest-score="latestScore"
       :total="total"
     />
+
+    <VisibilityInsightsPanel :runs="runs" :providers="providers" />
 
     <section class="dashboard-grid">
       <div class="panel">
@@ -63,6 +69,7 @@ import { useMonitoringDashboard } from './composables/useMonitoringDashboard'
 import DashboardStatCards from './components/dashboard/DashboardStatCards.vue'
 import RecentRunTable from './components/dashboard/RecentRunTable.vue'
 import ProviderHealthPanel from './components/dashboard/ProviderHealthPanel.vue'
+import VisibilityInsightsPanel from './components/dashboard/VisibilityInsightsPanel.vue'
 
 const router = useRouter()
 
@@ -73,10 +80,11 @@ const {
   providers,
   latestRun,
   latestScore,
-  loadRuns
+  errorMessage,
+  loadDashboard
 } = useMonitoringDashboard()
 
-onMounted(loadRuns)
+onMounted(loadDashboard)
 
 function goRuns() {
   router.push('/workspace/monitoring/runs')
@@ -92,5 +100,26 @@ function goDetail(id: string) {
   padding: 24px;
   text-align: center;
   color: var(--muted);
+}
+
+.dashboard-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.dashboard-error button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 </style>

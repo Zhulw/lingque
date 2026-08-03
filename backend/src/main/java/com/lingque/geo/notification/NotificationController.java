@@ -121,15 +121,13 @@ public class NotificationController {
 
     /**
      * [测试专用] 发送测试邮件
-     */
+    */
     @PostMapping("/mail-test")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> sendTestEmail(
             @RequestParam(required = false) String to,
             @RequestBody(required = false) MailTestRequest request) {
-        Long tenantId = tenantGuard.getTenantIdOrNull();
-        if (tenantId == null) {
-            tenantId = 1L;
-        }
+        Long tenantId = tenantGuard.requireTenantId();
 
         String targetEmail = to;
         if ((targetEmail == null || targetEmail.isBlank()) && request != null) {
@@ -176,7 +174,7 @@ public class NotificationController {
             }
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                .body(new ApiResponse<>(502, e.getMessage(), null));
+                .body(new ApiResponse<>(502, "邮件发送失败，请检查 SMTP 配置或稍后重试", null));
         }
 
         Map<String, Object> result = new HashMap<>();

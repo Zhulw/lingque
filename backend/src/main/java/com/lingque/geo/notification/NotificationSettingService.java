@@ -129,7 +129,8 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
                 entity.getSmtpHost(),
                 entity.getSmtpPort(),
                 entity.getSmtpUsername(),
-                entity.getSmtpPassword() != null && !entity.getSmtpPassword().isBlank() ? "******" : null
+                null,
+                entity.getSmtpPassword() != null && !entity.getSmtpPassword().isBlank()
         );
     }
 

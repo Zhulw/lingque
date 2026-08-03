@@ -9,10 +9,15 @@ import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.visibility.entity.VisibilityProviderConfig;
 import com.lingque.geo.visibility.mapper.VisibilityProviderConfigMapper;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/ai-providers")
@@ -41,7 +46,7 @@ public class AiProviderController {
         List<ProviderConfigDTO> result = allProviderCodes.stream()
                 .map(code -> {
                     AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
-                    return ProviderConfigDTO.from(config, properties.getProvider(code));
+                    return ProviderConfigDTO.from(config, properties.getProvider(code), isProviderEnabled(tenantId, code, config));
                 })
                 .toList();
         
@@ -52,13 +57,26 @@ public class AiProviderController {
     public ApiResponse<ProviderConfigDTO> getProvider(@PathVariable String code) {
         Long tenantId = tenantGuard.requireTenantId();
         AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
-        return ApiResponse.ok(ProviderConfigDTO.from(config, properties.getProvider(code)));
+        return ApiResponse.ok(ProviderConfigDTO.from(
+                config, properties.getProvider(code), isProviderEnabled(tenantId, code, config)));
+    }
+
+    private boolean isProviderEnabled(Long tenantId, String code, AiProviderConfig resolved) {
+        LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
+               .eq(VisibilityProviderConfig::getProvider, code)
+               .eq(VisibilityProviderConfig::getDeleted, 0)
+               .orderByDesc(VisibilityProviderConfig::getUpdatedAt)
+               .last("LIMIT 1");
+        VisibilityProviderConfig stored = dbConfigMapper.selectOne(wrapper);
+        return stored == null ? resolved.available() : Boolean.TRUE.equals(stored.getEnabled());
     }
 
     @PutMapping("/{code}")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<ProviderConfigDTO> updateProvider(
             @PathVariable String code,
-            @RequestBody ProviderUpdateRequest request) {
+            @Valid @RequestBody ProviderUpdateRequest request) {
         
         Long tenantId = tenantGuard.requireTenantId();
         
@@ -113,10 +131,12 @@ public class AiProviderController {
         }
         
         AiProviderConfig updatedConfig = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
-        return ApiResponse.ok(ProviderConfigDTO.from(updatedConfig, properties.getProvider(code)));
+        return ApiResponse.ok(ProviderConfigDTO.from(
+                updatedConfig, properties.getProvider(code), isProviderEnabled(tenantId, code, updatedConfig)));
     }
 
     @DeleteMapping("/{code}")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<Void> deleteProvider(@PathVariable String code) {
         Long tenantId = tenantGuard.requireTenantId();
         
@@ -135,13 +155,11 @@ public class AiProviderController {
     }
 
     @PostMapping("/{code}/test")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<Map<String, Object>> testProvider(
             @PathVariable String code,
-            @RequestBody(required = false) ProviderUpdateRequest request) {
-        Long tenantId = tenantGuard.getTenantIdOrNull();
-        if (tenantId == null) {
-            tenantId = 1L;
-        }
+            @Valid @RequestBody(required = false) ProviderUpdateRequest request) {
+        Long tenantId = tenantGuard.requireTenantId();
         AiProviderConfig currentConfig = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
 
         String baseUrl = request != null && request.baseUrl != null && !request.baseUrl.isBlank()
@@ -270,13 +288,16 @@ public class AiProviderController {
         Integer dailyLimit,
         Integer concurrencyLimit
     ) {
-        public static ProviderConfigDTO from(AiProviderConfig config, AiProviderProperties.ProviderConfig props) {
+        public static ProviderConfigDTO from(
+                AiProviderConfig config,
+                AiProviderProperties.ProviderConfig props,
+                boolean enabled) {
             boolean hasApiKey = config.apiKey() != null && !config.apiKey().isEmpty();
             return new ProviderConfigDTO(
                 config.provider(),
                 getName(config.provider()),
                 getIcon(config.provider()),
-                hasApiKey,
+                enabled,
                 config.baseUrl(),
                 config.model(),
                 hasApiKey ? "configured" : "not_configured",
@@ -322,12 +343,12 @@ public class AiProviderController {
 
     public record ProviderUpdateRequest(
         Boolean enabled,
-        String baseUrl,
-        String model,
-        String apiKey,
-        Integer timeoutSeconds,
-        Integer maxRetries,
-        Integer dailyLimit,
-        Integer concurrencyLimit
+        @Size(max = 500) String baseUrl,
+        @Size(max = 200) String model,
+        @Size(max = 1000) String apiKey,
+        @Min(10) @Max(300) Integer timeoutSeconds,
+        @Min(0) @Max(5) Integer maxRetries,
+        @Min(0) @Max(1000000) Integer dailyLimit,
+        @Min(1) @Max(50) Integer concurrencyLimit
     ) {}
 }

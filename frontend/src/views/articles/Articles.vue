@@ -3,6 +3,7 @@
     <ArticlesHero @upload="openUploadDialog" @create="openCreatePanel" />
 
     <ArticleStatsGrid :stats="stats" />
+    <ContentPipelinePanel :articles="articles" />
 
     <section v-if="showCreatePanel" ref="createPanelRef" class="create-panel">
       <div class="panel-header">
@@ -18,9 +19,12 @@
         <label>
           <span>模型供应商</span>
           <select v-model="form.provider">
-            <option value="deepseek">DeepSeek</option>
-            <option value="doubao">豆包</option>
-            <option value="qwen">通义千问</option>
+            <option
+              v-for="provider in settingsStore.availableProviders"
+              :key="provider.code"
+              :value="provider.code"
+            >{{ provider.name }} · {{ provider.model }}</option>
+            <option v-if="settingsStore.availableProviders.length === 0" value="" disabled>请先到系统设置配置模型</option>
           </select>
         </label>
 
@@ -250,9 +254,10 @@
       </div>
 
       <div class="panel-actions">
-        <button class="primary-btn" type="button" :disabled="generating" @click="handleGenerate">
+        <button class="primary-btn" type="button" :disabled="generating || !form.provider" @click="handleGenerate">
           {{ generating ? '生成中...' : '开始生成' }}
         </button>
+        <RouterLink v-if="!form.provider" class="error-text" to="/workspace/settings">请先配置并启用至少一个模型</RouterLink>
         <span v-if="!generating && generationStatusText" class="success-text">{{ generationStatusText }}</span>
         <span v-if="generateError" class="error-text">{{ generateError }}</span>
       </div>
@@ -1019,6 +1024,7 @@ import ArticleStatsGrid from './components/ArticleStatsGrid.vue'
 import ArticleTable from './components/ArticleTable.vue'
 import ArticleUploadDialog from './components/ArticleUploadDialog.vue'
 import ArticlesHero from './components/ArticlesHero.vue'
+import ContentPipelinePanel from './components/ContentPipelinePanel.vue'
 import GeoAuditSidebar from './components/GeoAuditSidebar.vue'
 import AiCitationSimulator from './components/AiCitationSimulator.vue'
 import GeoEnhancementToolbar from './components/GeoEnhancementToolbar.vue'
@@ -1026,9 +1032,11 @@ import GeoBrandAdvocacyPanel from './components/GeoBrandAdvocacyPanel.vue'
 import { normalizeArticles, type ArticleFilters } from './utils'
 import { getFileObjectUrl } from '@/api/file'
 import { renderMarkdown } from '../public-article/utils'
+import { useSettingsStore } from '@/stores/settings'
 
 const router = useRouter()
 const route = useRoute()
+const settingsStore = useSettingsStore()
 
 const DRAFT_KEY = 'lingque_content_generation_draft'
 const TASK_KEY = 'lingque_content_generation_task'
@@ -1106,8 +1114,10 @@ const runGeoAudit = async (customContent?: string, customTitle?: string) => {
   }
 }
 
-const runCitationSimulation = async (providerOrEvent: any = 'deepseek', customContent?: string, customTitle?: string) => {
-  const provider = typeof providerOrEvent === 'string' && providerOrEvent && !providerOrEvent.includes(' ') && providerOrEvent.length < 30 ? providerOrEvent : 'deepseek'
+const runCitationSimulation = async (providerOrEvent: any = '', customContent?: string, customTitle?: string) => {
+  const provider = typeof providerOrEvent === 'string' && providerOrEvent && !providerOrEvent.includes(' ') && providerOrEvent.length < 30
+    ? providerOrEvent
+    : settingsStore.defaultProvider
   const rawContent = typeof customContent === 'string' && customContent ? customContent : (typeof providerOrEvent === 'string' && providerOrEvent.length >= 30 ? providerOrEvent : '')
   const rawTitle = typeof customTitle === 'string' && customTitle ? customTitle : ''
 
@@ -1176,7 +1186,7 @@ let eventSource: AuthorizedEventSource | null = null
 const keywordInput = ref('GEO优化, AI可见度, AI搜索优化')
 
 const form = reactive<ContentGenerationRequest>({
-  provider: 'deepseek',
+  provider: settingsStore.defaultProvider,
   scene: 'GEO_ARTICLE',
   contentType: 'ARTICLE',
   templateId: '',
@@ -1300,7 +1310,7 @@ const approvalActionHint = computed(() => {
 const stats = computed(() => {
   const total = articles.value.length
   const ai = articles.value.filter(item => item.sourceType === 'AI_GENERATION').length
-  const pending = articles.value.filter(item => item.reviewStatus === 'not_submitted').length
+  const pending = articles.value.filter(item => item.reviewStatus === 'pending').length
   const published = articles.value.filter(item => item.publishStatus === 'published').length
 
   return {
@@ -1911,7 +1921,7 @@ async function handleRecheck(item: ArticleListItem) {
   }
   try {
     const run = await startArticleRecheck(item.id, {
-      providers: ['deepseek'],
+      providers: settingsStore.defaultProvider ? [settingsStore.defaultProvider] : [],
       questionLimit: 5,
       priorityMax: 2
     })
@@ -2223,9 +2233,13 @@ async function handleDeleteArticle(item: ArticleListItem) {
 }
 
 onMounted(() => {
+  settingsStore.load()
   restoreDraftFromLocal()
   if (route.query.search) {
     filters.keyword = String(route.query.search)
+  }
+  if (route.query.reviewStatus) {
+    filters.reviewStatus = String(route.query.reviewStatus)
   }
   loadArticles()
 
@@ -2258,6 +2272,16 @@ onMounted(() => {
     router.replace({ path: route.path })
   }
 })
+
+watch(
+  () => settingsStore.defaultProvider,
+  (provider) => {
+    if (provider && !settingsStore.availableProviders.some((item) => item.code === form.provider)) {
+      form.provider = provider
+    }
+  },
+  { immediate: true }
+)
 
 onBeforeUnmount(() => {
   clearGenerationTracking()

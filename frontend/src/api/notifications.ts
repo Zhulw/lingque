@@ -12,6 +12,7 @@ export interface NotificationSettingResponse {
   smtpPort?: number | null
   smtpUsername?: string | null
   smtpPassword?: string | null
+  smtpPasswordConfigured: boolean
 }
 
 export interface NotificationSettingUpdateRequest {
@@ -38,8 +39,9 @@ export async function updateNotificationSettings(data: NotificationSettingUpdate
 }
 
 export async function sendTestMail(toEmail?: string): Promise<string> {
-  const response = await request.post<ApiResponse<string>>('/notifications/mail-test', null, {
+  const response = await request.post<ApiResponse<{ status: string; to: string }>>('/notifications/mail-test', null, {
     params: { to: toEmail }
   })
-  return response.data.data
+  const result = response.data.data
+  return result?.to ? `测试邮件已发送至 ${result.to}` : '测试邮件发送成功'
 }

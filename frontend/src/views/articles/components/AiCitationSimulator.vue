@@ -7,15 +7,15 @@
       </div>
       <div class="provider-select">
         <select v-model="provider" :disabled="loading">
-          <option value="deepseek">DeepSeek</option>
-          <option value="qwen">通义千问</option>
-          <option value="kimi">Kimi</option>
-          <option value="glm">智谱 GLM</option>
+          <option v-for="item in settingsStore.availableProviders" :key="item.code" :value="item.code">
+            {{ item.name }} · {{ item.model }}
+          </option>
+          <option v-if="settingsStore.availableProviders.length === 0" value="" disabled>请先配置模型</option>
         </select>
       </div>
     </div>
 
-    <button class="simulate-btn" :disabled="loading" @click="emit('simulate', provider)">
+    <button class="simulate-btn" :disabled="loading || !provider" @click="emit('simulate', provider)">
       <span v-if="loading" class="spinner"></span>
       {{ loading ? '模拟中...' : '开始模拟引用' }}
     </button>
@@ -57,8 +57,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { GeoCitationSimulationResult } from '@/api/content'
+import { useSettingsStore } from '@/stores/settings'
 
 const props = defineProps<{
   result: GeoCitationSimulationResult | null
@@ -66,7 +67,18 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ simulate: [provider: string] }>()
 
-const provider = ref('deepseek')
+const settingsStore = useSettingsStore()
+const provider = ref(settingsStore.defaultProvider)
+
+watch(
+  () => settingsStore.defaultProvider,
+  (value) => {
+    if (value && !settingsStore.availableProviders.some((item) => item.code === provider.value)) {
+      provider.value = value
+    }
+  },
+  { immediate: true }
+)
 
 const scoreTone = computed(() => {
   const s = props.result?.score ?? 0

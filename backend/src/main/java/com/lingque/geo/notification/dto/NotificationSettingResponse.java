@@ -13,5 +13,6 @@ public record NotificationSettingResponse(
         String smtpHost,
         Integer smtpPort,
         String smtpUsername,
-        String smtpPassword
+        String smtpPassword,
+        boolean smtpPasswordConfigured
 ) {}

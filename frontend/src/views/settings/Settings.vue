@@ -61,6 +61,7 @@
                 <div class="engine-name-row">
                   <h3>{{ provider.name }}</h3>
                   <span class="model-tag" v-if="provider.model">{{ provider.model }}</span>
+                  <span v-if="settingsStore.defaultProvider === provider.code" class="default-tag">全站默认</span>
                 </div>
                 <div class="engine-status-row">
                   <span
@@ -90,6 +91,14 @@
                 </div>
               </div>
               <div class="engine-actions">
+                <button
+                  class="default-provider-btn"
+                  type="button"
+                  :disabled="!provider.enabled || provider.apiKeyStatus !== 'configured'"
+                  @click="settingsStore.setPreferredProvider(provider.code)"
+                >
+                  {{ settingsStore.defaultProvider === provider.code ? '默认模型' : '设为默认' }}
+                </button>
                 <button
                   class="enable-toggle"
                   :class="{ on: provider.enabled }"
@@ -370,8 +379,9 @@
               v-model="notificationSettings.smtpPassword"
               type="password"
               class="text-input"
-              placeholder="输入授权码或新密码"
+              :placeholder="smtpPasswordConfigured ? '已安全保存（留空表示不修改）' : '输入授权码或新密码'"
             />
+            <span v-if="smtpPasswordConfigured && !notificationSettings.smtpPassword" class="secret-status">已配置</span>
           </div>
           <div class="setting-item smtp-actions">
             <button
@@ -476,6 +486,7 @@ import { getNotificationSettings, sendTestMail, updateNotificationSettings, type
 import { getAdvancedSettings, updateAdvancedSettings, type SystemSettingsUpdateRequest } from '@/api/settings'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import { notifyError, notifySuccess } from '@/utils/feedback'
+import { useSettingsStore } from '@/stores/settings'
 
 interface ProviderEditForm {
   apiKey?: string
@@ -494,6 +505,8 @@ const tabs = [
   { key: 'advanced', label: '高级设置', icon: '🚀' }
 ]
 
+const settingsStore = useSettingsStore()
+
 const activeTab = ref('ai-engines')
 const providers = ref<AiProviderConfig[]>([])
 const editingCode = ref<string | null>(null)
@@ -504,6 +517,7 @@ const savingAdvanced = ref(false)
 const testingCode = ref<string | null>(null)
 const savingCode = ref<string | null>(null)
 const togglingCode = ref<string | null>(null)
+const smtpPasswordConfigured = ref(false)
 
 const enabledCount = computed(() => providers.value.filter(p => p.enabled).length)
 const configuredKeyCount = computed(() => providers.value.filter(p => p.apiKeyStatus === 'configured').length)
@@ -563,10 +577,14 @@ const providerFormDirty = computed(() => {
     || Boolean(form.enabled) !== Boolean(provider.enabled)
 })
 
+const notificationSettingsDirty = computed(() => {
+  return !!notificationBaseline.value
+    && JSON.stringify(notificationSettings) !== notificationBaseline.value
+})
+
 const hasUnsavedChanges = computed(() => {
   return providerFormDirty.value
-    || (!!notificationBaseline.value
-      && JSON.stringify(notificationSettings) !== notificationBaseline.value)
+    || notificationSettingsDirty.value
     || (!!advancedBaseline.value
       && JSON.stringify(advancedSettings) !== advancedBaseline.value)
 })
@@ -580,6 +598,7 @@ function switchTab(key: string) {
 async function loadProviders() {
   try {
     providers.value = await listAiProviders()
+    settingsStore.setProviders(providers.value)
   } catch (error) {
     notifyError(error, 'AI 引擎配置加载失败')
   }
@@ -589,6 +608,7 @@ async function loadNotificationSettings() {
   try {
     const result = await getNotificationSettings()
     if (result) {
+      settingsStore.setNotificationSettings(result)
       notificationSettings.visibilityChange = result.visibilityChange ?? true
       notificationSettings.competitorReplace = result.competitorReplace ?? true
       notificationSettings.emailNotification = result.emailNotification ?? false
@@ -598,7 +618,8 @@ async function loadNotificationSettings() {
       notificationSettings.smtpHost = result.smtpHost ?? ''
       notificationSettings.smtpPort = result.smtpPort ?? 465
       notificationSettings.smtpUsername = result.smtpUsername ?? ''
-      notificationSettings.smtpPassword = result.smtpPassword ?? ''
+      notificationSettings.smtpPassword = ''
+      smtpPasswordConfigured.value = Boolean(result.smtpPasswordConfigured)
     }
     notificationBaseline.value = JSON.stringify(notificationSettings)
   } catch (error) {
@@ -607,6 +628,11 @@ async function loadNotificationSettings() {
 }
 
 async function saveNotificationSettings() {
+  const validationError = validateNotificationSettings()
+  if (validationError) {
+    notifyError('', validationError)
+    return
+  }
   savingNotifications.value = true
   try {
     const request: NotificationSettingUpdateRequest = {
@@ -621,7 +647,12 @@ async function saveNotificationSettings() {
       smtpUsername: notificationSettings.smtpUsername || undefined,
       smtpPassword: notificationSettings.smtpPassword || undefined
     }
-    await updateNotificationSettings(request)
+    const result = await updateNotificationSettings(request)
+    settingsStore.setNotificationSettings(result)
+    if (notificationSettings.smtpPassword) {
+      smtpPasswordConfigured.value = Boolean(result.smtpPasswordConfigured)
+      notificationSettings.smtpPassword = ''
+    }
     notificationBaseline.value = JSON.stringify(notificationSettings)
     notifySuccess('通知设置已保存')
   } catch (error) {
@@ -634,6 +665,10 @@ async function saveNotificationSettings() {
 async function handleSendTestMail() {
   if (!notificationSettings.recipientEmail) {
     notifyError('', '请先输入收件邮箱')
+    return
+  }
+  if (notificationSettingsDirty.value) {
+    notifyError('', '请先保存通知与 SMTP 配置，再发送测试邮件')
     return
   }
   testingMail.value = true
@@ -673,6 +708,11 @@ async function loadAdvancedSettings() {
 }
 
 async function saveAdvancedSettings() {
+  const validationError = validateAdvancedSettings()
+  if (validationError) {
+    notifyError('', validationError)
+    return
+  }
   savingAdvanced.value = true
   try {
     const request: SystemSettingsUpdateRequest = {
@@ -746,6 +786,12 @@ async function saveProvider(code: string) {
   const form = editForm[code]
   if (!form) return
 
+  const validationError = validateProviderForm(form)
+  if (validationError) {
+    notifyError('', validationError)
+    return
+  }
+
   const request: ProviderUpdateRequest = {
     enabled: form.enabled,
     baseUrl: form.baseUrl || undefined,
@@ -753,7 +799,7 @@ async function saveProvider(code: string) {
     apiKey: form.apiKey || undefined,
     timeoutSeconds: form.timeoutSeconds || undefined,
     maxRetries: form.maxRetries || undefined,
-    dailyLimit: form.dailyLimit || undefined,
+    dailyLimit: form.dailyLimit,
     concurrencyLimit: form.concurrencyLimit || undefined
   }
 
@@ -769,6 +815,55 @@ async function saveProvider(code: string) {
   } finally {
     savingCode.value = null
   }
+}
+
+function validateProviderForm(form: ProviderEditForm) {
+  if ((form.timeoutSeconds ?? 60) < 10 || (form.timeoutSeconds ?? 60) > 300) {
+    return 'AI 引擎超时时间必须在 10–300 秒之间'
+  }
+  if ((form.maxRetries ?? 2) < 0 || (form.maxRetries ?? 2) > 5) {
+    return 'AI 引擎重试次数必须在 0–5 次之间'
+  }
+  if ((form.dailyLimit ?? 0) < 0) return '每日限额不能小于 0'
+  if ((form.concurrencyLimit ?? 1) < 1 || (form.concurrencyLimit ?? 1) > 50) {
+    return '单引擎并发限制必须在 1–50 之间'
+  }
+  return ''
+}
+
+function validateNotificationSettings() {
+  if (notificationSettings.alertThreshold < 0 || notificationSettings.alertThreshold > 100) {
+    return '告警阈值必须在 0–100% 之间'
+  }
+  if (notificationSettings.smtpPort < 1 || notificationSettings.smtpPort > 65535) {
+    return 'SMTP 端口必须在 1–65535 之间'
+  }
+  const emails = notificationSettings.recipientEmail.split(',').map((item) => item.trim()).filter(Boolean)
+  if (emails.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    return '收件邮箱格式不正确，多个邮箱请用英文逗号分隔'
+  }
+  if (notificationSettings.webhookUrl) {
+    try {
+      const url = new URL(notificationSettings.webhookUrl)
+      if (!['http:', 'https:'].includes(url.protocol)) return 'Webhook 地址必须使用 HTTP 或 HTTPS'
+    } catch {
+      return 'Webhook 地址格式不正确'
+    }
+  }
+  return ''
+}
+
+function validateAdvancedSettings() {
+  if (advancedSettings.concurrencyLimit < 1 || advancedSettings.concurrencyLimit > 20) {
+    return '全局并发请求限制必须在 1–20 之间'
+  }
+  if (advancedSettings.visibilityThreshold < 0 || advancedSettings.visibilityThreshold > 100) {
+    return '可见度预警阈值必须在 0–100% 之间'
+  }
+  if (advancedSettings.dataRetentionDays < 7 || advancedSettings.dataRetentionDays > 730) {
+    return '数据保留周期必须在 7–730 天之间'
+  }
+  return ''
 }
 
 onMounted(() => {
@@ -1400,6 +1495,25 @@ onMounted(() => {
   color: #94a3b8;
 }
 
+.default-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.secret-status {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .spinner {
   width: 13px;
   height: 13px;
@@ -1439,7 +1553,7 @@ onMounted(() => {
     flex-wrap: wrap;
   }
 
-  .engine-actions {
+.engine-actions {
     width: 100%;
     justify-content: flex-end;
   }
@@ -1458,5 +1572,23 @@ onMounted(() => {
   .setting-control {
     width: 100%;
   }
+}
+
+.default-provider-btn {
+  padding: 8px 12px;
+  border: 1px solid #ddd6fe;
+  border-radius: 8px;
+  background: #f5f3ff;
+  color: #6d28d9;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.default-provider-btn:disabled {
+  border-color: #e5e7eb;
+  background: #f9fafb;
+  color: #9ca3af;
+  cursor: not-allowed;
 }
 </style>

@@ -9,7 +9,7 @@
       <div class="page-actions" style="display: flex; align-items: center; gap: 12px;">
         <div class="auto-monitoring-tag">
           <span class="status-dot"></span>
-          <span>自动监控防护中 (每日02:00)</span>
+          <span>多模型检测与回测闭环</span>
         </div>
         <button class="btn btn-dark" type="button" @click="showCreateDialog = true">
           新建抓取任务
@@ -54,6 +54,8 @@
       :total-not-indexed="totalNotIndexed"
       :avg-coverage="avgCoverage"
     />
+
+    <MeasurementCoveragePanel :tasks="tasks" :avg-coverage="avgCoverage" />
 
     <section class="panel">
       <div class="panel-head">
@@ -110,6 +112,7 @@ import CrawlerReportDetail from './components/CrawlerReportDetail.vue'
 import CrawlerTaskDrawer from './components/CrawlerTaskDrawer.vue'
 import CrawlerTaskTable from './components/CrawlerTaskTable.vue'
 import CreateCrawlerTaskDialog from './components/CreateCrawlerTaskDialog.vue'
+import MeasurementCoveragePanel from './components/MeasurementCoveragePanel.vue'
 import { useCrawlerTasks } from './composables/useCrawlerTasks'
 import type { CrawlerReportSummary } from './types/CrawlerReportTypes'
 

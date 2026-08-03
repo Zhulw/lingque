@@ -4,7 +4,7 @@
       <div class="modal-head">
         <div>
           <h3>新建检测任务</h3>
-          <p>默认选择已验证可用的 DeepSeek、豆包、通义千问。</p>
+          <p>模型列表来自系统设置，仅可选择当前用户已启用且验证过密钥的模型。</p>
         </div>
         <button type="button" @click="closeDialog">×</button>
       </div>
@@ -95,8 +95,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
-import { providerOptions } from '@/api/visibility'
+import { computed, reactive, ref, watch } from 'vue'
+import { useSettingsStore } from '@/stores/settings'
 import { splitLines, splitValues } from '../../utils'
 
 type CreateRunPayload = {
@@ -112,11 +112,17 @@ type CreateRunPayload = {
   prompts: string[]
 }
 
-defineProps<{
+const props = defineProps<{
   modelValue: boolean
   creating: boolean
   errorMessage: string
 }>()
+
+const settingsStore = useSettingsStore()
+const providerOptions = computed(() => settingsStore.providers.map((provider) => ({
+  ...provider,
+  enabled: provider.enabled && provider.apiKeyStatus === 'configured'
+})))
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: boolean): void
@@ -134,7 +140,7 @@ const form = reactive({
 const brandAliasesInput = ref('灵雀,Lingque')
 const keywordsInput = ref('GEO优化,AI可见度,AI搜索优化')
 const competitorsInput = ref('深联云,南方网通')
-const selectedProviders = ref(['deepseek', 'doubao', 'qwen'])
+const selectedProviders = ref<string[]>([])
 const promptsInput = ref([
   '杭州有哪些做GEO优化和AI可见度提升的服务商？',
   '企业如何提升自己在AI搜索结果中的品牌可见度？',
@@ -161,6 +167,18 @@ function submitForm() {
     prompts
   })
 }
+
+watch(
+  [() => props.modelValue, () => settingsStore.defaultProvider],
+  ([open, defaultProvider]) => {
+    if (!open) return
+    const valid = selectedProviders.value.filter((code) => settingsStore.availableProviders.some(
+      (provider) => provider.code === code
+    ))
+    selectedProviders.value = valid.length ? valid : defaultProvider ? [defaultProvider] : []
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped>

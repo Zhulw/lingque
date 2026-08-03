@@ -11,17 +11,27 @@
       <div v-for="item in providers" :key="item.code">
         <span class="platform-icon">{{ item.name.slice(0, 1) }}</span>
         <b>{{ item.name }}</b>
-        <strong>{{ item.enabled ? '可用' : '待配置' }}</strong>
-        <small>{{ item.enabled ? '已联通' : '暂停验证' }}</small>
+        <strong>{{ providerStatus(item) }}</strong>
+        <small>{{ providerHint(item) }}</small>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { providerOptions } from '@/api/visibility'
+import type { AiProviderConfig } from '@/api/ai-providers'
 
 defineProps<{
-  providers: typeof providerOptions
+  providers: AiProviderConfig[]
 }>()
+
+function providerStatus(item: AiProviderConfig) {
+  if (!item.enabled) return '已停用'
+  return item.apiKeyStatus === 'configured' ? '可用' : '缺少 Key'
+}
+
+function providerHint(item: AiProviderConfig) {
+  if (!item.enabled) return '不参与检测'
+  return item.apiKeyStatus === 'configured' ? item.model || '已配置' : '前往系统设置配置'
+}
 </script>
