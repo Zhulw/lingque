@@ -398,8 +398,297 @@
         </div>
       </template>
 
+      <!-- ===== 监测计划 ===== -->
+      <template v-else-if="activeTab === 'monitoring'">
+        <div class="section-head">
+          <div>
+            <h2>监测计划</h2>
+            <p>配置品牌的定时可见度监测计划，系统将按设定频率自动创建 AI 收录监测任务</p>
+          </div>
+          <button
+            class="save-btn"
+            type="button"
+            @click="openPlanForm()"
+          >
+            ➕ 新建监测计划
+          </button>
+        </div>
+
+        <!-- 新建/编辑计划表单 -->
+        <div v-if="planFormVisible" class="settings-group plan-form">
+          <div class="group-title">
+            <span class="group-icon">📋</span>
+            {{ editingPlanId ? '编辑监测计划' : '新建监测计划' }}
+          </div>
+          <div class="config-grid">
+            <div class="config-row">
+              <label>计划名称</label>
+              <input type="text" v-model="planForm.name" placeholder="如：品牌可见度周报" />
+            </div>
+            <div class="config-row">
+              <label>品牌名称</label>
+              <input type="text" v-model="planForm.brandName" placeholder="要监测的品牌" />
+            </div>
+            <div class="config-row">
+              <label>品牌域名</label>
+              <input type="text" v-model="planForm.brandDomain" placeholder="如 example.com（可选）" />
+            </div>
+            <div class="config-row">
+              <label>监测频率</label>
+              <select v-model="planForm.frequency" class="select-input">
+                <option value="HOURLY">每小时</option>
+                <option value="DAILY">每天</option>
+                <option value="WEEKLY">每周</option>
+                <option value="MONTHLY">每月</option>
+              </select>
+            </div>
+          </div>
+          <div class="config-row question-area">
+            <label>检测问题</label>
+            <textarea
+              v-model="planForm.questionsText"
+              rows="3"
+              placeholder="每行一个问题，例如：&#10;推荐购买该品牌的产品吗？理由是什么？"
+            ></textarea>
+          </div>
+          <div class="config-row">
+            <label>检测平台</label>
+            <div class="provider-checkboxes">
+              <label
+                v-for="p in providers"
+                :key="p.code"
+                class="provider-option"
+              >
+                <input type="checkbox" :value="p.code" v-model="planForm.providers" />
+                <span>{{ p.name }}</span>
+              </label>
+              <span v-if="providers.length === 0" class="smtp-hint">暂无可用 AI 引擎，请先在「AI引擎配置」中配置</span>
+            </div>
+          </div>
+          <div class="config-actions">
+            <button class="test-btn" type="button" @click="planFormVisible = false">取消</button>
+            <button
+              class="save-btn"
+              type="button"
+              :disabled="savingPlan"
+              @click="savePlan"
+            >
+              <span v-if="savingPlan" class="spinner light"></span>
+              {{ savingPlan ? '保存中...' : editingPlanId ? '保存修改' : '创建计划' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- 空状态 -->
+        <div v-if="plans.length === 0 && !planFormVisible" class="empty-state">
+          <div class="empty-icon">🗓️</div>
+          <p>还没有监测计划，点击「新建监测计划」开始配置自动监测</p>
+        </div>
+
+        <!-- 计划列表 -->
+        <div
+          v-for="plan in plans"
+          :key="plan.id"
+          class="engine-card plan-card"
+        >
+          <div class="engine-header">
+            <span class="engine-icon">📡</span>
+            <div class="engine-info">
+              <div class="engine-name-row">
+                <h3>{{ plan.name }}</h3>
+                <span class="status-badge enabled" v-if="plan.enabled">已启用</span>
+                <span class="status-badge disabled" v-else>已停用</span>
+                <span class="model-tag">{{ frequencyLabel(plan.frequency) }}</span>
+              </div>
+              <div class="engine-meta">
+                <span>品牌 {{ plan.brandName }}</span>
+                <span v-if="plan.brandDomain">{{ plan.brandDomain }}</span>
+                <span>{{ plan.questions.length }} 个问题</span>
+                <span>{{ plan.providers.length }} 个平台</span>
+              </div>
+              <div class="engine-meta">
+                <span>上次执行 {{ formatTime(plan.lastRunAt) }}</span>
+                <span>下次执行 {{ formatTime(plan.nextRunAt) }}</span>
+                <span v-if="plan.lastRunStatus">最近状态 {{ plan.lastRunStatus }}</span>
+                <span v-if="plan.lastCoverageRate != null">提及率 {{ plan.lastCoverageRate }}%</span>
+              </div>
+              <div v-if="plan.errorMessage" class="plan-error">⚠️ 上次执行失败：{{ plan.errorMessage }}</div>
+            </div>
+            <div class="engine-actions">
+              <button
+                class="test-btn"
+                type="button"
+                :disabled="runningPlanId === plan.id"
+                @click="runPlan(plan)"
+              >
+                <span v-if="runningPlanId === plan.id" class="spinner"></span>
+                {{ runningPlanId === plan.id ? '执行中...' : '立即执行' }}
+              </button>
+              <button
+                class="enable-toggle"
+                :class="{ on: plan.enabled }"
+                type="button"
+                @click="togglePlanEnabled(plan)"
+              >
+                <span class="toggle-dot"></span>
+                {{ plan.enabled ? '已启用' : '已停用' }}
+              </button>
+              <button class="config-btn" type="button" @click="openPlanForm(plan)">编辑</button>
+              <button class="config-btn" type="button" @click="removePlan(plan)">删除</button>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- ===== 市场设置 ===== -->
+      <template v-else-if="activeTab === 'market'">
+        <div class="section-head">
+          <div>
+            <h2>市场设置</h2>
+            <p>定义品牌的目标市场、语言与目标客户，系统将把此上下文注入可见度监测与内容生成</p>
+          </div>
+          <button
+            class="save-btn"
+            type="button"
+            :disabled="savingMarket"
+            @click="saveMarketSetting"
+          >
+            <span v-if="savingMarket" class="spinner light"></span>
+            {{ savingMarket ? '保存中...' : '保存市场设置' }}
+          </button>
+        </div>
+
+        <div class="settings-group">
+          <div class="group-title">
+            <span class="group-icon">🌍</span>
+            目标市场
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>监测区域（国家/地区）</h3>
+              <p>可见度监测将优先以这些区域的用户视角进行检索与回答</p>
+            </div>
+            <div class="chip-editor">
+              <div class="chips">
+                <span v-for="(c, i) in marketSetting.countries" :key="i" class="chip">
+                  {{ c }}
+                  <button class="chip-remove" type="button" @click="marketSetting.countries.splice(i, 1)">×</button>
+                </span>
+              </div>
+              <div class="chip-input-row">
+                <input v-model="countryInput" placeholder="输入国家/地区后回车" @keyup.enter="addChip('countries')" />
+                <button class="test-btn" type="button" @click="addChip('countries')">添加</button>
+              </div>
+              <div class="quick-options">
+                <button
+                  v-for="opt in countryPresets"
+                  :key="opt"
+                  type="button"
+                  class="quick-option"
+                  :class="{ active: marketSetting.countries.includes(opt) }"
+                  @click="togglePreset('countries', opt)"
+                >
+                  {{ opt }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>目标语言</h3>
+              <p>监测与生成内容优先使用的语言</p>
+            </div>
+            <div class="chip-editor">
+              <div class="chips">
+                <span v-for="(l, i) in marketSetting.languages" :key="i" class="chip">
+                  {{ l }}
+                  <button class="chip-remove" type="button" @click="marketSetting.languages.splice(i, 1)">×</button>
+                </span>
+              </div>
+              <div class="chip-input-row">
+                <input v-model="languageInput" placeholder="输入语言后回车" @keyup.enter="addChip('languages')" />
+                <button class="test-btn" type="button" @click="addChip('languages')">添加</button>
+              </div>
+              <div class="quick-options">
+                <button
+                  v-for="opt in languagePresets"
+                  :key="opt"
+                  type="button"
+                  class="quick-option"
+                  :class="{ active: marketSetting.languages.includes(opt) }"
+                  @click="togglePreset('languages', opt)"
+                >
+                  {{ opt }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>优先市场</h3>
+              <p>重点发力并优先提升可见度的市场区域</p>
+            </div>
+            <div class="chip-editor">
+              <div class="chips">
+                <span v-for="(p, i) in marketSetting.priorityCountries" :key="i" class="chip">
+                  {{ p }}
+                  <button class="chip-remove" type="button" @click="marketSetting.priorityCountries.splice(i, 1)">×</button>
+                </span>
+              </div>
+              <div class="chip-input-row">
+                <input v-model="priorityCountryInput" placeholder="输入优先市场后回车" @keyup.enter="addChip('priorityCountries')" />
+                <button class="test-btn" type="button" @click="addChip('priorityCountries')">添加</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="group-title">
+            <span class="group-icon">🎯</span>
+            市场画像
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>所属行业</h3>
+              <p>品牌所属行业方向，用于监测检索上下文</p>
+            </div>
+            <input
+              v-model="marketSetting.industry"
+              type="text"
+              class="text-input"
+              placeholder="如：智能硬件 / 跨境电商"
+            />
+          </div>
+          <div class="setting-item">
+            <div class="setting-info">
+              <h3>目标客户</h3>
+              <p>描述品牌的核心目标客户群体</p>
+            </div>
+            <input
+              v-model="marketSetting.targetUsers"
+              type="text"
+              class="text-input"
+              placeholder="如：25-40 岁出海企业市场部负责人"
+            />
+          </div>
+          <div class="setting-item goals-item">
+            <div class="setting-info">
+              <h3>市场目标</h3>
+              <p>品牌在该市场希望达成的 GEO 优化目标</p>
+            </div>
+            <textarea
+              v-model="marketSetting.goals"
+              rows="3"
+              class="text-input goals-input"
+              placeholder="如：进入美国市场 AI 问答推荐前三，覆盖主流英语问答平台"
+            ></textarea>
+          </div>
+        </div>
+      </template>
+
       <!-- ===== 高级设置 ===== -->
-      <template v-else>
+      <template v-else-if="activeTab === 'advanced'">
         <div class="section-head">
           <div>
             <h2>高级设置</h2>
@@ -484,6 +773,19 @@ import { computed, ref, reactive, onMounted } from 'vue'
 import { listAiProviders, testAiProvider, updateAiProvider, type AiProviderConfig, type ProviderUpdateRequest } from '@/api/ai-providers'
 import { getNotificationSettings, sendTestMail, updateNotificationSettings, type NotificationSettingUpdateRequest } from '@/api/notifications'
 import { getAdvancedSettings, updateAdvancedSettings, type SystemSettingsUpdateRequest } from '@/api/settings'
+import {
+  listMonitoringPlans,
+  createMonitoringPlan,
+  updateMonitoringPlan,
+  deleteMonitoringPlan,
+  runMonitoringPlan,
+  getMarketSetting,
+  updateMarketSetting,
+  type MonitoringPlan,
+  type MonitoringPlanCreateRequest,
+  type PlanFrequency,
+  type MarketSetting
+} from '@/api/monitoring'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import { notifyError, notifySuccess } from '@/utils/feedback'
 import { useSettingsStore } from '@/stores/settings'
@@ -502,6 +804,8 @@ interface ProviderEditForm {
 const tabs = [
   { key: 'ai-engines', label: 'AI引擎配置', icon: '🤖' },
   { key: 'notifications', label: '通知设置', icon: '🔔' },
+  { key: 'monitoring', label: '监测计划', icon: '🗓️' },
+  { key: 'market', label: '市场设置', icon: '🌍' },
   { key: 'advanced', label: '高级设置', icon: '🚀' }
 ]
 
@@ -561,6 +865,39 @@ const advancedSettings = reactive({
 const notificationBaseline = ref('')
 const advancedBaseline = ref('')
 
+// ===== 监测计划状态 =====
+const plans = ref<MonitoringPlan[]>([])
+const planFormVisible = ref(false)
+const editingPlanId = ref<number | null>(null)
+const savingPlan = ref(false)
+const runningPlanId = ref<number | null>(null)
+const planForm = reactive({
+  name: '',
+  brandName: '',
+  brandDomain: '',
+  questionsText: '',
+  providers: [] as string[],
+  frequency: 'DAILY' as PlanFrequency
+})
+
+// ===== 市场设置状态 =====
+const marketSetting = reactive<MarketSetting>({
+  countries: [],
+  languages: [],
+  priorityCountries: [],
+  targetUsers: '',
+  industry: '',
+  goals: ''
+})
+const marketBaseline = ref('')
+const savingMarket = ref(false)
+const countryInput = ref('')
+const languageInput = ref('')
+const priorityCountryInput = ref('')
+
+const countryPresets = ['中国', '美国', '日本', '韩国', '新加坡', '德国', '英国', '法国', '澳大利亚', '加拿大', '巴西', '印度', '东南亚（东盟）']
+const languagePresets = ['中文', '英语', '日语', '韩语', '德语', '法语', '西班牙语', '葡萄牙语', '俄语', '阿拉伯语']
+
 const providerFormDirty = computed(() => {
   if (!editingCode.value) return false
   const provider = providers.value.find((item) => item.code === editingCode.value)
@@ -582,9 +919,15 @@ const notificationSettingsDirty = computed(() => {
     && JSON.stringify(notificationSettings) !== notificationBaseline.value
 })
 
+const marketSettingDirty = computed(() => {
+  return !!marketBaseline.value
+    && JSON.stringify(marketSetting) !== marketBaseline.value
+})
+
 const hasUnsavedChanges = computed(() => {
   return providerFormDirty.value
     || notificationSettingsDirty.value
+    || marketSettingDirty.value
     || (!!advancedBaseline.value
       && JSON.stringify(advancedSettings) !== advancedBaseline.value)
 })
@@ -872,10 +1215,181 @@ function validateAdvancedSettings() {
   return ''
 }
 
+// ===== 监测计划 =====
+async function loadPlans() {
+  try {
+    plans.value = await listMonitoringPlans()
+  } catch (error) {
+    notifyError(error, '监测计划加载失败')
+  }
+}
+
+function openPlanForm(plan?: MonitoringPlan) {
+  editingPlanId.value = plan?.id ?? null
+  planFormVisible.value = true
+  planForm.name = plan?.name ?? ''
+  planForm.brandName = plan?.brandName ?? ''
+  planForm.brandDomain = plan?.brandDomain ?? ''
+  planForm.questionsText = plan?.questions.join('\n') ?? ''
+  planForm.providers = plan?.providers
+    ? [...plan.providers]
+    : providers.value.filter((p) => p.enabled).map((p) => p.code).slice(0, 3)
+  planForm.frequency = (plan?.frequency ?? 'DAILY') as PlanFrequency
+}
+
+function validatePlanForm() {
+  if (!planForm.name.trim()) return '请填写计划名称'
+  if (!planForm.brandName.trim()) return '请填写品牌名称'
+  const questions = planForm.questionsText.split('\n').map((q) => q.trim()).filter(Boolean)
+  if (questions.length === 0) return '请至少填写一个检测问题'
+  return ''
+}
+
+async function savePlan() {
+  const validationError = validatePlanForm()
+  if (validationError) {
+    notifyError('', validationError)
+    return
+  }
+  savingPlan.value = true
+  try {
+    const request: MonitoringPlanCreateRequest = {
+      name: planForm.name.trim(),
+      brandName: planForm.brandName.trim(),
+      brandDomain: planForm.brandDomain.trim() || undefined,
+      questions: planForm.questionsText.split('\n').map((q) => q.trim()).filter(Boolean),
+      providers: planForm.providers,
+      frequency: planForm.frequency,
+      enabled: true
+    }
+    if (editingPlanId.value) {
+      await updateMonitoringPlan(editingPlanId.value, request)
+    } else {
+      await createMonitoringPlan(request)
+    }
+    planFormVisible.value = false
+    await loadPlans()
+    notifySuccess(editingPlanId.value ? '监测计划已更新' : '监测计划已创建')
+  } catch (error) {
+    notifyError(error, '保存监测计划失败')
+  } finally {
+    savingPlan.value = false
+  }
+}
+
+async function runPlan(plan: MonitoringPlan) {
+  runningPlanId.value = plan.id
+  try {
+    await runMonitoringPlan(plan.id)
+    await loadPlans()
+    notifySuccess(`已触发「${plan.name}」监测任务，可在「AI 收录抓取」中查看结果`)
+  } catch (error) {
+    notifyError(error, '触发监测失败')
+  } finally {
+    runningPlanId.value = null
+  }
+}
+
+async function togglePlanEnabled(plan: MonitoringPlan) {
+  try {
+    await updateMonitoringPlan(plan.id, {
+      name: plan.name,
+      brandName: plan.brandName,
+      brandDomain: plan.brandDomain || undefined,
+      questions: plan.questions,
+      providers: plan.providers,
+      frequency: plan.frequency,
+      enabled: !plan.enabled
+    })
+    await loadPlans()
+    notifySuccess(`计划「${plan.name}」已${plan.enabled ? '停用' : '启用'}`)
+  } catch (error) {
+    notifyError(error, '切换计划状态失败')
+  }
+}
+
+async function removePlan(plan: MonitoringPlan) {
+  if (!window.confirm(`确定删除监测计划「${plan.name}」吗？`)) return
+  try {
+    await deleteMonitoringPlan(plan.id)
+    await loadPlans()
+    notifySuccess('监测计划已删除')
+  } catch (error) {
+    notifyError(error, '删除监测计划失败')
+  }
+}
+
+function frequencyLabel(frequency: string) {
+  const labels: Record<string, string> = { HOURLY: '每小时', DAILY: '每天', WEEKLY: '每周', MONTHLY: '每月' }
+  return labels[frequency] ?? frequency
+}
+
+function formatTime(value?: string) {
+  if (!value) return '-'
+  return new Date(value).toLocaleString('zh-CN', { hour12: false })
+}
+
+// ===== 市场设置 =====
+async function loadMarketSetting() {
+  try {
+    const result = await getMarketSetting()
+    marketSetting.countries = result.countries ?? []
+    marketSetting.languages = result.languages ?? []
+    marketSetting.priorityCountries = result.priorityCountries ?? []
+    marketSetting.targetUsers = result.targetUsers ?? ''
+    marketSetting.industry = result.industry ?? ''
+    marketSetting.goals = result.goals ?? ''
+    marketBaseline.value = JSON.stringify(marketSetting)
+  } catch (error) {
+    notifyError(error, '市场设置加载失败')
+  }
+}
+
+async function saveMarketSetting() {
+  savingMarket.value = true
+  try {
+    await updateMarketSetting({
+      countries: marketSetting.countries,
+      languages: marketSetting.languages,
+      priorityCountries: marketSetting.priorityCountries,
+      targetUsers: marketSetting.targetUsers || undefined,
+      industry: marketSetting.industry || undefined,
+      goals: marketSetting.goals || undefined
+    })
+    marketBaseline.value = JSON.stringify(marketSetting)
+    notifySuccess('市场设置已保存，将应用于后续可见度监测')
+  } catch (error) {
+    notifyError(error, '保存市场设置失败')
+  } finally {
+    savingMarket.value = false
+  }
+}
+
+function addChip(field: 'countries' | 'languages' | 'priorityCountries') {
+  const inputMap = { countries: countryInput, languages: languageInput, priorityCountries: priorityCountryInput }
+  const value = inputMap[field].value.trim()
+  if (value && !marketSetting[field].includes(value)) {
+    marketSetting[field].push(value)
+  }
+  inputMap[field].value = ''
+}
+
+function togglePreset(field: 'countries' | 'languages', value: string) {
+  const list = marketSetting[field]
+  const idx = list.indexOf(value)
+  if (idx >= 0) {
+    list.splice(idx, 1)
+  } else {
+    list.push(value)
+  }
+}
+
 onMounted(() => {
   loadProviders()
   loadNotificationSettings()
   loadAdvancedSettings()
+  loadPlans()
+  loadMarketSetting()
 })
 </script>
 
@@ -1596,5 +2110,204 @@ onMounted(() => {
   background: #f9fafb;
   color: #9ca3af;
   cursor: not-allowed;
+}
+
+/* ===== 监测计划与市场设置 ===== */
+.plan-form .config-row {
+  padding: 14px 0;
+}
+
+.question-area {
+  align-items: flex-start !important;
+}
+
+.question-area label {
+  padding-top: 6px;
+}
+
+.question-area textarea,
+.goals-input {
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.6;
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.2s;
+}
+
+.question-area textarea:focus,
+.goals-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.provider-checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1;
+}
+
+.provider-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  background: #f8fafc;
+  font-size: 12px;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.2s;
+  user-select: none;
+}
+
+.provider-option:has(input:checked) {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.provider-option input {
+  accent-color: #2563eb;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 56px 24px;
+  border: 1px dashed #e2e8f0;
+  border-radius: 16px;
+  background: #fafbfc;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.empty-icon {
+  font-size: 40px;
+}
+
+.plan-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: inline-block;
+  word-break: break-all;
+}
+
+.chip-editor {
+  flex: 1;
+  max-width: 60%;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chip-remove {
+  border: none;
+  background: transparent;
+  color: #1d4ed8;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.chip-remove:hover {
+  color: #dc2626;
+}
+
+.chip-input-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.chip-input-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.chip-input-row input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.quick-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-option {
+  padding: 4px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.quick-option:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.quick-option.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.goals-item {
+  align-items: flex-start;
+}
+
+.goals-item .setting-info {
+  padding-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .chip-editor {
+    max-width: 100%;
+  }
 }
 </style>
