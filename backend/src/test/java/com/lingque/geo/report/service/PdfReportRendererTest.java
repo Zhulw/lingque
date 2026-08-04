@@ -40,6 +40,9 @@ class PdfReportRendererTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                new VisibilityRunReportResponse.CitationAnalysis(
+                        0, 0, 0, BigDecimal.ZERO, 0, BigDecimal.ZERO,
+                        List.of(), List.of(), List.of()),
                 List.of(),
                 List.of(new VisibilityRunReportResponse.RecommendationItem(
                         "content",

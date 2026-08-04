@@ -24,10 +24,14 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
 
     public NotificationSettingResponse getSettings() {
         Long tenantId = tenantGuard.requireTenantId();
-        return getSettings(tenantId);
+        return buildResponse(getEntity(tenantId, tenantGuard.requireUserId()));
     }
 
     public NotificationSettingEntity getEntity(Long tenantId) {
+        return getEntity(tenantId, tenantGuard.requireUserId());
+    }
+
+    public NotificationSettingEntity getEntity(Long tenantId, Long userId) {
         if (tenantId == null) {
             tenantId = tenantGuard.getTenantIdOrNull();
             if (tenantId == null) {
@@ -37,33 +41,36 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
         
         NotificationSettingEntity entity = getOne(wrapper);
         
         if (entity == null) {
-            entity = createDefaultSettings(tenantId);
+            entity = createDefaultSettings(tenantId, userId);
         }
         
         return entity;
     }
 
     public NotificationSettingResponse getSettings(Long tenantId) {
-        return buildResponse(getEntity(tenantId));
+        return buildResponse(getEntity(tenantId, tenantGuard.requireUserId()));
     }
 
     @Transactional
     public NotificationSettingResponse updateSettings(NotificationSettingUpdateRequest request) {
         Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
         
         NotificationSettingEntity entity = getOne(wrapper);
         
         if (entity == null) {
-            entity = createDefaultSettings(tenantId);
+            entity = createDefaultSettings(tenantId, userId);
         }
         
         if (request.visibilityChange() != null) {
@@ -103,9 +110,10 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         return buildResponse(entity);
     }
 
-    private NotificationSettingEntity createDefaultSettings(Long tenantId) {
+    private NotificationSettingEntity createDefaultSettings(Long tenantId, Long userId) {
         NotificationSettingEntity entity = new NotificationSettingEntity();
         entity.setTenantId(tenantId);
+        entity.setUserId(userId);
         entity.setVisibilityChange(true);
         entity.setCompetitorReplace(true);
         entity.setAlertThreshold(new BigDecimal("10.00"));
@@ -135,8 +143,10 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
     }
 
     public boolean isVisibilityChangeEnabled(Long tenantId) {
+        Long userId = tenantGuard.requireUserId();
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
         
         NotificationSettingEntity entity = getOne(wrapper);
@@ -144,8 +154,10 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
     }
 
     public boolean isCompetitorReplaceEnabled(Long tenantId) {
+        Long userId = tenantGuard.requireUserId();
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
+                .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
         
         NotificationSettingEntity entity = getOne(wrapper);

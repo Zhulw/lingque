@@ -55,9 +55,10 @@
                 :value="p.code"
                 v-model="selectedProviders"
                 class="provider-checkbox"
+                :disabled="!p.enabled"
               />
               <span class="provider-icon">{{ p.icon }}</span>
-              <span>{{ p.name }}</span>
+              <span>{{ p.name }}<small>{{ p.model }}</small></span>
             </label>
           </div>
         </label>
@@ -80,6 +81,7 @@
 import { reactive, ref, watch, computed } from 'vue'
 import type { CrawlerTaskCreateRequest } from '@/api/crawler'
 import { splitLines } from '../utils'
+import { useSettingsStore } from '@/stores/settings'
 
 const defaultForm = {
   name: '',
@@ -98,20 +100,15 @@ const quickQuestions = [
   '灵雀数据科技的服务价格是多少？'
 ]
 
-const availableProviders = [
-  { code: 'deepseek', name: 'DeepSeek', icon: '🔍' },
-  { code: 'doubao', name: '豆包', icon: '🫘' },
-  { code: 'kimi', name: 'Kimi', icon: '🌙' },
-  { code: 'wenxin', name: '文心一言', icon: '🌤' },
-  { code: 'qwen', name: '通义千问', icon: '🌐' }
-]
-
 const props = defineProps<{
   modelValue: boolean
   creating: boolean
   errorMessage: string
   resetKey: number
 }>()
+
+const settingsStore = useSettingsStore()
+const availableProviders = computed(() => settingsStore.availableProviders)
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: boolean): void
@@ -120,7 +117,7 @@ const emit = defineEmits<{
 
 const form = reactive({ ...defaultForm })
 const questionsInput = ref('')
-const selectedProviders = ref<string[]>(['deepseek'])
+const selectedProviders = ref<string[]>(settingsStore.defaultProvider ? [settingsStore.defaultProvider] : [])
 
 const isValid = computed(() => {
   return form.name.trim() !== '' &&
@@ -134,6 +131,18 @@ watch(
   () => {
     resetForm()
   }
+)
+
+watch(
+  [() => props.modelValue, () => settingsStore.defaultProvider],
+  ([open, defaultProvider]) => {
+    if (!open) return
+    const valid = selectedProviders.value.filter((code) => settingsStore.availableProviders.some(
+      (provider) => provider.code === code
+    ))
+    selectedProviders.value = valid.length ? valid : defaultProvider ? [defaultProvider] : []
+  },
+  { immediate: true }
 )
 
 function closeDialog() {
@@ -154,14 +163,14 @@ function submitForm() {
     brandName: form.brandName,
     brandDomain: form.brandDomain || undefined,
     questions: splitLines(questionsInput.value),
-    providers: selectedProviders.value.length > 0 ? selectedProviders.value : ['deepseek']
+    providers: selectedProviders.value
   })
 }
 
 function resetForm() {
   Object.assign(form, defaultForm)
   questionsInput.value = ''
-  selectedProviders.value = ['deepseek']
+  selectedProviders.value = settingsStore.defaultProvider ? [settingsStore.defaultProvider] : []
 }
 </script>
 

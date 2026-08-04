@@ -30,6 +30,8 @@
 
     <VisibilityInsightsPanel :runs="runs" :providers="providers" />
 
+    <CitationTrendPanel :trend="trend" />
+
     <section class="dashboard-grid">
       <div class="panel">
         <div class="panel-head">
@@ -70,6 +72,7 @@ import DashboardStatCards from './components/dashboard/DashboardStatCards.vue'
 import RecentRunTable from './components/dashboard/RecentRunTable.vue'
 import ProviderHealthPanel from './components/dashboard/ProviderHealthPanel.vue'
 import VisibilityInsightsPanel from './components/dashboard/VisibilityInsightsPanel.vue'
+import CitationTrendPanel from './components/dashboard/CitationTrendPanel.vue'
 
 const router = useRouter()
 
@@ -81,6 +84,7 @@ const {
   latestRun,
   latestScore,
   errorMessage,
+  trend,
   loadDashboard
 } = useMonitoringDashboard()
 

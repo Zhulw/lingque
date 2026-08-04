@@ -65,7 +65,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
     try {
       const requests: Promise<unknown>[] = [listAiProviders()]
-      if (authStore.isTenantAdmin) requests.push(getNotificationSettings())
+      if (authStore.isTenantAdmin || authStore.isTenantMember) requests.push(getNotificationSettings())
       const results = await Promise.allSettled(requests)
 
       const providerResult = results[0]

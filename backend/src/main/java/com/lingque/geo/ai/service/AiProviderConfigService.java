@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
  * <p>优先级：数据库按租户覆盖配置 > 环境变量默认配置。
  */
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.auth.UserContext;
 
 @Service
 public class AiProviderConfigService {
@@ -66,8 +67,15 @@ public class AiProviderConfigService {
     }
 
     private VisibilityProviderConfig findDbConfig(Long tenantId, String providerCode, AiScenario scenario) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            // Background work without an owning user may use environment defaults,
+            // but must never borrow another user's secret configuration.
+            return null;
+        }
         QueryWrapper<VisibilityProviderConfig> wrapper = new QueryWrapper<>();
         wrapper.eq("tenant_id", tenantId)
+                .eq("user_id", userId)
                 .eq("provider", providerCode)
                 .eq("enabled", true)
                 .eq("deleted", 0);

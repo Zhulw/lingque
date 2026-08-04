@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lingque.geo.visibility.dto.VisibilityRunCreateRequest;
 import com.lingque.geo.visibility.dto.VisibilityRunReportResponse;
 import com.lingque.geo.visibility.dto.VisibilityRunResponse;
+import com.lingque.geo.visibility.dto.VisibilityTrendResponse;
 import com.lingque.geo.visibility.service.VisibilityReportService;
 import com.lingque.geo.visibility.service.VisibilityRunService;
+import com.lingque.geo.visibility.service.VisibilityTrendService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,13 +17,16 @@ public class VisibilityRunController {
 
     private final VisibilityRunService runService;
     private final VisibilityReportService reportService;
+    private final VisibilityTrendService trendService;
 
     public VisibilityRunController(
             VisibilityRunService runService,
-            VisibilityReportService reportService
+            VisibilityReportService reportService,
+            VisibilityTrendService trendService
     ) {
         this.runService = runService;
         this.reportService = reportService;
+        this.trendService = trendService;
     }
 
     @PostMapping
@@ -36,6 +41,13 @@ public class VisibilityRunController {
             @RequestParam(required = false) String status
     ) {
         return ApiResponse.success(runService.pageRuns(pageNo, pageSize, status));
+    }
+
+    @GetMapping("/trend")
+    public ApiResponse<VisibilityTrendResponse> trend(
+            @RequestParam(defaultValue = "12") int limit
+    ) {
+        return ApiResponse.success(trendService.getTrend(limit));
     }
 
     @PostMapping("/{id}/start")

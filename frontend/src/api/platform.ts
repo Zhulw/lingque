@@ -22,6 +22,47 @@ export interface PlatformArticle {
   updatedAt: string
 }
 
+export interface PlatformDashboard {
+  summary: {
+    totalTenants: number
+    activeTenants: number
+    totalUsers: number
+    activeUsers: number
+    activeSubscriptions: number
+    pendingCertifications: number
+    pendingArticles: number
+    failedVisibilityRuns24h: number
+    todayNewUsers: number
+    todayArticles: number
+  }
+  growthTrend: Array<{ day: string; newUsers: number; newTenants: number; newArticles: number }>
+  tenantHealth: Array<{
+    tenantId: number
+    tenantName: string
+    tenantStatus: string
+    userCount: number
+    activeUserCount: number
+    articleCount: number
+    visibilityRunCount: number
+    lastActivityAt?: string
+    health: 'healthy' | 'at_risk' | 'suspended'
+  }>
+  actionQueue: Array<{
+    type: string
+    severity: 'high' | 'medium' | 'low'
+    title: string
+    description: string
+    count: number
+    actionLabel: string
+    actionUrl: string
+  }>
+}
+
+export async function getPlatformDashboard(): Promise<PlatformDashboard> {
+  const resp = await request.get<ApiResponse<PlatformDashboard>>('/platform/dashboard')
+  return resp.data.data
+}
+
 export interface PlatformArticleStats {
   totalArticles: number
   publishedArticles: number

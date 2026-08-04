@@ -6,8 +6,8 @@
       <div class="page-title-area">
         <div class="page-title-icon">⚙️</div>
         <div>
-          <h1>系统设置</h1>
-          <p>管理 AI 引擎、通知预警与系统运行参数，保障平台高效稳定运行</p>
+          <h1>个人设置</h1>
+          <p>配置你自己的 AI 模型、邮箱通知与运行参数；所有配置仅对当前账号生效</p>
         </div>
       </div>
       <div class="header-stats">
@@ -61,7 +61,7 @@
                 <div class="engine-name-row">
                   <h3>{{ provider.name }}</h3>
                   <span class="model-tag" v-if="provider.model">{{ provider.model }}</span>
-                  <span v-if="settingsStore.defaultProvider === provider.code" class="default-tag">全站默认</span>
+                  <span v-if="settingsStore.defaultProvider === provider.code" class="default-tag">我的默认</span>
                 </div>
                 <div class="engine-status-row">
                   <span
@@ -692,16 +692,7 @@ async function loadAdvancedSettings() {
       advancedSettings.dataRetentionDays = result.dataRetentionDays ?? 90
     }
   } catch (error) {
-    try {
-      const saved = localStorage.getItem('lingque_advanced_settings')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        Object.assign(advancedSettings, parsed)
-      }
-    } catch (fallbackError) {
-      notifyError(fallbackError, '高级设置加载失败')
-    }
-    notifyError(error, '服务器高级设置加载失败，已尝试读取浏览器备份')
+    notifyError(error, '高级设置加载失败')
   } finally {
     advancedBaseline.value = JSON.stringify(advancedSettings)
   }
@@ -722,7 +713,6 @@ async function saveAdvancedSettings() {
       dataRetentionDays: advancedSettings.dataRetentionDays
     }
     await updateAdvancedSettings(request)
-    localStorage.setItem('lingque_advanced_settings', JSON.stringify(advancedSettings))
     advancedBaseline.value = JSON.stringify(advancedSettings)
     notifySuccess('高级设置已保存')
   } catch (error) {

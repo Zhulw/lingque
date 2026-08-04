@@ -222,7 +222,7 @@ const routes: RouteRecordRaw[] = [
         alias: '/settings',
         name: 'Settings',
         component: () => import('@/views/settings/Settings.vue'),
-        meta: { title: '系统设置', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
+        meta: { title: '个人设置', roles: ['TENANT_ADMIN', 'TENANT_MEMBER'], workspaceSection: 'settings' }
       }
     ]
   },
@@ -236,11 +236,16 @@ const routes: RouteRecordRaw[] = [
     children: [
       {
         path: '',
-        redirect: '/platform/certifications'
+        redirect: '/platform/dashboard'
       },
       {
         path: 'dashboard',
-        redirect: '/platform/certifications'
+        name: 'PlatformDashboard',
+        component: () => import('@/views/platform/PlatformDashboard.vue'),
+        meta: {
+          title: '平台总览',
+          platformSection: 'dashboard'
+        }
       },
       {
         path: 'certifications',
@@ -298,7 +303,7 @@ function getRequiredRoles(to: any): UserRole[] {
 
 function getRoleHome(role: UserRole) {
   return role === 'PLATFORM_ADMIN'
-    ? '/platform/certifications'
+    ? '/platform/dashboard'
     : '/workspace/dashboard'
 }
 

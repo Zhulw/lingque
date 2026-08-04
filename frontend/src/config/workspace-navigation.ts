@@ -287,10 +287,10 @@ export const workspaceSettingsNavigation: WorkspaceNavigationChild[] = [
     roles: ['TENANT_ADMIN']
   },
   {
-    label: '系统设置',
+    label: '个人设置',
     path: '/workspace/settings',
     icon: 'settings',
-    roles: ['TENANT_ADMIN']
+    roles: ['TENANT_ADMIN', 'TENANT_MEMBER']
   }
 ]
 

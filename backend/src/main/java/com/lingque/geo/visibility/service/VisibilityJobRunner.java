@@ -1,6 +1,7 @@
 package com.lingque.geo.visibility.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.CompetitorMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.RecommendationAnalyzer;
@@ -106,27 +107,34 @@ public class VisibilityJobRunner {
             return;
         }
 
-        List<VisibilityJob> jobs = jobMapper.selectList(new LambdaQueryWrapper<VisibilityJob>()
-                .eq(VisibilityJob::getTenantId, run.getTenantId())
-                .eq(VisibilityJob::getRunId, runId)
-                .eq(VisibilityJob::getStatus, "pending")
-                .eq(VisibilityJob::getDeleted, 0)
-                .orderByAsc(VisibilityJob::getId));
+        UserContext.setTenantId(run.getTenantId());
+        UserContext.setUserId(run.getUserId());
 
-        for (VisibilityJob job : jobs) {
-            VisibilityRun latestRun = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
-                    .eq(VisibilityRun::getId, runId)
-                    .eq(VisibilityRun::getTenantId, run.getTenantId())
-                    .eq(VisibilityRun::getDeleted, 0));
-            if (latestRun == null || VisibilityRunStatus.CANCELLED.equals(latestRun.getStatus())) {
-                break;
+        try {
+            List<VisibilityJob> jobs = jobMapper.selectList(new LambdaQueryWrapper<VisibilityJob>()
+                    .eq(VisibilityJob::getTenantId, run.getTenantId())
+                    .eq(VisibilityJob::getRunId, runId)
+                    .eq(VisibilityJob::getStatus, "pending")
+                    .eq(VisibilityJob::getDeleted, 0)
+                    .orderByAsc(VisibilityJob::getId));
+
+            for (VisibilityJob job : jobs) {
+                VisibilityRun latestRun = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
+                        .eq(VisibilityRun::getId, runId)
+                        .eq(VisibilityRun::getTenantId, run.getTenantId())
+                        .eq(VisibilityRun::getDeleted, 0));
+                if (latestRun == null || VisibilityRunStatus.CANCELLED.equals(latestRun.getStatus())) {
+                    break;
+                }
+
+                executeJob(latestRun, job);
+                updateRunProgress(runId);
             }
 
-            executeJob(latestRun, job);
-            updateRunProgress(runId);
+            finalizeRun(runId);
+        } finally {
+            UserContext.clear();
         }
-
-        finalizeRun(runId);
     }
 
     private void executeJob(VisibilityRun run, VisibilityJob job) {

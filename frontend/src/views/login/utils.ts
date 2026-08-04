@@ -15,7 +15,7 @@ export function normalizeLoginRole(role?: string): LoginRole {
 
 export function getRoleHome(role?: string) {
   return normalizeLoginRole(role) === 'PLATFORM_ADMIN'
-    ? '/platform/certifications'
+    ? '/platform/dashboard'
     : '/workspace/dashboard'
 }
 

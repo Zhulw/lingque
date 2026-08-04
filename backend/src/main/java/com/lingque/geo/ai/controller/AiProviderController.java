@@ -17,7 +17,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/ai-providers")
@@ -41,12 +40,13 @@ public class AiProviderController {
     @GetMapping
     public ApiResponse<List<ProviderConfigDTO>> listProviders() {
         Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         List<String> allProviderCodes = properties.getProviders().keySet().stream().toList();
         
         List<ProviderConfigDTO> result = allProviderCodes.stream()
                 .map(code -> {
                     AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
-                    return ProviderConfigDTO.from(config, properties.getProvider(code), isProviderEnabled(tenantId, code, config));
+                    return ProviderConfigDTO.from(config, properties.getProvider(code), isProviderEnabled(tenantId, userId, code, config));
                 })
                 .toList();
         
@@ -56,14 +56,16 @@ public class AiProviderController {
     @GetMapping("/{code}")
     public ApiResponse<ProviderConfigDTO> getProvider(@PathVariable String code) {
         Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
         return ApiResponse.ok(ProviderConfigDTO.from(
-                config, properties.getProvider(code), isProviderEnabled(tenantId, code, config)));
+                config, properties.getProvider(code), isProviderEnabled(tenantId, userId, code, config)));
     }
 
-    private boolean isProviderEnabled(Long tenantId, String code, AiProviderConfig resolved) {
+    private boolean isProviderEnabled(Long tenantId, Long userId, String code, AiProviderConfig resolved) {
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
+               .eq(VisibilityProviderConfig::getUserId, userId)
                .eq(VisibilityProviderConfig::getProvider, code)
                .eq(VisibilityProviderConfig::getDeleted, 0)
                .orderByDesc(VisibilityProviderConfig::getUpdatedAt)
@@ -73,15 +75,16 @@ public class AiProviderController {
     }
 
     @PutMapping("/{code}")
-    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<ProviderConfigDTO> updateProvider(
             @PathVariable String code,
             @Valid @RequestBody ProviderUpdateRequest request) {
-        
+
         Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
+               .eq(VisibilityProviderConfig::getUserId, userId)
                .eq(VisibilityProviderConfig::getProvider, code)
                .eq(VisibilityProviderConfig::getDeleted, 0);
         
@@ -90,6 +93,7 @@ public class AiProviderController {
         if (existing == null) {
             existing = new VisibilityProviderConfig();
             existing.setTenantId(tenantId);
+            existing.setUserId(userId);
             existing.setProvider(code);
             existing.setDeleted(0);
             existing.setCreatedAt(LocalDateTime.now());
@@ -132,16 +136,17 @@ public class AiProviderController {
         
         AiProviderConfig updatedConfig = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
         return ApiResponse.ok(ProviderConfigDTO.from(
-                updatedConfig, properties.getProvider(code), isProviderEnabled(tenantId, code, updatedConfig)));
+                updatedConfig, properties.getProvider(code), isProviderEnabled(tenantId, userId, code, updatedConfig)));
     }
 
     @DeleteMapping("/{code}")
-    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<Void> deleteProvider(@PathVariable String code) {
         Long tenantId = tenantGuard.requireTenantId();
+        Long userId = tenantGuard.requireUserId();
         
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
+               .eq(VisibilityProviderConfig::getUserId, userId)
                .eq(VisibilityProviderConfig::getProvider, code);
         
         VisibilityProviderConfig existing = dbConfigMapper.selectOne(wrapper);
@@ -155,7 +160,6 @@ public class AiProviderController {
     }
 
     @PostMapping("/{code}/test")
-    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<Map<String, Object>> testProvider(
             @PathVariable String code,
             @Valid @RequestBody(required = false) ProviderUpdateRequest request) {

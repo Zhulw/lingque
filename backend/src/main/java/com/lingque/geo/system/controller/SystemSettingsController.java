@@ -5,7 +5,6 @@ import com.lingque.geo.system.dto.SystemSettingsResponse;
 import com.lingque.geo.system.dto.SystemSettingsUpdateRequest;
 import com.lingque.geo.system.service.SystemSettingsService;
 import jakarta.validation.Valid;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,7 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/system-settings")
-@PreAuthorize("hasRole('TENANT_ADMIN')")
 public class SystemSettingsController {
 
   private final SystemSettingsService systemSettingsService;

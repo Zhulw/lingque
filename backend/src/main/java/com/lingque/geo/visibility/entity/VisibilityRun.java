@@ -15,6 +15,8 @@ public class VisibilityRun {
 
     private Long tenantId;
 
+    private Long userId;
+
     private String name;
 
     private String brandName;
@@ -85,6 +87,9 @@ public class VisibilityRun {
     public void setTenantId(Long tenantId) {
         this.tenantId = tenantId;
     }
+
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
 
     public String getName() {
         return name;

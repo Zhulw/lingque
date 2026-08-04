@@ -7,8 +7,10 @@ import {
   type ArticlePublishRecord,
   type PublishRecordStatsResponse
 } from '@/api/content'
+import { useSettingsStore } from '@/stores/settings'
 
 export function usePublishRecords() {
+  const settingsStore = useSettingsStore()
   const records = ref<ArticlePublishRecord[]>([])
   const stats = ref<PublishRecordStatsResponse | null>(null)
   const keyword = ref('')
@@ -59,7 +61,7 @@ export function usePublishRecords() {
         questionSource: 'keyword_question_library',
         priorityMax: 2,
         questionLimit: 5,
-        providers: ['deepseek'],
+        providers: settingsStore.defaultProvider ? [settingsStore.defaultProvider] : [],
         manualQuestions: []
       })
     } catch (error: unknown) {

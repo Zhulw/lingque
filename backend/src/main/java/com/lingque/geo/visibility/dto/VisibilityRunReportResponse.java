@@ -9,6 +9,7 @@ public record VisibilityRunReportResponse(
         List<ResponseItem> responses,
         List<CompetitorMentionItem> competitorMentions,
         List<ApiUsageItem> apiUsages,
+        CitationAnalysis citations,
         List<RiskQuestionItem> riskQuestions,
         List<RecommendationItem> recommendations
 ) {
@@ -80,6 +81,47 @@ public record VisibilityRunReportResponse(
             Integer totalTokens,
             BigDecimal estimatedCost,
             LocalDateTime createdAt
+    ) {
+    }
+
+    public record CitationAnalysis(
+            Integer totalCitations,
+            Integer uniqueDomains,
+            Integer ownedCitations,
+            BigDecimal ownedCitationRate,
+            Integer responsesWithCitations,
+            BigDecimal responseCitationRate,
+            List<SourceDomainItem> domains,
+            List<SourceUrlItem> urls,
+            List<PlatformCitationItem> platforms
+    ) {
+    }
+
+    public record SourceDomainItem(
+            String domain,
+            Integer citationCount,
+            Integer responseCount,
+            Boolean owned,
+            BigDecimal citationShare
+    ) {
+    }
+
+    public record SourceUrlItem(
+            String url,
+            String domain,
+            Integer citationCount,
+            Integer responseCount,
+            Boolean owned
+    ) {
+    }
+
+    public record PlatformCitationItem(
+            String provider,
+            Integer answerCount,
+            Integer citedAnswerCount,
+            Integer ownedCitedAnswerCount,
+            Integer citationCount,
+            BigDecimal citationRate
     ) {
     }
 

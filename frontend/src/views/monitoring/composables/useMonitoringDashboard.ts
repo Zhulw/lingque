@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { getVisibilityRuns, type VisibilityRun } from '@/api/visibility'
+import { getVisibilityRuns, getVisibilityTrend, type VisibilityRun, type VisibilityTrend } from '@/api/visibility'
 import { listAiProviders, type AiProviderConfig } from '@/api/ai-providers'
 import { scoreText } from '../utils'
 
@@ -9,6 +9,7 @@ export function useMonitoringDashboard() {
   const loading = ref(false)
   const providers = ref<AiProviderConfig[]>([])
   const errorMessage = ref('')
+  const trend = ref<VisibilityTrend>({ points: [], domainDelta: 0 })
 
   const latestRun = computed(() => runs.value.find((run) => run.visibilityScore != null) || runs.value[0] || null)
   const latestScore = computed(() => scoreText(latestRun.value?.visibilityScore))
@@ -18,9 +19,10 @@ export function useMonitoringDashboard() {
     errorMessage.value = ''
 
     try {
-      const [runsResult, providersResult] = await Promise.allSettled([
+      const [runsResult, providersResult, trendResult] = await Promise.allSettled([
         getVisibilityRuns({ pageNo: 1, pageSize: 8 }),
-        listAiProviders()
+        listAiProviders(),
+        getVisibilityTrend(12)
       ])
 
       if (runsResult.status === 'fulfilled') {
@@ -35,6 +37,12 @@ export function useMonitoringDashboard() {
       } else {
         errorMessage.value ||= 'AI 引擎状态加载失败，请稍后重试'
       }
+
+      if (trendResult.status === 'fulfilled') {
+        trend.value = trendResult.value
+      } else {
+        errorMessage.value ||= '趋势数据加载失败，请稍后重试'
+      }
     } finally {
       loading.value = false
     }
@@ -48,6 +56,7 @@ export function useMonitoringDashboard() {
     latestRun,
     latestScore,
     errorMessage,
+    trend,
     loadDashboard
   }
 }

@@ -17,6 +17,9 @@ public class NotificationSettingEntity {
     @TableField("tenant_id")
     private Long tenantId;
 
+    @TableField("user_id")
+    private Long userId;
+
     @TableField("visibility_change")
     private Boolean visibilityChange;
 
@@ -71,6 +74,9 @@ public class NotificationSettingEntity {
     public void setTenantId(Long tenantId) {
         this.tenantId = tenantId;
     }
+
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
 
     public Boolean getVisibilityChange() {
         return visibilityChange;

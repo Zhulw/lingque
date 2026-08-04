@@ -105,7 +105,6 @@ public class NotificationController {
      * 获取通知设置
      */
     @GetMapping("/settings")
-    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<NotificationSettingResponse> getSettings() {
         return ApiResponse.ok(notificationSettingService.getSettings());
     }
@@ -114,7 +113,6 @@ public class NotificationController {
      * 更新通知设置
      */
     @PutMapping("/settings")
-    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<NotificationSettingResponse> updateSettings(@Valid @RequestBody NotificationSettingUpdateRequest request) {
         return ApiResponse.ok(notificationSettingService.updateSettings(request));
     }
@@ -123,7 +121,6 @@ public class NotificationController {
      * [测试专用] 发送测试邮件
     */
     @PostMapping("/mail-test")
-    @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> sendTestEmail(
             @RequestParam(required = false) String to,
             @RequestBody(required = false) MailTestRequest request) {

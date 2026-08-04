@@ -12,6 +12,11 @@
       :overview="report.overview"
     />
 
+    <CitationAnalysisPanel
+      v-if="report"
+      :citations="report.citations"
+    />
+
     <section v-if="report" class="dashboard-grid">
       <div class="panel">
         <div class="panel-head">
@@ -44,6 +49,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
 import DetailHeader from './components/detail/DetailHeader.vue'
 import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
+import CitationAnalysisPanel from './components/detail/CitationAnalysisPanel.vue'
 import ProviderResponseList from './components/detail/ProviderResponseList.vue'
 import RiskQuestionPanel from './components/detail/RiskQuestionPanel.vue'
 import RecommendationPanel from './components/detail/RecommendationPanel.vue'

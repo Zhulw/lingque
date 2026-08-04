@@ -82,6 +82,7 @@ public class VisibilityRunService {
 
         VisibilityRun run = new VisibilityRun();
         run.setTenantId(tenantId);
+        run.setUserId(tenantGuard.requireUserId());
         run.setName(request.name());
         run.setBrandName(request.brandName());
         run.setBrandAliasesJson(jsonUtils.toJson(cleanList(request.brandAliases())));
