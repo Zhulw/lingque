@@ -34,6 +34,13 @@ export interface PlatformDashboard {
     failedVisibilityRuns24h: number
     todayNewUsers: number
     todayArticles: number
+    totalArticles: number
+    monthlyIncome: number
+    todayAiRequests: number
+    todayAiCost: number
+    todayVisibilityRuns: number
+    visibilityOkRuns24h: number
+    visibilityFailRuns24h: number
   }
   growthTrend: Array<{ day: string; newUsers: number; newTenants: number; newArticles: number }>
   tenantHealth: Array<{
@@ -46,6 +53,9 @@ export interface PlatformDashboard {
     visibilityRunCount: number
     lastActivityAt?: string
     health: 'healthy' | 'at_risk' | 'suspended'
+    planName?: string | null
+    subscriptionStatus?: string | null
+    subscriptionEndDate?: string | null
   }>
   actionQueue: Array<{
     type: string
@@ -56,6 +66,10 @@ export interface PlatformDashboard {
     actionLabel: string
     actionUrl: string
   }>
+  subscriptionDistribution: Array<{ name: string; value: number }>
+  aiUsageTrend: Array<{ day: string; requests: number; cost: number }>
+  reviewTrend: Array<{ day: string; newArticles: number; approved: number; rejected: number }>
+  visibilityTrend: Array<{ day: string; success: number; failed: number }>
 }
 
 export async function getPlatformDashboard(): Promise<PlatformDashboard> {
