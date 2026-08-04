@@ -3,6 +3,7 @@
     <DetailHeader
       :overview="report?.overview"
       :loading="loading"
+      :run-id="String(route.params.id)"
       @back="goBack"
       @refresh="loadReport"
     />

@@ -7,6 +7,16 @@
       </div>
 
       <div class="dialog-body">
+        <!-- AI Key 挂载状态横幅 -->
+        <div v-if="hasConfiguredKeys" class="key-status-banner success">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 10 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <span>已挂载您的专属 AI API Key（用户级别隔离生效中）</span>
+        </div>
+        <div v-else class="key-status-banner info">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>提示：前往「个人设置 -> AI 引擎配置」填入您的专属 Key，以享受高优先级检索。</span>
+        </div>
+
         <label>
           <span>任务名称</span>
           <input v-model.trim="form.name" placeholder="例如：灵雀数据6月收录检测" />
@@ -109,6 +119,7 @@ const props = defineProps<{
 
 const settingsStore = useSettingsStore()
 const availableProviders = computed(() => settingsStore.availableProviders)
+const hasConfiguredKeys = computed(() => settingsStore.availableProviders.length > 0)
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: boolean): void
@@ -223,6 +234,29 @@ function resetForm() {
   gap: 16px;
 }
 
+.key-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.key-status-banner.success {
+  background: #eefbe8;
+  color: #276722;
+  border: 1px solid #c7eab9;
+}
+
+.key-status-banner.info {
+  background: #f0f7ff;
+  color: #1d6199;
+  border: 1px solid #c2e0ff;
+}
+
 .dialog-body label {
   display: flex;
   flex-direction: column;
@@ -250,77 +284,92 @@ function resetForm() {
 
 .dialog-body input:focus,
 .dialog-body textarea:focus {
-  border-color: #29a78f;
-}
-
-.dialog-body textarea {
-  resize: vertical;
-  line-height: 1.6;
+  border-color: #073b36;
 }
 
 .quick-questions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
+  gap: 6px;
+}
+
+.quick-questions span {
   font-size: 12px;
   color: #6d7f7b;
 }
 
 .quick-questions button {
-  border: 1px solid #e7ebe7;
-  background: #fff;
-  color: #073b36;
-  border-radius: 999px;
-  padding: 6px 10px;
   font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #e7ebe7;
+  background: #f7f9f7;
+  color: #073b36;
   cursor: pointer;
+  transition: all 0.2s;
 }
 
 .quick-questions button:hover {
-  border-color: #29a78f;
-  color: #29a78f;
+  background: #e7ebe7;
 }
 
 .provider-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
 }
 
 .provider-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
+  padding: 8px 10px;
   border: 1px solid #e7ebe7;
-  background: #fff;
-  color: #073b36;
-  border-radius: 10px;
-  padding: 8px 14px;
-  font-size: 13px;
+  border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.2s;
 }
 
 .provider-chip:hover {
-  border-color: #29a78f;
+  border-color: #073b36;
 }
 
 .provider-chip.active {
-  border-color: #29a78f;
-  background: #e8f5f1;
-  color: #073b36;
+  background: #073b36;
+  color: #fff;
+  border-color: #073b36;
+}
+
+.provider-chip.active small {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .provider-checkbox {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
+  display: none;
 }
 
 .provider-icon {
-  font-size: 14px;
+  font-size: 16px;
+}
+
+.provider-chip span {
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.provider-chip small {
+  font-size: 10px;
+  color: #6d7f7b;
+}
+
+.form-error {
+  color: #d32f2f;
+  font-size: 12px;
+  padding: 8px 12px;
+  background: #fde8e8;
+  border-radius: 6px;
 }
 
 .dialog-footer {
@@ -331,27 +380,46 @@ function resetForm() {
   border-top: 1px solid #e7ebe7;
 }
 
-.form-error {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #fef2f2;
-  color: #dc2626;
-  font-size: 13px;
+.btn {
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-soft {
+  background: #f7f9f7;
+  color: #073b36;
+}
+
+.btn-soft:hover {
+  background: #e7ebe7;
+}
+
+.btn-dark {
+  background: #073b36;
+  color: #fff;
+}
+
+.btn-dark:hover {
+  background: #0b524b;
 }
 
 .btn-spinner {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border: 2px solid rgba(255, 255, 255, 0.4);
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
   border-top-color: #fff;
   border-radius: 50%;
-  animation: btn-spin 0.7s linear infinite;
-  margin-right: 6px;
-  vertical-align: middle;
+  animation: spin 0.8s linear infinite;
 }
 
-@keyframes btn-spin {
+@keyframes spin {
   to { transform: rotate(360deg); }
 }
 </style>

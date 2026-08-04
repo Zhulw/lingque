@@ -84,7 +84,12 @@ const maxGrowth = computed(() => Math.max(1, ...dashboard.value.growthTrend.flat
 async function loadDashboard() {
   loading.value = true; errorMessage.value = ''
   try { dashboard.value = await getPlatformDashboard() }
-  catch { errorMessage.value = '平台运营数据加载失败，请检查服务状态后重试' }
+  catch (error) {
+    const detail = error instanceof Error ? error.message : ''
+    errorMessage.value = detail
+      ? `平台运营数据加载失败：${detail}`
+      : '平台运营数据加载失败，请检查服务状态后重试'
+  }
   finally { loading.value = false }
 }
 function barHeight(value: number) { return { height: `${Math.max(value ? 8 : 2, value / maxGrowth.value * 100)}%` } }

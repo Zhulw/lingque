@@ -4,7 +4,6 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -13,6 +12,7 @@ import org.springframework.stereotype.Service;
 import java.util.Properties;
 
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.notification.entity.NotificationSettingEntity;
 import org.springframework.util.StringUtils;
 
@@ -21,51 +21,15 @@ public class MailService {
 
     private static final Logger log = LoggerFactory.getLogger(MailService.class);
 
-    private final JavaMailSender mailSender;
-    private final String fromAddress;
-    private final boolean configured;
+    private final SecretEncryptionService secretEncryptionService;
 
-    public MailService(org.springframework.core.env.Environment env) {
-        String host = env.getProperty("lingque.mail.host", "");
-        this.configured = !host.isBlank();
-
-        if (configured) {
-            String username = env.getProperty("lingque.mail.username", "");
-            JavaMailSenderImpl sender = new JavaMailSenderImpl();
-            sender.setHost(host);
-            sender.setPort(Integer.parseInt(env.getProperty("lingque.mail.port", "587")));
-            sender.setUsername(username);
-            sender.setPassword(env.getProperty("lingque.mail.password", ""));
-            sender.setProtocol(env.getProperty("lingque.mail.protocol", "smtp"));
-
-            Properties props = sender.getJavaMailProperties();
-            props.put("mail.smtp.auth", env.getProperty("lingque.mail.properties.mail.smtp.auth", "true"));
-            props.put("mail.smtp.starttls.enable", env.getProperty("lingque.mail.properties.mail.smtp.starttls.enable", "true"));
-            props.put("mail.smtp.connectiontimeout", "10000");
-            props.put("mail.smtp.timeout", "10000");
-            props.put("mail.smtp.writetimeout", "10000");
-
-            this.mailSender = sender;
-            this.fromAddress = username;
-            log.info("邮件服务已配置: host={}, port={}", host, sender.getPort());
-        } else {
-            this.mailSender = null;
-            this.fromAddress = null;
-            log.info("邮件服务未配置（LINGQUE_MAIL_HOST 为空），邮件发送功能已禁用");
-        }
-    }
-
-    public boolean isConfigured() {
-        return configured;
-    }
-
-    public boolean sendAlertEmail(String to, String subject, String htmlBody) {
-        return sendAlertEmail(to, subject, htmlBody, (NotificationSettingEntity) null);
+    public MailService(SecretEncryptionService secretEncryptionService) {
+        this.secretEncryptionService = secretEncryptionService;
     }
 
     public boolean sendAlertEmail(String to, String subject, String htmlBody, NotificationSettingEntity setting) {
-        JavaMailSender senderToUse = this.mailSender;
-        String fromAddressToUse = this.fromAddress;
+        JavaMailSender senderToUse = null;
+        String fromAddressToUse = null;
 
         if (setting != null && StringUtils.hasText(setting.getSmtpHost())
                 && StringUtils.hasText(setting.getSmtpUsername())
@@ -75,7 +39,7 @@ public class MailService {
             int port = setting.getSmtpPort() != null && setting.getSmtpPort() > 0 ? setting.getSmtpPort() : 465;
             impl.setPort(port);
             impl.setUsername(setting.getSmtpUsername().trim());
-            impl.setPassword(setting.getSmtpPassword().trim());
+            impl.setPassword(secretEncryptionService.decrypt(setting.getSmtpPassword()).trim());
             impl.setProtocol("smtp");
 
             Properties props = impl.getJavaMailProperties();
@@ -84,9 +48,9 @@ public class MailService {
             props.put("mail.smtp.timeout", "15000");
             props.put("mail.smtp.writetimeout", "15000");
 
-            if (port == 465 || port == 994) {
+            if (port == 465) {
                 props.put("mail.smtp.ssl.enable", "true");
-                props.put("mail.smtp.ssl.trust", "*");
+                props.put("mail.smtp.ssl.trust", setting.getSmtpHost().trim());
                 props.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
                 props.put("mail.smtp.socketFactory.port", String.valueOf(port));
                 props.put("mail.smtp.starttls.enable", "false");
@@ -100,7 +64,7 @@ public class MailService {
         }
 
         if (senderToUse == null) {
-            log.warn("邮件服务未配置（无论是环境变量还是系统设置），跳过发送邮件到 {}", to);
+            log.warn("当前用户尚未在系统设置中配置 SMTP，跳过发送邮件到 {}", to);
             return false;
         }
         if (!StringUtils.hasText(to)) {

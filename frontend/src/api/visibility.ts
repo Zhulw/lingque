@@ -221,6 +221,32 @@ export async function getVisibilityTrend(limit = 12): Promise<VisibilityTrend> {
   return response.data.data
 }
 
+export interface KeywordRankingItem {
+  question: string
+  latestRunName: string
+  latestRunAt?: string
+  answeredCount: number
+  brandMentionCount: number
+  mentionRate: number
+  recommendRate: number
+  avgRankPosition?: number | null
+  visibilityScore?: number | null
+  deltaDirection: 'up' | 'down' | 'flat' | 'new'
+  mentionRateDelta?: number | null
+}
+
+export interface KeywordRanking {
+  items: KeywordRankingItem[]
+}
+
+/** 关键词（问题）维度排名追踪：各提问的最新批次提及率/推荐率/顺位及跨批次变化 */
+export async function getKeywordRanking(limit = 20): Promise<KeywordRanking> {
+  const response = await request.get<ApiResponse<KeywordRanking>>('/visibility/runs/keyword-ranking', {
+    params: { limit }
+  })
+  return response.data.data
+}
+
 export async function createVisibilityRun(data: VisibilityRunCreateRequest): Promise<VisibilityRun> {
   const response = await request.post<ApiResponse<VisibilityRun>>('/visibility/runs', data)
   return response.data.data

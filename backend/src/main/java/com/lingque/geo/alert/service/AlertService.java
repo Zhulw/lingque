@@ -65,6 +65,7 @@ public class AlertService {
         return ruleMapper.selectList(
             new LambdaQueryWrapper<AlertRuleEntity>()
                 .eq(AlertRuleEntity::getTenantId, tenantId)
+                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId())
                 .orderByDesc(AlertRuleEntity::getCreatedAt)
         ).stream().map(AlertRuleResponse::from).toList();
     }
@@ -74,6 +75,7 @@ public class AlertService {
         Long tenantId = tenantGuard.requireTenantId();
         AlertRuleEntity entity = new AlertRuleEntity();
         entity.setTenantId(tenantId);
+        entity.setUserId(tenantGuard.requireUserId());
         entity.setName(req.name());
         entity.setAlertType(req.alertType());
         entity.setThresholdValue(req.thresholdValue());
@@ -95,7 +97,8 @@ public class AlertService {
         AlertRuleEntity entity = ruleMapper.selectOne(
             new LambdaQueryWrapper<AlertRuleEntity>()
                 .eq(AlertRuleEntity::getId, id)
-                .eq(AlertRuleEntity::getTenantId, tenantId));
+                .eq(AlertRuleEntity::getTenantId, tenantId)
+                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId()));
         if (entity == null) {
             throw new BizException("预警规则不存在");
         }
@@ -117,7 +120,8 @@ public class AlertService {
         AlertRuleEntity entity = ruleMapper.selectOne(
             new LambdaQueryWrapper<AlertRuleEntity>()
                 .eq(AlertRuleEntity::getId, id)
-                .eq(AlertRuleEntity::getTenantId, tenantId));
+                .eq(AlertRuleEntity::getTenantId, tenantId)
+                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId()));
         if (entity == null) {
             throw new BizException("预警规则不存在");
         }
@@ -131,7 +135,8 @@ public class AlertService {
         Long tenantId = tenantGuard.requireTenantId();
         List<AlertRuleEntity> rules = ruleMapper.selectList(
             new LambdaQueryWrapper<AlertRuleEntity>()
-                .eq(AlertRuleEntity::getTenantId, tenantId));
+                .eq(AlertRuleEntity::getTenantId, tenantId)
+                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId()));
         for (AlertRuleEntity rule : rules) {
             rule.setIsActive(active);
             rule.setUpdatedAt(LocalDateTime.now());
@@ -291,7 +296,7 @@ public class AlertService {
             rule.setUpdatedAt(LocalDateTime.now());
             ruleMapper.updateById(rule);
 
-            Long userId = UserContext.getUserId();
+            Long userId = rule.getUserId() != null ? rule.getUserId() : UserContext.getUserId();
             if (userId != null) {
                 String level = event.getSeverity().equals("HIGH") ? "HIGH" : "MEDIUM";
                 // 闭环4：根据预警类型生成上下文相关的 action 链接，引导用户直达优化入口
@@ -310,7 +315,7 @@ public class AlertService {
                 );
 
                 // Send email notification if enabled
-                sendAlertEmailIfEnabled(tenantId, title, content, event.getSeverity(), event.getAlertType());
+                sendAlertEmailIfEnabled(tenantId, userId, title, content, event.getSeverity(), event.getAlertType());
             }
         }
     }
@@ -333,21 +338,21 @@ public class AlertService {
         };
     }
 
-    private void sendAlertEmailIfEnabled(Long tenantId, String title, String content,
+    private void sendAlertEmailIfEnabled(Long tenantId, Long userId, String title, String content,
                                           String severity, String alertType) {
         try {
-            var settingEntity = notificationSettingService.getSettings(tenantId);
-            if (settingEntity == null || !Boolean.TRUE.equals(settingEntity.emailNotification())) {
+            NotificationSettingEntity settingEntity = notificationSettingService.getEntity(tenantId, userId);
+            if (settingEntity == null || !Boolean.TRUE.equals(settingEntity.getEmailNotification())) {
                 return;
             }
-            String recipientEmail = settingEntity.recipientEmail();
+            String recipientEmail = settingEntity.getRecipientEmail();
             if (recipientEmail == null || recipientEmail.isBlank()) {
                 return;
             }
 
             String htmlBody = mailService.buildAlertEmailHtml(
                     null, title, content, severity, alertType);
-            mailService.sendAlertEmail(recipientEmail, "[灵雀GEO预警] " + title, htmlBody);
+            mailService.sendAlertEmail(recipientEmail, "[灵雀GEO预警] " + title, htmlBody, settingEntity);
         } catch (Exception e) {
             log.warn("发送预警邮件失败: {}", e.getMessage());
         }

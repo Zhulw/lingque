@@ -90,10 +90,7 @@ public class DeepSeekAssistantService {
         );
 
         String answer = response.answer();
-        System.out.println("====== DEEPSEEK RAW ANSWER ======");
-        System.out.println(answer);
-        System.out.println("=================================");
-        
+
         String parsedReply;
         List<String> suggestions;
 

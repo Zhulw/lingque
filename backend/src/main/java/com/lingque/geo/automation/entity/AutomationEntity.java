@@ -14,6 +14,7 @@ public class AutomationEntity {
     @TableId(type = IdType.ASSIGN_ID)
     public Long id;
     public Long tenantId;
+    public Long userId;
     public String name;
     public String description;
     public String triggerType;
@@ -38,6 +39,8 @@ public class AutomationEntity {
     public void setId(Long id) { this.id = id; }
     public Long getTenantId() { return tenantId; }
     public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public String getDescription() { return description; }

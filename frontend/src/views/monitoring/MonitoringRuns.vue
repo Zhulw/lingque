@@ -37,9 +37,26 @@
         @delete="handleDelete"
       />
 
-      <div v-if="loading" class="empty">加载中...</div>
+      <StateView
+        v-if="loadError"
+        state="error"
+        title="任务列表加载失败"
+        :description="loadError"
+        action-text="重试"
+        @action="loadRuns"
+      />
+
+      <div v-if="loading" class="runs-skeleton" aria-busy="true">
+        <div v-for="i in 6" :key="i" class="runs-skeleton-row">
+          <AppSkeleton variant="text" width="30%" />
+          <AppSkeleton variant="text" width="16%" />
+          <AppSkeleton variant="text" width="12%" />
+          <AppSkeleton variant="text" width="10%" />
+        </div>
+      </div>
+
       <EmptyRunState
-        v-if="!loading && runs.length === 0"
+        v-if="!loading && runs.length === 0 && !loadError"
         @create="showCreate = true"
       />
     </section>
@@ -66,6 +83,8 @@ import EmptyRunState from './components/runs/EmptyRunState.vue'
 import RunStatCards from './components/runs/RunStatCards.vue'
 import CreateRunDialog from './components/runs/CreateRunDialog.vue'
 import { useVisibilityRuns } from './composables/useVisibilityRuns'
+import StateView from '@/components/common/StateView.vue'
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
 
 const router = useRouter()
 const showCreate = ref(false)
@@ -76,6 +95,7 @@ const {
   startingIds,
   filterStatus,
   errorMessage,
+  loadError,
   loadRuns,
   createRun: submitCreateRun,
   startRun
@@ -131,5 +151,19 @@ async function handleDelete(run: VisibilityRun) {
   padding: 24px;
   text-align: center;
   color: var(--muted);
+}
+
+.runs-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 10px 4px;
+}
+
+.runs-skeleton-row {
+  display: grid;
+  grid-template-columns: 1.4fr 0.6fr 0.5fr 0.5fr;
+  gap: 16px;
+  align-items: center;
 }
 </style>

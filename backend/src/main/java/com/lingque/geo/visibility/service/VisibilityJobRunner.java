@@ -147,7 +147,7 @@ public class VisibilityJobRunner {
         jobMapper.updateById(job);
 
         try {
-            AiChatResponse chatResult = aiGateway.invoke(
+            AiChatResponse chatResult = aiGateway.invokeWithReservedQuota(
                     run.getTenantId(),
                     AiScenario.VISIBILITY,
                     new AiChatRequest(
@@ -469,7 +469,7 @@ public class VisibilityJobRunner {
 
         OptimizerTaskEntity task = new OptimizerTaskEntity();
         task.setTenantId(run.getTenantId());
-        task.setUserId(null); // 系统自动创建，不关联具体用户
+        task.setUserId(run.getUserId());
         task.setName(String.format("[自动] %s 可见度优化任务", brandName));
         task.setBrandName(brandName);
         task.setIndustry(industry);

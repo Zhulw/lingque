@@ -101,7 +101,7 @@ export async function exportCrawlerResults(taskId: number): Promise<CrawlerResul
 import type { CrawlerReportSummary } from '@/views/crawler/types/CrawlerReportTypes'
 
 export async function getReport(taskId: number): Promise<CrawlerReportSummary> {
-  const response = await request.get<ApiResponse<CrawlerReportSummary>>(`/crawler/tasks/${taskId}/report`)
+  const response = await request.get<ApiResponse<CrawlerReportSummary>>(`/crawler/tasks/${taskId}/report`, { timeout: 120000 })
   return response.data.data
 }
 

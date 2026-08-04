@@ -734,6 +734,13 @@ function toggleConfig(code: string) {
 
 /** 卡片上的启用/停用快捷开关 */
 async function toggleProviderEnabled(provider: AiProviderConfig) {
+  if (!provider.enabled && provider.apiKeyStatus !== 'configured') {
+    editingCode.value = provider.code
+    delete editForm[provider.code]
+    getFormItem(provider.code)
+    notifyError('', '请先填写并保存 API Key，再启用该模型')
+    return
+  }
   togglingCode.value = provider.code
   try {
     await updateAiProvider(provider.code, { enabled: !provider.enabled })
@@ -827,6 +834,15 @@ function validateNotificationSettings() {
   }
   if (notificationSettings.smtpPort < 1 || notificationSettings.smtpPort > 65535) {
     return 'SMTP 端口必须在 1–65535 之间'
+  }
+  if (notificationSettings.emailNotification) {
+    if (!notificationSettings.recipientEmail.trim()) return '启用邮件通知前，请填写收件邮箱'
+    if (!notificationSettings.smtpHost.trim() || !notificationSettings.smtpUsername.trim()) {
+      return '启用邮件通知前，请完整填写 SMTP 服务器和账号'
+    }
+    if (!smtpPasswordConfigured.value && !notificationSettings.smtpPassword.trim()) {
+      return '启用邮件通知前，请填写 SMTP 授权码或密码'
+    }
   }
   const emails = notificationSettings.recipientEmail.split(',').map((item) => item.trim()).filter(Boolean)
   if (emails.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {

@@ -1,7 +1,6 @@
 package com.lingque.geo.ai.image;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lingque.geo.ai.config.AiProviderProperties;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.ai.service.AiProviderConfigService;
 import com.lingque.geo.common.exception.BizException;
@@ -39,13 +38,9 @@ public class ImageGenerationService {
     private final RestClient.Builder restClientBuilder;
     private final ObjectMapper objectMapper;
     private final FileService fileService;
-    private final AiProviderProperties providerProperties;
 
     @Value("${lingque.ai.image.base-url:https://dashscope.aliyuncs.com}")
     private String baseUrl;
-
-    @Value("${lingque.ai.image.api-key:}")
-    private String apiKey;
 
     @Value("${lingque.ai.image.model:wanx2.1-t2i-turbo}")
     private String model;
@@ -67,12 +62,10 @@ public class ImageGenerationService {
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
             FileService fileService,
-            AiProviderProperties providerProperties,
             com.lingque.geo.ai.service.AiProviderConfigService aiProviderConfigService) {
         this.restClientBuilder = restClientBuilder;
         this.objectMapper = objectMapper;
         this.fileService = fileService;
-        this.providerProperties = providerProperties;
         this.aiProviderConfigService = aiProviderConfigService;
     }
 
@@ -89,7 +82,7 @@ public class ImageGenerationService {
         }
         String effectiveKey = resolveApiKey();
         if (!StringUtils.hasText(effectiveKey)) {
-            throw new BizException("文生图功能未配置：缺少 API Key（请配置 WANX_API_KEY 或 QWEN_API_KEY）");
+            throw new BizException("文生图功能未配置：请在个人设置中配置并启用 Qwen API Key");
         }
 
         String normalizedSize = normalizeSize(size);
@@ -242,9 +235,6 @@ public class ImageGenerationService {
     }
 
     private String resolveApiKey() {
-        if (StringUtils.hasText(apiKey)) {
-            return apiKey.trim();
-        }
         try {
             var qwenConfig = aiProviderConfigService.resolve(null, "qwen", AiScenario.CONTENT_GENERATION);
             if (qwenConfig != null && StringUtils.hasText(qwenConfig.apiKey())) {
@@ -253,9 +243,7 @@ public class ImageGenerationService {
         } catch (Exception e) {
             logger.warn("从 DB 获取 Qwen API Key 异常: {}", e.getMessage());
         }
-        // 回退到通义千问（DashScope 同款 key）
-        String qwenKey = providerProperties.getProvider("qwen").getApiKey();
-        return StringUtils.hasText(qwenKey) ? qwenKey.trim() : "";
+        return "";
     }
 
     private String resolveModel() {

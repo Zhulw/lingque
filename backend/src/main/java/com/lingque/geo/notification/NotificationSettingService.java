@@ -3,6 +3,7 @@ package com.lingque.geo.notification;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.notification.dto.NotificationSettingResponse;
 import com.lingque.geo.notification.dto.NotificationSettingUpdateRequest;
 import com.lingque.geo.notification.entity.NotificationSettingEntity;
@@ -12,18 +13,23 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import com.lingque.geo.common.exception.BizException;
 
 @Service
 public class NotificationSettingService extends ServiceImpl<NotificationSettingMapper, NotificationSettingEntity> {
 
     private final TenantGuard tenantGuard;
+    private final SecretEncryptionService secretEncryptionService;
 
-    public NotificationSettingService(TenantGuard tenantGuard) {
+    public NotificationSettingService(TenantGuard tenantGuard,
+                                      SecretEncryptionService secretEncryptionService) {
         this.tenantGuard = tenantGuard;
+        this.secretEncryptionService = secretEncryptionService;
     }
 
     public NotificationSettingResponse getSettings() {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = effectiveTenantId();
         return buildResponse(getEntity(tenantId, tenantGuard.requireUserId()));
     }
 
@@ -35,7 +41,7 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         if (tenantId == null) {
             tenantId = tenantGuard.getTenantIdOrNull();
             if (tenantId == null) {
-                tenantId = 1L;
+                tenantId = 0L;
             }
         }
         
@@ -59,7 +65,7 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
 
     @Transactional
     public NotificationSettingResponse updateSettings(NotificationSettingUpdateRequest request) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = effectiveTenantId();
         Long userId = tenantGuard.requireUserId();
         
         LambdaQueryWrapper<NotificationSettingEntity> wrapper = new LambdaQueryWrapper<>();
@@ -101,8 +107,10 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
             entity.setSmtpUsername(request.smtpUsername());
         }
         if (request.smtpPassword() != null && !request.smtpPassword().isBlank()) {
-            entity.setSmtpPassword(request.smtpPassword());
+            entity.setSmtpPassword(secretEncryptionService.encrypt(request.smtpPassword().trim()));
         }
+
+        validateEmailConfiguration(entity);
         
         entity.setUpdatedAt(Timestamp.from(Instant.now()));
         updateById(entity);
@@ -162,5 +170,22 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         
         NotificationSettingEntity entity = getOne(wrapper);
         return entity == null || Boolean.TRUE.equals(entity.getCompetitorReplace());
+    }
+
+    private Long effectiveTenantId() {
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        return tenantId == null ? 0L : tenantId;
+    }
+
+    private void validateEmailConfiguration(NotificationSettingEntity entity) {
+        if (!Boolean.TRUE.equals(entity.getEmailNotification())) return;
+        if (!StringUtils.hasText(entity.getRecipientEmail())) {
+            throw new BizException("启用邮件通知前，请填写收件邮箱");
+        }
+        if (!StringUtils.hasText(entity.getSmtpHost())
+                || !StringUtils.hasText(entity.getSmtpUsername())
+                || !StringUtils.hasText(entity.getSmtpPassword())) {
+            throw new BizException("启用邮件通知前，请完整填写 SMTP 服务器、账号和授权码");
+        }
     }
 }

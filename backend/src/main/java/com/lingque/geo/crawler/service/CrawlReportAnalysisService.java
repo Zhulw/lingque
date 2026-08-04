@@ -16,8 +16,10 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static java.util.stream.Collectors.toSet;
-import com.lingque.geo.visibility.service.DeepSeekClient;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -30,25 +32,26 @@ public class CrawlReportAnalysisService {
 
     private final CrawlerService crawlerService;
     private final ObjectMapper objectMapper;
-    private final DeepSeekClient deepSeekClient;
+    private final AiGateway aiGateway;
     private final TenantGuard tenantGuard;
 
     public CrawlReportAnalysisService(CrawlerService crawlerService,
                                       ObjectMapper objectMapper,
-                                      DeepSeekClient deepSeekClient,
+                                      AiGateway aiGateway,
                                       TenantGuard tenantGuard) {
         this.crawlerService = crawlerService;
         this.objectMapper = objectMapper;
-        this.deepSeekClient = deepSeekClient;
+        this.aiGateway = aiGateway;
         this.tenantGuard = tenantGuard;
     }
 
     /**
      * 基于爬虫任务结果生成完整检测报告
      */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public CrawlerReportSummary generateReport(Long taskId) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
         log.info("开始生成报告，taskId={}, tenantId={}", taskId, tenantId);
         
         try {
@@ -125,7 +128,7 @@ public class CrawlReportAnalysisService {
             List<CrawlReportDtos.OptimizationAction> optimizationActions;
 
             try {
-                LlmAnalysisResult llmResult = analyzeWithLlm(results, task.getBrandName(), nationalBrandRate, localBrandRate, categoryScores, providerDisplay);
+                LlmAnalysisResult llmResult = analyzeWithLlm(tenantId, results, task.getBrandName(), nationalBrandRate, localBrandRate, categoryScores, providerDisplay);
                 competitorCounts = llmResult.competitors() != null ? llmResult.competitors() : new ArrayList<>();
                 coreConclusion = llmResult.coreConclusion() != null ? llmResult.coreConclusion() : "品牌在 AI 中可见度分析完成。";
                 riskDiagnoses = llmResult.riskDiagnoses() != null ? llmResult.riskDiagnoses() : new ArrayList<>();
@@ -1111,7 +1114,7 @@ public class CrawlReportAnalysisService {
             List<CrawlReportDtos.OptimizationAction> optimizationActions
     ) {}
 
-    private LlmAnalysisResult analyzeWithLlm(List<CrawlerResultEntity> results, String brandName, double nationalRate, double localRate, Map<String, CrawlReportDtos.CategoryScore> categoryScores, String providerDisplay) throws Exception {
+    private LlmAnalysisResult analyzeWithLlm(Long tenantId, List<CrawlerResultEntity> results, String brandName, double nationalRate, double localRate, Map<String, CrawlReportDtos.CategoryScore> categoryScores, String providerDisplay) throws Exception {
         StringBuilder qnaContext = new StringBuilder();
         int count = 0;
         for (CrawlerResultEntity r : results) {
@@ -1163,7 +1166,23 @@ public class CrawlReportAnalysisService {
                 请按JSON格式返回深度分析结果。
                 """, brandName, nationalRate, localRate, providerDisplay, qnaContext.toString());
 
-        String jsonResponse = deepSeekClient.chatWithSystemPrompt(systemPrompt, userPrompt, true);
-        return objectMapper.readValue(jsonResponse, LlmAnalysisResult.class);
+        AiChatResponse response = aiGateway.invoke(
+                tenantId,
+                AiScenario.CRAWLER,
+                new AiChatRequest(systemPrompt, userPrompt, Map.of("response_format", Map.of("type", "json_object")))
+        );
+
+        String jsonStr = response.answer() != null ? response.answer().trim() : "";
+        if (jsonStr.startsWith("```json")) {
+            jsonStr = jsonStr.substring(7);
+        } else if (jsonStr.startsWith("```")) {
+            jsonStr = jsonStr.substring(3);
+        }
+        if (jsonStr.endsWith("```")) {
+            jsonStr = jsonStr.substring(0, jsonStr.length() - 3);
+        }
+        jsonStr = jsonStr.trim();
+
+        return objectMapper.readValue(jsonStr, LlmAnalysisResult.class);
     }
 }

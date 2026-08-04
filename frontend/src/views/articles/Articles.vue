@@ -1521,7 +1521,7 @@ async function pollGeneration(recordId: string) {
       generationStage.value = 'complete'
       const hasImages = /!\[[^\]]*\]\(([^)\s]+)\)/.test(task.result.content || '')
       if (form.options.generateImages && !hasImages) {
-        generationStatusText.value = '生成完成。未插入配图：可能是未配置通义万相 API Key（WANX_API_KEY/QWEN_API_KEY），可在保存草稿后手动补充图片。'
+        generationStatusText.value = '生成完成。未插入配图：请在个人设置中配置并启用 Qwen API Key，或在保存草稿后手动补充图片。'
       } else {
         generationStatusText.value = '生成完成，可以预览并保存为草稿'
       }

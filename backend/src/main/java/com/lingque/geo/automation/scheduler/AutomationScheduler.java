@@ -8,6 +8,7 @@ import com.lingque.geo.automation.entity.AutomationRunEntity;
 import com.lingque.geo.automation.executor.AutomationExecutor;
 import com.lingque.geo.automation.mapper.AutomationMapper;
 import com.lingque.geo.automation.mapper.AutomationRunMapper;
+import com.lingque.geo.auth.UserContext;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -51,10 +52,14 @@ public class AutomationScheduler {
         for (AutomationEntity automation : automations) {
             if (shouldExecute(automation)) {
                 try {
+                    UserContext.setTenantId(automation.tenantId);
+                    UserContext.setUserId(automation.userId);
                     logger.info("执行定时自动化任务: {}", automation.name);
                     automationExecutor.execute(automation);
                 } catch (Exception e) {
                     logger.error("定时自动化任务执行失败: {}", automation.name, e);
+                } finally {
+                    UserContext.clear();
                 }
             }
         }

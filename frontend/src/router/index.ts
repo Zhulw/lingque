@@ -312,7 +312,7 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, _from, next) => {
+router.beforeEach((to, _from) => {
   const token = getToken()
   const user = getUserInfo()
   const hasLoginState = !!token && !!user
@@ -324,37 +324,38 @@ router.beforeEach((to, _from, next) => {
     to.path === '/dashboard'
 
   if (requiresAuth && !hasLoginState) {
-    next({
+    return {
       path: '/login',
       query: {
         redirect: to.fullPath
       }
-    })
-    return
+    }
   }
 
   const currentRole = normalizeRole((user as any)?.role)
 
   if (hasLoginState && currentRole === 'UNKNOWN') {
     clearAuthStorage()
-    next('/login')
-    return
+    return '/login'
   }
 
   if (to.path === '/login' && hasLoginState) {
-    next(getRoleHome(currentRole))
-    return
+    return getRoleHome(currentRole)
   }
 
   const requiredRoles = getRequiredRoles(to)
   if (hasLoginState && requiredRoles.length > 0) {
     if (!requiredRoles.includes(currentRole)) {
-      next(getRoleHome(currentRole))
-      return
+      return getRoleHome(currentRole)
     }
   }
 
-  next()
+  return true
+})
+
+router.afterEach((to) => {
+  const title = (to.meta?.title as string) || '灵雀 GEO'
+  document.title = title ? `${title} · 灵雀 GEO` : '灵雀 GEO'
 })
 
 export default router

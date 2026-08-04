@@ -1,4 +1,5 @@
 <template>
+  <RouteProgress />
   <router-view />
   <FloatingAssistant
     v-if="showAssistant"
@@ -10,6 +11,7 @@
 <script setup lang="ts">
 import { computed, provide, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import RouteProgress from '@/components/common/RouteProgress.vue'
 import FloatingAssistant from '@/components/assistant/FloatingAssistant.vue'
 import type { PageData } from '@/api/assistant'
 

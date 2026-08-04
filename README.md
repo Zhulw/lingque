@@ -115,7 +115,8 @@ lingque/
 ```bash
 # 1. 复制环境变量并修改
 cp .env.example .env
-# 编辑 .env，填入 DEEPSEEK_API_KEY 等必要配置
+# .env 只配置数据库、JWT、存储等服务端基础设施参数。
+# 登录后在「个人设置」中配置每个用户自己的 AI 模型与 SMTP 邮箱。
 
 # 2. 启动本地开发环境（含 PostgreSQL）
 docker compose -f docker-compose.local.yml up -d
@@ -155,7 +156,6 @@ mvn spring-boot:run \
   -DPOSTGRES_USER=lingque \
   -DPOSTGRES_PASSWORD=lingque_dev \
   -DPOSTGRES_DB=lingque_geo \
-  -DDEEPSEEK_API_KEY=your-deepseek-api-key \
   -DLINGQUE_UPLOAD_DIR=./uploads \
   -DLINGQUE_PAYMENT_SIMULATE_ENABLED=true"
 ```
@@ -169,6 +169,8 @@ cd frontend
 npm install
 npm run dev
 ```
+
+首次登录后，请进入「个人设置 → AI 引擎配置」填写 API Key、Base URL 和模型并执行连通性测试；邮件账号在同页的「通知设置」中配置。配置按用户隔离并加密保存。
 
 前端访问 `http://localhost:3000`，开发服务器自动代理 `/api` 请求到后端。
 

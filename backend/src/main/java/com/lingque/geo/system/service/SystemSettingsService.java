@@ -29,7 +29,7 @@ public class SystemSettingsService {
 
   @Transactional
   public SystemSettingsResponse update(SystemSettingsUpdateRequest request) {
-    Long tenantId = tenantGuard.requireTenantId();
+    Long tenantId = effectiveTenantId();
     Long userId = tenantGuard.requireUserId();
     UserSystemSettingEntity entity = findCurrent();
     LocalDateTime now = LocalDateTime.now();
@@ -55,7 +55,7 @@ public class SystemSettingsService {
 
   private UserSystemSettingEntity findCurrent() {
     return mapper.selectOne(new LambdaQueryWrapper<UserSystemSettingEntity>()
-        .eq(UserSystemSettingEntity::getTenantId, tenantGuard.requireTenantId())
+        .eq(UserSystemSettingEntity::getTenantId, effectiveTenantId())
         .eq(UserSystemSettingEntity::getUserId, tenantGuard.requireUserId())
         .eq(UserSystemSettingEntity::getDeleted, 0)
         .last("LIMIT 1"));
@@ -65,5 +65,10 @@ public class SystemSettingsService {
     return new SystemSettingsResponse(
         entity.concurrencyLimit, entity.visibilityThreshold,
         entity.competitorSensitivity, entity.dataRetentionDays);
+  }
+
+  private Long effectiveTenantId() {
+    Long tenantId = tenantGuard.getTenantIdOrNull();
+    return tenantId == null ? 0L : tenantId;
   }
 }

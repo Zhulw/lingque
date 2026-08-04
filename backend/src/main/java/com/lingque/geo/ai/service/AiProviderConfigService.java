@@ -4,6 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.lingque.geo.ai.config.AiProviderConfig;
 import com.lingque.geo.ai.config.AiProviderProperties;
 import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.visibility.entity.VisibilityProviderConfig;
 import com.lingque.geo.visibility.mapper.VisibilityProviderConfigMapper;
 import java.math.BigDecimal;
@@ -13,36 +16,36 @@ import org.springframework.stereotype.Service;
 /**
  * AI Provider 配置解析服务。
  *
- * <p>优先级：数据库按租户覆盖配置 > 环境变量默认配置。
+ * <p>优先级：数据库按用户/租户覆盖配置 > 环境变量默认配置。
  */
-import com.lingque.geo.auth.TenantGuard;
-import com.lingque.geo.auth.UserContext;
-
 @Service
 public class AiProviderConfigService {
 
     private final AiProviderProperties properties;
     private final VisibilityProviderConfigMapper dbConfigMapper;
     private final TenantGuard tenantGuard;
+    private final SecretEncryptionService secretEncryptionService;
 
     public AiProviderConfigService(AiProviderProperties properties,
                                    VisibilityProviderConfigMapper dbConfigMapper,
-                                   TenantGuard tenantGuard) {
+                                   TenantGuard tenantGuard,
+                                   SecretEncryptionService secretEncryptionService) {
         this.properties = properties;
         this.dbConfigMapper = dbConfigMapper;
         this.tenantGuard = tenantGuard;
+        this.secretEncryptionService = secretEncryptionService;
     }
 
     /**
      * 解析指定租户、场景下的生效 Provider 配置。
      *
-     * <p>若数据库中存在按租户覆盖配置，则覆盖环境变量默认值。
+     * <p>若数据库中存在按用户/租户覆盖配置，则覆盖环境变量默认值。
      */
     public AiProviderConfig resolve(Long tenantId, String providerCode, AiScenario scenario) {
         if (tenantId == null) {
             tenantId = tenantGuard.getTenantIdOrNull();
             if (tenantId == null) {
-                tenantId = 1L;
+                tenantId = 0L;
             }
         }
 
@@ -73,9 +76,10 @@ public class AiProviderConfigService {
             // but must never borrow another user's secret configuration.
             return null;
         }
+        Long effectiveTenantId = tenantId != null ? tenantId : 0L;
         QueryWrapper<VisibilityProviderConfig> wrapper = new QueryWrapper<>();
-        wrapper.eq("tenant_id", tenantId)
-                .eq("user_id", userId)
+        wrapper.eq("user_id", userId)
+                .and(w -> w.eq("tenant_id", effectiveTenantId).or().eq("tenant_id", 0L))
                 .eq("provider", providerCode)
                 .eq("enabled", true)
                 .eq("deleted", 0);
@@ -87,6 +91,7 @@ public class AiProviderConfigService {
         }
 
         wrapper.orderByDesc("scenario")
+                .orderByDesc("updated_at")
                 .last("LIMIT 1");
 
         return dbConfigMapper.selectOne(wrapper);
@@ -98,7 +103,9 @@ public class AiProviderConfigService {
                                    AiScenario scenario,
                                    Long tenantId) {
         String baseUrl = defaultConfig.getBaseUrl();
-        String apiKey = defaultConfig.getApiKey();
+        // Authenticated users must explicitly configure their own credential.
+        // Environment credentials are retained only for system-owned background work.
+        String apiKey = UserContext.getUserId() == null ? defaultConfig.getApiKey() : null;
         String model = defaultConfig.getModel();
         Integer timeoutSeconds = defaultConfig.getTimeoutSeconds();
         Integer maxRetries = defaultConfig.getMaxRetries();
@@ -112,7 +119,7 @@ public class AiProviderConfigService {
                 baseUrl = dbConfig.getBaseUrl();
             }
             if (dbConfig.getApiKeyEncrypted() != null && !dbConfig.getApiKeyEncrypted().isBlank()) {
-                apiKey = dbConfig.getApiKeyEncrypted();
+                apiKey = secretEncryptionService.decrypt(dbConfig.getApiKeyEncrypted());
             }
             if (dbConfig.getModel() != null) {
                 model = dbConfig.getModel();

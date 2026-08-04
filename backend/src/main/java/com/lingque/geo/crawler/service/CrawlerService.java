@@ -108,7 +108,8 @@ public class CrawlerService {
 
     @Transactional
     public CrawlerTaskResponse createAndRun(CrawlerTaskCreateRequest request) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
         Long userId = tenantGuard.requireUserId();
         return createAndRunInternal(request, tenantId, userId);
     }
@@ -122,8 +123,10 @@ public class CrawlerService {
         }
 
         long totalQueries = (long) questions.size() * providers.size();
-        if (!subscriptionService.checkAndConsumeQuota(tenantId, "CRAWLER_TASK", totalQueries)) {
-            throw new BizException("爬虫抓取额度不足");
+        if (tenantId != null && tenantId > 0) {
+            if (!subscriptionService.checkAndConsumeQuota(tenantId, "CRAWLER_TASK", totalQueries)) {
+                throw new BizException("爬虫抓取额度不足");
+            }
         }
 
         CrawlerTaskEntity task = new CrawlerTaskEntity();
@@ -145,7 +148,12 @@ public class CrawlerService {
         taskMapper.insert(task);
 
         // 保存上下文并在事务提交后异步执行，避免异步线程查不到新插入的任务记录
-        AsyncContext ctx = AsyncContext.capture();
+        AsyncContext ctx = new AsyncContext(
+                userId,
+                tenantId,
+                UserContext.getRole(),
+                UserContext.getUsername()
+        );
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -181,9 +189,6 @@ public class CrawlerService {
             List<String> providers = fromJson(task.providersJson);
 
             int total = task.totalQueries != null ? task.totalQueries : 1;
-            int completed = 0;
-            int indexedCount = 0;
-            int notIndexedCount = 0;
 
             Semaphore semaphore = new Semaphore(CONCURRENT_PROVIDER_LIMIT);
             List<CompletableFuture<Void>> futures = new ArrayList<>();
@@ -191,6 +196,7 @@ public class CrawlerService {
             for (String providerCode : providers) {
                 for (String question : questions) {
                     CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
+                        ctx.apply();
                         try {
                             semaphore.acquire();
                             CrawlerResultEntity result = crawlSingleQuestionWithRetry(task, providerCode, question);
@@ -200,6 +206,7 @@ public class CrawlerService {
                             log.warn("抓取并发控制被中断");
                         } finally {
                             semaphore.release();
+                            UserContext.clear();
                         }
                     }, crawlerExecutor);
                     futures.add(future);
@@ -223,13 +230,15 @@ public class CrawlerService {
                 });
             }
 
-            // 总体等待所有任务完成，最大等待 30 分钟，不再受单次 120 秒超时累加影响
+            // 总体等待所有任务完成，最大等待 30 分钟
             try {
                 CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).get(30, TimeUnit.MINUTES);
             } catch (Exception e) {
                 log.error("抓取总体任务执行异常或超时, taskId={}", taskId, e);
             }
 
+            int indexedCount = 0;
+            int notIndexedCount = 0;
             // 重新统计收录数（仅统计 SUCCESS 状态的结果）
             List<CrawlerResultEntity> allResults = resultMapper.selectList(
                     new LambdaQueryWrapper<CrawlerResultEntity>()
@@ -302,7 +311,7 @@ public class CrawlerService {
             taskProgressService.complete(taskKey, "抓取完成，成功 " + successCount + " 次，失败 " + failedCount + " 次");
 
             // 退还失败查询的额度
-            if (failedCount > 0) {
+            if (failedCount > 0 && task.tenantId != null && task.tenantId > 0) {
                 subscriptionService.refundQuota(task.tenantId, "CRAWLER_TASK", failedCount);
             }
 
@@ -319,7 +328,7 @@ public class CrawlerService {
                 int total = task.totalQueries != null ? task.totalQueries : 0;
                 int completed = task.completedQueries != null ? task.completedQueries : 0;
                 int refundCount = total - completed;
-                if (refundCount > 0) {
+                if (refundCount > 0 && task.tenantId != null && task.tenantId > 0) {
                     subscriptionService.refundQuota(task.tenantId, "CRAWLER_TASK", refundCount);
                 }
             }
@@ -369,7 +378,7 @@ public class CrawlerService {
                     在回答末尾，单独列出你引用的所有来源网址，格式为：【引用来源】url1\nurl2\nurl3
                     """;
 
-            AiChatResponse chatResult = aiGateway.invoke(
+            AiChatResponse chatResult = aiGateway.invokeWithReservedQuota(
                     task.tenantId,
                     AiScenario.CRAWLER,
                     new AiChatRequest(systemPrompt, question, Map.of()),
@@ -415,7 +424,7 @@ public class CrawlerService {
                             task.tenantId,
                             AiScenario.ASSISTANT,
                             new AiChatRequest(evalSystemPrompt, answer, Map.of()),
-                            "deepseek"
+                            null
                     );
                     String evalJson = evalResult.answer();
                     if (evalJson != null) {
@@ -470,9 +479,15 @@ public class CrawlerService {
     }
 
     public PageResponse<CrawlerTaskResponse> pageTasks(int pageNo, int pageSize) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
+        Long userId = tenantGuard.requireUserId();
         LambdaQueryWrapper<CrawlerTaskEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(CrawlerTaskEntity::getTenantId, tenantId);
+        if (tenantId > 0) {
+            wrapper.eq(CrawlerTaskEntity::getTenantId, tenantId);
+        } else {
+            wrapper.eq(CrawlerTaskEntity::getUserId, userId);
+        }
         wrapper.eq(CrawlerTaskEntity::getDeleted, 0);
         wrapper.orderByDesc(CrawlerTaskEntity::getCreatedAt);
 
@@ -487,19 +502,29 @@ public class CrawlerService {
     }
 
     public CrawlerTaskResponse getTask(Long id) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
+        Long userId = tenantGuard.requireUserId();
         CrawlerTaskEntity task = taskMapper.selectById(id);
-        if (task == null || !tenantId.equals(task.tenantId) || task.deleted == 1) {
+        if (!canAccessTask(task, tenantId, userId)) {
             throw new BizException("抓取任务不存在");
         }
         return toResponse(task);
     }
 
     public List<CrawlerResultResponse> getResults(Long taskId) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
+        Long userId = tenantGuard.requireUserId();
+        CrawlerTaskEntity task = taskMapper.selectById(taskId);
+        if (!canAccessTask(task, tenantId, userId)) {
+            throw new BizException("抓取任务不存在");
+        }
         LambdaQueryWrapper<CrawlerResultEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(CrawlerResultEntity::getTaskId, taskId);
-        wrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        if (tenantId > 0) {
+            wrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        }
         wrapper.eq(CrawlerResultEntity::getDeleted, 0);
         wrapper.orderByDesc(CrawlerResultEntity::getCreatedAt);
 
@@ -514,9 +539,11 @@ public class CrawlerService {
 
     @Transactional
     public void deleteTask(Long id) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
+        Long userId = tenantGuard.requireUserId();
         CrawlerTaskEntity task = taskMapper.selectById(id);
-        if (task == null || !tenantId.equals(task.tenantId)) {
+        if (!canAccessTask(task, tenantId, userId)) {
             throw new BizException("抓取任务不存在");
         }
 
@@ -524,7 +551,9 @@ public class CrawlerService {
 
         LambdaQueryWrapper<CrawlerResultEntity> resultWrapper = new LambdaQueryWrapper<>();
         resultWrapper.eq(CrawlerResultEntity::getTaskId, id);
-        resultWrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        if (tenantId > 0) {
+            resultWrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        }
         resultMapper.delete(resultWrapper);
     }
 
@@ -548,6 +577,12 @@ public class CrawlerService {
                 task.createdAt,
                 task.updatedAt
         );
+    }
+
+    private boolean canAccessTask(CrawlerTaskEntity task, Long tenantId, Long userId) {
+        if (task == null || Integer.valueOf(1).equals(task.deleted)) return false;
+        if (tenantId != null && tenantId > 0) return tenantId.equals(task.tenantId);
+        return userId != null && userId.equals(task.userId);
     }
 
     private CrawlerResultResponse toResultResponse(CrawlerResultEntity entity) {
@@ -634,21 +669,25 @@ public class CrawlerService {
     /** 查找任务（仅供分析报告使用） */
     @Transactional(readOnly = true)
     public CrawlerTaskEntity findTaskById(Long taskId, Long tenantId) {
-        return taskMapper.selectOne(
-                new LambdaQueryWrapper<CrawlerTaskEntity>()
-                        .eq(CrawlerTaskEntity::getId, taskId)
-                        .eq(CrawlerTaskEntity::getTenantId, tenantId)
-        );
+        LambdaQueryWrapper<CrawlerTaskEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CrawlerTaskEntity::getId, taskId);
+        if (tenantId != null && tenantId > 0) {
+            wrapper.eq(CrawlerTaskEntity::getTenantId, tenantId);
+        } else if (UserContext.getUserId() != null) {
+            wrapper.eq(CrawlerTaskEntity::getUserId, UserContext.getUserId());
+        }
+        return taskMapper.selectOne(wrapper);
     }
 
     /** 查找结果（仅供分析报告使用） */
     @Transactional(readOnly = true)
     public List<CrawlerResultEntity> findResultsByTaskId(Long taskId, Long tenantId) {
-        return resultMapper.selectList(
-                new LambdaQueryWrapper<CrawlerResultEntity>()
-                        .eq(CrawlerResultEntity::getTaskId, taskId)
-                        .eq(CrawlerResultEntity::getTenantId, tenantId)
-                        .orderByDesc(CrawlerResultEntity::getCreatedAt)
-        );
+        LambdaQueryWrapper<CrawlerResultEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CrawlerResultEntity::getTaskId, taskId);
+        if (tenantId != null && tenantId > 0) {
+            wrapper.eq(CrawlerResultEntity::getTenantId, tenantId);
+        }
+        wrapper.orderByDesc(CrawlerResultEntity::getCreatedAt);
+        return resultMapper.selectList(wrapper);
     }
 }

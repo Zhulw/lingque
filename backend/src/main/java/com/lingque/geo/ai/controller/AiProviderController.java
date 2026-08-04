@@ -7,6 +7,8 @@ import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.ai.service.AiProviderConfigService;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
+import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.visibility.entity.VisibilityProviderConfig;
 import com.lingque.geo.visibility.mapper.VisibilityProviderConfigMapper;
 import jakarta.validation.Valid;
@@ -26,27 +28,32 @@ public class AiProviderController {
     private final AiProviderProperties properties;
     private final VisibilityProviderConfigMapper dbConfigMapper;
     private final TenantGuard tenantGuard;
+    private final SecretEncryptionService secretEncryptionService;
 
     public AiProviderController(AiProviderConfigService configService,
                                 AiProviderProperties properties,
                                 VisibilityProviderConfigMapper dbConfigMapper,
-                                TenantGuard tenantGuard) {
+                                TenantGuard tenantGuard,
+                                SecretEncryptionService secretEncryptionService) {
         this.configService = configService;
         this.properties = properties;
         this.dbConfigMapper = dbConfigMapper;
         this.tenantGuard = tenantGuard;
+        this.secretEncryptionService = secretEncryptionService;
     }
 
     @GetMapping
     public ApiResponse<List<ProviderConfigDTO>> listProviders() {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
         Long userId = tenantGuard.requireUserId();
         List<String> allProviderCodes = properties.getProviders().keySet().stream().toList();
         
+        final Long finalTenantId = tenantId;
         List<ProviderConfigDTO> result = allProviderCodes.stream()
                 .map(code -> {
-                    AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
-                    return ProviderConfigDTO.from(config, properties.getProvider(code), isProviderEnabled(tenantId, userId, code, config));
+                    AiProviderConfig config = configService.resolve(finalTenantId, code, AiScenario.VISIBILITY);
+                    return ProviderConfigDTO.from(config, properties.getProvider(code), isProviderEnabled(finalTenantId, userId, code, config));
                 })
                 .toList();
         
@@ -55,7 +62,8 @@ public class AiProviderController {
 
     @GetMapping("/{code}")
     public ApiResponse<ProviderConfigDTO> getProvider(@PathVariable String code) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
         Long userId = tenantGuard.requireUserId();
         AiProviderConfig config = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
         return ApiResponse.ok(ProviderConfigDTO.from(
@@ -79,7 +87,8 @@ public class AiProviderController {
             @PathVariable String code,
             @Valid @RequestBody ProviderUpdateRequest request) {
 
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
         Long userId = tenantGuard.requireUserId();
         
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
@@ -89,6 +98,13 @@ public class AiProviderController {
                .eq(VisibilityProviderConfig::getDeleted, 0);
         
         VisibilityProviderConfig existing = dbConfigMapper.selectOne(wrapper);
+
+        if (Boolean.TRUE.equals(request.enabled)
+                && (request.apiKey == null || request.apiKey.isBlank())
+                && (existing == null || existing.getApiKeyEncrypted() == null
+                    || existing.getApiKeyEncrypted().isBlank())) {
+            throw new BizException("请先填写并保存 API Key，再启用该模型");
+        }
         
         if (existing == null) {
             existing = new VisibilityProviderConfig();
@@ -110,8 +126,8 @@ public class AiProviderController {
         }
         if (request.apiKey != null && !request.apiKey.isBlank()) {
             existing.setApiKeyStatus("configured");
-            existing.setApiKeyMasked("sk-********");
-            existing.setApiKeyEncrypted(request.apiKey);
+            existing.setApiKeyMasked(maskSecret(request.apiKey));
+            existing.setApiKeyEncrypted(secretEncryptionService.encrypt(request.apiKey.trim()));
         }
         if (request.timeoutSeconds != null) {
             existing.setTimeoutSeconds(request.timeoutSeconds);
@@ -141,7 +157,8 @@ public class AiProviderController {
 
     @DeleteMapping("/{code}")
     public ApiResponse<Void> deleteProvider(@PathVariable String code) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
         Long userId = tenantGuard.requireUserId();
         
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
@@ -163,7 +180,8 @@ public class AiProviderController {
     public ApiResponse<Map<String, Object>> testProvider(
             @PathVariable String code,
             @Valid @RequestBody(required = false) ProviderUpdateRequest request) {
-        Long tenantId = tenantGuard.requireTenantId();
+        Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantId == null) tenantId = 0L;
         AiProviderConfig currentConfig = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
 
         String baseUrl = request != null && request.baseUrl != null && !request.baseUrl.isBlank()
@@ -277,6 +295,12 @@ public class AiProviderController {
             return body.length() > 200 ? body.substring(0, 200) + "..." : body;
         }
         return fallback;
+    }
+
+    private String maskSecret(String secret) {
+        String trimmed = secret == null ? "" : secret.trim();
+        if (trimmed.length() <= 4) return "****";
+        return "********" + trimmed.substring(trimmed.length() - 4);
     }
 
     public record ProviderConfigDTO(

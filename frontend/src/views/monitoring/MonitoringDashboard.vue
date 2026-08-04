@@ -22,45 +22,64 @@
       <span>{{ errorMessage }}</span>
       <button type="button" @click="loadDashboard">重试</button>
     </div>
-    <DashboardStatCards
-      :latest-run="latestRun"
-      :latest-score="latestScore"
-      :total="total"
-    />
 
-    <VisibilityInsightsPanel :runs="runs" :providers="providers" />
+    <div v-if="loading" class="dashboard-skeleton" aria-busy="true">
+      <div class="skeleton-metrics">
+        <AppSkeleton
+          v-for="i in 4"
+          :key="i"
+          variant="rect"
+          height="86px"
+          radius="12px"
+        />
+      </div>
+      <AppSkeleton variant="rect" height="150px" radius="16px" />
+      <AppSkeleton variant="rect" height="120px" radius="16px" />
+      <div class="skeleton-two-col">
+        <AppSkeleton variant="rect" height="260px" radius="16px" />
+        <AppSkeleton variant="rect" height="260px" radius="16px" />
+      </div>
+    </div>
 
-    <CitationTrendPanel :trend="trend" />
+    <template v-else>
+      <DashboardStatCards
+        :latest-run="latestRun"
+        :latest-score="latestScore"
+        :total="total"
+      />
 
-    <section class="dashboard-grid">
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <h3>最新检测任务</h3>
-            <p>展示最近创建的 AI 可见度检测任务。</p>
+      <VisibilityInsightsPanel :runs="runs" :providers="providers" />
+
+      <CitationTrendPanel :trend="trend" />
+
+      <KeywordRankingPanel />
+
+      <section class="dashboard-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>最新检测任务</h3>
+              <p>展示最近创建的 AI 可见度检测任务。</p>
+            </div>
+
+            <button class="text-btn" type="button" @click="goRuns">
+              查看全部
+            </button>
           </div>
 
-          <button class="text-btn" type="button" @click="goRuns">
-            查看全部
-          </button>
+          <RecentRunTable
+            :runs="runs"
+            @detail="goDetail"
+          />
+
+          <div v-if="!loading && runs.length === 0" class="empty">
+            暂无检测任务
+          </div>
         </div>
 
-        <RecentRunTable
-          :runs="runs"
-          @detail="goDetail"
-        />
-
-        <div v-if="!loading && runs.length === 0" class="empty">
-          暂无检测任务
-        </div>
-
-        <div v-if="loading" class="empty">
-          加载中...
-        </div>
-      </div>
-
-      <ProviderHealthPanel :providers="providers" />
-    </section>
+        <ProviderHealthPanel :providers="providers" />
+      </section>
+    </template>
   </div>
 </template>
 
@@ -73,6 +92,8 @@ import RecentRunTable from './components/dashboard/RecentRunTable.vue'
 import ProviderHealthPanel from './components/dashboard/ProviderHealthPanel.vue'
 import VisibilityInsightsPanel from './components/dashboard/VisibilityInsightsPanel.vue'
 import CitationTrendPanel from './components/dashboard/CitationTrendPanel.vue'
+import KeywordRankingPanel from './components/dashboard/KeywordRankingPanel.vue'
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
 
 const router = useRouter()
 
@@ -126,4 +147,30 @@ function goDetail(id: string) {
   font-weight: 700;
   cursor: pointer;
 }
+
+.dashboard-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.skeleton-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.skeleton-two-col {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 1024px) {
+  .skeleton-metrics,
+  .skeleton-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
 </style>

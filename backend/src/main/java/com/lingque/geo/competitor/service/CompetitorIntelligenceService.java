@@ -80,6 +80,7 @@ public class CompetitorIntelligenceService {
         Long tenantId = tenantGuard.requireTenantId();
         CompetitorProfileEntity entity = new CompetitorProfileEntity();
         entity.setTenantId(tenantId);
+        entity.setUserId(tenantGuard.requireUserId());
         entity.setName(req.name());
         entity.setDomain(req.domain());
         entity.setIndustry(req.industry());
