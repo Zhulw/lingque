@@ -50,6 +50,8 @@ import com.lingque.geo.content.generation.template.ContentTemplateService;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
+import com.lingque.geo.user.entity.SysUserEntity;
+import com.lingque.geo.user.mapper.SysUserMapper;
 import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
 import com.lingque.geo.knowledge.service.KnowledgeCitationService;
 import com.lingque.geo.recheck.service.ArticleRecheckService;
@@ -94,6 +96,7 @@ public class ContentGenerationService {
     private final ContentGenerationProgressService progressService;
     private final ArticleRecheckService articleRecheckService;
     private final ImageGenerationService imageGenerationService;
+    private final SysUserMapper sysUserMapper;
 
     public ContentGenerationService(
             AiGateway aiGateway,
@@ -112,7 +115,8 @@ public class ContentGenerationService {
             KnowledgeCitationService knowledgeCitationService,
             ContentGenerationProgressService progressService,
             ArticleRecheckService articleRecheckService,
-            ImageGenerationService imageGenerationService
+            ImageGenerationService imageGenerationService,
+            SysUserMapper sysUserMapper
     ) {
         this.aiGateway = aiGateway;
         this.generationRecordMapper = generationRecordMapper;
@@ -131,6 +135,7 @@ public class ContentGenerationService {
         this.progressService = progressService;
         this.articleRecheckService = articleRecheckService;
         this.imageGenerationService = imageGenerationService;
+        this.sysUserMapper = sysUserMapper;
     }
 
     public ContentGenerationResponse generate(ContentGenerationRequest request) {
@@ -652,7 +657,10 @@ public class ContentGenerationService {
                     created_at,
                     tags,
                     keywords,
-                    schema_json_ld
+                    schema_json_ld,
+                    assignee_id,
+                    assignee_name,
+                    due_date
                 FROM article
                 WHERE deleted = 0
                 """);
@@ -692,7 +700,10 @@ public class ContentGenerationService {
                 rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
                 readPgTextArray(rs.getObject("tags")),
                 readPgTextArray(rs.getObject("keywords")),
-                rs.getString("schema_json_ld")
+                rs.getString("schema_json_ld"),
+                rs.getObject("assignee_id") == null ? null : String.valueOf(rs.getLong("assignee_id")),
+                rs.getString("assignee_name"),
+                rs.getObject("due_date") == null ? null : String.valueOf(rs.getObject("due_date"))
         ), params.toArray());
     }
 
@@ -718,7 +729,10 @@ public class ContentGenerationService {
                     updated_at,
                     tags,
                     keywords,
-                    schema_json_ld
+                    schema_json_ld,
+                    assignee_id,
+                    assignee_name,
+                    due_date
                 FROM article
                 WHERE deleted = 0 AND id = ?
                 """);
@@ -747,7 +761,10 @@ public class ContentGenerationService {
                         rs.getObject("updated_at") == null ? null : String.valueOf(rs.getObject("updated_at")),
                         readPgTextArray(rs.getObject("tags")),
                         readPgTextArray(rs.getObject("keywords")),
-                        rs.getString("schema_json_ld")
+                        rs.getString("schema_json_ld"),
+                        rs.getObject("assignee_id") == null ? null : String.valueOf(rs.getLong("assignee_id")),
+                        rs.getString("assignee_name"),
+                        rs.getObject("due_date") == null ? null : String.valueOf(rs.getObject("due_date"))
                 ),
                 params.toArray()
         );
@@ -1115,6 +1132,37 @@ public class ContentGenerationService {
         String keywordsText = String.join(",", keywords);
         String reviewStatus = deriveReviewStatus(status);
 
+        // 任务负责人：assigneeId 为空表示不修改，0 表示清空负责人；否则校验为本租户成员
+        Long assigneeId = request.assigneeId();
+        String assigneeName = null;
+        boolean clearAssignee = false;
+        if (assigneeId != null) {
+            if (assigneeId == 0L) {
+                assigneeId = null;
+                clearAssignee = true;
+            } else {
+                SysUserEntity assignee = sysUserMapper.selectOne(
+                        new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysUserEntity>()
+                                .eq(SysUserEntity::getId, assigneeId)
+                                .eq(SysUserEntity::getTenantId, tenantId)
+                                .eq(SysUserEntity::getDeleted, 0));
+                if (assignee == null) {
+                    throw new BizException("所选负责人不是本租户成员");
+                }
+                assigneeName = StringUtils.hasText(assignee.realName) ? assignee.realName : assignee.username;
+            }
+        }
+
+        // 截止时间：null 表示不修改，空字符串表示清空
+        String dueDate = request.dueDate();
+        if (dueDate != null && !dueDate.isBlank()) {
+            try {
+                java.time.OffsetDateTime.parse(dueDate);
+            } catch (Exception e) {
+                throw new BizException("截止时间格式不正确，请使用 ISO 格式");
+            }
+        }
+
         StringBuilder sql = new StringBuilder("""
                 UPDATE article
                 SET title = ?,
@@ -1125,7 +1173,6 @@ public class ContentGenerationService {
                     tags = ?,
                     keywords = ?,
                     updated_at = NOW()
-                WHERE deleted = 0 AND id = ?
                 """);
 
         List<Object> params = new ArrayList<>();
@@ -1136,6 +1183,24 @@ public class ContentGenerationService {
         params.add(reviewStatus);
         params.add(tagsText);
         params.add(keywordsText);
+
+        if (assigneeId != null || clearAssignee) {
+            sql.append(", assignee_id = ?, assignee_name = ?");
+            params.add(assigneeId);
+            params.add(assigneeName);
+        }
+        if (dueDate != null) {
+            sql.append(", due_date = ?");
+            if (dueDate.isBlank()) {
+                params.add(null);
+            } else {
+                // timestamp without time zone 列需要传 Timestamp，保留用户填写的本地墙上时间
+                java.time.OffsetDateTime odt = java.time.OffsetDateTime.parse(dueDate);
+                params.add(java.sql.Timestamp.valueOf(odt.toLocalDateTime()));
+            }
+        }
+
+        sql.append(" WHERE deleted = 0 AND id = ?");
         params.add(articleId);
 
         sql.append(" AND tenant_id = ?");

@@ -8,6 +8,9 @@ public record ContentArticleUpdateRequest(
         String content,
         List<String> tags,
         List<String> keywords,
-        String status
+        String status,
+        Long assigneeId,
+        String assigneeName,
+        String dueDate
 ) {
 }

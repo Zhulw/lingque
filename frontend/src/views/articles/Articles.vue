@@ -807,6 +807,25 @@
               </select>
             </label>
 
+            <div class="form-grid">
+              <label>
+                <span>任务负责人</span>
+                <select v-model="editor.assigneeId" @focus="loadMemberOptions">
+                  <option value="">未指派</option>
+                  <option v-for="user in memberOptions" :key="String(user.id)" :value="String(user.id)">
+                    {{ memberDisplayName(user) }}
+                  </option>
+                </select>
+              </label>
+
+              <label>
+                <span>截止时间</span>
+                <input v-model="editor.dueDate" type="datetime-local" />
+              </label>
+            </div>
+
+            <p v-if="editor.assigneeId" class="assignee-hint">负责人：{{ editor.assigneeName || memberOptions.find(u => String(u.id) === editor.assigneeId)?.realName || memberOptions.find(u => String(u.id) === editor.assigneeId)?.username || '已选成员' }}</p>
+
             <section class="approval-panel">
               <div class="approval-head">
                 <div>
@@ -1017,6 +1036,7 @@ import {
   type GeoCitationSimulationResult
 } from '@/api/content'
 import { getBrandKnowledgeItems, getKnowledgeContext, type BrandKnowledgeItem, type KnowledgeContext } from '@/api/knowledge'
+import { getUsers, type User } from '@/api/user'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import { AuthorizedEventSource } from '@/utils/authorized-event-source'
 import { confirmAction, notifyError, notifyInfo, notifySuccess } from '@/utils/feedback'
@@ -1274,8 +1294,26 @@ const editor = reactive({
   content: '',
   tagsInput: '',
   keywordsInput: '',
-  status: 'DRAFT'
+  status: 'DRAFT',
+  assigneeId: '',
+  assigneeName: '',
+  dueDate: ''
 })
+
+const memberOptions = ref<User[]>([])
+
+async function loadMemberOptions() {
+  try {
+    const page = await getUsers({ pageNo: 1, pageSize: 50 })
+    memberOptions.value = page.records || []
+  } catch {
+    memberOptions.value = []
+  }
+}
+
+function memberDisplayName(user: User) {
+  return user.realName || user.username
+}
 
 const editorDirty = computed(() => {
   const article = currentArticle.value
@@ -1287,6 +1325,8 @@ const editorDirty = computed(() => {
     || editor.tagsInput !== (article.tags || []).join(', ')
     || editor.keywordsInput !== (article.keywords || []).join(', ')
     || editor.status !== (article.status || 'DRAFT')
+    || (editor.assigneeId ? editor.assigneeId : '') !== (article.assigneeId ? String(article.assigneeId) : '')
+    || (editor.dueDate || '') !== (article.dueDate || '')
 })
 
 const hasUnsavedChanges = computed(() => {
@@ -1721,6 +1761,16 @@ function splitInput(value: string) {
     .filter(Boolean)
 }
 
+function toIsoDateTime(value: string) {
+  // datetime-local 格式为 YYYY-MM-DDTHH:mm，补上本地时区偏移转 ISO
+  const offsetMin = new Date().getTimezoneOffset()
+  const sign = offsetMin <= 0 ? '+' : '-'
+  const abs = Math.abs(offsetMin)
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0')
+  const mm = String(abs % 60).padStart(2, '0')
+  return `${value}${sign}${hh}:${mm}`
+}
+
 function fillEditor(article: ContentArticleDetail) {
   editor.id = article.id
   editor.title = article.title || ''
@@ -1729,6 +1779,9 @@ function fillEditor(article: ContentArticleDetail) {
   editor.tagsInput = (article.tags || []).join(', ')
   editor.keywordsInput = (article.keywords || []).join(', ')
   editor.status = article.status || 'DRAFT'
+  editor.assigneeId = article.assigneeId ? String(article.assigneeId) : ''
+  editor.assigneeName = article.assigneeName || ''
+  editor.dueDate = article.dueDate ? article.dueDate.replace(' ', 'T').slice(0, 16) : ''
 }
 
 async function loadArticleGenerationInfo(article: ContentArticleDetail | null) {
@@ -1768,6 +1821,9 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
     resolveContentImages(article.content || '').then((resolved) => {
       displayArticleContent.value = resolved
     })
+    if (mode === 'edit') {
+      await loadMemberOptions()
+    }
     fillEditor(article)
 
     if (mode === 'view') {
@@ -2094,7 +2150,9 @@ async function handleUpdateArticle() {
       content: editor.content,
       tags: splitInput(editor.tagsInput),
       keywords: splitInput(editor.keywordsInput),
-      status: editor.status
+      status: editor.status,
+      assigneeId: editor.assigneeId ? Number(editor.assigneeId) : 0,
+      dueDate: editor.dueDate ? toIsoDateTime(editor.dueDate) : ''
     })
 
     currentArticle.value = updated
@@ -2115,7 +2173,10 @@ async function handleUpdateArticle() {
         reviewStatus: updated.reviewStatus,
         publishStatus: updated.publishStatus,
         visibilityRecheckStatus: updated.visibilityRecheckStatus,
-        createdAt: updated.createdAt || articles.value[index].createdAt
+        createdAt: updated.createdAt || articles.value[index].createdAt,
+        assigneeId: updated.assigneeId ? String(updated.assigneeId) : undefined,
+        assigneeName: updated.assigneeName,
+        dueDate: updated.dueDate
       }
     }
   } catch (error: any) {

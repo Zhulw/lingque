@@ -129,6 +129,9 @@ export interface ArticleListItem {
   tags?: string[]
   keywords?: string[]
   schemaJsonLd?: string
+  assigneeId?: string
+  assigneeName?: string
+  dueDate?: string
 }
 
 export interface ContentArticleDetail {
@@ -148,6 +151,9 @@ export interface ContentArticleDetail {
   tags: string[]
   keywords: string[]
   schemaJsonLd?: string
+  assigneeId?: string
+  assigneeName?: string
+  dueDate?: string
 }
 
 export interface ContentArticleUpdateRequest {
@@ -157,6 +163,9 @@ export interface ContentArticleUpdateRequest {
   tags: string[]
   keywords: string[]
   status: string
+  assigneeId?: number
+  assigneeName?: string
+  dueDate?: string
 }
 
 export interface ContentScoreCard {

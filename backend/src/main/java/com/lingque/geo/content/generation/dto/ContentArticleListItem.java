@@ -16,6 +16,9 @@ public record ContentArticleListItem(
         String createdAt,
         List<String> tags,
         List<String> keywords,
-        String schemaJsonLd
+        String schemaJsonLd,
+        String assigneeId,
+        String assigneeName,
+        String dueDate
 ) {
 }

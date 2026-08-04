@@ -46,6 +46,8 @@
             <th>审核状态</th>
             <th>发布状态</th>
             <th>回测状态</th>
+            <th>负责人</th>
+            <th>截止时间</th>
             <th>Schema</th>
             <th>创建时间</th>
             <th>操作</th>
@@ -53,7 +55,7 @@
         </thead>
         <tbody>
           <tr v-if="articles.length === 0">
-            <td colspan="9" class="empty-cell">
+            <td colspan="11" class="empty-cell">
               暂无文章列表数据。AI 创文保存成功后，后续会统一接入文章列表接口展示。
             </td>
           </tr>
@@ -69,6 +71,8 @@
             <td>{{ reviewLabel(item.reviewStatus) }}</td>
             <td>{{ publishLabel(item.publishStatus) }}</td>
             <td>{{ recheckLabel(item.visibilityRecheckStatus) }}</td>
+            <td>{{ item.assigneeName || (item.assigneeId ? '成员 #' + item.assigneeId : '-') }}</td>
+            <td>{{ formatDate(item.dueDate) }}</td>
             <td>
               <span v-if="item.schemaJsonLd" class="schema-badge yes">已标记</span>
               <span v-else class="schema-badge no">未标记</span>

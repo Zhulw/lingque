@@ -19,6 +19,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: false, title: '账号登录' }
   },
   {
+    path: '/sso/callback',
+    name: 'SsoCallback',
+    component: () => import('@/views/sso/SsoCallback.vue'),
+    meta: { requiresAuth: false, title: 'SSO 登录' }
+  },
+  {
     path: '/article/:id',
     name: 'PublicArticle',
     component: () => import('@/views/public-article/PublicArticle.vue'),
@@ -223,6 +229,27 @@ const routes: RouteRecordRaw[] = [
         name: 'Settings',
         component: () => import('@/views/settings/Settings.vue'),
         meta: { title: '个人设置', roles: ['TENANT_ADMIN', 'TENANT_MEMBER'], workspaceSection: 'settings' }
+      },
+      {
+        path: 'audit-logs',
+        alias: '/audit-logs',
+        name: 'AuditLogs',
+        component: () => import('@/views/audit-logs/AuditLogs.vue'),
+        meta: { title: '审计日志', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
+      },
+      {
+        path: 'sso',
+        alias: '/sso',
+        name: 'SsoConfig',
+        component: () => import('@/views/sso/SsoConfig.vue'),
+        meta: { title: '企业登录 SSO', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
+      },
+      {
+        path: 'integrations',
+        alias: '/integrations',
+        name: 'Integrations',
+        component: () => import('@/views/integrations/Integrations.vue'),
+        meta: { title: '集成中心', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
       }
     ]
   },

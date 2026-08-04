@@ -25,6 +25,7 @@ import com.lingque.geo.content.generation.service.ContentGenerationProgressServi
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
 import com.lingque.geo.recheck.service.ArticleRecheckService;
+import com.lingque.geo.user.mapper.SysUserMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +75,8 @@ class ContentGenerationServiceTest {
     private ArticleRecheckService articleRecheckService;
     @Mock
     private ImageGenerationService imageGenerationService;
+    @Mock
+    private SysUserMapper sysUserMapper;
 
     private ObjectMapper objectMapper;
     private ContentGenerationService service;
@@ -100,7 +103,8 @@ class ContentGenerationServiceTest {
                 knowledgeCitationService,
                 progressService,
                 articleRecheckService,
-                imageGenerationService
+                imageGenerationService,
+                sysUserMapper
         );
     }
 
@@ -190,6 +194,9 @@ class ContentGenerationServiceTest {
                 "2024-01-01T00:00:00",
                 List.of("GEO"),
                 keywords,
+                null,
+                null,
+                null,
                 null
         );
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(ARTICLE_ID), eq(TENANT_ID)))

@@ -291,6 +291,24 @@ export const workspaceSettingsNavigation: WorkspaceNavigationChild[] = [
     path: '/workspace/settings',
     icon: 'settings',
     roles: ['TENANT_ADMIN', 'TENANT_MEMBER']
+  },
+  {
+    label: '审计日志',
+    path: '/workspace/audit-logs',
+    icon: 'records',
+    roles: ['TENANT_ADMIN']
+  },
+  {
+    label: '企业登录 SSO',
+    path: '/workspace/sso',
+    icon: 'identity',
+    roles: ['TENANT_ADMIN']
+  },
+  {
+    label: '集成中心',
+    path: '/workspace/integrations',
+    icon: 'automation',
+    roles: ['TENANT_ADMIN']
   }
 ]
 
