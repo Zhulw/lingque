@@ -46,6 +46,8 @@
         <HealthScorePanel />
       </div>
 
+      <AiReferralPanel />
+
       <div class="dashboard-grid dashboard-grid--secondary">
         <DashboardWorkflowCard
           :steps="workflowSteps"
@@ -82,6 +84,7 @@ import PlatformPanel from './components/PlatformPanel.vue'
 import RecentActivityPanel from './components/RecentActivityPanel.vue'
 import VisibilityTrendPanel from './components/VisibilityTrendPanel.vue'
 import HealthScorePanel from './components/HealthScorePanel.vue'
+import AiReferralPanel from './components/AiReferralPanel.vue'
 import AppSkeleton from '@/components/common/AppSkeleton.vue'
 import { useDashboardPage } from './composables/useDashboardPage'
 
