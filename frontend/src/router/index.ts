@@ -224,6 +224,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'Bot 流量识别', workspaceSection: 'monitoring' }
       },
       {
+        path: 'referral-analytics',
+        alias: '/referral-analytics',
+        name: 'ReferralAnalytics',
+        component: () => import('@/views/referral/ReferralAnalytics.vue'),
+        meta: { title: 'AI 引用引流', workspaceSection: 'monitoring' }
+      },
+      {
         path: 'members',
         alias: '/members',
         name: 'Members',

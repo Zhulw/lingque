@@ -255,6 +255,11 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: 'Bot 流量识别',
         path: '/workspace/bot-traffic',
         icon: 'crawler'
+      },
+      {
+        label: 'AI 引用引流',
+        path: '/workspace/referral-analytics',
+        icon: 'conversion'
       }
     ],
     exactPaths: [
@@ -269,7 +274,9 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       '/workspace/shopping',
       '/shopping',
       '/workspace/bot-traffic',
-      '/bot-traffic'
+      '/bot-traffic',
+      '/workspace/referral-analytics',
+      '/referral-analytics'
     ],
     pathPrefixes: ['/workspace/recheck']
   }
