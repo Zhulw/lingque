@@ -3,7 +3,12 @@
     <div>
       <span>RUN REPORT</span>
       <h1>{{ overview?.name || '检测报告' }}</h1>
-      <p>{{ overview?.brandName || '-' }} · {{ overview?.industry || '-' }}</p>
+      <p>
+        {{ overview?.brandName || '-' }} · {{ overview?.industry || '-' }}
+        <template v-if="overview?.region">
+          · <b class="region-tag">{{ regionName(overview.region) }}</b>
+        </template>
+      </p>
     </div>
 
     <div class="page-actions">
@@ -33,6 +38,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { VisibilityRunReport } from '@/api/visibility'
+import { regionName } from '@/api/visibility'
 import { exportReportPdf, exportReportExcel, generateReportShareLink } from '@/api/report'
 import { notifySuccess, notifyError } from '@/utils/feedback'
 
@@ -104,3 +110,14 @@ async function onShare() {
   }
 }
 </script>
+
+<style scoped>
+.region-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-weight: 600;
+}
+</style>

@@ -128,6 +128,26 @@
           <small>企业实名认证审核</small>
         </span>
       </router-link>
+
+      <router-link
+        class="platform-navigation__item"
+        to="/platform/plans"
+        :class="{ 'is-active': route.path.startsWith('/platform/plans') }"
+        :title="collapsed ? '套餐与配额管理' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+            <line x1="2" y1="10" x2="22" y2="10"></line>
+            <path d="M6 15h4"></path>
+          </svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>套餐与配额管理</strong>
+          <small>订阅套餐与租户额度</small>
+        </span>
+      </router-link>
     </nav>
 
     <div class="platform-sidebar__footer">

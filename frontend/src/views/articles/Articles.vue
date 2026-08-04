@@ -15,6 +15,11 @@
         <button class="ghost-btn" type="button" @click="showCreatePanel = false">收起</button>
       </div>
 
+      <div v-if="fromVisibilityGap" class="gap-source-bar">
+        <b>来自可见度报告缺口</b>
+        <span>本次创作已自动关联监测报告中的具体问题，生成时会注入该问题的回答与风险上下文，针对性补足品牌可见度。</span>
+      </div>
+
       <div class="form-grid">
         <label>
           <span>模型供应商</span>
@@ -1063,6 +1068,9 @@ const TASK_KEY = 'lingque_content_generation_task'
 
 const showCreatePanel = ref(true)
 const createPanelRef = ref<HTMLElement | null>(null)
+const fromVisibilityGap = computed(() =>
+  form.sourceType === 'VISIBILITY_RESPONSE' && Boolean(form.sourceId)
+)
 const generating = ref(false)
 const saving = ref(false)
 const generateError = ref('')
@@ -1211,6 +1219,7 @@ const form = reactive<ContentGenerationRequest>({
   contentType: 'ARTICLE',
   templateId: '',
   sourceType: 'manual',
+  sourceId: '',
   manualTopic: '企业如何提升 AI 搜索结果中的品牌可见度',
   prompt: '请围绕企业如何提升 AI 搜索结果中的品牌可见度，写一篇适合发布在官网知识库的 GEO 优化文章。内容要专业、可信、结构清晰，并包含 FAQ 和行动引导。',
   targetKeywords: [],
@@ -2312,6 +2321,12 @@ onMounted(() => {
 
   if (route.query.topic || route.query.prompt || route.query.keywords || route.query.action === 'create_from_report') {
     showCreatePanel.value = true
+    if (route.query.sourceType) {
+      form.sourceType = String(route.query.sourceType)
+    }
+    if (route.query.sourceId) {
+      form.sourceId = String(route.query.sourceId)
+    }
     if (route.query.topic) {
       form.manualTopic = String(route.query.topic)
     }

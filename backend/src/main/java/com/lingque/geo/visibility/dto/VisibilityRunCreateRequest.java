@@ -26,6 +26,9 @@ public record VisibilityRunCreateRequest(
         @Size(max = 255, message = "目标客户过长")
         String targetCustomer,
 
+        @Size(max = 64, message = "目标地区过长")
+        String region,
+
         List<String> keywords,
 
         List<String> competitors,

@@ -11,7 +11,9 @@ public record VisibilityRunReportResponse(
         List<ApiUsageItem> apiUsages,
         CitationAnalysis citations,
         List<RiskQuestionItem> riskQuestions,
-        List<RecommendationItem> recommendations
+        List<RecommendationItem> recommendations,
+        List<BreakdownItem> regionBreakdown,
+        List<BreakdownItem> modelBreakdown
 ) {
 
     public record RunOverview(
@@ -19,6 +21,7 @@ public record VisibilityRunReportResponse(
             String name,
             String brandName,
             String industry,
+            String region,
             String status,
             Integer totalJobs,
             Integer completedJobs,
@@ -141,6 +144,20 @@ public record VisibilityRunReportResponse(
             String severity,
             String title,
             String content
+    ) {
+    }
+
+    /** 分群统计项：按地区或模型角色聚合的单条结果 */
+    public record BreakdownItem(
+            String dimension,
+            String label,
+            Integer answerCount,
+            Integer mentionedCount,
+            Integer recommendedCount,
+            Integer firstPlaceCount,
+            BigDecimal mentionRate,
+            BigDecimal recommendRate,
+            BigDecimal avgScore
     ) {
     }
 }

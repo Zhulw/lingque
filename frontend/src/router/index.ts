@@ -217,6 +217,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 购物搜索追踪', workspaceSection: 'monitoring' }
       },
       {
+        path: 'bot-traffic',
+        alias: '/bot-traffic',
+        name: 'BotTraffic',
+        component: () => import('@/views/bot-traffic/BotTraffic.vue'),
+        meta: { title: 'Bot 流量识别', workspaceSection: 'monitoring' }
+      },
+      {
         path: 'members',
         alias: '/members',
         name: 'Members',
@@ -299,6 +306,15 @@ const routes: RouteRecordRaw[] = [
         meta: {
           title: '用户内容管理',
           platformSection: 'content'
+        }
+      },
+      {
+        path: 'plans',
+        name: 'PlatformPlans',
+        component: () => import('@/views/platform/PlatformPlans.vue'),
+        meta: {
+          title: '套餐与配额管理',
+          platformSection: 'plans'
         }
       }
     ]

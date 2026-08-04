@@ -77,6 +77,51 @@ export async function getPlatformDashboard(): Promise<PlatformDashboard> {
   return resp.data.data
 }
 
+export interface PlatformTenantSubscription {
+  tenantId: number
+  tenantName: string
+  tenantStatus: string
+  planId: number | null
+  planName: string | null
+  planShortName: string | null
+  subscriptionStatus: string | null
+  subscriptionStartDate: string | null
+  subscriptionEndDate: string | null
+  quotas: Array<{
+    id: number
+    tenantId: number
+    resourceType: string
+    resourceName: string
+    used: number
+    limit: number
+    remaining: number
+    percentage: number
+    resetPeriod: string
+    lastResetAt: string
+    nextResetAt: string
+    createdAt: string
+    updatedAt: string
+  }>
+}
+
+/** 平台超管：租户订阅与配额总览 */
+export async function getPlatformTenantSubscriptions(): Promise<PlatformTenantSubscription[]> {
+  const resp = await request.get<ApiResponse<PlatformTenantSubscription[]>>('/platform/subscriptions')
+  return resp.data.data
+}
+
+/** 平台超管：为租户指派套餐 */
+export async function assignTenantPlan(tenantId: number, planId: number): Promise<PlatformTenantSubscription> {
+  const resp = await request.put<ApiResponse<PlatformTenantSubscription>>(`/platform/subscriptions/${tenantId}/plan`, { planId })
+  return resp.data.data
+}
+
+/** 平台超管：调整租户配额上限 */
+export async function adjustTenantQuota(tenantId: number, resourceType: string, quotaLimit: number): Promise<PlatformTenantSubscription['quotas'][number]> {
+  const resp = await request.put<ApiResponse<PlatformTenantSubscription['quotas'][number]>>(`/platform/subscriptions/${tenantId}/quotas`, { resourceType, quotaLimit })
+  return resp.data.data
+}
+
 export interface PlatformArticleStats {
   totalArticles: number
   publishedArticles: number

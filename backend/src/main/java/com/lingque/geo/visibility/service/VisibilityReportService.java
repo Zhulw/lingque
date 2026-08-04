@@ -103,7 +103,71 @@ public class VisibilityReportService {
                 apiUsages.stream().map(this::toApiUsageItem).toList(),
                 buildCitationAnalysis(responses, sources),
                 buildRiskQuestions(responses, competitorMentions),
-                buildRecommendations(run, responses, competitorMentions, sources)
+                buildRecommendations(run, responses, competitorMentions, sources),
+                buildRegionBreakdown(responses),
+                buildModelBreakdown(responses)
+        );
+    }
+
+    /** 按地区聚合可见度指标 */
+    private List<VisibilityRunReportResponse.BreakdownItem> buildRegionBreakdown(List<VisibilityResponse> responses) {
+        Map<String, List<VisibilityResponse>> byRegion = responses.stream()
+                .filter(item -> !"success".equals(item.getStatus()) || item.getRegion() != null)
+                .collect(Collectors.groupingBy(
+                        item -> item.getRegion() == null || item.getRegion().isBlank() ? "unknown" : item.getRegion(),
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+        return byRegion.entrySet().stream()
+                .map(entry -> toBreakdownItem("region", entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparing(VisibilityRunReportResponse.BreakdownItem::answerCount).reversed())
+                .toList();
+    }
+
+    /** 按模型角色（provider）聚合可见度指标 */
+    private List<VisibilityRunReportResponse.BreakdownItem> buildModelBreakdown(List<VisibilityResponse> responses) {
+        Map<String, List<VisibilityResponse>> byProvider = responses.stream()
+                .collect(Collectors.groupingBy(
+                        item -> item.getProvider() == null || item.getProvider().isBlank() ? "unknown" : item.getProvider(),
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+        return byProvider.entrySet().stream()
+                .map(entry -> toBreakdownItem("model", entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparing(VisibilityRunReportResponse.BreakdownItem::answerCount).reversed())
+                .toList();
+    }
+
+    private VisibilityRunReportResponse.BreakdownItem toBreakdownItem(
+            String dimension,
+            String rawKey,
+            List<VisibilityResponse> items
+    ) {
+        int total = items.size();
+        long mentioned = items.stream().filter(item -> Boolean.TRUE.equals(item.getBrandMentioned())).count();
+        long recommended = items.stream().filter(item -> Boolean.TRUE.equals(item.getRecommended())).count();
+        long firstPlace = items.stream().filter(item -> item.getRankPosition() != null && item.getRankPosition() == 1).count();
+        BigDecimal totalScore = items.stream()
+                .map(VisibilityResponse::getVisibilityScore)
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal avgScore = total == 0 ? BigDecimal.ZERO
+                : totalScore.divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
+
+        String label = "model".equals(dimension)
+                ? com.lingque.geo.visibility.VisibilityProviderNames.label(rawKey)
+                : com.lingque.geo.visibility.VisibilityRegion.label(rawKey);
+
+        return new VisibilityRunReportResponse.BreakdownItem(
+                dimension,
+                label,
+                total,
+                (int) mentioned,
+                (int) recommended,
+                (int) firstPlace,
+                percent(mentioned, total),
+                percent(recommended, total),
+                avgScore
         );
     }
 
@@ -183,6 +247,7 @@ public class VisibilityReportService {
                 run.getName(),
                 run.getBrandName(),
                 run.getIndustry(),
+                run.getRegion(),
                 run.getStatus(),
                 run.getTotalJobs(),
                 run.getCompletedJobs(),

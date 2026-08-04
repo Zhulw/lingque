@@ -25,6 +25,7 @@ export interface ContentGenerationRequest {
   contentType: string
   templateId?: string
   sourceType: string
+  sourceId?: string
   manualTopic: string
   prompt: string
   targetKeywords: string[]

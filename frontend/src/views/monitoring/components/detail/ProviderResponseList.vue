@@ -63,6 +63,8 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
     path: '/workspace/articles',
     query: {
       action: 'create_from_report',
+      sourceType: 'VISIBILITY_RESPONSE',
+      sourceId: String(item.id || ''),
       topic,
       prompt,
       keywords: question || ''

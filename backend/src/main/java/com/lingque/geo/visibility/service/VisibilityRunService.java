@@ -92,6 +92,7 @@ public class VisibilityRunService {
         run.setKeywordsJson(jsonUtils.toJson(cleanList(request.keywords())));
         run.setProvidersJson(jsonUtils.toJson(providers));
         run.setCompetitorsJson(jsonUtils.toJson(competitors));
+        run.setRegion(blankToNull(request.region()));
         run.setStatus(VisibilityRunStatus.PENDING);
         run.setTotalJobs(providers.size() * prompts.size());
         run.setCompletedJobs(0);
@@ -125,6 +126,7 @@ public class VisibilityRunService {
                 job.setProvider(provider);
                 job.setModel(provider);
                 job.setQuestion(promptText);
+                job.setRegion(run.getRegion());
                 job.setStatus("pending");
                 job.setAttemptCount(0);
                 job.setMaxRetries(2);
@@ -264,6 +266,7 @@ public class VisibilityRunService {
                 run.getName(),
                 run.getBrandName(),
                 run.getIndustry(),
+                run.getRegion(),
                 run.getStatus(),
                 run.getTotalJobs(),
                 run.getCompletedJobs(),

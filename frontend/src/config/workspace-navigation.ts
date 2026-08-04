@@ -250,6 +250,11 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: 'AI 购物追踪',
         path: '/workspace/shopping',
         icon: 'shopping'
+      },
+      {
+        label: 'Bot 流量识别',
+        path: '/workspace/bot-traffic',
+        icon: 'crawler'
       }
     ],
     exactPaths: [
@@ -262,7 +267,9 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       '/workspace/content-health',
       '/content-health',
       '/workspace/shopping',
-      '/shopping'
+      '/shopping',
+      '/workspace/bot-traffic',
+      '/bot-traffic'
     ],
     pathPrefixes: ['/workspace/recheck']
   }

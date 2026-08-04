@@ -488,6 +488,29 @@ th {
   overflow: hidden;
 }
 
+.gap-source-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border: 1px solid #f5d9ae;
+  border-radius: 12px;
+  background: #fff7ea;
+}
+
+.gap-source-bar b {
+  flex-shrink: 0;
+  color: #8a6a32;
+  font-size: 12px;
+}
+
+.gap-source-bar span {
+  color: #a37c46;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .table-card {
   min-height: 320px;
 }

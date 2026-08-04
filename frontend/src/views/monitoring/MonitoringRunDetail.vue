@@ -18,6 +18,12 @@
       :citations="report.citations"
     />
 
+    <BreakdownPanel
+      v-if="report"
+      :region-breakdown="report.regionBreakdown || []"
+      :model-breakdown="report.modelBreakdown || []"
+    />
+
     <section v-if="report" class="dashboard-grid">
       <div class="panel">
         <div class="panel-head">
@@ -51,6 +57,7 @@ import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
 import DetailHeader from './components/detail/DetailHeader.vue'
 import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
 import CitationAnalysisPanel from './components/detail/CitationAnalysisPanel.vue'
+import BreakdownPanel from './components/detail/BreakdownPanel.vue'
 import ProviderResponseList from './components/detail/ProviderResponseList.vue'
 import RiskQuestionPanel from './components/detail/RiskQuestionPanel.vue'
 import RecommendationPanel from './components/detail/RecommendationPanel.vue'

@@ -10,6 +10,7 @@ import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.VisibilityRunStatus;
+import com.lingque.geo.visibility.VisibilityRegion;
 import com.lingque.geo.visibility.entity.VisibilityApiUsage;
 import com.lingque.geo.visibility.entity.VisibilityCompetitorMention;
 import com.lingque.geo.visibility.entity.VisibilityJob;
@@ -195,6 +196,7 @@ public class VisibilityJobRunner {
             response.setProvider(chatResult.provider());
             response.setModel(chatResult.model());
             response.setQuestion(job.getQuestion());
+            response.setRegion(job.getRegion());
             response.setAnswer(answer);
             response.setBrandMentioned(brandResult.mentioned());
             response.setRecommended(recommended);
@@ -499,6 +501,10 @@ public class VisibilityJobRunner {
 
     private String buildUserPrompt(VisibilityRun run, String question) {
         StringBuilder builder = new StringBuilder();
+
+        if (run.getRegion() != null && !run.getRegion().isBlank()) {
+            builder.append("目标地区：").append(VisibilityRegion.label(run.getRegion())).append("\n");
+        }
 
         if (run.getIndustry() != null && !run.getIndustry().isBlank()) {
             builder.append("行业背景：").append(run.getIndustry()).append("\n");

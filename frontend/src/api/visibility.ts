@@ -14,6 +14,7 @@ export interface VisibilityRun {
   name: string
   brandName: string
   industry?: string
+  region?: string
   status: string
   totalJobs: number
   completedJobs: number
@@ -33,10 +34,24 @@ export interface VisibilityRunCreateRequest {
   brandDomain?: string
   industry?: string
   targetCustomer?: string
+  region?: string
   keywords: string[]
   competitors: string[]
   providers: string[]
   prompts: string[]
+}
+
+/** 分群统计项：按地区或模型角色聚合的单条结果 */
+export interface BreakdownItem {
+  dimension: string
+  label: string
+  answerCount: number
+  mentionedCount: number
+  recommendedCount: number
+  firstPlaceCount: number
+  mentionRate: number
+  recommendRate: number
+  avgScore: number
 }
 
 export interface VisibilityRunReport {
@@ -45,6 +60,7 @@ export interface VisibilityRunReport {
     name: string
     brandName: string
     industry?: string
+    region?: string
     status: string
     totalJobs: number
     completedJobs: number
@@ -67,6 +83,8 @@ export interface VisibilityRunReport {
   citations: CitationAnalysis
   riskQuestions: RiskQuestionItem[]
   recommendations: RecommendationItem[]
+  regionBreakdown?: BreakdownItem[]
+  modelBreakdown?: BreakdownItem[]
 }
 
 export interface VisibilityResponseItem {
@@ -197,6 +215,22 @@ export const providerOptions = [
 
 export function providerName(code: string) {
   return providerOptions.find((item) => item.code === code)?.name || code
+}
+
+export const regionOptions = [
+  { code: 'cn', name: '中国大陆' },
+  { code: 'hkmo', name: '中国港澳台' },
+  { code: 'us', name: '北美' },
+  { code: 'eu', name: '欧洲' },
+  { code: 'jp', name: '日本' },
+  { code: 'kr', name: '韩国' },
+  { code: 'sea', name: '东南亚' },
+  { code: 'global', name: '全球' }
+]
+
+export function regionName(code?: string) {
+  if (!code) return '未指定'
+  return regionOptions.find((item) => item.code === code)?.name || code
 }
 
 export async function getVisibilityRuns(params?: {

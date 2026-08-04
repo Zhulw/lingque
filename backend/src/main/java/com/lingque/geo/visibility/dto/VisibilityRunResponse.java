@@ -9,6 +9,7 @@ public record VisibilityRunResponse(
         String name,
         String brandName,
         String industry,
+        String region,
         String status,
         Integer totalJobs,
         Integer completedJobs,

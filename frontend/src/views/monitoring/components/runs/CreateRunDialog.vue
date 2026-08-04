@@ -45,6 +45,16 @@
         </label>
 
         <label>
+          <span>目标地区</span>
+          <select v-model="form.region">
+            <option value="">不限定（全球视角）</option>
+            <option v-for="region in regionOptions" :key="region.code" :value="region.code">
+              {{ region.name }}
+            </option>
+          </select>
+        </label>
+
+        <label>
           <span>核心关键词</span>
           <input v-model.trim="keywordsInput" placeholder="多个用逗号分隔" />
         </label>
@@ -101,6 +111,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
+import { regionOptions } from '@/api/visibility'
 import { splitLines, splitValues } from '../../utils'
 
 type CreateRunPayload = {
@@ -110,6 +121,7 @@ type CreateRunPayload = {
   brandDomain: string
   industry: string
   targetCustomer: string
+  region?: string
   keywords: string[]
   competitors: string[]
   providers: string[]
@@ -138,7 +150,8 @@ const form = reactive({
   brandName: '灵雀数据科技',
   brandDomain: 'lingquegeo.com',
   industry: 'GEO优化和AI可见度提升',
-  targetCustomer: '中小企业老板、市场负责人'
+  targetCustomer: '中小企业老板、市场负责人',
+  region: 'cn'
 })
 
 const brandAliasesInput = ref('灵雀,Lingque')
@@ -165,6 +178,7 @@ function submitForm() {
     brandDomain: form.brandDomain,
     industry: form.industry,
     targetCustomer: form.targetCustomer,
+    region: form.region,
     keywords: splitValues(keywordsInput.value),
     competitors: splitValues(competitorsInput.value),
     providers: selectedProviders.value,
@@ -250,6 +264,7 @@ watch(
 }
 
 .form-grid input,
+.form-grid select,
 .prompt-area textarea {
   border: 1px solid var(--line);
   border-radius: 10px;

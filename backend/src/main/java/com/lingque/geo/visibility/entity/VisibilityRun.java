@@ -35,6 +35,8 @@ public class VisibilityRun {
 
     private String competitorsJson;
 
+    private String region;
+
     private String status;
 
     private Integer totalJobs;
@@ -306,6 +308,14 @@ public class VisibilityRun {
 
     public void setCompetitorsJson(String competitorsJson) {
         this.competitorsJson = competitorsJson;
+    }
+
+    public String getRegion() {
+        return region;
+    }
+
+    public void setRegion(String region) {
+        this.region = region;
     }
 
 }
