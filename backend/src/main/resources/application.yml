@@ -86,7 +86,9 @@ lingque:
     encryption-key: ${LINGQUE_CONFIG_ENCRYPTION_KEY:${LINGQUE_JWT_SECRET:local-dev-jwt-secret-key-for-lingque-geo-platform-at-least-48-bytes-long}}
   storage:
     type: local
-    local-root: ${LINGQUE_UPLOAD_DIR:/opt/lingque/uploads}
+    # A relative default keeps direct local runs cross-platform. Docker and
+    # production deployments still provide an explicit absolute mount path.
+    local-root: ${LINGQUE_UPLOAD_DIR:./uploads}
   meijiehezi:
     base-url: ${MEIJIEHEZI_BASE_URL:https://vip.meijiehezi.com}
     api-doc-url: ${MEIJIEHEZI_API_DOC_URL:https://vip.meijiehezi.com/about.php/about.html}

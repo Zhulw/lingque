@@ -66,7 +66,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     String fileName = UUID.randomUUID() + "." + fileType;
 
     String folderName = tenantId != null ? String.valueOf(tenantId) : "user_" + userId;
-    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
+    Path tenantRoot = resolveTenantRoot(folderName);
     try {
       Files.createDirectories(tenantRoot);
 
@@ -126,7 +126,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
 
     String fileName = UUID.randomUUID() + "." + fileType;
     String folderName = tenantId != null ? String.valueOf(tenantId) : "user_" + userId;
-    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
+    Path tenantRoot = resolveTenantRoot(folderName);
     try {
       Files.createDirectories(tenantRoot);
 
@@ -253,9 +253,21 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     }
 
     try {
-      Files.deleteIfExists(Paths.get(entity.filePath).normalize());
+      String folderName = entity.tenantId != null
+          ? String.valueOf(entity.tenantId)
+          : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
+      Path tenantRoot = resolveTenantRoot(folderName);
+      Files.deleteIfExists(resolveStoredPath(entity.filePath, entity.fileName, tenantRoot));
       if (StringUtils.hasText(entity.thumbnailPath)) {
-        Files.deleteIfExists(Paths.get(entity.thumbnailPath).normalize());
+        try {
+          Files.deleteIfExists(resolveStoredPath(
+              entity.thumbnailPath,
+              entity.id + ".jpg",
+              tenantRoot
+          ));
+        } catch (BizException ignored) {
+          // Never follow an invalid legacy thumbnail path during deletion.
+        }
       }
     } catch (IOException ignored) {
       // 文件删除失败不影响数据库逻辑删除，后续可通过清理任务处理孤儿文件。
@@ -288,10 +300,8 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
 
   private DownloadFile buildDownloadFile(FileRecordEntity entity, Long tenantId) {
     String folderName = tenantId != null ? String.valueOf(tenantId) : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
-    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
-    Path filePath = Paths.get(entity.filePath).normalize();
-
-    assertPathInTenantRoot(filePath, tenantRoot);
+    Path tenantRoot = resolveTenantRoot(folderName);
+    Path filePath = resolveStoredPath(entity.filePath, entity.fileName, tenantRoot);
 
     if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
       throw new BizException("文件不存在");
@@ -312,10 +322,13 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     }
 
     String folderName = entity.tenantId != null ? String.valueOf(entity.tenantId) : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
-    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
-    Path thumbnailPath = Paths.get(entity.thumbnailPath).normalize();
-
-    assertPathInTenantRoot(thumbnailPath, tenantRoot);
+    Path tenantRoot = resolveTenantRoot(folderName);
+    Path thumbnailPath;
+    try {
+      thumbnailPath = resolveStoredPath(entity.thumbnailPath, entity.id + ".jpg", tenantRoot);
+    } catch (BizException ignored) {
+      return buildDownloadFile(entity);
+    }
 
     if (!Files.exists(thumbnailPath) || !Files.isRegularFile(thumbnailPath)) {
       return buildDownloadFile(entity);
@@ -416,9 +429,57 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   private void assertPathInTenantRoot(Path filePath, Path tenantRoot) {
-    if (!filePath.normalize().startsWith(tenantRoot.normalize())) {
+    if (!filePath.toAbsolutePath().normalize().startsWith(tenantRoot.toAbsolutePath().normalize())) {
       throw new BizException("文件路径不合法");
     }
+  }
+
+  /**
+   * Always use an absolute storage root. Relative roots used to be persisted as
+   * relative file paths, which made otherwise valid files fail the tenant
+   * boundary check after the process was restarted from another directory.
+   */
+  private Path resolveTenantRoot(String folderName) {
+    Path storageRoot = Paths.get(localRoot).toAbsolutePath().normalize();
+    Path tenantRoot = storageRoot.resolve(folderName).normalize();
+    assertPathInTenantRoot(tenantRoot, storageRoot);
+    return tenantRoot;
+  }
+
+  /**
+   * Resolve both current absolute paths and legacy relative/relocated records.
+   * A relocated record is accepted only when its basename exactly matches the
+   * server-generated filename and the expected file exists in this tenant's
+   * current root. This preserves tenant isolation while allowing storage roots
+   * to move between local Windows runs and Docker mounts.
+   */
+  private Path resolveStoredPath(String storedPath, String expectedFileName, Path tenantRoot) {
+    if (!StringUtils.hasText(storedPath) || !StringUtils.hasText(expectedFileName)) {
+      throw new BizException("文件路径不合法");
+    }
+
+    Path rawPath;
+    try {
+      rawPath = Paths.get(storedPath).normalize();
+    } catch (RuntimeException exception) {
+      throw new BizException("文件路径不合法");
+    }
+
+    Path absolutePath = rawPath.toAbsolutePath().normalize();
+    if (absolutePath.startsWith(tenantRoot)
+        && expectedFileName.equals(String.valueOf(absolutePath.getFileName()))) {
+      return absolutePath;
+    }
+
+    Path relocatedPath = tenantRoot.resolve(expectedFileName).normalize();
+    assertPathInTenantRoot(relocatedPath, tenantRoot);
+    if (expectedFileName.equals(String.valueOf(rawPath.getFileName()))
+        && Files.exists(relocatedPath)
+        && Files.isRegularFile(relocatedPath)) {
+      return relocatedPath;
+    }
+
+    throw new BizException("文件路径不合法");
   }
 
   private Long parseRequiredLong(String id) {

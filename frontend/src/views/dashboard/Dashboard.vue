@@ -36,6 +36,8 @@
         @navigate="openRoute"
       />
 
+      <UspFeatureCard @navigate="openRoute" />
+
       <div class="dashboard-grid dashboard-grid--primary">
         <VisibilityTrendPanel
           :mention-rates="mentionRates"
@@ -78,6 +80,7 @@ import { useRouter } from 'vue-router'
 
 import DashboardHero from './components/DashboardHero.vue'
 import DashboardMetricCards from './components/DashboardMetricCards.vue'
+import UspFeatureCard from './components/UspFeatureCard.vue'
 import DashboardWorkflowCard from './components/DashboardWorkflowCard.vue'
 import NextActionsPanel from './components/NextActionsPanel.vue'
 import PlatformPanel from './components/PlatformPanel.vue'

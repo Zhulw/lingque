@@ -268,11 +268,17 @@ async function handleLogin() {
 }
 
 @media (max-width: 900px) {
+  .login-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
   .login-wrap {
     grid-template-columns: 1fr;
     max-width: 480px;
     gap: 34px;
-    padding: 110px 0 80px;
+    padding: 110px 0 40px;
   }
 
   .intro {
@@ -285,7 +291,9 @@ async function handleLogin() {
   }
 
   .login-footer {
-    left: 26px;
+    position: static;
+    width: 100%;
+    padding: 0 26px 24px;
   }
 }
 

@@ -3,7 +3,7 @@
     <button
       v-for="metric in metrics"
       :key="metric.label"
-      class="metric-item"
+      class="metric-item lq-card--hover"
       type="button"
       @click="$emit('navigate', metric.route)"
     >
@@ -29,7 +29,7 @@
       <span class="metric-copy">
         <small>{{ metric.label }}</small>
         <strong>{{ metric.value }}</strong>
-        <i :class="`is-${metric.metaTone}`">{{ metric.meta }}</i>
+        <i :class="['metric-meta-pill', `is-${metric.metaTone}`]">{{ metric.meta }}</i>
       </span>
 
       <svg class="metric-arrow" viewBox="0 0 24 24" aria-hidden="true">
@@ -62,66 +62,65 @@ defineEmits<{
 .metric-band {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  overflow: hidden;
-  border: 1px solid var(--lq-color-border);
-  border-radius: var(--lq-radius-lg);
-  background: var(--lq-color-surface);
-  box-shadow: var(--lq-shadow-xs);
+  gap: 14px;
 }
 
 .metric-item {
   position: relative;
   min-width: 0;
-  min-height: 118px;
+  min-height: 124px;
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 16px;
+  grid-template-columns: 46px minmax(0, 1fr) 18px;
   align-items: center;
-  gap: 13px;
-  padding: 18px 20px;
-  border: 0;
-  border-right: 1px solid var(--lq-color-border);
-  background: transparent;
+  gap: 14px;
+  padding: 20px 22px;
+  border: 1px solid var(--lq-color-border);
+  border-radius: var(--lq-radius-lg);
+  background: var(--lq-gradient-card);
+  box-shadow: var(--lq-shadow-xs);
   text-align: left;
   cursor: pointer;
-  transition: background var(--lq-transition-fast);
-}
-
-.metric-item:last-child {
-  border-right: 0;
+  transition: transform var(--lq-transition-base), box-shadow var(--lq-transition-base), border-color var(--lq-transition-base);
 }
 
 .metric-item:hover {
-  background: #fafbff;
+  border-color: var(--lq-color-border-glow);
+  box-shadow: var(--lq-shadow-md);
+  transform: translateY(-2px);
 }
 
 .metric-icon {
-  width: 42px;
-  height: 42px;
+  width: 46px;
+  height: 46px;
   display: grid;
   place-items: center;
-  border-radius: 13px;
+  border-radius: 14px;
   background: var(--lq-color-primary-soft);
   color: var(--lq-color-primary);
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.12);
 }
 
 .metric-icon--recommend {
-  background: #f1efff;
+  background: var(--lq-color-violet-soft);
   color: var(--lq-color-violet);
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.12);
 }
 
 .metric-icon--brand {
   background: var(--lq-color-cyan-soft);
-  color: #0f9bb4;
+  color: var(--lq-color-cyan);
+  box-shadow: 0 4px 12px rgba(8, 145, 178, 0.12);
 }
 
 .metric-icon--alert {
-  background: var(--lq-color-warning-soft);
-  color: var(--lq-color-warning);
+  background: var(--lq-color-amber-soft);
+  color: var(--lq-color-amber);
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.12);
 }
 
 .metric-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
 .metric-copy {
@@ -129,89 +128,69 @@ defineEmits<{
   display: block;
 }
 
-.metric-copy small,
-.metric-copy strong,
-.metric-copy i {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .metric-copy small {
+  display: block;
   color: var(--lq-color-text-secondary);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .metric-copy strong {
-  margin: 5px 0 4px;
+  display: block;
+  margin: 4px 0 6px;
   color: var(--lq-color-text);
-  font-size: 25px;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
+  font-size: 26px;
+  font-weight: 760;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
 }
 
-.metric-copy i {
-  color: var(--lq-color-text-muted);
-  font-size: 11px;
+.metric-meta-pill {
+  display: inline-block;
   font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--lq-radius-sm);
 }
 
-.metric-copy i.is-success {
+.metric-meta-pill.is-positive {
+  background: var(--lq-color-success-soft);
   color: var(--lq-color-success);
 }
 
-.metric-copy i.is-danger {
+.metric-meta-pill.is-warning {
+  background: var(--lq-color-warning-soft);
+  color: var(--lq-color-warning);
+}
+
+.metric-meta-pill.is-negative {
+  background: var(--lq-color-danger-soft);
   color: var(--lq-color-danger);
 }
 
-.metric-copy i.is-primary {
-  color: var(--lq-color-primary);
-}
-
 .metric-arrow {
-  width: 15px;
-  height: 15px;
-  color: #b5bdcc;
-  transition:
-    color var(--lq-transition-fast),
-    transform var(--lq-transition-fast);
+  width: 18px;
+  height: 18px;
+  color: var(--lq-color-text-muted);
+  transition: transform var(--lq-transition-fast), color var(--lq-transition-fast);
 }
 
 .metric-item:hover .metric-arrow {
   color: var(--lq-color-primary);
-  transform: translateX(2px);
+  transform: translateX(3px);
 }
 
-@media (max-width: 1060px) {
+@media (max-width: 1120px) {
   .metric-band {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .metric-item:nth-child(2) {
-    border-right: 0;
-  }
-
-  .metric-item:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--lq-color-border);
-  }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 600px) {
   .metric-band {
     grid-template-columns: 1fr;
-  }
-
-  .metric-item,
-  .metric-item:nth-child(2) {
-    min-height: 102px;
-    border-right: 0;
-    border-bottom: 1px solid var(--lq-color-border);
-  }
-
-  .metric-item:last-child {
-    border-bottom: 0;
   }
 }
 </style>
