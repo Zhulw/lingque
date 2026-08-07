@@ -19,6 +19,7 @@ class PdfReportRendererTest {
                 "首次诊断",
                 "测试品牌",
                 "软件服务",
+                "cn",
                 "completed",
                 2,
                 2,
@@ -49,7 +50,9 @@ class PdfReportRendererTest {
                         "high",
                         "补充企业案例",
                         "围绕核心问题补充可验证的客户案例。"
-                ))
+                )),
+                List.of(),
+                List.of()
         );
 
         byte[] pdf = new PdfReportRenderer().render(response);

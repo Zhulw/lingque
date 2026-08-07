@@ -1,5 +1,6 @@
 package com.lingque.geo.auth;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.http.HttpMethod;
@@ -49,6 +50,12 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/report/share/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/recharge/orders/*/notify").permitAll()
             .anyRequest().authenticated())
+        .exceptionHandling(exceptions -> exceptions
+            .authenticationEntryPoint((request, response, authException) -> {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"code\":401,\"message\":\"未登录或登录已过期，请重新登录\",\"data\":null}");
+            }))
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(apiKeyAuthenticationFilter, JwtAuthenticationFilter.class);
 
