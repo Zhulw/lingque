@@ -12,6 +12,13 @@ public record TenantCreateRequest(
     String contactName,
     String contactPhone,
     String contactEmail,
-    String remark
+    String remark,
+    String logoUrl,
+    String website,
+    String scale,
+    String description,
+    String region,
+    String timezone,
+    String brandColor
 ) {
 }

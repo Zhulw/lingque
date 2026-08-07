@@ -10,8 +10,32 @@ export interface CurrentTenant {
   contactEmail?: string
   status?: string
   remark?: string
+  logoUrl?: string
+  website?: string
+  scale?: string
+  description?: string
+  region?: string
+  timezone?: string
+  brandColor?: string
   createdAt?: string
   updatedAt?: string
+}
+
+export interface TenantUpdateRequest {
+  name: string
+  shortName?: string
+  industry?: string
+  contactName?: string
+  contactPhone?: string
+  contactEmail?: string
+  remark?: string
+  logoUrl?: string
+  website?: string
+  scale?: string
+  description?: string
+  region?: string
+  timezone?: string
+  brandColor?: string
 }
 
 function unwrapResponse<T>(response: any): T {
@@ -25,6 +49,11 @@ function unwrapResponse<T>(response: any): T {
 export async function getCurrentTenant(): Promise<CurrentTenant> {
   const response = await request.get('/tenants/current')
   return unwrapResponse<CurrentTenant>(response)
+}
+
+export async function updateCurrentTenant(data: TenantUpdateRequest): Promise<CurrentTenant> {
+  const response = await request.put<ApiResponse<CurrentTenant>>('/tenants/current', data)
+  return response.data.data
 }
 
 export async function getTenants(params?: {

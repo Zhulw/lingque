@@ -5,6 +5,7 @@ export interface ChatReply {
   reply: string
   sessionId: string
   suggestions: string[]
+  actionUrl?: string | null
 }
 
 export interface AssistantMessage {
@@ -51,5 +52,15 @@ export async function sendAssistantMessage(message: string, sessionId?: string, 
 export async function getProactiveSuggestions(): Promise<ProactiveSuggestion[]> {
   const response = await request.get<ApiResponse<ProactiveSuggestion[]>>('/assistant/suggestions')
   return response.data.data
+}
+
+/**
+ * 清空指定会话的多轮上下文
+ */
+export async function clearAssistantSession(sessionId?: string): Promise<boolean> {
+  const response = await request.post<ApiResponse<{ cleared: boolean }>>('/assistant/session/clear', {
+    sessionId
+  })
+  return !!response.data.data?.cleared
 }
 

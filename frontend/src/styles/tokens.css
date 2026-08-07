@@ -3,14 +3,14 @@
     "Inter", "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC",
     system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Primary Accent & Electric Gradients */
-  --lq-color-primary: #4f46e5;
-  --lq-color-primary-hover: #4338ca;
-  --lq-color-primary-soft: #eef2ff;
-  --lq-color-violet: #7c3aed;
-  --lq-color-violet-soft: #f5f3ff;
-  --lq-color-cyan: #0891b2;
-  --lq-color-cyan-soft: #ecfeff;
+  /* Brand palette: calm jade first, indigo only as a supporting signal. */
+  --lq-color-primary: #087f73;
+  --lq-color-primary-hover: #06685f;
+  --lq-color-primary-soft: #eaf7f3;
+  --lq-color-violet: #5366c9;
+  --lq-color-violet-soft: #f0f2ff;
+  --lq-color-cyan: #0f91a3;
+  --lq-color-cyan-soft: #eaf9fb;
   --lq-color-emerald: #059669;
   --lq-color-emerald-soft: #ecfdf5;
   --lq-color-amber: #d97706;
@@ -19,22 +19,22 @@
   --lq-color-rose-soft: #fff1f2;
 
   /* Premium Gradients */
-  --lq-gradient-primary: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-  --lq-gradient-hero: linear-gradient(135deg, #312e81 0%, #4338ca 50%, #6d28d9 100%);
+  --lq-gradient-primary: linear-gradient(135deg, #087f73 0%, #0d9685 58%, #2c9aa4 100%);
+  --lq-gradient-hero: linear-gradient(135deg, #063e39 0%, #087f73 54%, #299b91 100%);
   --lq-gradient-card: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 250, 252, 0.95) 100%);
   --lq-gradient-glass: linear-gradient(135deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.65) 100%);
-  --lq-gradient-glow: radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.15) 0%, rgba(99, 102, 241, 0) 70%);
+  --lq-gradient-glow: radial-gradient(circle at 50% 0%, rgba(8, 127, 115, 0.14) 0%, rgba(8, 127, 115, 0) 70%);
 
   /* Neutrals & Surfaces */
-  --lq-color-text: #0f172a;
-  --lq-color-text-secondary: #475569;
-  --lq-color-text-muted: #94a3b8;
-  --lq-color-border: #e2e8f0;
-  --lq-color-border-strong: #cbd5e1;
-  --lq-color-border-glow: rgba(99, 102, 241, 0.3);
+  --lq-color-text: #102b29;
+  --lq-color-text-secondary: #4b6260;
+  --lq-color-text-muted: #849592;
+  --lq-color-border: #dfe9e6;
+  --lq-color-border-strong: #c7d8d4;
+  --lq-color-border-glow: rgba(8, 127, 115, 0.28);
   --lq-color-surface: #ffffff;
-  --lq-color-surface-soft: #f8fafc;
-  --lq-color-page: #f1f5f9;
+  --lq-color-surface-soft: #f5f9f8;
+  --lq-color-page: #f3f7f6;
 
   /* Status Colors */
   --lq-color-success: #059669;
@@ -47,28 +47,27 @@
   --lq-color-info-soft: #eff6ff;
 
   /* Layout Measurements */
-  --lq-sidebar-width: 260px;
-  --lq-sidebar-collapsed-width: 78px;
-  --lq-topbar-height: 68px;
+  --lq-sidebar-width: 264px;
+  --lq-sidebar-collapsed-width: 76px;
+  --lq-topbar-height: 72px;
 
   /* Border Radii */
   --lq-radius-xs: 6px;
   --lq-radius-sm: 10px;
-  --lq-radius-md: 14px;
-  --lq-radius-lg: 18px;
-  --lq-radius-xl: 24px;
+  --lq-radius-md: 13px;
+  --lq-radius-lg: 17px;
+  --lq-radius-xl: 22px;
   --lq-radius-full: 9999px;
 
   /* Elevation & Glow Shadows */
   --lq-shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
-  --lq-shadow-sm: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
-  --lq-shadow-md: 0 12px 28px -4px rgba(15, 23, 42, 0.09), 0 4px 12px -2px rgba(15, 23, 42, 0.04);
-  --lq-shadow-lg: 0 20px 40px -8px rgba(15, 23, 42, 0.14), 0 8px 16px -4px rgba(15, 23, 42, 0.06);
-  --lq-shadow-glow: 0 0 24px -4px rgba(99, 102, 241, 0.25);
+  --lq-shadow-sm: 0 5px 16px -7px rgba(16, 43, 41, 0.16), 0 1px 3px rgba(16, 43, 41, 0.04);
+  --lq-shadow-md: 0 16px 34px -14px rgba(16, 43, 41, 0.22), 0 4px 10px -6px rgba(16, 43, 41, 0.08);
+  --lq-shadow-lg: 0 24px 48px -18px rgba(16, 43, 41, 0.28), 0 10px 20px -12px rgba(16, 43, 41, 0.12);
+  --lq-shadow-glow: 0 12px 32px -14px rgba(8, 127, 115, 0.4);
 
   /* Transitions & Animation Timings */
   --lq-transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
   --lq-transition-base: 250ms cubic-bezier(0.4, 0, 0.2, 1);
   --lq-transition-bounce: 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-

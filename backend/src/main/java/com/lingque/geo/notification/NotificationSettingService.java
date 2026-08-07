@@ -50,7 +50,7 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
                 .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
         
-        NotificationSettingEntity entity = getOne(wrapper);
+        NotificationSettingEntity entity = getOne(wrapper, false);
         
         if (entity == null) {
             entity = createDefaultSettings(tenantId, userId);
@@ -73,7 +73,7 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
                 .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
         
-        NotificationSettingEntity entity = getOne(wrapper);
+        NotificationSettingEntity entity = getOne(wrapper, false);
         
         if (entity == null) {
             entity = createDefaultSettings(tenantId, userId);
@@ -156,8 +156,8 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
                 .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
-        
-        NotificationSettingEntity entity = getOne(wrapper);
+
+        NotificationSettingEntity entity = getOne(wrapper, false);
         return entity == null || Boolean.TRUE.equals(entity.getVisibilityChange());
     }
 
@@ -167,8 +167,8 @@ public class NotificationSettingService extends ServiceImpl<NotificationSettingM
         wrapper.eq(NotificationSettingEntity::getTenantId, tenantId)
                 .eq(NotificationSettingEntity::getUserId, userId)
                 .eq(NotificationSettingEntity::getDeleted, 0);
-        
-        NotificationSettingEntity entity = getOne(wrapper);
+
+        NotificationSettingEntity entity = getOne(wrapper, false);
         return entity == null || Boolean.TRUE.equals(entity.getCompetitorReplace());
     }
 

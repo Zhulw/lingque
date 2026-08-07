@@ -36,6 +36,15 @@ export async function login(data: LoginRequest): Promise<LoginResponse> {
   return result
 }
 
+// 获取当前登录用户（从服务端拉取最新资料）
+export async function getCurrentUser(): Promise<UserInfo> {
+  const response = await request.get<ApiResponse<UserInfo>>('/auth/me')
+  const user = response.data.data
+  setUserInfo(user)
+  return user
+}
+
 export default {
-  login
+  login,
+  getCurrentUser
 }

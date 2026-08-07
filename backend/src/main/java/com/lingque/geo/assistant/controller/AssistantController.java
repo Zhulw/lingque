@@ -4,13 +4,18 @@ import com.lingque.geo.assistant.dto.ChatReply;
 import com.lingque.geo.assistant.dto.ChatRequest;
 import com.lingque.geo.assistant.service.DeepSeekAssistantService;
 import com.lingque.geo.assistant.service.AssistantProactiveSuggestionService;
+import com.lingque.geo.assistant.service.AssistantSessionService;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -19,11 +24,17 @@ public class AssistantController {
 
     private final DeepSeekAssistantService assistantService;
     private final AssistantProactiveSuggestionService suggestionService;
+    private final AssistantSessionService sessionService;
+    private final TenantGuard tenantGuard;
 
     public AssistantController(DeepSeekAssistantService assistantService,
-                               AssistantProactiveSuggestionService suggestionService) {
+                               AssistantProactiveSuggestionService suggestionService,
+                               AssistantSessionService sessionService,
+                               TenantGuard tenantGuard) {
         this.assistantService = assistantService;
         this.suggestionService = suggestionService;
+        this.sessionService = sessionService;
+        this.tenantGuard = tenantGuard;
     }
 
     @PostMapping("/chat")
@@ -89,5 +100,16 @@ public class AssistantController {
     @GetMapping("/suggestions")
     public ApiResponse<List<AssistantProactiveSuggestionService.Suggestion>> getProactiveSuggestions() {
         return ApiResponse.ok(suggestionService.generateProactiveSuggestions());
+    }
+
+    /**
+     * 清空指定会话的多轮上下文，便于用户开启全新话题。
+     */
+    @PostMapping("/session/clear")
+    public ApiResponse<Map<String, Boolean>> clearSession(@RequestBody(required = false) Map<String, String> body) {
+        Long tenantId = tenantGuard.requireTenantId();
+        String sessionId = body != null ? body.get("sessionId") : null;
+        boolean cleared = sessionService.clearSession(tenantId, sessionId);
+        return ApiResponse.ok(Map.of("cleared", cleared));
     }
 }

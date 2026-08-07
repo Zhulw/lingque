@@ -1,40 +1,45 @@
 <template>
-  <div v-if="visible" class="report-overlay" @click.self="$emit('update:visible', false)">
-    <div class="report-container">
-      <!-- 加载中 -->
-      <div v-if="loading" class="report-loading">
-        <div class="loading-spinner" />
-        <p>正在生成检测报告...</p>
+  <div class="report-page">
+    <!-- 顶部工具栏 -->
+    <div class="report-toolbar">
+      <div class="toolbar-left">
+        <button class="back-btn" type="button" @click="goBack">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
+          返回收录检测
+        </button>
+        <span v-if="report" class="toolbar-meta">{{ report.taskName }} 检测报告</span>
       </div>
-
-      <!-- 加载错误 -->
-      <div v-else-if="error" class="report-error">
-        <div class="error-icon">!</div>
-        <h3>报告加载失败</h3>
-        <p>{{ error }}</p>
-        <button class="retry-btn" @click="$emit('update:visible', false)">关闭</button>
+      <div class="toolbar-right">
+        <button class="assistant-btn" type="button" @click="openAssistant">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          让小助理分析
+        </button>
+        <button class="export-pdf-btn" type="button" @click="exportPdf">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          导出 GEO 报告 (PDF)
+        </button>
       </div>
+    </div>
 
-      <!-- 报告内容 -->
-      <template v-else-if="report">
-      <!-- 顶部标题 -->
+    <!-- 加载中 -->
+    <div v-if="loading" class="report-state">
+      <div class="loading-spinner" />
+      <p>正在生成检测报告...</p>
+    </div>
+
+    <!-- 加载错误 -->
+    <div v-else-if="error" class="report-state">
+      <div class="error-icon">!</div>
+      <h3>报告加载失败</h3>
+      <p>{{ error }}</p>
+      <button class="retry-btn" type="button" @click="loadReport">重试</button>
+    </div>
+
+    <!-- 报告内容 -->
+    <div v-else-if="report" class="report-container">
+      <!-- 报告标题 -->
       <header class="report-header">
-        <div class="header-top">
-          <div class="header-meta">{{ report.taskName }} · {{ formatDate(report.createdAt) }}</div>
-          <div class="header-actions">
-            <button class="close-btn" type="button" @click="$emit('update:visible', false)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-            <button class="assistant-btn" type="button" @click="openAssistant">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-              让小助理分析
-            </button>
-            <button class="export-pdf-btn" type="button" @click="exportPdf">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              导出 GEO 报告 (PDF)
-            </button>
-          </div>
-        </div>
+        <div class="header-meta">{{ report.taskName }} · {{ formatDate(report.createdAt) }}</div>
         <h1>{{ shortBrandName }} | {{ report.brandDomain || '-' }} 可见度分析</h1>
         <p>{{ report.totalUniqueQuestions || report.totalQuestions }} 个独立核心问题 · {{ report.totalEngineQueries || report.totalQuestions }} 次 AI 引擎测评 · 全部取得有效回答</p>
       </header>
@@ -265,35 +270,51 @@
         <small>数据来源：{{ providerDisplayText }} {{ report.totalQuestions }} 题独立实测 | 报告口径：0-5 分评分 | 结果受模型版本与时间影响</small>
         <small>GEO 基线分析</small>
       </footer>
-      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, inject, ref, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { getReport } from '@/api/crawler'
 import type { CrawlerReportSummary, CategoryScore, CompetitorCount, OptimizationAction, QuestionResult } from '../types/CrawlerReportTypes'
 import type { PageData } from '@/api/assistant'
 
-const props = defineProps<{
-  visible: boolean
-  report: CrawlerReportSummary | null
-  loading?: boolean
-  error?: string
-}>()
-
-const emit = defineEmits<{
-  'update:visible': [value: boolean]
-}>()
-
+const route = useRoute()
 const router = useRouter()
+
+const taskId = computed(() => String(route.params.taskId))
+
+const report = ref<CrawlerReportSummary | null>(null)
+const loading = ref(true)
+const error = ref('')
+
+async function loadReport() {
+  loading.value = true
+  error.value = ''
+  report.value = null
+  try {
+    report.value = await getReport(taskId.value)
+  } catch (err: any) {
+    console.error('加载报告失败:', err)
+    error.value = err?.response?.data?.message || '加载报告失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadReport)
+
+function goBack() {
+  router.push('/workspace/crawler')
+}
 
 const registerPageDataProvider = inject<(callback: () => PageData | null) => void>('registerPageDataProvider')
 
 function getPageData(): PageData | null {
-  if (!props.report) return null
-  const r = props.report
+  if (!report.value) return null
+  const r = report.value
   return {
     type: 'crawler_report',
     data: {
@@ -323,7 +344,7 @@ onMounted(() => {
   }
 })
 
-watch(() => props.report, () => {
+watch(() => report.value, () => {
   if (registerPageDataProvider) {
     registerPageDataProvider(getPageData)
   }
@@ -398,7 +419,7 @@ const exportPdf = () => {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>${props.report?.taskName || 'GEO 报告'} - PDF 导出</title>
+      <title>${report.value?.taskName || 'GEO 报告'} - PDF 导出</title>
       <base href="${window.location.origin}${window.location.pathname}">
       ${headContent}
       <style>
@@ -406,7 +427,7 @@ const exportPdf = () => {
           size: A4;
           margin: 20mm 15mm;
           @top-center {
-            content: "${props.report?.taskName || 'GEO 报告'}";
+            content: "${report.value?.taskName || 'GEO 报告'}";
             font-size: 10px;
             color: #666;
           }
@@ -491,7 +512,6 @@ const getCtaText = (title: string) => {
 }
 
 const handleActionCta = (action: OptimizationAction) => {
-  emit('update:visible', false)
   const title = action.actionTitle
   if (title.includes('内容') || title.includes('文章')) {
     router.push({ path: '/workspace/articles', query: { action: 'create_from_report', topic: title, prompt: action.actionDesc } })
@@ -544,8 +564,8 @@ const stripBusinessSuffixes = (name: string): string => {
 }
 
 const shortBrandName = computed(() => {
-  if (!props.report) return ''
-  let name = props.report.brandName
+  if (!report.value) return ''
+  let name = report.value.brandName
   // 先剥离法律后缀
   name = name.replace('股份有限公司', '').replace('有限责任公司', '').replace('有限公司', '').trim()
   // 再剥离业务后缀
@@ -554,8 +574,8 @@ const shortBrandName = computed(() => {
 
 // ── GEO 卡片动态颜色 ──
 const geoScoreStyle = computed(() => {
-  if (!props.report) return {}
-  const s = props.report.geoScore
+  if (!report.value) return {}
+  const s = report.value.geoScore
   if (s >= 60) {
     return { background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }
   } else if (s >= 40) {
@@ -567,8 +587,8 @@ const geoScoreStyle = computed(() => {
 
 // ── 核心结论区块动态样式（根据 GEO 分数变化背景色） ──
 const conclusionSectionStyle = computed(() => {
-  if (!props.report) return {}
-  const s = props.report.geoScore
+  if (!report.value) return {}
+  const s = report.value.geoScore
   if (s >= 60) {
     return { background: '#f0fdf4', borderBottom: '1px solid #bbf7d0' }
   } else if (s >= 40) {
@@ -579,8 +599,8 @@ const conclusionSectionStyle = computed(() => {
 })
 
 const conclusionTextStyle = computed(() => {
-  if (!props.report) return {}
-  const s = props.report.geoScore
+  if (!report.value) return {}
+  const s = report.value.geoScore
   if (s >= 60) return { color: '#059669' }
   if (s >= 40) return { color: '#d97706' }
   return { color: '#dc2626' }
@@ -588,8 +608,8 @@ const conclusionTextStyle = computed(() => {
 
 // ── 动态结论文案 ──
 const conclusionDetailText = computed(() => {
-  if (!props.report) return ''
-  const r = props.report
+  if (!report.value) return ''
+  const r = report.value
   const qCounts = r.categoryQuestionCounts || {}
   const mCounts = r.categoryMentionCounts || {}
   
@@ -664,24 +684,24 @@ const scoreLevelColor = (level: string) => {
 }
 
 const isCategoryDimmed = (key: string) => {
-  if (!props.report?.categoryScores) return false
-  const cat = props.report.categoryScores[key]
+  if (!report.value?.categoryScores) return false
+  const cat = report.value.categoryScores[key]
   return cat?.level === '未涉及'
 }
 
 const categoryQuestionCount = (key: string) => {
-  if (!props.report?.categoryQuestionCounts) return 0
-  return props.report.categoryQuestionCounts[key] || 0
+  if (!report.value?.categoryQuestionCounts) return 0
+  return report.value.categoryQuestionCounts[key] || 0
 }
 
 const categoryMentionCount = (key: string) => {
-  if (!props.report?.categoryMentionCounts) return 0
-  return props.report.categoryMentionCounts[key] || 0
+  if (!report.value?.categoryMentionCounts) return 0
+  return report.value.categoryMentionCounts[key] || 0
 }
 
 const maxCompetitorCount = computed(() => {
-  if (!props.report?.competitorCounts?.length) return 1
-  return Math.max(...props.report.competitorCounts.map((c: CompetitorCount) => c.count))
+  if (!report.value?.competitorCounts?.length) return 1
+  return Math.max(...report.value.competitorCounts.map((c: CompetitorCount) => c.count))
 })
 
 const getCompetitorClass = (rank: string, index: number) => {
@@ -691,16 +711,16 @@ const getCompetitorClass = (rank: string, index: number) => {
 }
 
 const providerDisplayText = computed(() => {
-  if (!props.report) return 'AI'
-  const names = props.report.providerNames
+  if (!report.value) return 'AI'
+  const names = report.value.providerNames
   if (!names || names.length === 0) return 'AI'
   return names.join('/')
 })
 
 const sortedQuestionResults = computed(() => {
-  if (!props.report?.questionResults) return []
+  if (!report.value?.questionResults) return []
   // 未提及的排前面（让用户先看到问题），提及的排后面；同组内按得分从低到高
-  return [...props.report.questionResults].sort((a, b) => {
+  return [...report.value.questionResults].sort((a, b) => {
     if (a.brandMentioned !== b.brandMentioned) return a.brandMentioned ? 1 : -1 // false(未提及)=前
     return a.individualScore - b.individualScore // 得分低的排前
   })
@@ -718,109 +738,178 @@ const questionStatusClass = (result: QuestionResult) => {
 </script>
 
 <style scoped>
-.report-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(7, 59, 54, 0.6);
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  overflow-y: auto;
+.report-page {
+  padding: 24px;
+  min-height: calc(100vh - 48px);
 }
 
-.report-container {
-  background: #fff;
-  border-radius: 16px;
-  width: min(1000px, 100%);
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 8px 48px rgba(7, 59, 54, 0.15);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-}
-
-.report-header {
-  background: linear-gradient(135deg, #1e2a3a 0%, #2d4a6f 100%);
-  color: white;
-  padding: 32px 40px;
-  border-top-left-radius: 16px;
-  border-top-right-radius: 16px;
-}
-
-.header-top {
+.report-toolbar {
+  max-width: 1100px;
+  margin: 0 auto 20px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.header-meta {
-  font-size: 13px;
-  opacity: 0.9;
-}
-
-.header-actions {
+.toolbar-left {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
-.close-btn {
-  background: rgba(255, 255, 255, 0.15);
-  border: none;
-  border-radius: 8px;
-  color: white;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.close-btn:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
-
-.export-pdf-btn {
+.back-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.15);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  padding: 6px 14px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  padding: 8px 14px;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
+  flex-shrink: 0;
 }
 
-.export-pdf-btn:hover {
-  background: rgba(255, 255, 255, 0.25);
+.back-btn:hover {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.toolbar-meta {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .assistant-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(41, 167, 143, 0.2);
+  background: #fff;
   color: #29a78f;
   border: 1px solid rgba(41, 167, 143, 0.4);
-  padding: 6px 14px;
+  padding: 8px 14px;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
+  white-space: nowrap;
 }
 
 .assistant-btn:hover {
-  background: rgba(41, 167, 143, 0.3);
+  background: #f0fdf9;
   border-color: rgba(41, 167, 143, 0.6);
+}
+
+.export-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #1e2a3a;
+  color: white;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.export-pdf-btn:hover {
+  background: #2d4a6f;
+}
+
+.report-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  background: #fff;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.report-state {
+  max-width: 1100px;
+  margin: 40px auto;
+  padding: 60px 40px;
+  text-align: center;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+}
+
+.report-state h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: #1e293b;
+}
+
+.report-state p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.error-icon {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 20px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.retry-btn {
+  margin-top: 16px;
+  padding: 8px 20px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.retry-btn:hover {
+  background: #1d4ed8;
+}
+
+.report-header {
+  background: linear-gradient(135deg, #1e2a3a 0%, #2d4a6f 100%);
+  color: white;
+  padding: 32px 40px;
+}
+
+.header-meta {
+  font-size: 13px;
+  opacity: 0.9;
+  margin-bottom: 8px;
 }
 
 .report-header h1 {
@@ -1571,12 +1660,6 @@ const questionStatusClass = (result: QuestionResult) => {
   color: #64748b;
 }
 
-.report-loading,
-.report-error {
-  padding: 60px 40px;
-  text-align: center;
-}
-
 .loading-spinner {
   width: 36px;
   height: 36px;
@@ -1592,17 +1675,20 @@ const questionStatusClass = (result: QuestionResult) => {
 }
 
 @media print {
-  .report-overlay {
-    position: static;
-    background: none;
+  .report-page {
     padding: 0;
+    min-height: auto;
+  }
+  .report-toolbar {
+    display: none !important;
   }
   .report-container {
     max-height: none;
     box-shadow: none;
     width: 100%;
+    max-width: none;
   }
-  .export-pdf-btn, .close-btn, .action-cta {
+  .export-pdf-btn, .assistant-btn, .back-btn, .action-cta {
     display: none !important;
   }
 }

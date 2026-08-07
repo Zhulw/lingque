@@ -7,6 +7,7 @@ import './styles/tokens.css'
 import './styles/workspace.css'
 import './styles/platform.css'
 import './styles/element-overrides.css'
+import './styles/refinement.css'
 
 import router from './router'
 import App from './App.vue'

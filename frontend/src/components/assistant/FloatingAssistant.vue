@@ -15,6 +15,17 @@
             <h4>GEO 运营小助理</h4>
             <span>24 小时实时响应，为您出谋划策</span>
           </div>
+          <button
+            v-if="messages.length > 0"
+            class="assistant-clear"
+            type="button"
+            title="清空对话"
+            @click="handleClearSession"
+          >
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14zM10 11v6M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
           <button class="assistant-close" aria-label="关闭" @click="close">
             <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path
@@ -89,7 +100,17 @@
             :key="msg.id"
             :class="['message', msg.role === 'user' ? 'user' : 'assistant']"
           >
-            <div class="message-content">{{ msg.content }}</div>
+            <div v-if="msg.role === 'assistant'" class="message-content" v-html="renderMarkdown(msg.content)"></div>
+            <div v-else class="message-content">{{ msg.content }}</div>
+            <div v-if="msg.role === 'assistant' && msg.actionUrl" class="message-action">
+              <button type="button" @click="handleActionUrl(msg)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7"/><polyline points="8 7 17 7 17 16"/></svg>
+                去处理
+              </button>
+            </div>
+            <div v-if="msg.failed" class="message-retry">
+              <button type="button" @click="retryLast">重试</button>
+            </div>
           </div>
 
           <div v-if="loading" class="message assistant">
@@ -145,12 +166,15 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { sendAssistantMessage, getProactiveSuggestions, type PageData, type ProactiveSuggestion } from '@/api/assistant'
+import { sendAssistantMessage, getProactiveSuggestions, clearAssistantSession, type PageData, type ProactiveSuggestion } from '@/api/assistant'
+import { renderMarkdown } from '@/views/public-article/utils'
 
 interface Message {
   id: number
   role: 'user' | 'assistant'
   content: string
+  actionUrl?: string | null
+  failed?: boolean
 }
 
 const STORAGE_KEY = 'lingque_assistant_open'
@@ -185,6 +209,12 @@ const pageSuggestions = computed(() => {
   if (path.includes('/dashboard')) {
     return ['帮我分析当前运营数据', '最近的可见度趋势怎么样？', '有哪些待处理的预警？']
   }
+  if (path.includes('/crawler/report')) {
+    return ['帮我分析这份检测报告', '这个 GEO 总分算高吗？', '报告里的风险诊断怎么解决？']
+  }
+  if (path.includes('/crawler')) {
+    return ['AI 收录检测怎么用？', '如何提高 AI 收录覆盖率？', '报告里的各项指标代表什么？']
+  }
   if (path.includes('/competitor')) {
     return ['怎么添加竞品进行监控？', '如何分析竞品的内容差距？', '竞品对标雷达图怎么看？']
   }
@@ -206,11 +236,17 @@ const pageSuggestions = computed(() => {
   if (path.includes('/articles') || path.includes('/keywords')) {
     return ['内容工坊怎么创建文章？', '怎么挖掘新的 GEO 关键词？', '如何优化已有文章？']
   }
-  if (path.includes('/brand')) {
-    return ['企业知识库怎么添加知识条目？', '知识库对 AI 可见度有什么用？', '如何组织企业知识结构？']
+  if (path.includes('/brand') || path.includes('/identity')) {
+    return ['企业知识库怎么添加知识条目？', '知识库对 AI 可见度有什么用？', '企业认证有什么作用？']
   }
   if (path.includes('/flywheel')) {
     return ['飞轮健康分是怎么计算的？', '如何开启 Autopilot 全自动托管？', '7 个阶段分别代表什么意思？', '飞轮推进后数据多久更新一次？']
+  }
+  if (path.includes('/settings') || path.includes('/members') || path.includes('/sso') || path.includes('/audit-logs')) {
+    return ['设置中心包含哪些功能？', '如何配置 AI 引擎 API Key？', '组织成员和 SSO 怎么管理？']
+  }
+  if (path.includes('/wallet')) {
+    return ['套餐额度是怎么扣减的？', '如何给账户充值？', '额度不够了怎么办？']
   }
   return ['我还有哪些额度？', '帮我看看最近的可见度数据', '内容工坊怎么创建文章？', '如何提升品牌 AI 可见度？']
 })
@@ -227,6 +263,12 @@ const quickCommands = computed(() => {
   const commands: { label: string; text: string }[] = []
   if (path.includes('/dashboard')) {
     commands.push({ label: '📊 运营概览', text: '帮我分析当前驾驶舱的运营数据' })
+  }
+  if (path.includes('/crawler/report')) {
+    commands.push({ label: '📋 报告分析', text: '帮我分析这份检测报告的数据和优化建议' })
+  }
+  if (path.includes('/crawler')) {
+    commands.push({ label: '🔍 收录分析', text: '帮我分析 AI 收录检测的结果并给出提升建议' })
   }
   if (path.includes('/competitor')) {
     commands.push({ label: '⚔ 竞品分析', text: '帮我分析当前竞品的表现和差距' })
@@ -253,6 +295,10 @@ const quickCommands = computed(() => {
     commands.push({ label: '🔄 飞轮分析', text: '帮我分析飞轮引擎的当前状态和健康得分' })
     commands.push({ label: '🚀 推进建议', text: '飞轮健康分比较低，该怎么提升？' })
   }
+  if (path.includes('/settings') || path.includes('/members') || path.includes('/sso') || path.includes('/audit-logs')) {
+    commands.push({ label: '⚙ 设置指引', text: '设置中心里有哪些功能，怎么用？' })
+    commands.push({ label: '🔑 API Key', text: '组织 API Key 怎么创建和使用？' })
+  }
   return commands.slice(0, 3)
 })
 
@@ -274,12 +320,15 @@ function scrollToBottom() {
   }
 }
 
+const lastFailedText = ref('')
+
 async function send(text: string) {
   const content = text.trim()
   if (!content || loading.value) return
 
   input.value = ''
-  messages.value.push({ id: Date.now(), role: 'user', content })
+  const userMsg: Message = { id: Date.now(), role: 'user', content }
+  messages.value.push(userMsg)
   loading.value = true
   nextTick(scrollToBottom)
 
@@ -287,7 +336,12 @@ async function send(text: string) {
     const pageUrl = window.location.pathname
     const pageTitle = document.title
     const reply = await sendAssistantMessage(content, sessionId.value || undefined, pageUrl, pageTitle, currentPageData.value || undefined)
-    messages.value.push({ id: Date.now() + 1, role: 'assistant', content: reply.reply })
+    messages.value.push({
+      id: Date.now() + 1,
+      role: 'assistant',
+      content: reply.reply,
+      actionUrl: reply.actionUrl || null
+    })
     if (reply.sessionId) {
       sessionId.value = reply.sessionId
       localStorage.setItem(SESSION_KEY, reply.sessionId)
@@ -298,14 +352,56 @@ async function send(text: string) {
       aiSuggestions.value = []
     }
   } catch (err) {
+    userMsg.failed = true
+    lastFailedText.value = content
     messages.value.push({
       id: Date.now() + 1,
       role: 'assistant',
-      content: '抱歉，服务暂时不可用，请稍后再试。'
+      content: '抱歉，服务暂时不可用，请稍后再试。您可以点击下方"重试"按钮重新发送。',
+      failed: true
     })
   } finally {
     loading.value = false
     nextTick(scrollToBottom)
+  }
+}
+
+function retryLast() {
+  if (!lastFailedText.value) return
+  // 移除失败的错误气泡
+  const last = messages.value[messages.value.length - 1]
+  if (last && last.failed && last.role === 'assistant') {
+    messages.value.pop()
+  }
+  // 取消用户消息的失败标记
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'user' && messages.value[i].failed) {
+      messages.value[i].failed = false
+      break
+    }
+  }
+  const text = lastFailedText.value
+  lastFailedText.value = ''
+  send(text)
+}
+
+async function handleClearSession() {
+  try {
+    await clearAssistantSession(sessionId.value || undefined)
+  } catch (e) {
+    console.warn('清空会话失败:', e)
+  }
+  sessionId.value = ''
+  localStorage.removeItem(SESSION_KEY)
+  messages.value = []
+  aiSuggestions.value = []
+  lastFailedText.value = ''
+}
+
+function handleActionUrl(msg: Message) {
+  if (msg.actionUrl) {
+    router.push(msg.actionUrl)
+    close()
   }
 }
 
@@ -511,6 +607,30 @@ watch(() => route.path, () => {
   align-items: center;
   justify-content: center;
   transition: background 0.2s ease, color 0.2s ease;
+}
+
+.assistant-clear {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.assistant-clear:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+
+.assistant-clear svg {
+  width: 17px;
+  height: 17px;
 }
 
 .assistant-close:hover {
@@ -727,6 +847,11 @@ watch(() => route.path, () => {
   display: flex;
 }
 
+.message.assistant {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .message.user {
   justify-content: flex-end;
 }
@@ -739,6 +864,76 @@ watch(() => route.path, () => {
   line-height: 1.7;
   word-break: break-word;
   white-space: pre-wrap;
+}
+
+.message.assistant .message-content {
+  white-space: normal;
+}
+
+/* 助手气泡内的 Markdown 渲染样式 */
+.message-content :deep(p) {
+  margin: 0 0 8px;
+}
+
+.message-content :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.message-content :deep(h1),
+.message-content :deep(h2),
+.message-content :deep(h3) {
+  margin: 10px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.message-content :deep(ul),
+.message-content :deep(ol) {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.message-content :deep(li) {
+  margin-bottom: 4px;
+}
+
+.message-content :deep(strong) {
+  color: #fff;
+  font-weight: 700;
+}
+
+.message-content :deep(code) {
+  background: rgba(255, 255, 255, 0.12);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.message-action,
+.message-retry {
+  margin-top: 6px;
+}
+
+.message-action button,
+.message-retry button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(41, 167, 143, 0.4);
+  background: rgba(41, 167, 143, 0.12);
+  color: #29a78f;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.message-action button:hover,
+.message-retry button:hover {
+  background: rgba(41, 167, 143, 0.22);
+  border-color: rgba(41, 167, 143, 0.6);
 }
 
 .message.user .message-content {

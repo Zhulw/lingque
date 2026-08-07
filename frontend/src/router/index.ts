@@ -98,6 +98,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 收录检测', workspaceSection: 'monitoring' }
       },
       {
+        path: 'crawler/report/:taskId',
+        name: 'CrawlerReport',
+        component: () => import('@/views/crawler/components/CrawlerReportDetail.vue'),
+        meta: { title: 'AI 收录检测报告', workspaceSection: 'monitoring' }
+      },
+      {
         path: 'eeat',
         alias: '/eeat',
         name: 'Eeat',
