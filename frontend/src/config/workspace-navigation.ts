@@ -81,12 +81,24 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         icon: 'home'
       },
       {
+        label: '增长行动中心',
+        path: '/workspace/growth-center',
+        icon: 'analytics'
+      },
+      {
         label: '7步飞轮引擎',
         path: '/workspace/flywheel',
         icon: 'optimizer'
       }
     ],
-    exactPaths: ['/workspace/dashboard', '/dashboard', '/workspace/flywheel', '/flywheel']
+    exactPaths: [
+      '/workspace/dashboard',
+      '/dashboard',
+      '/workspace/growth-center',
+      '/growth-center',
+      '/workspace/flywheel',
+      '/flywheel'
+    ]
   },
   {
     id: 'assets',
