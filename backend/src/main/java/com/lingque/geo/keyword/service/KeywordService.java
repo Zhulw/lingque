@@ -115,8 +115,7 @@ public class KeywordService extends ServiceImpl<KeywordMapper, KeywordEntity> {
 
     public void delete(String id) {
         KeywordEntity entity = loadForCurrentTenant(id);
-        entity.deleted = 1;
-        updateById(entity);
+        removeById(entity);
     }
 
     private KeywordEntity loadForCurrentTenant(String id) {

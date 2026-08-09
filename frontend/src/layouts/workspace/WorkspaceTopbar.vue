@@ -28,6 +28,12 @@
     </div>
 
     <div class="workspace-topbar__actions">
+      <div class="lq-badge lq-badge--success workspace-ai-status" title="进入 AI 引擎监测中心查看任务状态">
+        <span class="workspace-ai-status__dot"></span>
+        <span>AI 引擎监测中心</span>
+      </div>
+
+      <BrandSwitcher />
       <div class="workspace-search">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="7"></circle>
@@ -195,6 +201,7 @@ import {
   type Notification
 } from '@/api/notification'
 import { useAuthStore } from '@/stores/auth'
+import BrandSwitcher from './components/BrandSwitcher.vue'
 import {
   getActiveWorkspaceSection,
   normalizeWorkspaceRole,

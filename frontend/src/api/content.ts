@@ -25,6 +25,7 @@ export interface ContentGenerationRequest {
   contentType: string
   templateId?: string
   sourceType: string
+  sourceId?: string
   manualTopic: string
   prompt: string
   targetKeywords: string[]
@@ -43,6 +44,8 @@ export interface ContentGenerationRequest {
     includeFaq: boolean
     includeCta: boolean
     avoidCompetitorAttack: boolean
+    generateImages?: boolean
+    imageCount?: number
   }
 }
 
@@ -127,6 +130,9 @@ export interface ArticleListItem {
   tags?: string[]
   keywords?: string[]
   schemaJsonLd?: string
+  assigneeId?: string
+  assigneeName?: string
+  dueDate?: string
 }
 
 export interface ContentArticleDetail {
@@ -146,6 +152,9 @@ export interface ContentArticleDetail {
   tags: string[]
   keywords: string[]
   schemaJsonLd?: string
+  assigneeId?: string
+  assigneeName?: string
+  dueDate?: string
 }
 
 export interface ContentArticleUpdateRequest {
@@ -155,6 +164,9 @@ export interface ContentArticleUpdateRequest {
   tags: string[]
   keywords: string[]
   status: string
+  assigneeId?: number
+  assigneeName?: string
+  dueDate?: string
 }
 
 export interface ContentScoreCard {
@@ -204,6 +216,11 @@ export async function startContentGeneration(data: ContentGenerationRequest): Pr
 
 export async function getContentGenerationTask(recordId: string): Promise<ContentGenerationTaskResponse> {
   const response = await request.get(`/content/generations/${recordId}`)
+  return unwrap<ContentGenerationTaskResponse>(response)
+}
+
+export async function cancelContentGeneration(recordId: string): Promise<ContentGenerationTaskResponse> {
+  const response = await request.post(`/content/generations/${recordId}/cancel`)
   return unwrap<ContentGenerationTaskResponse>(response)
 }
 
@@ -533,4 +550,206 @@ export async function getArticleRecheckRun(runId: string): Promise<ArticleRechec
 export async function getArticleRecheckResults(runId: string): Promise<ArticleRecheckResult[]> {
   const response = await request.get(`/recheck/runs/${runId}/results`)
   return unwrap<ArticleRecheckResult[]>(response)
+}
+
+export type ArticleImageStatus = 'PLANNED' | 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'
+
+export interface ArticleImageTask {
+  id: string
+  articleId: string
+  status: ArticleImageStatus
+  useType: 'COVER' | 'SECTION'
+  platform: string
+  style: string
+  size: string
+  prompt: string
+  negativePrompt?: string
+  altText?: string
+  insertAfter?: string
+  imageUrl?: string
+  aiDisclosure: string
+  estimatedCost?: number
+  durationMs?: number
+  errorMessage?: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface ArticleImagePlanRequest {
+  title?: string
+  summary?: string
+  content: string
+  count?: number
+  platform?: string
+  style?: string
+  brandTemplateId?: number
+}
+
+export interface ArticleImageGenerateRequest {
+  prompt: string
+  negativePrompt?: string
+  altText?: string
+  insertAfter?: string
+  useType?: string
+  platform?: string
+  style?: string
+  size?: string
+  brandTemplateId?: number
+  sourceTaskId?: number
+}
+
+export interface ArticleImagePlan {
+  items: ArticleImageTask[]
+  recommendedCount: number
+  platform: string
+  style: string
+}
+
+export interface BrandImageTemplate {
+  id: string
+  name: string
+  stylePrompt: string
+  negativePrompt?: string
+  primaryColor?: string
+  platform: string
+  createdAt?: string
+}
+
+export interface ArticleImageStats {
+  total: number
+  succeeded: number
+  failed: number
+  usedCount: number
+  estimatedCost: number
+  costCurrency: string
+}
+
+export async function planArticleImages(articleId: string, data: ArticleImagePlanRequest): Promise<ArticleImagePlan> {
+  const response = await request.post(`/content/articles/${articleId}/image-plan`, data, { timeout: 120000 })
+  return unwrap<ArticleImagePlan>(response)
+}
+
+export async function createArticleImageTask(
+  articleId: string,
+  data: ArticleImageGenerateRequest
+): Promise<ArticleImageTask> {
+  const response = await request.post(`/content/articles/${articleId}/images`, data)
+  return unwrap<ArticleImageTask>(response)
+}
+
+export async function getArticleImageTask(taskId: string): Promise<ArticleImageTask> {
+  const response = await request.get(`/content/image-tasks/${taskId}`)
+  return unwrap<ArticleImageTask>(response)
+}
+
+export async function regenerateArticleImage(taskId: string): Promise<ArticleImageTask> {
+  const response = await request.post(`/content/image-tasks/${taskId}/regenerate`)
+  return unwrap<ArticleImageTask>(response)
+}
+
+export async function getArticleImages(articleId: string): Promise<ArticleImageTask[]> {
+  const response = await request.get(`/content/articles/${articleId}/images`)
+  return unwrap<ArticleImageTask[]>(response)
+}
+
+export async function deleteArticleImageTask(taskId: string): Promise<void> {
+  await request.delete(`/content/image-tasks/${taskId}`)
+}
+
+export async function markArticleImageUsed(taskId: string): Promise<ArticleImageTask> {
+  const response = await request.post(`/content/image-tasks/${taskId}/use`)
+  return unwrap<ArticleImageTask>(response)
+}
+
+export async function getArticleImageStats(articleId: string): Promise<ArticleImageStats> {
+  const response = await request.get(`/content/articles/${articleId}/image-stats`)
+  return unwrap<ArticleImageStats>(response)
+}
+
+export async function getBrandImageTemplates(): Promise<BrandImageTemplate[]> {
+  const response = await request.get('/content/image-templates')
+  return unwrap<BrandImageTemplate[]>(response)
+}
+
+export async function createBrandImageTemplate(data: {
+  name: string
+  stylePrompt: string
+  negativePrompt?: string
+  primaryColor?: string
+  platform?: string
+}): Promise<BrandImageTemplate> {
+  const response = await request.post('/content/image-templates', data)
+  return unwrap<BrandImageTemplate>(response)
+}
+
+// ===== GEO 竞争力工作台 =====
+
+export interface GeoEvaluateRequest {
+  content: string
+  title?: string
+  targetKeywords?: string[]
+  searchIntent?: string
+  brandName?: string
+}
+
+export interface GeoIssue {
+  type: string
+  severity: string
+  title: string
+  suggestion: string
+}
+
+export interface GeoEvaluationResult {
+  overallScore: number
+  citationScore: number
+  mentionScore: number
+  factualityScore: number
+  structureScore: number
+  issues: GeoIssue[]
+  strengths: string[]
+  summary: string
+}
+
+export interface GeoSimulateCitationRequest {
+  content: string
+  title?: string
+  provider?: string
+}
+
+export interface GeoCitationSimulationResult {
+  provider: string
+  cited: boolean
+  likelihood: string
+  score: number
+  summary: string
+  quotes: string[]
+  suggestions: string[]
+  mentionType: string
+}
+
+export interface GeoEnhanceRequest {
+  content: string
+  title?: string
+  enhancementTypes?: string[]
+}
+
+export interface GeoEnhancementResult {
+  enhancedContent: string
+  schemaJson?: string | null
+  addedModules: string[]
+}
+
+export async function evaluateGeo(data: GeoEvaluateRequest): Promise<GeoEvaluationResult> {
+  const response = await request.post('/content/geo/evaluate', data, { timeout: 120000 })
+  return unwrap<GeoEvaluationResult>(response)
+}
+
+export async function simulateCitation(data: GeoSimulateCitationRequest): Promise<GeoCitationSimulationResult> {
+  const response = await request.post('/content/geo/simulate-citation', data, { timeout: 120000 })
+  return unwrap<GeoCitationSimulationResult>(response)
+}
+
+export async function enhanceGeoStructure(data: GeoEnhanceRequest): Promise<GeoEnhancementResult> {
+  const response = await request.post('/content/geo/enhance', data, { timeout: 120000 })
+  return unwrap<GeoEnhancementResult>(response)
 }

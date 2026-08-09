@@ -1,109 +1,74 @@
 package com.lingque.geo.system.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.system.dto.SystemSettingsResponse;
 import com.lingque.geo.system.dto.SystemSettingsUpdateRequest;
-import com.lingque.geo.tenant.entity.TenantEntity;
-import com.lingque.geo.tenant.mapper.TenantMapper;
-import java.time.OffsetDateTime;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.lingque.geo.system.entity.UserSystemSettingEntity;
+import com.lingque.geo.system.mapper.UserSystemSettingMapper;
+import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 系统高级设置服务：将高级设置持久化到 TenantEntity.remark JSON 字段，
- * 与 FlywheelService 的 autopilot 标记共享同一字段。
- */
+/** Stores advanced preferences per authenticated user, scoped by tenant as defense in depth. */
 @Service
 public class SystemSettingsService {
-  private static final Logger log = LoggerFactory.getLogger(SystemSettingsService.class);
-
   private final TenantGuard tenantGuard;
-  private final TenantMapper tenantMapper;
+  private final UserSystemSettingMapper mapper;
 
-  public SystemSettingsService(TenantGuard tenantGuard, TenantMapper tenantMapper) {
+  public SystemSettingsService(TenantGuard tenantGuard, UserSystemSettingMapper mapper) {
     this.tenantGuard = tenantGuard;
-    this.tenantMapper = tenantMapper;
+    this.mapper = mapper;
   }
 
   public SystemSettingsResponse get() {
-    Long tenantId = tenantGuard.requireTenantId();
-    TenantEntity tenant = tenantMapper.selectById(tenantId);
-    if (tenant == null || tenant.remark == null || tenant.remark.isBlank()) {
-      return SystemSettingsResponse.defaults();
-    }
-
-    String remark = tenant.remark;
-    return new SystemSettingsResponse(
-        parseIntParam(remark, "concurrencyLimit", 5),
-        parseIntParam(remark, "visibilityThreshold", 30),
-        parseStringParam(remark, "competitorSensitivity", "medium"),
-        parseIntParam(remark, "dataRetentionDays", 90)
-    );
+    UserSystemSettingEntity entity = findCurrent();
+    if (entity == null) return SystemSettingsResponse.defaults();
+    return toResponse(entity);
   }
 
   @Transactional
   public SystemSettingsResponse update(SystemSettingsUpdateRequest request) {
-    Long tenantId = tenantGuard.requireTenantId();
-    TenantEntity tenant = tenantMapper.selectById(tenantId);
-    if (tenant == null) {
-      return SystemSettingsResponse.defaults();
+    Long tenantId = effectiveTenantId();
+    Long userId = tenantGuard.requireUserId();
+    UserSystemSettingEntity entity = findCurrent();
+    LocalDateTime now = LocalDateTime.now();
+    if (entity == null) {
+      entity = new UserSystemSettingEntity();
+      entity.tenantId = tenantId;
+      entity.userId = userId;
+      entity.concurrencyLimit = 5;
+      entity.visibilityThreshold = 30;
+      entity.competitorSensitivity = "medium";
+      entity.dataRetentionDays = 90;
+      entity.createdAt = now;
+      entity.deleted = 0;
     }
-
-    String remark = tenant.remark != null ? tenant.remark : "";
-
-    remark = setParam(remark, "concurrencyLimit", request.concurrencyLimit());
-    remark = setParam(remark, "visibilityThreshold", request.visibilityThreshold());
-    remark = setParam(remark, "competitorSensitivity", request.competitorSensitivity());
-    remark = setParam(remark, "dataRetentionDays", request.dataRetentionDays());
-
-    tenant.remark = remark;
-    tenant.updatedAt = OffsetDateTime.now();
-    tenantMapper.updateById(tenant);
-
-    log.info("Updated system settings for tenant [{}]: concurrencyLimit={}, visibilityThreshold={}, sensitivity={}, retentionDays={}",
-        tenantId, request.concurrencyLimit(), request.visibilityThreshold(),
-        request.competitorSensitivity(), request.dataRetentionDays());
-
-    return get();
+    if (request.concurrencyLimit() != null) entity.concurrencyLimit = request.concurrencyLimit();
+    if (request.visibilityThreshold() != null) entity.visibilityThreshold = request.visibilityThreshold();
+    if (request.competitorSensitivity() != null) entity.competitorSensitivity = request.competitorSensitivity();
+    if (request.dataRetentionDays() != null) entity.dataRetentionDays = request.dataRetentionDays();
+    entity.updatedAt = now;
+    if (entity.id == null) mapper.insert(entity); else mapper.updateById(entity);
+    return toResponse(entity);
   }
 
-  // ====================== param 解析工具 ======================
-
-  private int parseIntParam(String remark, String key, int defaultValue) {
-    String[] pairs = remark.split(";");
-    for (String pair : pairs) {
-      String[] kv = pair.trim().split("=", 2);
-      if (kv.length == 2 && key.equals(kv[0].trim())) {
-        try {
-          return Integer.parseInt(kv[1].trim());
-        } catch (NumberFormatException e) {
-          return defaultValue;
-        }
-      }
-    }
-    return defaultValue;
+  private UserSystemSettingEntity findCurrent() {
+    return mapper.selectOne(new LambdaQueryWrapper<UserSystemSettingEntity>()
+        .eq(UserSystemSettingEntity::getTenantId, effectiveTenantId())
+        .eq(UserSystemSettingEntity::getUserId, tenantGuard.requireUserId())
+        .eq(UserSystemSettingEntity::getDeleted, 0)
+        .last("LIMIT 1"));
   }
 
-  private String parseStringParam(String remark, String key, String defaultValue) {
-    String[] pairs = remark.split(";");
-    for (String pair : pairs) {
-      String[] kv = pair.trim().split("=", 2);
-      if (kv.length == 2 && key.equals(kv[0].trim())) {
-        return kv[1].trim();
-      }
-    }
-    return defaultValue;
+  private SystemSettingsResponse toResponse(UserSystemSettingEntity entity) {
+    return new SystemSettingsResponse(
+        entity.concurrencyLimit, entity.visibilityThreshold,
+        entity.competitorSensitivity, entity.dataRetentionDays);
   }
 
-  private String setParam(String remark, String key, Object value) {
-    if (value == null) return remark;
-    String valStr = String.valueOf(value);
-    if (remark.contains(key + "=")) {
-      return remark.replaceAll(key + "=[^;]*", key + "=" + valStr);
-    }
-    String prefix = remark.endsWith(";") || remark.isEmpty() ? "" : ";";
-    return remark + prefix + key + "=" + valStr;
+  private Long effectiveTenantId() {
+    Long tenantId = tenantGuard.getTenantIdOrNull();
+    return tenantId == null ? 0L : tenantId;
   }
 }

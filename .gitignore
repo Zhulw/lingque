@@ -40,3 +40,6 @@ secrets/
 e2e_test.js
 test-*.ps1
 user-guide-audit.ps1
+
+/.env
+/.env.prod

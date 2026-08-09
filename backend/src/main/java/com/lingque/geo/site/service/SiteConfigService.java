@@ -186,7 +186,6 @@ public class SiteConfigService extends ServiceImpl<SiteConfigMapper, SiteConfigE
       throw new BizException("站点配置不存在");
     }
 
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity);
   }
 }

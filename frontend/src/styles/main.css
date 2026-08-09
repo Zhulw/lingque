@@ -879,3 +879,54 @@ nav::-webkit-scrollbar-thumb {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Markdown 文章配图（含 v-html 注入内容，需全局作用域） ---- */
+.markdown-preview .content-image,
+.article-content-preview .content-image,
+.public-article-content .content-image,
+.markdown-body .content-image {
+  margin: 18px auto;
+  text-align: center;
+}
+
+.markdown-preview .content-image img,
+.article-content-preview .content-image img,
+.public-article-content .content-image img,
+.markdown-body .content-image img {
+  max-width: 100%;
+  max-height: 420px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  object-fit: contain;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.markdown-preview .content-image-missing,
+.article-content-preview .content-image-missing,
+.public-article-content .content-image-missing,
+.markdown-body .content-image-missing {
+  border: 1px dashed #d1d5db;
+  border-radius: 12px;
+  padding: 24px 16px;
+  background: #f9fafb;
+  color: #6b7280;
+}
+
+.markdown-preview .content-image-placeholder,
+.article-content-preview .content-image-placeholder,
+.public-article-content .content-image-placeholder,
+.markdown-body .content-image-placeholder {
+  display: block;
+  font-size: 12px;
+  color: #9ca3af;
+  letter-spacing: 0.5px;
+}
+
+.markdown-preview .content-image-missing figcaption,
+.article-content-preview .content-image-missing figcaption,
+.public-article-content .content-image-missing figcaption,
+.markdown-body .content-image-missing figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #6b7280;
+}

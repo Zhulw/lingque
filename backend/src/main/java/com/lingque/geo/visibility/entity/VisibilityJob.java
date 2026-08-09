@@ -24,6 +24,8 @@ public class VisibilityJob {
 
     private String question;
 
+    private String region;
+
     private String status;
 
     private Integer attemptCount;
@@ -99,6 +101,14 @@ public class VisibilityJob {
 
     public void setQuestion(String question) {
         this.question = question;
+    }
+
+    public String getRegion() {
+        return region;
+    }
+
+    public void setRegion(String region) {
+        this.region = region;
     }
 
     public String getStatus() {

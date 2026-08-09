@@ -13,6 +13,13 @@ public record TenantResponse(
     String contactEmail,
     String status,
     String remark,
+    String logoUrl,
+    String website,
+    String scale,
+    String description,
+    String region,
+    String timezone,
+    String brandColor,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt
 ) {
@@ -28,6 +35,13 @@ public record TenantResponse(
         entity.contactEmail,
         entity.status,
         entity.remark,
+        entity.logoUrl,
+        entity.website,
+        entity.scale,
+        entity.description,
+        entity.region,
+        entity.timezone,
+        entity.brandColor,
         entity.createdAt,
         entity.updatedAt
     );

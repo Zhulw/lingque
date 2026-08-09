@@ -76,6 +76,9 @@ export function normalizeArticles(list: any[]): ArticleListItem[] {
     createdAt: item.createdAt || item.created_at || '',
     tags: item.tags || [],
     keywords: item.keywords || [],
-    schemaJsonLd: item.schemaJsonLd || item.schema_json_ld
+    schemaJsonLd: item.schemaJsonLd || item.schema_json_ld,
+    assigneeId: item.assigneeId != null ? String(item.assigneeId) : item.assignee_id != null ? String(item.assignee_id) : undefined,
+    assigneeName: item.assigneeName || item.assignee_name,
+    dueDate: item.dueDate || item.due_date
   }))
 }

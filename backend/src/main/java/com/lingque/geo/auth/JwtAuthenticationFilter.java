@@ -23,6 +23,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     this.jwtService = jwtService;
   }
 
+  /**
+   * SSE requests complete through an ASYNC dispatcher pass. The application is stateless, so the
+   * security context from the initial request is not persisted for that pass. Re-authenticate the
+   * async dispatch from the original Authorization header; otherwise Spring Security can reject the
+   * completion after the event stream has already committed its response.
+   */
+  @Override
+  protected boolean shouldNotFilterAsyncDispatch() {
+    return false;
+  }
+
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
       FilterChain filterChain) throws ServletException, IOException {

@@ -323,7 +323,6 @@ public class NotificationService extends ServiceImpl<NotificationMapper, Notific
             entity.getTitle(),
             entity.getContent(),
             entity.getActionUrl(),
-            null,
             Boolean.TRUE.equals(entity.getIsRead()),
             entity.getCreatedAt() != null ? entity.getCreatedAt().toString() : null
         );

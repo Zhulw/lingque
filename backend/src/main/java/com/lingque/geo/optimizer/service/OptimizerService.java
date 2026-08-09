@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.optimizer.dto.OptimizerSuggestionResponse;
@@ -28,6 +29,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class OptimizerService {
@@ -84,7 +87,26 @@ public class OptimizerService {
     @Transactional
     public void createAndRunFromEntity(OptimizerTaskEntity task) {
         taskMapper.insert(task);
-        CompletableFuture.runAsync(() -> runOptimization(task));
+        Runnable asyncWork = () -> CompletableFuture.runAsync(() -> {
+          UserContext.setTenantId(task.tenantId);
+          UserContext.setUserId(task.userId);
+          try {
+            runOptimization(task);
+          } finally {
+            UserContext.clear();
+          }
+        });
+
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+          TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              asyncWork.run();
+            }
+          });
+        } else {
+          asyncWork.run();
+        }
     }
 
   public void runOptimization(OptimizerTaskEntity task) {

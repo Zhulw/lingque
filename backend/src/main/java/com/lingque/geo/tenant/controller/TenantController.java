@@ -29,6 +29,34 @@ public class TenantController {
     return ApiResponse.ok(tenantService.getById(String.valueOf(tenantId)));
   }
 
+  /**
+   * 当前企业的管理员编辑自己企业资料（含扩展字段：Logo/官网/规模/简介/地区/时区/品牌色）。
+   * 不允许通过此接口修改 status，status 由平台管理员维护。
+   */
+  @PutMapping("/current")
+  public ApiResponse<TenantResponse> updateCurrent(@Valid @RequestBody TenantUpdateRequest request) {
+    tenantGuard.requireTenantAdmin();
+    Long tenantId = tenantGuard.requireTenantId();
+    TenantUpdateRequest sanitized = new TenantUpdateRequest(
+        request.name(),
+        request.shortName(),
+        request.industry(),
+        request.contactName(),
+        request.contactPhone(),
+        request.contactEmail(),
+        null,
+        request.remark(),
+        request.logoUrl(),
+        request.website(),
+        request.scale(),
+        request.description(),
+        request.region(),
+        request.timezone(),
+        request.brandColor()
+    );
+    return ApiResponse.ok(tenantService.update(String.valueOf(tenantId), sanitized));
+  }
+
   @GetMapping("/{id}")
   public ApiResponse<TenantResponse> getById(@PathVariable String id) {
     if (!tenantGuard.isPlatformAdmin()) {

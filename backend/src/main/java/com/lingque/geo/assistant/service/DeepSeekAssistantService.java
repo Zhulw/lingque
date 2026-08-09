@@ -24,6 +24,24 @@ import org.springframework.stereotype.Service;
 @Service
 public class DeepSeekAssistantService {
 
+    /** 页面数据注入 system prompt 的最大字符数，避免超长数据撑爆上下文 */
+    private static final int MAX_PAGE_DATA_CHARS = 6000;
+
+    /** 多轮会话中最多携带的历史消息数（兼顾连续性与响应速度） */
+    private static final int MAX_HISTORY_TURNS = 10;
+
+    /** 单条历史消息注入的最大字符数 */
+    private static final int MAX_HISTORY_MSG_CHARS = 1200;
+
+    /** 允许小助理输出的系统内跳转路径前缀白名单 */
+    private static final List<String> ALLOWED_ACTION_URL_PREFIXES = List.of(
+        "/workspace/dashboard", "/workspace/monitoring", "/workspace/crawler",
+        "/workspace/flywheel", "/workspace/competitor", "/workspace/alert",
+        "/workspace/content-health", "/workspace/articles", "/workspace/keywords",
+        "/workspace/brand", "/workspace/content-optimizer", "/workspace/schema",
+        "/workspace/cross-border", "/workspace/settings"
+    );
+
     private final AiGateway aiGateway;
     private final AssistantContextService contextService;
     private final AssistantSessionService sessionService;
@@ -71,7 +89,12 @@ public class DeepSeekAssistantService {
         if (pageData != null && !pageData.isEmpty()) {
             String pageDataType = pageData.getOrDefault("type", "unknown").toString();
             Object pageDataContent = pageData.get("data");
-            systemPrompt += "\n\n【当前页面数据】\n页面类型：" + pageDataType + "\n数据详情：" + (pageDataContent != null ? pageDataContent.toString() : "无");
+            String dataText = pageDataContent != null ? pageDataContent.toString() : "无";
+            // 智能截断：防止超长页面数据（如逐题分析详情）撑爆上下文，仅保留关键摘要
+            if (dataText.length() > MAX_PAGE_DATA_CHARS) {
+                dataText = dataText.substring(0, MAX_PAGE_DATA_CHARS) + "\n……(数据过长，已截断至 " + MAX_PAGE_DATA_CHARS + " 字符)";
+            }
+            systemPrompt += "\n\n【当前页面数据】\n页面类型：" + pageDataType + "\n数据详情：" + dataText;
             systemPrompt += "\n\n请基于以上页面数据为用户提供具体的分析和建议，特别是当用户询问\"帮我分析\"、\"分析这个页面\"等问题时。";
         }
 
@@ -90,10 +113,8 @@ public class DeepSeekAssistantService {
         );
 
         String answer = response.answer();
-        System.out.println("====== DEEPSEEK RAW ANSWER ======");
-        System.out.println(answer);
-        System.out.println("=================================");
-        
+        String actionUrl = null;
+
         String parsedReply;
         List<String> suggestions;
 
@@ -125,6 +146,8 @@ public class DeepSeekAssistantService {
                 if (suggestions.isEmpty()) {
                     suggestions = generateFallbackSuggestions(userMessage);
                 }
+                JsonNode actionNode = root.path("actionUrl");
+                actionUrl = sanitizeActionUrl(actionNode.isTextual() ? actionNode.asText() : null);
             } catch (Exception e) {
                 if (answer == null || answer.trim().isEmpty()) {
                     parsedReply = "抱歉，小助理开小差了，没有生成有效的回复。请您重新提问。";
@@ -136,7 +159,26 @@ public class DeepSeekAssistantService {
         }
 
         sessionService.addAssistantMessage(tenantId, resolvedSessionId, parsedReply);
-        return new ChatReply(parsedReply, resolvedSessionId, suggestions);
+        return new ChatReply(parsedReply, resolvedSessionId, suggestions, actionUrl);
+    }
+
+    /**
+     * 校验并规整小助理输出的跳转地址，仅允许系统内白名单路径，防止编造外链或非法路径。
+     */
+    private String sanitizeActionUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.contains("..") || trimmed.contains("://") || trimmed.startsWith("//")) {
+            return null;
+        }
+        for (String prefix : ALLOWED_ACTION_URL_PREFIXES) {
+            if (trimmed.startsWith(prefix)) {
+                return trimmed;
+            }
+        }
+        return null;
     }
 
     private String buildSystemPrompt(String contextSnapshot) {
@@ -167,19 +209,20 @@ public class DeepSeekAssistantService {
             21. Schema 工具：生成 JSON-LD 结构化数据标记，帮助 AI 引擎更好地理解内容语义。支持将生成的 Schema 一键绑定到内容工坊的文章，提升文章在 AI 搜索中的可理解性。
             22. 跨境 GEO：多语言多市场的 AI 可见度检测，覆盖海外 AI 搜索引擎的表现数据。
             23. 企业实名认证：提交企业信息与营业执照进行实名审核，认证通过后可解锁更多功能（仅 TENANT_ADMIN/TENANT_MEMBER）。
+            24. 设置中心：统一管理个人偏好与组织资料，入口在左下角或顶栏"设置"。包含：
+               - 个人设置：个人资料（昵称/头像/联系方式）、AI 引擎配置（DeepSeek/通义/豆包等 API Key 与连通性测试）、通知设置（邮件通知）、监测计划、市场设置、高级设置、账号安全（修改密码）。
+               - 组织设置（仅 TENANT_ADMIN）：组织资料（企业 Logo/官网/规模/简介/地区/时区/品牌色）、成员管理、SSO 单点登录配置、API Key 管理、审计日志。
+            25. AI 收录检测报告：为任务生成的可视化检测报告，包含 GEO 总分、各引擎收录矩阵、六类问题得分、竞品出现次数、风险诊断与优化建议，支持"让小助理分析"和导出 PDF。
+            26. 报告分享：可生成带有效期与密码的分享链接，方便把报告分享给其他人查看。
 
             """ + contextSnapshot + """
 
             页面数据分析能力：
-            当用户在【AI 收录抓取】的报告页面时，系统会提供详细的报告数据，包括：
-            - GEO 总分（0-100）
-            - 全国品牌提及率和本地经营主体提及率
+            当用户正在查看【AI 收录检测】报告页、监测结果页、驾驶舱等数据页面时，系统会提供当前页面的真实数据（页面类型 + 数据详情）。
+            - GEO 总分（0-100）、全国品牌提及率、本地经营主体提及率
             - 六类问题得分（品牌直搜、服务需求、行业推荐、竞品对比、方案咨询、风险纠错）
-            - 竞品分析结果
-            - 风险诊断列表
-            - 优化建议
-            - 各 AI 引擎表现对比
-            - 权威信源引用分布
+            - 竞品分析结果、风险诊断列表、优化建议
+            - 各 AI 引擎表现对比、权威信源引用分布
 
             当用户说"帮我分析这个页面"、"分析数据"、"分析报告"等类似话语时，请：
             1. 如果有页面数据，请基于数据进行详细分析
@@ -187,13 +230,15 @@ public class DeepSeekAssistantService {
             3. 指出风险点和需要改进的地方
             4. 给出具体的优化建议和操作路径
 
-            回复风格要求：
-            1. 用自然、口语化的中文回答，像是在微信聊天里给客户讲解，避免机械感。
-            2. 不要用 Markdown 标题（如 ###）、表格、复杂的层级列表。最多用 2-3 个短段落或简单的 ①②③ 分点。
-            3. 段落之间换行，每段控制在 3-4 行，方便在聊天气泡里阅读。
-            4. 语气专业、亲切、简洁；可以偶尔用 1 个 emoji 增加亲和力，但不要过度。
-            5. 给出具体、可执行的建议时，只能引用上面列出的真实模块，并告诉用户"你可以去左侧菜单的【xxx】页面操作"。
-            6. 如果用户问题涉及数据（如"我还有哪些额度""可见度怎么样"），请直接引用上面的实时数据摘要作答，不要编造。
+            客户成功式回复要求：
+            1. 先直接回答用户最关心的结论，再补充原因和下一步，不要用空泛开场白。
+            2. 根据用户当前页面和实时数据个性化回答；能引用真实数值时必须引用，不能只讲通用知识。
+            3. 回答分为“结论 → 建议动作 → 预期结果”，最多 3 个短段落或 ①②③ 分点，适合聊天窗口快速阅读。
+            4. 操作指导必须使用“入口 → 操作 → 结果”的表达，并优先推荐一个最值得立即执行的动作。
+            5. 若发现风险，说明风险等级、影响和处理优先级；若数据表现良好，也要明确肯定并给出保持方法。
+            6. 对模糊问题先基于当前页面给出有用判断，再用一句简短追问缩小范围，不要只反问用户。
+            7. 语气专业、温暖、有主见，称呼用“你”，避免客服套话；最多使用 1 个恰当 emoji。
+            8. 只能引用真实模块。涉及数据时直接引用实时摘要，严禁编造数值、功能或执行结果。
 
             严格约束：
             - 如果用户问到的功能不在上面的列表中，请直接说明"平台目前没有这个功能"，不要编造任何模块、页面、按钮或操作路径。
@@ -205,9 +250,12 @@ public class DeepSeekAssistantService {
             你必须且只能输出一个合法的 JSON 对象，不要输出任何额外的 markdown 标记（如 ```json）。JSON 对象的结构必须如下：
             {
               "answer": "你对用户的对话答复（遵循上述回复风格要求）",
-              "suggestions": ["推荐问题1", "推荐问题2", "推荐问题3"]
+              "suggestions": ["推荐问题1", "推荐问题2", "推荐问题3"],
+              "actionUrl": "/workspace/monitoring/runs/123"
             }
-            注意："suggestions" 必须是 3 个与当前对话上下文紧密相关、有引导性、用户最可能接着问的问题（每个不超过20字）。
+            说明：
+            - "suggestions" 必须是 3 个与当前对话上下文紧密相关、有引导性、用户最可能接着问的问题（每个不超过20字）。
+            - "actionUrl" 为可选字段：仅当你强烈建议用户立刻去某个具体页面处理时才输出，必须是系统内真实存在的页面路径；如果当前不需要跳转，则省略该字段或输出 null。常见的合法路径示例：/workspace/dashboard、/workspace/monitoring、/workspace/monitoring/runs、/workspace/crawler、/workspace/crawler/report/（后接任务ID）、/workspace/flywheel、/workspace/competitor、/workspace/alert、/workspace/content-health、/workspace/articles、/workspace/keywords、/workspace/brand、/workspace/content-optimizer、/workspace/schema、/workspace/cross-border、/workspace/settings。不要输出这些路径之外的地址。
             """;
     }
 
@@ -215,8 +263,16 @@ public class DeepSeekAssistantService {
         if (history == null || history.size() <= 1) {
             return Collections.emptyList();
         }
-        return history.subList(0, history.size() - 1).stream()
-            .map(msg -> new AiChatMessage(msg.role(), msg.content()))
+        // 仅保留最近 N 轮，避免会话过长导致上下文膨胀
+        int fromIndex = Math.max(0, history.size() - MAX_HISTORY_TURNS);
+        return history.subList(fromIndex, history.size() - 1).stream()
+            .map(msg -> {
+                String content = msg.content();
+                if (content != null && content.length() > MAX_HISTORY_MSG_CHARS) {
+                    content = content.substring(0, MAX_HISTORY_MSG_CHARS) + "……(已截断)";
+                }
+                return new AiChatMessage(msg.role(), content);
+            })
             .collect(Collectors.toList());
     }
 

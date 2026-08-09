@@ -1,156 +1,123 @@
 <template>
   <div class="floating-assistant">
     <Transition name="assistant-panel">
-      <div v-show="isOpen" class="assistant-panel">
-        <div class="assistant-header">
-          <div class="assistant-avatar">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"
-                fill="currentColor"
-              />
-            </svg>
-          </div>
+      <section v-show="isOpen" class="assistant-panel" aria-label="灵雀 GEO 智能顾问">
+        <header class="assistant-header">
+          <div class="assistant-avatar"><AssistantLogo /></div>
           <div class="assistant-title">
-            <h4>GEO 运营小助理</h4>
-            <span>24 小时实时响应，为您出谋划策</span>
+            <div><h4>灵雀 AI 顾问</h4><span class="online-dot">在线</span></div>
+            <p>懂业务、懂数据、懂 GEO 增长</p>
           </div>
-          <button class="assistant-close" aria-label="关闭" @click="close">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M18.3 5.71a.996.996 0 00-1.41 0L12 10.59 7.11 5.7A.996.996 0 105.7 7.11L10.59 12 5.7 16.89a.996.996 0 101.41 1.41L12 13.41l4.89 4.89a.996.996 0 101.41-1.41L13.41 12l4.89-4.89a.996.996 0 000-1.4z"
-                fill="currentColor"
-              />
-            </svg>
+          <button v-if="messages.length" class="header-button" title="开启新对话" @click="handleClearSession">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
           </button>
+          <button class="header-button" aria-label="关闭" @click="close">
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+
+        <div class="context-strip">
+          <span><i></i>正在协助</span><strong>{{ currentPageLabel }}</strong>
+          <button @click="handleAnalyzePage">分析本页</button>
         </div>
 
         <div ref="bodyRef" class="assistant-body">
-          <div v-if="showProactiveBanner && proactiveSuggestions.length > 0" class="proactive-banner">
-            <div class="banner-header">
-              <span class="banner-icon">💡</span>
-              <span class="banner-title">智能建议</span>
-            </div>
-            <div class="banner-content">
-              <div v-for="(suggestion, index) in proactiveSuggestions.slice(0, 3)" :key="index" class="suggestion-item">
+          <template v-if="messages.length === 0">
+            <section class="welcome-card">
+              <div class="welcome-logo"><AssistantLogo /></div>
+              <span class="eyebrow">YOUR GEO COPILOT</span>
+              <h3>{{ welcomeTitle }}</h3>
+              <p>我已了解你所在的页面，可以分析数据、定位问题，也能带你完成下一步操作。</p>
+            </section>
+
+            <section v-if="showProactiveBanner && proactiveSuggestions.length" class="proactive-banner">
+              <header><span>今日行动建议</span><small>{{ proactiveSuggestions.length }} 项待关注</small></header>
+              <button v-for="suggestion in proactiveSuggestions.slice(0, 3)" :key="suggestion.type"
+                class="suggestion-item" @click="handleSuggestionAction(suggestion)">
                 <span class="suggestion-level" :class="suggestion.level">{{ getLevelLabel(suggestion.level) }}</span>
-                <span class="suggestion-title">{{ suggestion.title }}</span>
-                <button class="suggestion-action" @click="handleSuggestionAction(suggestion)">查看 →</button>
+                <span><strong>{{ suggestion.title }}</strong><small>{{ suggestion.description }}</small></span>
+                <i>→</i>
+              </button>
+            </section>
+
+            <div v-if="quickCommands.length" class="assistant-quick-commands">
+              <button v-for="cmd in quickCommands" :key="cmd.label" class="quick-cmd" @click="send(cmd.text)">{{ cmd.label }}</button>
+            </div>
+
+            <section class="starter-section">
+              <span>你可以这样问</span>
+              <button v-for="question in suggestions.slice(0, 3)" :key="question" @click="send(question)">
+                <span>{{ question }}</span><i>↗</i>
+              </button>
+            </section>
+          </template>
+
+          <div v-for="msg in messages" :key="msg.id" :class="['message-row', msg.role]">
+            <div v-if="msg.role === 'assistant'" class="message-avatar"><AssistantLogo /></div>
+            <div class="message-stack">
+              <span class="message-author">{{ msg.role === 'assistant' ? '灵雀 AI 顾问' : '你' }}</span>
+              <div v-if="msg.role === 'assistant'" class="message-content" v-html="renderMarkdown(msg.content)"></div>
+              <div v-else class="message-content">{{ msg.content }}</div>
+              <div v-if="msg.role === 'assistant' && !msg.failed" class="message-tools">
+                <button v-if="msg.actionUrl" class="action-primary" @click="handleActionUrl(msg)">立即去处理 <span>→</span></button>
+                <button title="复制回复" @click="copyMessage(msg)">{{ copiedMessageId === msg.id ? '已复制' : '复制' }}</button>
+                <button :class="{ active: msg.rating === 'helpful' }" title="有帮助" @click="rateMessage(msg, 'helpful')">👍</button>
+                <button :class="{ active: msg.rating === 'unhelpful' }" title="没解决" @click="rateMessage(msg, 'unhelpful')">👎</button>
               </div>
+              <div v-if="msg.failed" class="message-retry"><button @click="retryLast">重新发送</button></div>
             </div>
           </div>
 
-          <div class="assistant-welcome">
-            <div class="assistant-avatar small">
-              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"
-                  fill="currentColor"
-                />
-              </svg>
-            </div>
-            <div class="welcome-bubble">
-              <p>Hi，我是您的“GEO 运营”小助理，我可以 24 小时实时响应，为您出谋划策~</p>
-            </div>
+          <div v-if="loading" class="message-row assistant">
+            <div class="message-avatar"><AssistantLogo /></div>
+            <div class="message-stack"><span class="message-author">正在分析</span><div class="message-content loading"><i></i><i></i><i></i><span>结合当前数据生成建议</span></div></div>
           </div>
 
-          <div class="assistant-suggestions">
-            <button
-              v-for="question in suggestions"
-              :key="question"
-              type="button"
-              @click="send(question)"
-            >
-              {{ question }}
-              <span class="arrow">→</span>
-            </button>
-          </div>
-
-          <div v-if="quickCommands.length > 0" class="assistant-quick-commands">
-            <button
-              v-for="cmd in quickCommands"
-              :key="cmd.label"
-              type="button"
-              class="quick-cmd"
-              @click="send(cmd.text)"
-            >
-              {{ cmd.label }}
-            </button>
-          </div>
-
-          <div class="analyze-button-section">
-            <button class="btn-analyze-page" type="button" @click="handleAnalyzePage">
-              🔍 分析当前页面数据
-            </button>
-          </div>
-
-          <div
-            v-for="msg in messages"
-            :key="msg.id"
-            :class="['message', msg.role === 'user' ? 'user' : 'assistant']"
-          >
-            <div class="message-content">{{ msg.content }}</div>
-          </div>
-
-          <div v-if="loading" class="message assistant">
-            <div class="message-content loading">
-              <i></i><i></i><i></i>
-            </div>
+          <div v-if="messages.length && !loading && aiSuggestions.length" class="follow-up">
+            <span>继续追问</span>
+            <button v-for="question in aiSuggestions.slice(0, 3)" :key="question" @click="send(question)">{{ question }}</button>
           </div>
         </div>
 
-        <div class="assistant-footer">
-          <input
-            v-model="input"
-            type="text"
-            placeholder="请输入您的问题，我来为您解答…"
-            :disabled="loading"
-            @keydown.enter.prevent="send(input)"
-          />
-          <button
-            type="button"
-            :disabled="!input.trim() || loading"
-            aria-label="发送"
-            @click="send(input)"
-          >
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"
-                fill="currentColor"
-              />
-            </svg>
-          </button>
-        </div>
-      </div>
+        <footer class="assistant-footer">
+          <div class="input-shell">
+            <textarea v-model="input" rows="1" maxlength="1000" placeholder="告诉我你想分析什么…" :disabled="loading"
+              @keydown.enter.exact.prevent="send(input)"></textarea>
+            <button :disabled="!input.trim() || loading" aria-label="发送" @click="send(input)">
+              <svg viewBox="0 0 24 24"><path d="m5 12 14-7-4 14-3-6-7-1Z"/><path d="m12 13 7-8"/></svg>
+            </button>
+          </div>
+          <small>AI 建议仅供参考，重要决策请结合业务实际</small>
+        </footer>
+      </section>
     </Transition>
 
-    <button
-      v-show="!isOpen"
-      type="button"
-      class="assistant-ball"
-      aria-label="打开运营小助理"
-      @click="open"
-    >
-      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path
-          d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"
-          fill="currentColor"
-        />
-      </svg>
-      <span class="assistant-pulse"></span>
-    </button>
+    <Transition name="launcher">
+      <button v-show="!isOpen" class="assistant-launcher" aria-label="打开灵雀 AI 顾问" @click="open">
+        <span class="launcher-logo"><AssistantLogo /></span>
+        <span class="launcher-copy"><strong>问问灵雀</strong><small>{{ launcherHint }}</small></span>
+        <i v-if="proactiveSuggestions.length" class="launcher-badge">{{ Math.min(proactiveSuggestions.length, 9) }}</i>
+        <span class="assistant-pulse"></span>
+      </button>
+    </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { sendAssistantMessage, getProactiveSuggestions, type PageData, type ProactiveSuggestion } from '@/api/assistant'
+import { sendAssistantMessage, getProactiveSuggestions, clearAssistantSession, submitAssistantFeedback, type PageData, type ProactiveSuggestion } from '@/api/assistant'
+import { renderMarkdown } from '@/views/public-article/utils'
+import { useAuthStore } from '@/stores/auth'
+import AssistantLogo from './AssistantLogo.vue'
 
 interface Message {
   id: number
   role: 'user' | 'assistant'
   content: string
+  actionUrl?: string | null
+  failed?: boolean
+  rating?: 'helpful' | 'unhelpful'
 }
 
 const STORAGE_KEY = 'lingque_assistant_open'
@@ -158,6 +125,7 @@ const SESSION_KEY = 'lingque_assistant_session'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const isOpen = ref(false)
 const input = ref('')
 const loading = ref(false)
@@ -168,6 +136,7 @@ const aiSuggestions = ref<string[]>([])
 const currentPageData = ref<PageData | null>(null)
 const proactiveSuggestions = ref<ProactiveSuggestion[]>([])
 const showProactiveBanner = ref(false)
+const copiedMessageId = ref<number | null>(null)
 
 const emit = defineEmits<{
   (e: 'requestPageData'): void
@@ -179,11 +148,37 @@ function setPageData(data: PageData) {
 
 defineExpose({ setPageData })
 
+const pageLabels: Record<string, string> = {
+  dashboard: 'GEO 运营驾驶舱', monitoring: 'AI 可见度', crawler: 'AI 收录检测',
+  competitor: '竞品情报', articles: '内容创作', keywords: '关键词与问题库',
+  brand: '企业知识库', flywheel: 'GEO 飞轮', alert: '实时预警',
+  'content-health': '内容健康', settings: '设置中心', schema: 'Schema 工具',
+  'cross-border': '跨境 GEO'
+}
+
+const currentPageLabel = computed(() => {
+  const key = Object.keys(pageLabels).find(item => route.path.includes(`/${item}`))
+  return key ? pageLabels[key] : '当前工作台'
+})
+const welcomeTitle = computed(() => {
+  const name = authStore.displayName?.trim()
+  return name ? `${name}，今天想先推进什么？` : '今天想先推进什么？'
+})
+const launcherHint = computed(() => proactiveSuggestions.value.length
+  ? `有 ${proactiveSuggestions.value.length} 条运营建议`
+  : `分析${currentPageLabel.value}`)
+
 // Page-context-aware suggestions
 const pageSuggestions = computed(() => {
   const path = route.path
   if (path.includes('/dashboard')) {
     return ['帮我分析当前运营数据', '最近的可见度趋势怎么样？', '有哪些待处理的预警？']
+  }
+  if (path.includes('/crawler/report')) {
+    return ['帮我分析这份检测报告', '这个 GEO 总分算高吗？', '报告里的风险诊断怎么解决？']
+  }
+  if (path.includes('/crawler')) {
+    return ['AI 收录检测怎么用？', '如何提高 AI 收录覆盖率？', '报告里的各项指标代表什么？']
   }
   if (path.includes('/competitor')) {
     return ['怎么添加竞品进行监控？', '如何分析竞品的内容差距？', '竞品对标雷达图怎么看？']
@@ -206,11 +201,17 @@ const pageSuggestions = computed(() => {
   if (path.includes('/articles') || path.includes('/keywords')) {
     return ['内容工坊怎么创建文章？', '怎么挖掘新的 GEO 关键词？', '如何优化已有文章？']
   }
-  if (path.includes('/brand')) {
-    return ['企业知识库怎么添加知识条目？', '知识库对 AI 可见度有什么用？', '如何组织企业知识结构？']
+  if (path.includes('/brand') || path.includes('/identity')) {
+    return ['企业知识库怎么添加知识条目？', '知识库对 AI 可见度有什么用？', '企业认证有什么作用？']
   }
   if (path.includes('/flywheel')) {
     return ['飞轮健康分是怎么计算的？', '如何开启 Autopilot 全自动托管？', '7 个阶段分别代表什么意思？', '飞轮推进后数据多久更新一次？']
+  }
+  if (path.includes('/settings') || path.includes('/members') || path.includes('/sso') || path.includes('/audit-logs')) {
+    return ['设置中心包含哪些功能？', '如何配置 AI 引擎 API Key？', '组织成员和 SSO 怎么管理？']
+  }
+  if (path.includes('/wallet')) {
+    return ['套餐额度是怎么扣减的？', '如何给账户充值？', '额度不够了怎么办？']
   }
   return ['我还有哪些额度？', '帮我看看最近的可见度数据', '内容工坊怎么创建文章？', '如何提升品牌 AI 可见度？']
 })
@@ -227,6 +228,12 @@ const quickCommands = computed(() => {
   const commands: { label: string; text: string }[] = []
   if (path.includes('/dashboard')) {
     commands.push({ label: '📊 运营概览', text: '帮我分析当前驾驶舱的运营数据' })
+  }
+  if (path.includes('/crawler/report')) {
+    commands.push({ label: '📋 报告分析', text: '帮我分析这份检测报告的数据和优化建议' })
+  }
+  if (path.includes('/crawler')) {
+    commands.push({ label: '🔍 收录分析', text: '帮我分析 AI 收录检测的结果并给出提升建议' })
   }
   if (path.includes('/competitor')) {
     commands.push({ label: '⚔ 竞品分析', text: '帮我分析当前竞品的表现和差距' })
@@ -253,6 +260,10 @@ const quickCommands = computed(() => {
     commands.push({ label: '🔄 飞轮分析', text: '帮我分析飞轮引擎的当前状态和健康得分' })
     commands.push({ label: '🚀 推进建议', text: '飞轮健康分比较低，该怎么提升？' })
   }
+  if (path.includes('/settings') || path.includes('/members') || path.includes('/sso') || path.includes('/audit-logs')) {
+    commands.push({ label: '⚙ 设置指引', text: '设置中心里有哪些功能，怎么用？' })
+    commands.push({ label: '🔑 API Key', text: '组织 API Key 怎么创建和使用？' })
+  }
   return commands.slice(0, 3)
 })
 
@@ -274,12 +285,15 @@ function scrollToBottom() {
   }
 }
 
+const lastFailedText = ref('')
+
 async function send(text: string) {
   const content = text.trim()
   if (!content || loading.value) return
 
   input.value = ''
-  messages.value.push({ id: Date.now(), role: 'user', content })
+  const userMsg: Message = { id: Date.now(), role: 'user', content }
+  messages.value.push(userMsg)
   loading.value = true
   nextTick(scrollToBottom)
 
@@ -287,7 +301,12 @@ async function send(text: string) {
     const pageUrl = window.location.pathname
     const pageTitle = document.title
     const reply = await sendAssistantMessage(content, sessionId.value || undefined, pageUrl, pageTitle, currentPageData.value || undefined)
-    messages.value.push({ id: Date.now() + 1, role: 'assistant', content: reply.reply })
+    messages.value.push({
+      id: Date.now() + 1,
+      role: 'assistant',
+      content: reply.reply,
+      actionUrl: reply.actionUrl || null
+    })
     if (reply.sessionId) {
       sessionId.value = reply.sessionId
       localStorage.setItem(SESSION_KEY, reply.sessionId)
@@ -298,14 +317,89 @@ async function send(text: string) {
       aiSuggestions.value = []
     }
   } catch (err) {
+    userMsg.failed = true
+    lastFailedText.value = content
     messages.value.push({
       id: Date.now() + 1,
       role: 'assistant',
-      content: '抱歉，服务暂时不可用，请稍后再试。'
+      content: '抱歉，服务暂时不可用，请稍后再试。您可以点击下方"重试"按钮重新发送。',
+      failed: true
     })
   } finally {
     loading.value = false
     nextTick(scrollToBottom)
+  }
+}
+
+function retryLast() {
+  if (!lastFailedText.value) return
+  // 移除失败的错误气泡
+  const last = messages.value[messages.value.length - 1]
+  if (last && last.failed && last.role === 'assistant') {
+    messages.value.pop()
+  }
+  // 取消用户消息的失败标记
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'user' && messages.value[i].failed) {
+      messages.value[i].failed = false
+      break
+    }
+  }
+  const text = lastFailedText.value
+  lastFailedText.value = ''
+  send(text)
+}
+
+async function copyMessage(msg: Message) {
+  try {
+    await navigator.clipboard.writeText(msg.content)
+    copiedMessageId.value = msg.id
+    window.setTimeout(() => { if (copiedMessageId.value === msg.id) copiedMessageId.value = null }, 1600)
+  } catch (e) {
+    console.warn('复制回复失败:', e)
+  }
+}
+
+async function rateMessage(msg: Message, rating: 'helpful' | 'unhelpful') {
+  if (msg.rating === rating) return
+  const index = messages.value.findIndex(item => item.id === msg.id)
+  let question = ''
+  for (let i = index - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'user') { question = messages.value[i].content; break }
+  }
+  const previous = msg.rating
+  msg.rating = rating
+  try {
+    await submitAssistantFeedback({
+      sessionId: sessionId.value || undefined,
+      rating,
+      message: msg.content,
+      question: question || undefined,
+      pageUrl: route.fullPath
+    })
+  } catch (e) {
+    msg.rating = previous
+    console.warn('提交助理反馈失败:', e)
+  }
+}
+
+async function handleClearSession() {
+  try {
+    await clearAssistantSession(sessionId.value || undefined)
+  } catch (e) {
+    console.warn('清空会话失败:', e)
+  }
+  sessionId.value = ''
+  localStorage.removeItem(SESSION_KEY)
+  messages.value = []
+  aiSuggestions.value = []
+  lastFailedText.value = ''
+}
+
+function handleActionUrl(msg: Message) {
+  if (msg.actionUrl) {
+    router.push(msg.actionUrl)
+    close()
   }
 }
 
@@ -376,6 +470,8 @@ function handleOpenAssistantAnalyze(event: Event) {
 // Reset AI suggestions when route changes to show page-context suggestions
 watch(() => route.path, () => {
   aiSuggestions.value = []
+  currentPageData.value = null
+  loadProactiveSuggestions()
 })
 </script>
 
@@ -511,6 +607,30 @@ watch(() => route.path, () => {
   align-items: center;
   justify-content: center;
   transition: background 0.2s ease, color 0.2s ease;
+}
+
+.assistant-clear {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.assistant-clear:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+
+.assistant-clear svg {
+  width: 17px;
+  height: 17px;
 }
 
 .assistant-close:hover {
@@ -727,6 +847,11 @@ watch(() => route.path, () => {
   display: flex;
 }
 
+.message.assistant {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .message.user {
   justify-content: flex-end;
 }
@@ -739,6 +864,76 @@ watch(() => route.path, () => {
   line-height: 1.7;
   word-break: break-word;
   white-space: pre-wrap;
+}
+
+.message.assistant .message-content {
+  white-space: normal;
+}
+
+/* 助手气泡内的 Markdown 渲染样式 */
+.message-content :deep(p) {
+  margin: 0 0 8px;
+}
+
+.message-content :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.message-content :deep(h1),
+.message-content :deep(h2),
+.message-content :deep(h3) {
+  margin: 10px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.message-content :deep(ul),
+.message-content :deep(ol) {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.message-content :deep(li) {
+  margin-bottom: 4px;
+}
+
+.message-content :deep(strong) {
+  color: #fff;
+  font-weight: 700;
+}
+
+.message-content :deep(code) {
+  background: rgba(255, 255, 255, 0.12);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.message-action,
+.message-retry {
+  margin-top: 6px;
+}
+
+.message-action button,
+.message-retry button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(41, 167, 143, 0.4);
+  background: rgba(41, 167, 143, 0.12);
+  color: #29a78f;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.message-action button:hover,
+.message-retry button:hover {
+  background: rgba(41, 167, 143, 0.22);
+  border-color: rgba(41, 167, 143, 0.6);
 }
 
 .message.user .message-content {
@@ -872,4 +1067,24 @@ watch(() => route.path, () => {
     bottom: 16px;
   }
 }
+
+/* 2026 灵雀 AI 顾问：轻量、专业、客户成功导向 */
+.floating-assistant{right:26px;bottom:24px;font-family:"Inter","PingFang SC","Microsoft YaHei",sans-serif}
+.assistant-panel{width:430px;height:min(680px,calc(100vh - 48px));max-height:none;border:1px solid rgba(148,163,184,.24);border-radius:24px;background:#f8fafc;color:#172033;box-shadow:0 30px 80px rgba(15,23,42,.24),0 8px 24px rgba(15,23,42,.1)}
+.assistant-header{gap:11px;padding:15px 16px;border:0;background:linear-gradient(125deg,#0f172a 0%,#172554 58%,#3730a3 100%);position:relative;overflow:hidden}
+.assistant-header::after{content:"";position:absolute;width:160px;height:160px;right:-60px;top:-95px;border-radius:50%;background:rgba(34,211,238,.13)}
+.assistant-avatar{width:44px;height:44px;padding:5px;border:1px solid rgba(255,255,255,.18);border-radius:14px;background:rgba(255,255,255,.1);backdrop-filter:blur(8px);z-index:1}
+.assistant-title{z-index:1}.assistant-title>div{display:flex;align-items:center;gap:8px}.assistant-title h4{font-size:16px;letter-spacing:.01em}.assistant-title p{margin:3px 0 0;font-size:11px;color:#bfdbfe}.online-dot{display:inline-flex!important;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,.16);color:#6ee7b7!important;font-size:10px!important}.online-dot::before{content:"";width:5px;height:5px;border-radius:50%;background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.13)}
+.header-button{display:grid;place-items:center;width:31px;height:31px;padding:0;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(255,255,255,.08);color:#dbeafe;cursor:pointer;z-index:1}.header-button:hover{background:rgba(255,255,255,.16);color:white}.header-button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.context-strip{display:flex;align-items:center;gap:7px;padding:9px 16px;border-bottom:1px solid #e8edf4;background:#fff;font-size:11px;color:#64748b}.context-strip span{display:flex;align-items:center;gap:5px}.context-strip span i{width:6px;height:6px;border-radius:50%;background:#22c55e}.context-strip strong{flex:1;color:#334155;font-size:11px}.context-strip button{padding:5px 9px;border:1px solid #c7d2fe;border-radius:7px;background:#eef2ff;color:#4f46e5;font-size:11px;font-weight:700;cursor:pointer}
+.assistant-body{gap:16px;padding:17px;background:linear-gradient(180deg,#f8fafc,#f4f7fb);scroll-behavior:smooth}.assistant-body::-webkit-scrollbar-thumb{background:#cbd5e1}
+.welcome-card{position:relative;padding:21px 18px 18px;border:1px solid #dbeafe;border-radius:18px;background:linear-gradient(145deg,#fff 12%,#eff6ff 66%,#eef2ff);overflow:hidden;box-shadow:0 6px 18px rgba(59,130,246,.06)}.welcome-card::after{content:"";position:absolute;width:110px;height:110px;right:-35px;bottom:-55px;border-radius:50%;background:rgba(99,102,241,.1)}.welcome-logo{width:48px;height:48px;padding:5px;margin-bottom:12px;border-radius:15px;background:linear-gradient(135deg,#172554,#4338ca)}.eyebrow{font-size:10px;font-weight:850;letter-spacing:.15em;color:#6366f1}.welcome-card h3{margin:6px 0 7px;font-size:18px;line-height:1.35;color:#172033}.welcome-card p{max-width:330px;margin:0;color:#64748b;font-size:12px;line-height:1.65}
+.proactive-banner{padding:13px;border:1px solid #e2e8f0;border-radius:15px;background:#fff;box-shadow:0 3px 12px rgba(15,23,42,.035)}.proactive-banner>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}.proactive-banner>header span{font-size:13px;font-weight:800;color:#1e293b}.proactive-banner>header small{color:#94a3b8;font-size:10px}.suggestion-item{width:100%;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px;padding:9px 8px;border:0;border-top:1px solid #f1f5f9;border-radius:0;background:#fff;text-align:left;cursor:pointer}.suggestion-item>span:nth-child(2){display:flex;min-width:0;flex-direction:column;gap:2px}.suggestion-item strong{overflow:hidden;color:#334155;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.suggestion-item small{overflow:hidden;color:#94a3b8;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.suggestion-item>i{color:#94a3b8}.suggestion-level{font-size:9px;padding:3px 6px}.suggestion-level.high{color:#dc2626;background:#fef2f2}.suggestion-level.medium{color:#d97706;background:#fffbeb}.suggestion-level.low{color:#2563eb;background:#eff6ff}
+.assistant-quick-commands{padding:0;gap:7px}.assistant-quick-commands .quick-cmd{padding:8px 11px;border-color:#dbeafe;border-radius:9px;background:#fff;color:#334155;box-shadow:0 2px 7px rgba(15,23,42,.03)}.assistant-quick-commands .quick-cmd:hover{color:#4f46e5;border-color:#a5b4fc;background:#eef2ff}
+.starter-section{display:flex;flex-direction:column;gap:7px}.starter-section>span,.follow-up>span{font-size:11px;font-weight:750;color:#94a3b8}.starter-section button{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;border:1px solid #e2e8f0;border-radius:11px;background:#fff;color:#334155;text-align:left;font-size:12px;cursor:pointer;transition:.18s ease}.starter-section button:hover{transform:translateX(2px);border-color:#a5b4fc;color:#4338ca;box-shadow:0 5px 14px rgba(79,70,229,.07)}.starter-section button i{font-style:normal;color:#94a3b8}
+.message-row{display:flex;align-items:flex-start;gap:8px}.message-row.user{justify-content:flex-end}.message-avatar{flex:0 0 auto;width:29px;height:29px;padding:3px;border-radius:9px;background:linear-gradient(135deg,#172554,#4338ca)}.message-stack{display:flex;max-width:86%;flex-direction:column;align-items:flex-start}.message-row.user .message-stack{align-items:flex-end}.message-author{margin:0 4px 5px;color:#94a3b8;font-size:9px;font-weight:650}.message-row .message-content{max-width:100%;padding:11px 13px;border:1px solid #e2e8f0;border-radius:4px 15px 15px 15px;background:#fff;color:#334155;font-size:12.5px;line-height:1.72;box-shadow:0 3px 10px rgba(15,23,42,.035)}.message-row.user .message-content{border:0;border-radius:15px 4px 15px 15px;background:linear-gradient(135deg,#4f46e5,#2563eb);color:#fff;box-shadow:0 6px 16px rgba(79,70,229,.18)}.message-content :deep(h1),.message-content :deep(h2),.message-content :deep(h3),.message-content :deep(strong){color:#172033}.message-content :deep(a){color:#4f46e5}.message-tools{display:flex;align-items:center;gap:5px;margin-top:6px}.message-tools button,.message-retry button{padding:4px 7px;border:1px solid transparent;border-radius:6px;background:transparent;color:#94a3b8;font-size:10px;cursor:pointer}.message-tools button:hover,.message-tools button.active{color:#4f46e5;background:#eef2ff}.message-tools .action-primary{padding:5px 9px;border-color:#c7d2fe;background:#eef2ff;color:#4338ca;font-weight:750}.message-tools .action-primary span{margin-left:3px}.message-retry{margin-top:5px}.message-retry button{color:#dc2626;background:#fef2f2}
+.message-content.loading{align-items:center;color:#64748b}.message-content.loading i{background:#6366f1}.message-content.loading span{margin-left:5px;font-size:10px}.follow-up{display:flex;flex-wrap:wrap;gap:6px;padding:11px;border:1px solid #e2e8f0;border-radius:13px;background:#fff}.follow-up>span{width:100%}.follow-up button{padding:6px 9px;border:1px solid #e0e7ff;border-radius:8px;background:#f8fafc;color:#475569;font-size:10.5px;cursor:pointer}.follow-up button:hover{color:#4338ca;background:#eef2ff}
+.assistant-footer{display:block;padding:11px 14px 12px;border-top:1px solid #e2e8f0;background:#fff}.input-shell{display:flex;align-items:flex-end;gap:8px;padding:7px 7px 7px 12px;border:1px solid #dbe3ee;border-radius:14px;background:#f8fafc;transition:.18s ease}.input-shell:focus-within{border-color:#818cf8;background:#fff;box-shadow:0 0 0 3px rgba(99,102,241,.1)}.input-shell textarea{flex:1;max-height:84px;min-height:34px;padding:8px 0 3px;border:0;outline:0;resize:none;background:transparent;color:#1e293b;font:inherit;font-size:12.5px}.input-shell textarea::placeholder{color:#94a3b8}.input-shell button{display:grid;place-items:center;flex:0 0 auto;width:35px;height:35px;border:0;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#2563eb);color:#fff;cursor:pointer}.input-shell button:disabled{opacity:.35;cursor:not-allowed}.input-shell button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.assistant-footer>small{display:block;margin-top:6px;text-align:center;color:#b1bac8;font-size:9px}
+.assistant-launcher{position:relative;display:flex;align-items:center;gap:10px;min-width:178px;padding:8px 13px 8px 8px;border:1px solid rgba(255,255,255,.22);border-radius:18px;background:linear-gradient(125deg,#0f172a,#312e81);color:#fff;box-shadow:0 16px 38px rgba(30,41,100,.28);cursor:pointer;transition:.2s ease}.assistant-launcher:hover{transform:translateY(-3px);box-shadow:0 21px 46px rgba(30,41,100,.36)}.launcher-logo{width:43px;height:43px;padding:4px;border-radius:13px;background:rgba(255,255,255,.1)}.launcher-copy{display:flex;min-width:96px;flex-direction:column;align-items:flex-start}.launcher-copy strong{font-size:13px}.launcher-copy small{max-width:125px;margin-top:2px;overflow:hidden;color:#bfdbfe;font-size:9.5px;text-overflow:ellipsis;white-space:nowrap}.launcher-badge{position:absolute;right:-5px;top:-6px;display:grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border:2px solid #fff;border-radius:999px;background:#ef4444;color:#fff;font-size:9px;font-style:normal;font-weight:800}.assistant-launcher .assistant-pulse{inset:-3px;border-radius:20px;border-color:rgba(99,102,241,.28);pointer-events:none}.launcher-enter-active,.launcher-leave-active{transition:.2s}.launcher-enter-from,.launcher-leave-to{opacity:0;transform:scale(.9)}
+@media(max-width:480px){.floating-assistant{right:10px;bottom:10px}.assistant-panel{width:calc(100vw - 20px);height:calc(100dvh - 20px);border-radius:20px}.assistant-launcher{min-width:0}.launcher-copy{display:none}.assistant-body{padding:14px}.message-stack{max-width:88%}}
 </style>

@@ -28,13 +28,16 @@ public class UsageQuotaResetScheduler {
     private final UsageQuotaMapper usageQuotaMapper;
     private final TenantSubscriptionMapper tenantSubscriptionMapper;
     private final SubscriptionService subscriptionService;
+    private final com.lingque.geo.subscription.service.QuotaWarningService quotaWarningService;
 
     public UsageQuotaResetScheduler(UsageQuotaMapper usageQuotaMapper,
                                     TenantSubscriptionMapper tenantSubscriptionMapper,
-                                    SubscriptionService subscriptionService) {
+                                    SubscriptionService subscriptionService,
+                                    com.lingque.geo.subscription.service.QuotaWarningService quotaWarningService) {
         this.usageQuotaMapper = usageQuotaMapper;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.subscriptionService = subscriptionService;
+        this.quotaWarningService = quotaWarningService;
     }
 
     @Scheduled(cron = "0 5 0 * * ?")
@@ -69,6 +72,8 @@ public class UsageQuotaResetScheduler {
                 int affected = usageQuotaMapper.atomicReset(quota.id, now, nextReset);
                 if (affected > 0) {
                     subscriptionService.resetUsageQuotas(tenantId);
+                    // 清理上个月度周期的预警记录，使新周期可重新预警
+                    quotaWarningService.clearWarnings(tenantId);
                     log.info("租户 {} 额度已重置", tenantId);
                 }
             } catch (Exception e) {

@@ -81,12 +81,38 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         icon: 'home'
       },
       {
+        label: '增长行动中心',
+        path: '/workspace/growth-center',
+        icon: 'analytics'
+      },
+      {
         label: '7步飞轮引擎',
         path: '/workspace/flywheel',
         icon: 'optimizer'
+      },
+      {
+        label: '团队协作',
+        path: '/workspace/collaboration',
+        icon: 'members'
+      },
+      {
+        label: '新手学院',
+        path: '/workspace/tutorial',
+        icon: 'knowledge'
       }
     ],
-    exactPaths: ['/workspace/dashboard', '/dashboard', '/workspace/flywheel', '/flywheel']
+    exactPaths: [
+      '/workspace/dashboard',
+      '/dashboard',
+      '/workspace/growth-center',
+      '/growth-center',
+      '/workspace/flywheel',
+      '/flywheel',
+      '/workspace/collaboration',
+      '/collaboration',
+      '/workspace/tutorial',
+      '/tutorial'
+    ]
   },
   {
     id: 'assets',
@@ -250,6 +276,16 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: 'AI 购物追踪',
         path: '/workspace/shopping',
         icon: 'shopping'
+      },
+      {
+        label: 'Bot 流量识别',
+        path: '/workspace/bot-traffic',
+        icon: 'crawler'
+      },
+      {
+        label: 'AI 引用引流',
+        path: '/workspace/referral-analytics',
+        icon: 'conversion'
       }
     ],
     exactPaths: [
@@ -262,7 +298,11 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       '/workspace/content-health',
       '/content-health',
       '/workspace/shopping',
-      '/shopping'
+      '/shopping',
+      '/workspace/bot-traffic',
+      '/bot-traffic',
+      '/workspace/referral-analytics',
+      '/referral-analytics'
     ],
     pathPrefixes: ['/workspace/recheck']
   }
@@ -287,9 +327,27 @@ export const workspaceSettingsNavigation: WorkspaceNavigationChild[] = [
     roles: ['TENANT_ADMIN']
   },
   {
-    label: '系统设置',
+    label: '个人设置',
     path: '/workspace/settings',
     icon: 'settings',
+    roles: ['TENANT_ADMIN', 'TENANT_MEMBER']
+  },
+  {
+    label: '审计日志',
+    path: '/workspace/audit-logs',
+    icon: 'records',
+    roles: ['TENANT_ADMIN']
+  },
+  {
+    label: '企业登录 SSO',
+    path: '/workspace/sso',
+    icon: 'identity',
+    roles: ['TENANT_ADMIN']
+  },
+  {
+    label: '集成中心',
+    path: '/workspace/integrations',
+    icon: 'automation',
     roles: ['TENANT_ADMIN']
   }
 ]

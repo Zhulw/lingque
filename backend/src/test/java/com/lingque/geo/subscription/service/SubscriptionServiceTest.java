@@ -48,6 +48,9 @@ class SubscriptionServiceTest {
     private PlanQuotaMapper planQuotaMapper;
 
     @Mock
+    private com.lingque.geo.subscription.mapper.QuotaWarningRecordMapper quotaWarningRecordMapper;
+
+    @Mock
     private SubscriptionPlanMapper subscriptionPlanMapper;
 
     private SubscriptionService subscriptionService;
@@ -60,7 +63,8 @@ class SubscriptionServiceTest {
         rechargeService = new FakeRechargeService();
         subscriptionService = new SubscriptionService(
             tenantSubscriptionMapper, usageQuotaMapper,
-            new TenantGuard(), rechargeService, quotaDefinitionService, planQuotaMapper
+            new TenantGuard(), rechargeService, quotaDefinitionService, planQuotaMapper,
+            quotaWarningRecordMapper
         );
         ReflectionTestUtils.setField(subscriptionService, "baseMapper", subscriptionPlanMapper);
     }

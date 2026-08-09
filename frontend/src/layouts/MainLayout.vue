@@ -53,8 +53,10 @@ import { getCurrentBrand, type BrandProfile } from '@/api/brand'
 import { getFileObjectUrl } from '@/api/file'
 import WorkspaceSidebar from '@/layouts/workspace/WorkspaceSidebar.vue'
 import WorkspaceTopbar from '@/layouts/workspace/WorkspaceTopbar.vue'
+import { useSettingsStore } from '@/stores/settings'
 
 const route = useRoute()
+const settingsStore = useSettingsStore()
 const currentTenant = ref<CurrentTenant | null>(null)
 const currentBrand = ref<BrandProfile | null>(null)
 const workspaceLogoObjectUrl = ref('')
@@ -96,7 +98,8 @@ function clearWorkspaceLogo() {
 async function loadWorkspaceContext() {
   const [tenantResult, brandResult] = await Promise.allSettled([
     getCurrentTenant(),
-    getCurrentBrand()
+    getCurrentBrand(),
+    settingsStore.load()
   ])
 
   currentTenant.value = tenantResult.status === 'fulfilled' ? tenantResult.value : null

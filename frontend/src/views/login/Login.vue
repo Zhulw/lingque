@@ -21,6 +21,22 @@
         :error-msg="errorMsg"
         @submit="handleLogin"
       />
+
+      <div v-if="ssoProviders.length > 0" class="sso-section">
+        <div class="sso-divider"><span>或使用企业账号登录</span></div>
+        <div class="sso-buttons">
+          <button
+            v-for="provider in ssoProviders"
+            :key="provider.providerType"
+            class="sso-btn"
+            type="button"
+            @click="startSso(provider)"
+          >
+            <span class="sso-icon">{{ providerIcon(provider.providerType) }}</span>
+            <span>{{ provider.providerName }}</span>
+          </button>
+        </div>
+      </div>
     </section>
 
     <footer class="login-footer">
@@ -39,12 +55,44 @@ import { useRoute, useRouter } from 'vue-router'
 import LoginFormCard from './components/LoginFormCard.vue'
 import { useLoginPage } from './composables/useLoginPage'
 import { getRedirectPath, normalizeLoginRole } from './utils'
+import { getSsoProviders, type SsoProviderInfo } from '@/api/sso'
 import { ref } from 'vue'
 
 const { form, loading, errorMsg, remember, showToast, login } = useLoginPage()
 const router = useRouter()
 const route = useRoute()
 const targetName = ref('工作台')
+const ssoProviders = ref<SsoProviderInfo[]>([])
+
+const ssoIcons: Record<string, string> = {
+  generic: '🌐',
+  feishu: '🕊️',
+  wecom: '🏢',
+  dingtalk: '🔷',
+  google: '🅖',
+  github: '🐙'
+}
+
+function providerIcon(type: string) {
+  return ssoIcons[type] || '🌐'
+}
+
+async function loadSsoProviders() {
+  try {
+    ssoProviders.value = await getSsoProviders()
+  } catch {
+    ssoProviders.value = []
+  }
+}
+
+function startSso(provider: SsoProviderInfo) {
+  const url = provider.authorizeUrl.startsWith('/')
+    ? provider.authorizeUrl
+    : `/api/v1${provider.authorizeUrl}`
+  window.location.href = url
+}
+
+loadSsoProviders()
 
 async function handleLogin() {
   const user = await login()
@@ -153,6 +201,60 @@ async function handleLogin() {
   animation: fadeIn 0.25s ease;
 }
 
+.sso-section {
+  margin-top: 18px;
+}
+
+.sso-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #8a9b97;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.sso-divider::before,
+.sso-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8e5;
+}
+
+.sso-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sso-btn {
+  width: 100%;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #e2e8e5;
+  border-radius: 12px;
+  background: #fff;
+  color: #073b36;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.sso-btn:hover {
+  border-color: #29a78f;
+  background: #f2f8f5;
+}
+
+.sso-icon {
+  font-size: 16px;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -166,11 +268,17 @@ async function handleLogin() {
 }
 
 @media (max-width: 900px) {
+  .login-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
   .login-wrap {
     grid-template-columns: 1fr;
     max-width: 480px;
     gap: 34px;
-    padding: 110px 0 80px;
+    padding: 110px 0 40px;
   }
 
   .intro {
@@ -183,7 +291,9 @@ async function handleLogin() {
   }
 
   .login-footer {
-    left: 26px;
+    position: static;
+    width: 100%;
+    padding: 0 26px 24px;
   }
 }
 

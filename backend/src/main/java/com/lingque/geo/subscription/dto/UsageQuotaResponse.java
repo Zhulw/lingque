@@ -16,9 +16,17 @@ public record UsageQuotaResponse(
     OffsetDateTime lastResetAt,
     OffsetDateTime nextResetAt,
     OffsetDateTime createdAt,
-    OffsetDateTime updatedAt
+    OffsetDateTime updatedAt,
+    /** 按当前消耗速率估算的剩余可用天数；无法估算时为 null */
+    Long projectedExhaustDays,
+    /** 已触发的最高预警等级（70/85/95）；未触发时为 null */
+    Integer warningLevelReached
 ) {
     public static UsageQuotaResponse from(UsageQuotaEntity entity) {
+        return from(entity, null, null);
+    }
+
+    public static UsageQuotaResponse from(UsageQuotaEntity entity, Long projectedExhaustDays, Integer warningLevelReached) {
         long remaining = entity.quotaLimit - entity.used;
         double percentage = entity.quotaLimit > 0 ? (double) entity.used / entity.quotaLimit * 100 : 0;
         return new UsageQuotaResponse(
@@ -34,7 +42,9 @@ public record UsageQuotaResponse(
             entity.lastResetAt,
             entity.nextResetAt,
             entity.createdAt,
-            entity.updatedAt
+            entity.updatedAt,
+            projectedExhaustDays,
+            warningLevelReached
         );
     }
 

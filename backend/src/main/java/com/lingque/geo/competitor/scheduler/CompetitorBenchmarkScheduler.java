@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lingque.geo.competitor.entity.CompetitorProfileEntity;
 import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
 import com.lingque.geo.competitor.service.CompetitorIntelligenceService;
+import com.lingque.geo.auth.UserContext;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,11 +40,15 @@ public class CompetitorBenchmarkScheduler {
 
         for (CompetitorProfileEntity profile : activeProfiles) {
             try {
+                UserContext.setTenantId(profile.getTenantId());
+                UserContext.setUserId(profile.getUserId());
                 competitorIntelligenceService.takeBenchmarkSnapshot(
                     profile.getTenantId(), profile.getId());
             } catch (Exception e) {
                 log.error("竞品 {} (id={}) 快照失败: {}",
                     profile.getName(), profile.getId(), e.getMessage());
+            } finally {
+                UserContext.clear();
             }
         }
 

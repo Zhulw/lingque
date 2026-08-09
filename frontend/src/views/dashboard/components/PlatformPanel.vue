@@ -1,10 +1,13 @@
 <template>
-  <section class="dashboard-panel platform-panel">
+  <section class="dashboard-panel platform-panel lq-card lq-card--glass">
     <header class="panel-head">
       <div>
-        <span class="panel-eyebrow">PLATFORM SIGNAL</span>
-        <h2>AI 平台表现</h2>
-        <p>按最近推荐率横向比较</p>
+        <span class="panel-eyebrow">AI ENGINE COVERAGE</span>
+        <h2>AI 引擎覆盖率与推荐表现</h2>
+        <p>评估主流 AI 搜索引擎的归因引述率与推荐位占比</p>
+      </div>
+      <div class="lq-badge lq-badge--violet">
+        <span>全网 AI 网关</span>
       </div>
     </header>
 
@@ -18,7 +21,7 @@
         <span class="platform-bar">
           <i :style="{ width: `${clampRate(platform.recommendRate)}%` }"></i>
         </span>
-        <b>{{ formatRate(platform.recommendRate) }}</b>
+        <b class="platform-score">{{ formatRate(platform.recommendRate) }}</b>
       </div>
     </div>
 
@@ -30,7 +33,7 @@
         </svg>
       </span>
       <strong>暂无平台对比数据</strong>
-      <p>监测多个 AI 平台后将自动生成排名。</p>
+      <p>发起 AI 引擎监测任务后将自动计算各大模型推荐位分值。</p>
     </div>
   </section>
 </template>
@@ -54,62 +57,75 @@ function formatRate(value: number) {
 <style scoped>
 .dashboard-panel {
   min-width: 0;
-  padding: 21px 22px;
-  border: 1px solid var(--lq-color-border);
-  border-radius: var(--lq-radius-lg);
-  background: var(--lq-color-surface);
-  box-shadow: var(--lq-shadow-xs);
+  padding: 24px;
+  border-radius: var(--lq-radius-xl);
+}
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
 }
 
 .platform-panel {
-  min-height: 288px;
+  min-height: 290px;
 }
 
 .panel-eyebrow {
   color: var(--lq-color-primary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 760;
   letter-spacing: 0.14em;
 }
 
 .panel-head h2 {
-  margin: 5px 0 0;
+  margin: 6px 0 0;
   color: var(--lq-color-text);
   font-size: 18px;
+  font-weight: 760;
   line-height: 1.25;
 }
 
 .panel-head p {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   color: var(--lq-color-text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .platform-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 18px;
+  gap: 14px;
+  margin-top: 20px;
 }
 
 .platform-item {
   display: grid;
-  grid-template-columns: 34px minmax(86px, 0.8fr) minmax(90px, 1.3fr) 45px;
+  grid-template-columns: 38px minmax(90px, 0.8fr) minmax(90px, 1.3fr) 52px;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--lq-radius-md);
+  background: var(--lq-color-surface-soft);
+  transition: background var(--lq-transition-fast);
+}
+
+.platform-item:hover {
+  background: rgba(238, 242, 255, 0.6);
 }
 
 .platform-icon {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   display: grid;
   place-items: center;
-  border: 1px solid #e4e7ff;
-  border-radius: 11px;
-  background: #fafaff;
+  border: 1px solid var(--lq-color-border);
+  border-radius: 12px;
+  background: #ffffff;
   color: var(--lq-color-primary);
-  font-size: 12px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: var(--lq-shadow-xs);
 }
 
 .platform-copy {
@@ -126,28 +142,36 @@ function formatRate(value: number) {
 
 .platform-copy strong {
   color: var(--lq-color-text);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .platform-copy small {
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--lq-color-text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .platform-bar {
-  height: 7px;
+  height: 8px;
   overflow: hidden;
-  border-radius: 999px;
-  background: #edf0f5;
+  border-radius: var(--lq-radius-full);
+  background: #e2e8f0;
 }
 
 .platform-bar i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--lq-color-primary), var(--lq-color-violet));
-  transition: width 0.6s ease;
+  background: var(--lq-gradient-primary);
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.platform-score {
+  color: var(--lq-color-primary);
+  font-size: 14px;
+  font-weight: 760;
+  text-align: right;
 }
 
 .platform-item b {

@@ -85,7 +85,8 @@ public class ArticleRecheckService {
                 userId
         );
 
-        CompletableFuture.runAsync(() -> executeRun(runId, tenantId, articleId, article, questions, providers));
+        CompletableFuture.runAsync(() -> executeRun(
+                runId, tenantId, userId, articleId, article, questions, providers));
 
         return getRun(String.valueOf(runId));
     }
@@ -196,11 +197,14 @@ public class ArticleRecheckService {
     private void executeRun(
             Long runId,
             Long tenantId,
+            Long userId,
             Long articleId,
             Map<String, Object> article,
             List<RecheckQuestion> questions,
             List<String> providers
     ) {
+        UserContext.setTenantId(tenantId);
+        UserContext.setUserId(userId);
         try {
             List<String> brandTerms = loadBrandTerms(tenantId, article);
             List<String> keywords = loadKeywordTerms(tenantId, article);
@@ -297,6 +301,8 @@ public class ArticleRecheckService {
                     runId,
                     tenantId
             );
+        } finally {
+            UserContext.clear();
         }
     }
 

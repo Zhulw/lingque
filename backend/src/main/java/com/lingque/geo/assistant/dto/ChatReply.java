@@ -19,6 +19,11 @@ public class ChatReply {
      */
     private List<String> suggestions;
 
+    /**
+     * 可选的系统内页面跳转地址（如 /workspace/monitoring/runs），前端渲染"去处理"按钮。
+     */
+    private String actionUrl;
+
     public ChatReply() {
     }
 
@@ -26,6 +31,13 @@ public class ChatReply {
         this.reply = reply;
         this.sessionId = sessionId;
         this.suggestions = suggestions;
+    }
+
+    public ChatReply(String reply, String sessionId, List<String> suggestions, String actionUrl) {
+        this.reply = reply;
+        this.sessionId = sessionId;
+        this.suggestions = suggestions;
+        this.actionUrl = actionUrl;
     }
 
     public String getReply() {
@@ -50,5 +62,13 @@ public class ChatReply {
 
     public void setSuggestions(List<String> suggestions) {
         this.suggestions = suggestions;
+    }
+
+    public String getActionUrl() {
+        return actionUrl;
+    }
+
+    public void setActionUrl(String actionUrl) {
+        this.actionUrl = actionUrl;
     }
 }

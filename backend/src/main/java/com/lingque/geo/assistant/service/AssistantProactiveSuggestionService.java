@@ -56,11 +56,70 @@ public class AssistantProactiveSuggestionService {
             checkNoRecentMonitoring(suggestions);
             checkContentHealthIssues(suggestions);
             checkKnowledgeCompleteness(suggestions);
+            checkCrawlerReportReady(suggestions);
+            checkNoApiKeyConfigured(suggestions);
         } catch (Exception e) {
             // 忽略异常，继续检查其他维度
         }
 
         return suggestions;
+    }
+
+    /**
+     * 检查最近 24 小时内是否有完成的 AI 收录检测任务，提示用户查看最新报告。
+     */
+    private void checkCrawlerReportReady(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                    "SELECT id, name, coverage_rate, updated_at FROM crawler_task " +
+                    "WHERE tenant_id = ? AND deleted = 0 AND status = 'COMPLETED' " +
+                    "AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1",
+                    tenantId, Timestamp.valueOf(LocalDateTime.now().minusHours(24))
+            );
+            if (rows.isEmpty()) {
+                return;
+            }
+            Map<String, Object> row = rows.get(0);
+            Object idObj = row.get("id");
+            if (idObj == null) {
+                return;
+            }
+            String taskName = String.valueOf(row.get("name"));
+            Object coverage = row.get("coverage_rate");
+            String coverageText = coverage == null ? "0" : new BigDecimal(coverage.toString()).setScale(1, java.math.RoundingMode.HALF_UP).toString();
+            suggestions.add(new Suggestion(
+                    "crawler_report_ready",
+                    "low",
+                    "AI 收录检测报告已生成",
+                    String.format("「%s」收录检测已完成，AI 收录覆盖率 %s%%。点击查看检测报告。",
+                            taskName.length() > 24 ? taskName.substring(0, 24) + "…" : taskName,
+                            coverageText),
+                    "/workspace/crawler/report/" + idObj
+            ));
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * 检查组织是否已配置 API Key（用于开放平台接入），未配置时给出引导提示。
+     */
+    private void checkNoApiKeyConfigured(List<Suggestion> suggestions) {
+        Long tenantId = tenantGuard.requireTenantId();
+        try {
+            Integer keyCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM api_key WHERE tenant_id = ? AND deleted = 0 AND status = 'ACTIVE'",
+                    Integer.class, tenantId
+            );
+            if (keyCount != null && keyCount == 0) {
+                suggestions.add(new Suggestion(
+                        "api_key_not_configured",
+                        "low",
+                        "尚未配置 API Key",
+                        "组织尚未创建 API Key。如需将平台能力接入自己的系统，可前往「设置中心 → 组织设置 → API Key」创建。",
+                        "/workspace/settings"
+                ));
+            }
+        } catch (Exception ignored) {}
     }
 
     private void checkNewVisibilityData(List<Suggestion> suggestions) {

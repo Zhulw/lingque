@@ -6,7 +6,6 @@ public record NotificationResponse(
     String title,
     String content,
     String link,
-    String data,
     Boolean isRead,
     String createdAt
 ) {

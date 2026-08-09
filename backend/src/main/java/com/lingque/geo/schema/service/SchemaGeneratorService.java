@@ -224,8 +224,7 @@ public class SchemaGeneratorService {
         if (entity == null) {
             throw new BizException("模板不存在");
         }
-        entity.setDeleted(1);
-        templateMapper.updateById(entity);
+        templateMapper.deleteById(entity.getId());
     }
 
     public List<SchemaTemplateResponse> listTemplates() {

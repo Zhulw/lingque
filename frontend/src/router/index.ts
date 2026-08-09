@@ -19,6 +19,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: false, title: '账号登录' }
   },
   {
+    path: '/sso/callback',
+    name: 'SsoCallback',
+    component: () => import('@/views/sso/SsoCallback.vue'),
+    meta: { requiresAuth: false, title: 'SSO 登录' }
+  },
+  {
     path: '/article/:id',
     name: 'PublicArticle',
     component: () => import('@/views/public-article/PublicArticle.vue'),
@@ -50,11 +56,32 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'GEO 运营工作台', workspaceSection: 'home' }
       },
       {
+        path: 'growth-center',
+        alias: '/growth-center',
+        name: 'GrowthCenter',
+        component: () => import('@/views/growth/GrowthCenter.vue'),
+        meta: { title: '增长行动中心', workspaceSection: 'home' }
+      },
+      {
         path: 'flywheel',
         alias: '/flywheel',
         name: 'FlywheelDashboard',
         component: () => import('@/views/flywheel/FlywheelDashboard.vue'),
         meta: { title: 'GEO 飞轮闭环', workspaceSection: 'home' }
+      },
+      {
+        path: 'collaboration',
+        alias: '/collaboration',
+        name: 'Collaboration',
+        component: () => import('@/views/collaboration/Collaboration.vue'),
+        meta: { title: '团队协作', workspaceSection: 'home' }
+      },
+      {
+        path: 'tutorial',
+        alias: '/tutorial',
+        name: 'Tutorial',
+        component: () => import('@/views/tutorial/Tutorial.vue'),
+        meta: { title: '新手学院', workspaceSection: 'home' }
       },
       {
         path: 'monitoring',
@@ -90,6 +117,12 @@ const routes: RouteRecordRaw[] = [
         name: 'Crawler',
         component: () => import('@/views/crawler/Crawler.vue'),
         meta: { title: 'AI 收录检测', workspaceSection: 'monitoring' }
+      },
+      {
+        path: 'crawler/report/:taskId',
+        name: 'CrawlerReport',
+        component: () => import('@/views/crawler/components/CrawlerReportDetail.vue'),
+        meta: { title: 'AI 收录检测报告', workspaceSection: 'monitoring' }
       },
       {
         path: 'eeat',
@@ -211,6 +244,20 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 购物搜索追踪', workspaceSection: 'monitoring' }
       },
       {
+        path: 'bot-traffic',
+        alias: '/bot-traffic',
+        name: 'BotTraffic',
+        component: () => import('@/views/bot-traffic/BotTraffic.vue'),
+        meta: { title: 'Bot 流量识别', workspaceSection: 'monitoring' }
+      },
+      {
+        path: 'referral-analytics',
+        alias: '/referral-analytics',
+        name: 'ReferralAnalytics',
+        component: () => import('@/views/referral/ReferralAnalytics.vue'),
+        meta: { title: 'AI 引用引流', workspaceSection: 'monitoring' }
+      },
+      {
         path: 'members',
         alias: '/members',
         name: 'Members',
@@ -222,7 +269,28 @@ const routes: RouteRecordRaw[] = [
         alias: '/settings',
         name: 'Settings',
         component: () => import('@/views/settings/Settings.vue'),
-        meta: { title: '系统设置', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
+        meta: { title: '个人设置', roles: ['TENANT_ADMIN', 'TENANT_MEMBER'], workspaceSection: 'settings' }
+      },
+      {
+        path: 'audit-logs',
+        alias: '/audit-logs',
+        name: 'AuditLogs',
+        component: () => import('@/views/audit-logs/AuditLogs.vue'),
+        meta: { title: '审计日志', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
+      },
+      {
+        path: 'sso',
+        alias: '/sso',
+        name: 'SsoConfig',
+        component: () => import('@/views/sso/SsoConfig.vue'),
+        meta: { title: '企业登录 SSO', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
+      },
+      {
+        path: 'integrations',
+        alias: '/integrations',
+        name: 'Integrations',
+        component: () => import('@/views/integrations/Integrations.vue'),
+        meta: { title: '集成中心', roles: ['TENANT_ADMIN'], workspaceSection: 'settings' }
       }
     ]
   },
@@ -236,11 +304,16 @@ const routes: RouteRecordRaw[] = [
     children: [
       {
         path: '',
-        redirect: '/platform/certifications'
+        redirect: '/platform/dashboard'
       },
       {
         path: 'dashboard',
-        redirect: '/platform/certifications'
+        name: 'PlatformDashboard',
+        component: () => import('@/views/platform/PlatformDashboard.vue'),
+        meta: {
+          title: '平台总览',
+          platformSection: 'dashboard'
+        }
       },
       {
         path: 'certifications',
@@ -267,6 +340,24 @@ const routes: RouteRecordRaw[] = [
         meta: {
           title: '用户内容管理',
           platformSection: 'content'
+        }
+      },
+      {
+        path: 'plans',
+        name: 'PlatformPlans',
+        component: () => import('@/views/platform/PlatformPlans.vue'),
+        meta: {
+          title: '套餐与配额管理',
+          platformSection: 'plans'
+        }
+      },
+      {
+        path: 'ai-engines',
+        name: 'PlatformAiEngines',
+        component: () => import('@/views/platform/PlatformAiEngines.vue'),
+        meta: {
+          title: 'AI 引擎管理',
+          platformSection: 'ai-engines'
         }
       }
     ]
@@ -298,7 +389,7 @@ function getRequiredRoles(to: any): UserRole[] {
 
 function getRoleHome(role: UserRole) {
   return role === 'PLATFORM_ADMIN'
-    ? '/platform/certifications'
+    ? '/platform/dashboard'
     : '/workspace/dashboard'
 }
 
@@ -307,7 +398,7 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, _from, next) => {
+router.beforeEach((to, _from) => {
   const token = getToken()
   const user = getUserInfo()
   const hasLoginState = !!token && !!user
@@ -319,37 +410,38 @@ router.beforeEach((to, _from, next) => {
     to.path === '/dashboard'
 
   if (requiresAuth && !hasLoginState) {
-    next({
+    return {
       path: '/login',
       query: {
         redirect: to.fullPath
       }
-    })
-    return
+    }
   }
 
   const currentRole = normalizeRole((user as any)?.role)
 
   if (hasLoginState && currentRole === 'UNKNOWN') {
     clearAuthStorage()
-    next('/login')
-    return
+    return '/login'
   }
 
   if (to.path === '/login' && hasLoginState) {
-    next(getRoleHome(currentRole))
-    return
+    return getRoleHome(currentRole)
   }
 
   const requiredRoles = getRequiredRoles(to)
   if (hasLoginState && requiredRoles.length > 0) {
     if (!requiredRoles.includes(currentRole)) {
-      next(getRoleHome(currentRole))
-      return
+      return getRoleHome(currentRole)
     }
   }
 
-  next()
+  return true
+})
+
+router.afterEach((to) => {
+  const title = (to.meta?.title as string) || '灵雀 GEO'
+  document.title = title ? `${title} · 灵雀 GEO` : '灵雀 GEO'
 })
 
 export default router

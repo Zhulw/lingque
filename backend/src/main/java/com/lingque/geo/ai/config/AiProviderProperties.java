@@ -10,9 +10,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * AI Provider 环境变量默认配置。
+ * AI Provider 非敏感默认值（用于初始化前端表单）。
  *
- * <p>通过 {@code lingque.ai.providers.<code>.base-url/api-key/model} 等配置项注入。
+ * <p>API Key、Base URL 与模型的用户覆盖值由个人设置保存到数据库；
+ * 此处只提供首次配置时展示的非敏感缺省值。
  */
 @Component
 @ConfigurationProperties(prefix = "lingque.ai")

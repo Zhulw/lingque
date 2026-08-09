@@ -5,8 +5,31 @@
       @navigate="openRoute"
     />
 
+    <!-- GEO V2 Multi-LLM Benchmark & Citation Radar -->
+    <GeoBenchmarkRadar />
+
+    <!-- GEO V2 RAG Optimizer & Citation Battle Grid -->
+    <div class="dashboard-grid dashboard-grid--v2">
+      <RagOptimizerPanel />
+      <CitationBattleMatrix />
+    </div>
+
+    <OnboardingCard />
+
     <div v-if="loading" class="dashboard-skeleton" aria-label="首页数据加载中">
-      <span v-for="index in 4" :key="index"></span>
+      <div class="skeleton-metrics">
+        <AppSkeleton
+          v-for="index in 4"
+          :key="index"
+          variant="rect"
+          height="116px"
+          radius="16px"
+        />
+      </div>
+      <div class="skeleton-grid">
+        <AppSkeleton variant="rect" height="320px" radius="16px" />
+        <AppSkeleton variant="rect" height="320px" radius="16px" />
+      </div>
     </div>
 
     <template v-else>
@@ -20,6 +43,8 @@
         @navigate="openRoute"
       />
 
+      <UspFeatureCard @navigate="openRoute" />
+
       <div class="dashboard-grid dashboard-grid--primary">
         <VisibilityTrendPanel
           :mention-rates="mentionRates"
@@ -29,6 +54,8 @@
 
         <HealthScorePanel />
       </div>
+
+      <AiReferralPanel />
 
       <div class="dashboard-grid dashboard-grid--secondary">
         <DashboardWorkflowCard
@@ -59,13 +86,22 @@ import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
 import DashboardHero from './components/DashboardHero.vue'
+import OnboardingCard from './components/OnboardingCard.vue'
 import DashboardMetricCards from './components/DashboardMetricCards.vue'
+import UspFeatureCard from './components/UspFeatureCard.vue'
 import DashboardWorkflowCard from './components/DashboardWorkflowCard.vue'
 import NextActionsPanel from './components/NextActionsPanel.vue'
 import PlatformPanel from './components/PlatformPanel.vue'
 import RecentActivityPanel from './components/RecentActivityPanel.vue'
 import VisibilityTrendPanel from './components/VisibilityTrendPanel.vue'
 import HealthScorePanel from './components/HealthScorePanel.vue'
+import AiReferralPanel from './components/AiReferralPanel.vue'
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
+
+import GeoBenchmarkRadar from '@/components/dashboard/GeoBenchmarkRadar.vue'
+import RagOptimizerPanel from '@/components/optimizer/RagOptimizerPanel.vue'
+import CitationBattleMatrix from '@/components/competitor/CitationBattleMatrix.vue'
+
 import { useDashboardPage } from './composables/useDashboardPage'
 
 const router = useRouter()
@@ -106,6 +142,10 @@ function openRoute(path: string) {
   align-items: stretch;
 }
 
+.dashboard-grid--v2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
 .dashboard-grid--primary,
 .dashboard-grid--secondary {
   grid-template-columns: minmax(0, 1.72fr) minmax(310px, 0.86fr);
@@ -116,22 +156,21 @@ function openRoute(path: string) {
 }
 
 .dashboard-skeleton {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--lq-color-border);
-  border-radius: var(--lq-radius-lg);
-  background: var(--lq-color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.dashboard-skeleton span {
-  height: 116px;
-  background:
-    linear-gradient(90deg, transparent, rgba(79, 91, 255, 0.06), transparent),
-    var(--lq-color-surface);
-  background-size: 200% 100%;
-  animation: dashboard-shimmer 1.6s infinite;
+.skeleton-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.72fr) minmax(310px, 0.86fr);
+  gap: 16px;
 }
 
 .dashboard-notice {
@@ -157,29 +196,19 @@ function openRoute(path: string) {
   cursor: pointer;
 }
 
-@keyframes dashboard-shimmer {
-  to {
-    background-position: -200% 0;
-  }
-}
-
 @media (max-width: 1220px) {
+  .dashboard-grid--v2,
   .dashboard-grid--primary,
   .dashboard-grid--secondary,
-  .dashboard-grid--bottom {
+  .dashboard-grid--bottom,
+  .skeleton-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 760px) {
-  .dashboard-skeleton {
+  .skeleton-metrics {
     grid-template-columns: 1fr 1fr;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-skeleton span {
-    animation: none;
   }
 }
 </style>

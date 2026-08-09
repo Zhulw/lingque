@@ -19,8 +19,22 @@ export interface SubscriptionPlan {
   apiRequestQuota: number
   priority: number
   features: string
+  quotas?: Record<string, number>
   createdAt: string
   updatedAt: string
+}
+
+export interface SubscriptionPlanInput {
+  name: string
+  shortName: string
+  description?: string
+  price: number
+  billingCycle?: string
+  status?: string
+  maxUsers?: number
+  priority?: number
+  features?: string
+  quotas?: Record<string, number>
 }
 
 export interface TenantSubscription {
@@ -56,11 +70,32 @@ export interface UsageQuota {
   nextResetAt: string
   createdAt: string
   updatedAt: string
+  /** 按当前消耗速率估算的剩余可用天数；无法估算时为 null */
+  projectedExhaustDays: number | null
+  /** 已触发的最高预警等级（70/85/95）；未触发时为 null */
+  warningLevelReached: number | null
 }
 
 export async function getAllPlans(): Promise<SubscriptionPlan[]> {
   const response = await request.get<ApiResponse<SubscriptionPlan[]>>('/subscription/plans')
   return response.data.data
+}
+
+/** 平台超管：新建套餐 */
+export async function createPlan(data: SubscriptionPlanInput): Promise<SubscriptionPlan> {
+  const response = await request.post<ApiResponse<SubscriptionPlan>>('/subscription/plans', data)
+  return response.data.data
+}
+
+/** 平台超管：更新套餐 */
+export async function updatePlan(id: number, data: Partial<SubscriptionPlanInput>): Promise<SubscriptionPlan> {
+  const response = await request.put<ApiResponse<SubscriptionPlan>>(`/subscription/plans/${id}`, data)
+  return response.data.data
+}
+
+/** 平台超管：删除套餐（软删除） */
+export async function deletePlan(id: number): Promise<void> {
+  await request.delete(`/subscription/plans/${id}`)
 }
 
 export async function getTenantSubscription(): Promise<TenantSubscription> {

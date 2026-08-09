@@ -28,9 +28,6 @@ export default defineConfig({
           if (id.includes('node_modules/pinia')) {
             return 'pinia'
           }
-          if (id.includes('node_modules/axios')) {
-            return 'axios'
-          }
           if (id.includes('node_modules/vue-router')) {
             return 'vue-router'
           }

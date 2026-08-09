@@ -39,7 +39,7 @@ public class ContentGenerationFallbackStrategy implements AiFallbackStrategy {
         {
           "title": "关于 %s 的内容草稿（本地降级生成）",
           "summary": "当前未配置可用的 AI Provider，系统已返回本地兜底内容。请配置 API Key 后重新生成以获得更高质量结果。",
-          "content": "## 背景\\n\\n%s\\n\\n## 关键点\\n\\n- 当前为本地降级内容，用于保证流程可用。\\n- 配置 AI Provider（如 DeepSeek）后可获得更专业的生成结果。\\n- 您可以直接编辑本内容，或保存为草稿后重新生成。\\n\\n## 建议\\n\\n在 .env 或环境变量中配置 DEEPSEEK_API_KEY、DEEPSEEK_BASE_URL 和 DEEPSEEK_MODEL，然后再次调用生成接口。",
+          "content": "## 背景\\n\\n%s\\n\\n## 关键点\\n\\n- 当前为本地降级内容，用于保证流程可用。\\n- 配置 AI Provider（如 DeepSeek）后可获得更专业的生成结果。\\n- 您可以直接编辑本内容，或保存为草稿后重新生成。\\n\\n## 建议\\n\\n请前往个人设置 → AI 引擎配置，填写 API Key、接口地址与模型，测试连通后再次生成。",
           "keywords": ["%s"],
           "tags": ["AI创文", "降级内容"],
           "faq": [

@@ -22,6 +22,106 @@ export interface PlatformArticle {
   updatedAt: string
 }
 
+export interface PlatformDashboard {
+  summary: {
+    totalTenants: number
+    activeTenants: number
+    totalUsers: number
+    activeUsers: number
+    activeSubscriptions: number
+    pendingCertifications: number
+    pendingArticles: number
+    failedVisibilityRuns24h: number
+    todayNewUsers: number
+    todayArticles: number
+    totalArticles: number
+    monthlyIncome: number
+    todayAiRequests: number
+    todayAiCost: number
+    todayVisibilityRuns: number
+    visibilityOkRuns24h: number
+    visibilityFailRuns24h: number
+  }
+  growthTrend: Array<{ day: string; newUsers: number; newTenants: number; newArticles: number }>
+  tenantHealth: Array<{
+    tenantId: number
+    tenantName: string
+    tenantStatus: string
+    userCount: number
+    activeUserCount: number
+    articleCount: number
+    visibilityRunCount: number
+    lastActivityAt?: string
+    health: 'healthy' | 'at_risk' | 'suspended'
+    planName?: string | null
+    subscriptionStatus?: string | null
+    subscriptionEndDate?: string | null
+  }>
+  actionQueue: Array<{
+    type: string
+    severity: 'high' | 'medium' | 'low'
+    title: string
+    description: string
+    count: number
+    actionLabel: string
+    actionUrl: string
+  }>
+  subscriptionDistribution: Array<{ name: string; value: number }>
+  aiUsageTrend: Array<{ day: string; requests: number; cost: number }>
+  reviewTrend: Array<{ day: string; newArticles: number; approved: number; rejected: number }>
+  visibilityTrend: Array<{ day: string; success: number; failed: number }>
+}
+
+export async function getPlatformDashboard(): Promise<PlatformDashboard> {
+  const resp = await request.get<ApiResponse<PlatformDashboard>>('/platform/dashboard')
+  return resp.data.data
+}
+
+export interface PlatformTenantSubscription {
+  tenantId: number
+  tenantName: string
+  tenantStatus: string
+  planId: number | null
+  planName: string | null
+  planShortName: string | null
+  subscriptionStatus: string | null
+  subscriptionStartDate: string | null
+  subscriptionEndDate: string | null
+  quotas: Array<{
+    id: number
+    tenantId: number
+    resourceType: string
+    resourceName: string
+    used: number
+    limit: number
+    remaining: number
+    percentage: number
+    resetPeriod: string
+    lastResetAt: string
+    nextResetAt: string
+    createdAt: string
+    updatedAt: string
+  }>
+}
+
+/** 平台超管：租户订阅与配额总览 */
+export async function getPlatformTenantSubscriptions(): Promise<PlatformTenantSubscription[]> {
+  const resp = await request.get<ApiResponse<PlatformTenantSubscription[]>>('/platform/subscriptions')
+  return resp.data.data
+}
+
+/** 平台超管：为租户指派套餐 */
+export async function assignTenantPlan(tenantId: number, planId: number): Promise<PlatformTenantSubscription> {
+  const resp = await request.put<ApiResponse<PlatformTenantSubscription>>(`/platform/subscriptions/${tenantId}/plan`, { planId })
+  return resp.data.data
+}
+
+/** 平台超管：调整租户配额上限 */
+export async function adjustTenantQuota(tenantId: number, resourceType: string, quotaLimit: number): Promise<PlatformTenantSubscription['quotas'][number]> {
+  const resp = await request.put<ApiResponse<PlatformTenantSubscription['quotas'][number]>>(`/platform/subscriptions/${tenantId}/quotas`, { resourceType, quotaLimit })
+  return resp.data.data
+}
+
 export interface PlatformArticleStats {
   totalArticles: number
   publishedArticles: number

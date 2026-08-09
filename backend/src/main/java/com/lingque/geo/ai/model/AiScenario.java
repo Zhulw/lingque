@@ -14,5 +14,6 @@ public enum AiScenario {
     ASSISTANT,
     CRAWLER,
     OPTIMIZER,
-    WEB_CRAWL
+    WEB_CRAWL,
+    GEO_WORKBENCH
 }

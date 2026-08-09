@@ -29,6 +29,13 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     entity.contactPhone = request.contactPhone();
     entity.contactEmail = request.contactEmail();
     entity.remark = request.remark();
+    entity.logoUrl = request.logoUrl();
+    entity.website = request.website();
+    entity.scale = request.scale();
+    entity.description = request.description();
+    entity.region = request.region();
+    entity.timezone = StringUtils.hasText(request.timezone()) ? request.timezone() : "Asia/Shanghai";
+    entity.brandColor = StringUtils.hasText(request.brandColor()) ? request.brandColor() : "#2563eb";
     entity.status = "ACTIVE";
     entity.deleted = 0;
     entity.createdAt = OffsetDateTime.now();
@@ -86,6 +93,17 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     entity.contactPhone = request.contactPhone();
     entity.contactEmail = request.contactEmail();
     entity.remark = request.remark();
+    entity.logoUrl = request.logoUrl();
+    entity.website = request.website();
+    entity.scale = request.scale();
+    entity.description = request.description();
+    entity.region = request.region();
+    if (StringUtils.hasText(request.timezone())) {
+      entity.timezone = request.timezone();
+    }
+    if (StringUtils.hasText(request.brandColor())) {
+      entity.brandColor = request.brandColor();
+    }
 
     if (StringUtils.hasText(request.status())) {
       entity.status = request.status();

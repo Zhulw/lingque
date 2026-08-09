@@ -13,6 +13,13 @@ public record TenantUpdateRequest(
     String contactPhone,
     String contactEmail,
     String status,
-    String remark
+    String remark,
+    String logoUrl,
+    String website,
+    String scale,
+    String description,
+    String region,
+    String timezone,
+    String brandColor
 ) {
 }

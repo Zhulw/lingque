@@ -3,6 +3,7 @@
     <DetailHeader
       :overview="report?.overview"
       :loading="loading"
+      :run-id="String(route.params.id)"
       @back="goBack"
       @refresh="loadReport"
     />
@@ -11,6 +12,19 @@
       v-if="report"
       :overview="report.overview"
     />
+
+    <CitationAnalysisPanel
+      v-if="report"
+      :citations="report.citations"
+    />
+
+    <BreakdownPanel
+      v-if="report"
+      :region-breakdown="report.regionBreakdown || []"
+      :model-breakdown="report.modelBreakdown || []"
+    />
+
+    <BrandSentimentPanel v-if="report" :run-id="String(route.params.id)" />
 
     <section v-if="report" class="dashboard-grid">
       <div class="panel">
@@ -44,6 +58,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
 import DetailHeader from './components/detail/DetailHeader.vue'
 import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
+import CitationAnalysisPanel from './components/detail/CitationAnalysisPanel.vue'
+import BrandSentimentPanel from './components/detail/BrandSentimentPanel.vue'
+import BreakdownPanel from './components/detail/BreakdownPanel.vue'
 import ProviderResponseList from './components/detail/ProviderResponseList.vue'
 import RiskQuestionPanel from './components/detail/RiskQuestionPanel.vue'
 import RecommendationPanel from './components/detail/RecommendationPanel.vue'

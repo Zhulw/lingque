@@ -19,14 +19,14 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m9 6 6 6-6 6"></path>
         </svg>
-        <strong>资料审核</strong>
+        <strong>{{ currentTitle }}</strong>
       </div>
     </div>
 
     <div class="platform-topbar__actions">
       <span class="platform-topbar__status">
         <i></i>
-        审核服务正常
+        平台服务正常
       </span>
 
       <div ref="userMenuRef" class="platform-user">
@@ -39,7 +39,7 @@
           <span class="platform-user__avatar">{{ avatar }}</span>
           <span class="platform-user__copy">
             <strong>{{ displayName }}</strong>
-            <small>平台审核管理员</small>
+            <small>超级管理员</small>
           </span>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m7 10 5 5 5-5"></path>
@@ -74,6 +74,7 @@ const menuOpen = ref(false)
 const userMenuRef = ref<HTMLElement | null>(null)
 const displayName = computed(() => authStore.displayName || '平台管理员')
 const avatar = computed(() => displayName.value.slice(0, 1))
+const currentTitle = computed(() => String(route.meta.title || '平台总览'))
 
 function handleDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Node | null

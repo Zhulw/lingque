@@ -27,19 +27,22 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     private final RechargeService rechargeService;
     private final QuotaDefinitionService quotaDefinitionService;
     private final PlanQuotaMapper planQuotaMapper;
+    private final QuotaWarningRecordMapper quotaWarningRecordMapper;
 
     public SubscriptionService(TenantSubscriptionMapper tenantSubscriptionMapper,
                                UsageQuotaMapper usageQuotaMapper,
                                TenantGuard tenantGuard,
                                RechargeService rechargeService,
                                QuotaDefinitionService quotaDefinitionService,
-                               PlanQuotaMapper planQuotaMapper) {
+                               PlanQuotaMapper planQuotaMapper,
+                               QuotaWarningRecordMapper quotaWarningRecordMapper) {
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.usageQuotaMapper = usageQuotaMapper;
         this.tenantGuard = tenantGuard;
         this.rechargeService = rechargeService;
         this.quotaDefinitionService = quotaDefinitionService;
         this.planQuotaMapper = planQuotaMapper;
+        this.quotaWarningRecordMapper = quotaWarningRecordMapper;
     }
 
     public List<SubscriptionPlanResponse> getAllPlans() {
@@ -130,8 +133,7 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         if (plan == null || plan.deleted != 0) {
             throw new BizException("套餐不存在");
         }
-        plan.deleted = 1;
-        baseMapper.updateById(plan);
+        removeById(plan.id);
     }
 
     public TenantSubscriptionResponse getTenantSubscription() {
@@ -235,31 +237,33 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
 
     @Transactional
     public TenantSubscriptionResponse createTenantSubscription(Long tenantId, Long planId) {
-        TenantSubscriptionEntity existing = tenantSubscriptionMapper.selectOne(
-            new LambdaQueryWrapper<TenantSubscriptionEntity>()
-                .eq(TenantSubscriptionEntity::getTenantId, tenantId)
-                .eq(TenantSubscriptionEntity::getDeleted, 0)
-        );
-        if (existing != null) {
-            existing.deleted = 1;
-            tenantSubscriptionMapper.updateById(existing);
-        }
         SubscriptionPlanEntity plan = baseMapper.selectById(planId);
         if (plan == null || plan.deleted != 0) {
             throw new BizException("套餐不存在");
         }
-        TenantSubscriptionEntity subscription = new TenantSubscriptionEntity();
-        subscription.tenantId = tenantId;
+        TenantSubscriptionEntity subscription = tenantSubscriptionMapper.selectOne(
+            new LambdaQueryWrapper<TenantSubscriptionEntity>()
+                .eq(TenantSubscriptionEntity::getTenantId, tenantId)
+                .eq(TenantSubscriptionEntity::getDeleted, 0)
+        );
+        if (subscription == null) {
+            // 无活动订阅：先逻辑删除该租户可能残留的旧订阅行（uk_tenant_subscription_active 仅约束 deleted=0），再新建。
+            tenantSubscriptionMapper.delete(new LambdaQueryWrapper<TenantSubscriptionEntity>()
+                .eq(TenantSubscriptionEntity::getTenantId, tenantId));
+            subscription = new TenantSubscriptionEntity();
+            subscription.tenantId = tenantId;
+            subscription.status = "ACTIVE";
+            subscription.autoRenew = true;
+            subscription.billingPeriod = "MONTHLY";
+            subscription.deleted = 0;
+            tenantSubscriptionMapper.insert(subscription);
+        }
         subscription.planId = planId;
-        subscription.status = "ACTIVE";
         subscription.startDate = OffsetDateTime.now();
         subscription.endDate = OffsetDateTime.now().plusMonths(1);
-        subscription.autoRenew = true;
-        subscription.billingPeriod = "MONTHLY";
         subscription.totalAmount = plan.price;
         subscription.paidAmount = BigDecimal.ZERO;
-        subscription.deleted = 0;
-        tenantSubscriptionMapper.insert(subscription);
+        tenantSubscriptionMapper.updateById(subscription);
         initUsageQuotas(tenantId, plan);
         return TenantSubscriptionResponse.from(subscription).withPlan(plan.name, plan.shortName);
     }
@@ -301,13 +305,56 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     public List<UsageQuotaResponse> getTenantUsageQuotas() {
         Long tenantId = tenantGuard.requireTenantId();
         ensureUsageQuotasInitialized(tenantId);
-        return usageQuotaMapper.selectList(
+        List<UsageQuotaEntity> quotas = usageQuotaMapper.selectList(
             new LambdaQueryWrapper<UsageQuotaEntity>()
                 .eq(UsageQuotaEntity::getTenantId, tenantId)
                 .eq(UsageQuotaEntity::getDeleted, 0)
+        );
+
+        // 该租户各资源类型已触发的最高预警等级
+        java.util.Map<String, Integer> warningMap = quotaWarningRecordMapper.selectList(
+            new LambdaQueryWrapper<com.lingque.geo.subscription.entity.QuotaWarningRecordEntity>()
+                .eq(com.lingque.geo.subscription.entity.QuotaWarningRecordEntity::getTenantId, tenantId)
+                .eq(com.lingque.geo.subscription.entity.QuotaWarningRecordEntity::getDeleted, 0)
         ).stream()
-            .map(UsageQuotaResponse::from)
+            .collect(Collectors.toMap(
+                com.lingque.geo.subscription.entity.QuotaWarningRecordEntity::getResourceType,
+                com.lingque.geo.subscription.entity.QuotaWarningRecordEntity::getWarningLevel,
+                Math::max,
+                java.util.LinkedHashMap::new
+            ));
+
+        OffsetDateTime now = OffsetDateTime.now();
+        return quotas.stream()
+            .map(quota -> UsageQuotaResponse.from(quota,
+                    estimateExhaustDays(quota, now),
+                    warningMap.get(quota.getResourceType())))
             .collect(Collectors.toList());
+    }
+
+    /**
+     * 按"已用额度 / 距上次重置的天数"估算每日消耗速率，推算剩余额度还能用几天。
+     * 无使用量、无重置时间或未设上限时返回 null。
+     */
+    private Long estimateExhaustDays(UsageQuotaEntity quota, OffsetDateTime now) {
+        if (quota.getQuotaLimit() == null || quota.getQuotaLimit() <= 0) {
+            return null;
+        }
+        long used = quota.getUsed() == null ? 0L : quota.getUsed();
+        if (used <= 0) {
+            return null;
+        }
+        OffsetDateTime base = quota.getLastResetAt() != null ? quota.getLastResetAt() : quota.getCreatedAt();
+        if (base == null) {
+            return null;
+        }
+        long daysElapsed = Math.max(1L, java.time.Duration.between(base, now).toDays());
+        double ratePerDay = (double) used / daysElapsed;
+        if (ratePerDay <= 0) {
+            return null;
+        }
+        double daysLeft = (quota.getQuotaLimit() - used) / ratePerDay;
+        return Math.max(0L, (long) Math.floor(daysLeft));
     }
 
     @Transactional
@@ -407,6 +454,8 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
     }
 
     private void initUsageQuotas(Long tenantId, SubscriptionPlanEntity plan) {
+        // 新套餐生效即视为新计费周期，清理旧周期的预警记录
+        quotaWarningRecordMapper.clearWarnings(tenantId);
         Map<QuotaResourceType, Long> quotaMap = quotaDefinitionService.getPlanQuotas(plan);
         OffsetDateTime now = OffsetDateTime.now();
         OffsetDateTime nextReset = calculateNextResetAt(now);

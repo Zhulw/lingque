@@ -70,6 +70,7 @@ public class AiGateway {
         SCENARIO_QUOTA_MAP.put(AiScenario.CRAWLER, QuotaResourceType.CRAWLER_TASK);
         SCENARIO_QUOTA_MAP.put(AiScenario.OPTIMIZER, QuotaResourceType.CONTENT_OPTIMIZER);
         SCENARIO_QUOTA_MAP.put(AiScenario.WEB_CRAWL, QuotaResourceType.API_REQUEST);
+        SCENARIO_QUOTA_MAP.put(AiScenario.GEO_WORKBENCH, QuotaResourceType.CONTENT_OPTIMIZER);
     }
 
     public AiGateway(AiProviderConfigService configService,
@@ -100,13 +101,32 @@ public class AiGateway {
                                  AiScenario scenario,
                                  AiChatRequest request,
                                  String preferredProvider) {
+        return invokeInternal(tenantId, scenario, request, preferredProvider, false);
+    }
+
+    /**
+     * Executes a call whose batch quota was already reserved by the business
+     * service, avoiding a second charge for every item in that batch.
+     */
+    public AiChatResponse invokeWithReservedQuota(Long tenantId,
+                                                  AiScenario scenario,
+                                                  AiChatRequest request,
+                                                  String preferredProvider) {
+        return invokeInternal(tenantId, scenario, request, preferredProvider, true);
+    }
+
+    private AiChatResponse invokeInternal(Long tenantId,
+                                          AiScenario scenario,
+                                          AiChatRequest request,
+                                          String preferredProvider,
+                                          boolean quotaReserved) {
         if (scenario == null) {
             throw new IllegalArgumentException("AI 调用场景不能为空");
         }
         AiChatRequest actualRequest = request.scenario() == null ? request.withScenario(scenario) : request;
         String traceId = actualRequest.traceId();
 
-        if (!consumeQuota(tenantId, scenario)) {
+        if (!quotaReserved && !consumeQuota(tenantId, scenario)) {
             if (fallbackRegistry.supports(scenario)) {
                 AiChatResponse fallback = fallbackRegistry.fallback(scenario, actualRequest);
                 if (fallback != null) {

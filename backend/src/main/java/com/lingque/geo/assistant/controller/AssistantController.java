@@ -4,13 +4,19 @@ import com.lingque.geo.assistant.dto.ChatReply;
 import com.lingque.geo.assistant.dto.ChatRequest;
 import com.lingque.geo.assistant.service.DeepSeekAssistantService;
 import com.lingque.geo.assistant.service.AssistantProactiveSuggestionService;
+import com.lingque.geo.assistant.service.AssistantSessionService;
+import com.lingque.geo.assistant.service.AssistantFeedbackService;
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -19,30 +25,26 @@ public class AssistantController {
 
     private final DeepSeekAssistantService assistantService;
     private final AssistantProactiveSuggestionService suggestionService;
+    private final AssistantSessionService sessionService;
+    private final TenantGuard tenantGuard;
+    private final AssistantFeedbackService feedbackService;
 
     public AssistantController(DeepSeekAssistantService assistantService,
-                               AssistantProactiveSuggestionService suggestionService) {
+                               AssistantProactiveSuggestionService suggestionService,
+                               AssistantSessionService sessionService,
+                               TenantGuard tenantGuard,
+                               AssistantFeedbackService feedbackService) {
         this.assistantService = assistantService;
         this.suggestionService = suggestionService;
+        this.sessionService = sessionService;
+        this.tenantGuard = tenantGuard;
+        this.feedbackService = feedbackService;
     }
 
     @PostMapping("/chat")
     public ApiResponse<ChatReply> chat(@Valid @RequestBody ChatRequest request) {
-        if (assistantService.available()) {
-            ChatReply reply = assistantService.chat(request.getSessionId(), request.getMessage(), request.getPageUrl(), request.getPageTitle(), request.getPageData());
-            return ApiResponse.ok(reply);
-        }
-        String fallbackReply = generateReply(request.getMessage());
-        ChatReply reply = new ChatReply(
-            fallbackReply,
-            request.getSessionId(),
-            List.of(
-                "如何提升品牌可见度？",
-                "帮我出一个专业的 GEO 方案",
-                "知识图谱页是干嘛的？"
-            )
-        );
-        return ApiResponse.ok(reply);
+        return ApiResponse.ok(assistantService.chat(request.getSessionId(), request.getMessage(),
+                request.getPageUrl(), request.getPageTitle(), request.getPageData()));
     }
 
     private String generateReply(String message) {
@@ -89,5 +91,22 @@ public class AssistantController {
     @GetMapping("/suggestions")
     public ApiResponse<List<AssistantProactiveSuggestionService.Suggestion>> getProactiveSuggestions() {
         return ApiResponse.ok(suggestionService.generateProactiveSuggestions());
+    }
+
+    /**
+     * 清空指定会话的多轮上下文，便于用户开启全新话题。
+     */
+    @PostMapping("/session/clear")
+    public ApiResponse<Map<String, Boolean>> clearSession(@RequestBody(required = false) Map<String, String> body) {
+        Long tenantId = tenantGuard.requireTenantId();
+        String sessionId = body != null ? body.get("sessionId") : null;
+        boolean cleared = sessionService.clearSession(tenantId, sessionId);
+        return ApiResponse.ok(Map.of("cleared", cleared));
+    }
+
+    @PostMapping("/feedback")
+    public ApiResponse<Map<String, Boolean>> feedback(@RequestBody AssistantFeedbackService.FeedbackRequest request) {
+        feedbackService.save(request);
+        return ApiResponse.ok(Map.of("saved", true));
     }
 }

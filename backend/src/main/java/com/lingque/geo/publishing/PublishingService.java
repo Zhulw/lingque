@@ -168,8 +168,7 @@ public class PublishingService extends ServiceImpl<PublishingTaskMapper, Publish
 
   public void delete(String id) {
     PublishingTaskEntity entity = loadForCurrentTenant(id);
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity);
   }
 
   private PublishingTaskEntity loadForCurrentTenant(String id) {

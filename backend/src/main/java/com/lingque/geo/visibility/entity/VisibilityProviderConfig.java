@@ -15,6 +15,8 @@ public class VisibilityProviderConfig {
 
     private Long tenantId;
 
+    private Long userId;
+
     private String provider;
 
     private String model;
@@ -71,6 +73,10 @@ public class VisibilityProviderConfig {
     public void setTenantId(Long tenantId) {
         this.tenantId = tenantId;
     }
+
+    public Long getUserId() { return userId; }
+
+    public void setUserId(Long userId) { this.userId = userId; }
 
     public String getProvider() {
         return provider;

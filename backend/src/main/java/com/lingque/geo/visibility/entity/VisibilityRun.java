@@ -15,9 +15,13 @@ public class VisibilityRun {
 
     private Long tenantId;
 
+    private Long userId;
+
     private String name;
 
     private String brandName;
+
+    private Long brandId;
 
     private String brandAliasesJson;
 
@@ -32,6 +36,8 @@ public class VisibilityRun {
     private String providersJson;
 
     private String competitorsJson;
+
+    private String region;
 
     private String status;
 
@@ -86,6 +92,9 @@ public class VisibilityRun {
         this.tenantId = tenantId;
     }
 
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
+
     public String getName() {
         return name;
     }
@@ -100,6 +109,14 @@ public class VisibilityRun {
 
     public void setBrandName(String brandName) {
         this.brandName = brandName;
+    }
+
+    public Long getBrandId() {
+        return brandId;
+    }
+
+    public void setBrandId(Long brandId) {
+        this.brandId = brandId;
     }
 
     public String getBrandAliasesJson() {
@@ -301,6 +318,14 @@ public class VisibilityRun {
 
     public void setCompetitorsJson(String competitorsJson) {
         this.competitorsJson = competitorsJson;
+    }
+
+    public String getRegion() {
+        return region;
+    }
+
+    public void setRegion(String region) {
+        this.region = region;
     }
 
 }

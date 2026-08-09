@@ -22,6 +22,7 @@ export interface ProviderUpdateRequest {
   timeoutSeconds?: number
   maxRetries?: number
   dailyLimit?: number
+  concurrencyLimit?: number
 }
 
 export async function listAiProviders(): Promise<AiProviderConfig[]> {
@@ -39,8 +40,29 @@ export async function updateAiProvider(code: string, data: ProviderUpdateRequest
   return response.data.data
 }
 
-export async function testAiProvider(code: string): Promise<{ available: boolean; apiKeyConfigured: boolean }> {
-  const response = await request.post<ApiResponse<{ available: boolean; apiKeyConfigured: boolean }>>(`/ai-providers/${code}/test`)
+export interface TestProviderResponse {
+  code: string
+  available: boolean
+  message?: string
+  apiKeyConfigured?: boolean
+  resultCode?: string
+  latencyMs?: number
+  testedAt?: string
+  httpStatus?: number
+}
+
+export async function testAiProvider(code: string, data?: ProviderUpdateRequest): Promise<TestProviderResponse> {
+  const response = await request.post<ApiResponse<TestProviderResponse>>(`/ai-providers/${code}/test`, data || {})
+  return response.data.data
+}
+
+export async function listPlatformAiProviders(): Promise<AiProviderConfig[]> {
+  const response = await request.get<ApiResponse<AiProviderConfig[]>>('/platform/ai-providers')
+  return response.data.data
+}
+
+export async function updatePlatformAiProvider(code: string, data: ProviderUpdateRequest): Promise<AiProviderConfig> {
+  const response = await request.put<ApiResponse<AiProviderConfig>>(`/platform/ai-providers/${code}`, data)
   return response.data.data
 }
 

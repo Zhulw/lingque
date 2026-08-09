@@ -63,6 +63,18 @@ public class AssistantSessionService {
         return history == null ? List.of() : new ArrayList<>(history);
     }
 
+    /**
+     * 清空指定会话的历史记录。
+     *
+     * @return 是否清理成功（会话不存在时返回 false）
+     */
+    public boolean clearSession(Long tenantId, String sessionId) {
+        if (tenantId == null || sessionId == null || sessionId.isBlank()) {
+            return false;
+        }
+        return sessions.remove(scopedKey(tenantId, sessionId)) != null;
+    }
+
     private String scopedKey(Long tenantId, String sessionId) {
         if (tenantId == null || sessionId == null || sessionId.isBlank()) {
             throw new IllegalArgumentException("tenantId and sessionId must not be empty");

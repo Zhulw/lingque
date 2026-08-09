@@ -22,7 +22,13 @@
           <span class="quota-used">{{ formatValue(quota.used) }}</span>
           <span class="quota-divider">/</span>
           <span class="quota-limit">{{ formatValue(quota.limit) }}</span>
-          <span v-if="quota.percentage >= 90" class="quota-warning">即将用尽</span>
+          <span v-if="quota.warningLevelReached" class="quota-badge" :class="'badge-' + quota.warningLevelReached">
+            已达 {{ quota.warningLevelReached }}%
+          </span>
+          <span v-else-if="quota.percentage >= 90" class="quota-warning">即将用尽</span>
+        </div>
+        <div v-if="quota.projectedExhaustDays !== null && quota.projectedExhaustDays !== undefined" class="quota-estimate">
+          ⏳ 按当前消耗速度，预计约 <b>{{ quota.projectedExhaustDays }}</b> 天后用完
         </div>
       </div>
     </div>
@@ -142,6 +148,39 @@ function getIcon(resourceType: string): string {
   color: #dc2626;
   font-size: 12px;
   font-weight: 500;
+}
+
+.quota-badge {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.quota-badge.badge-70 {
+  color: #d97706;
+  background: rgba(217, 119, 6, 0.12);
+}
+
+.quota-badge.badge-85 {
+  color: #d97706;
+  background: rgba(217, 119, 6, 0.2);
+}
+
+.quota-badge.badge-95 {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.14);
+}
+
+.quota-estimate {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #6d7f7b;
+}
+
+.quota-estimate b {
+  color: #d97706;
 }
 
 .loading, .empty {

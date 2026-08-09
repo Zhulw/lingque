@@ -88,3 +88,54 @@ export default {
   updateBrand,
   deleteBrand
 }
+
+// ─── 多品牌注册表 ─────────────────────────────────────
+
+export interface BrandRegistryItem {
+  id: number
+  name: string
+  aliases: string[]
+  domain: string | null
+  industry: string | null
+  description: string | null
+  isDefault: boolean
+  runCount: number
+  createdAt: string | null
+}
+
+export interface BrandRegistryCreateRequest {
+  name: string
+  aliases?: string[]
+  domain?: string
+  industry?: string
+  description?: string
+}
+
+export async function getBrandRegistry(): Promise<BrandRegistryItem[]> {
+  const response = await request.get<ApiResponse<BrandRegistryItem[]>>('/brand-registry')
+  return response.data.data
+}
+
+export async function getDefaultBrandRegistry(): Promise<BrandRegistryItem | null> {
+  const response = await request.get<ApiResponse<BrandRegistryItem | null>>('/brand-registry/default')
+  return response.data.data
+}
+
+export async function createBrandRegistry(data: BrandRegistryCreateRequest): Promise<BrandRegistryItem> {
+  const response = await request.post<ApiResponse<BrandRegistryItem>>('/brand-registry', data)
+  return response.data.data
+}
+
+export async function updateBrandRegistry(id: number, data: BrandRegistryCreateRequest): Promise<BrandRegistryItem> {
+  const response = await request.put<ApiResponse<BrandRegistryItem>>(`/brand-registry/${id}`, data)
+  return response.data.data
+}
+
+export async function deleteBrandRegistry(id: number): Promise<void> {
+  await request.delete<ApiResponse<void>>(`/brand-registry/${id}`)
+}
+
+export async function setDefaultBrandRegistry(id: number): Promise<BrandRegistryItem> {
+  const response = await request.post<ApiResponse<BrandRegistryItem>>(`/brand-registry/${id}/default`)
+  return response.data.data
+}

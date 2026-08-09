@@ -7,7 +7,7 @@
     }"
   >
     <div class="platform-sidebar__brand">
-      <router-link class="platform-product" to="/platform/certifications">
+      <router-link class="platform-product" to="/platform/dashboard">
         <span class="platform-product__mark">
           <img :src="OFFICIAL_LOGO_SRC" alt="" />
         </span>
@@ -31,7 +31,7 @@
       </button>
     </div>
 
-    <div class="platform-context" title="平台审核工作台">
+    <div class="platform-context" title="平台运营工作台">
       <span class="platform-context__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24">
           <path d="M12 3 5 6v5c0 4.7 2.9 8 7 9.5 4.1-1.5 7-4.8 7-9.5V6l-7-3Z"></path>
@@ -40,11 +40,32 @@
       </span>
       <span class="platform-context__copy">
         <small>当前工作台</small>
-        <strong>平台审核中心</strong>
+        <strong>平台运营中心</strong>
       </span>
     </div>
 
     <nav class="platform-navigation" aria-label="平台管理导航">
+      <router-link
+        class="platform-navigation__item"
+        to="/platform/dashboard"
+        :class="{ 'is-active': route.path === '/platform/dashboard' }"
+        :title="collapsed ? '平台总览' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          </svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>平台总览</strong>
+          <small>运营指标与风险处置</small>
+        </span>
+      </router-link>
+
       <router-link
         class="platform-navigation__item"
         to="/platform/users"
@@ -105,6 +126,45 @@
         <span class="platform-navigation__copy">
           <strong>资料审核</strong>
           <small>企业实名认证审核</small>
+        </span>
+      </router-link>
+
+      <router-link
+        class="platform-navigation__item"
+        to="/platform/ai-engines"
+        :class="{ 'is-active': route.path.startsWith('/platform/ai-engines') }"
+        :title="collapsed ? 'AI 引擎管理' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="4" y="4" width="16" height="16" rx="4"></rect>
+            <path d="M9 9h6v6H9zM12 1v3M12 20v3M1 12h3M20 12h3"></path>
+          </svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>AI 引擎管理</strong>
+          <small>统一模型与调用策略</small>
+        </span>
+      </router-link>
+
+      <router-link
+        class="platform-navigation__item"
+        to="/platform/plans"
+        :class="{ 'is-active': route.path.startsWith('/platform/plans') }"
+        :title="collapsed ? '套餐与配额管理' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+            <line x1="2" y1="10" x2="22" y2="10"></line>
+            <path d="M6 15h4"></path>
+          </svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>套餐与配额管理</strong>
+          <small>订阅套餐与租户额度</small>
         </span>
       </router-link>
     </nav>

@@ -96,8 +96,7 @@ public class ArticleService extends ServiceImpl<ArticleMapper, ArticleEntity> {
 
   public void delete(String id) {
     ArticleEntity entity = loadForCurrentTenant(id);
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity);
   }
 
   private ArticleEntity loadForCurrentTenant(String id) {

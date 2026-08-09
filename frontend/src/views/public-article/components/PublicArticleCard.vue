@@ -22,9 +22,12 @@
 
     <section class="content markdown-body" v-html="renderMarkdown(article.content)"></section>
 
-    <footer>
+    <footer class="article-footer">
       <strong>想系统提升 AI 可见度？</strong>
       <p>可通过品牌知识库、关键词问题库、内容生成和回测诊断，持续建设可被 AI 正确理解和引用的内容资产。</p>
+      <button class="cta-button" type="button" @click="emit('convert')">
+        获取 GEO 优化方案
+      </button>
     </footer>
   </article>
 </template>
@@ -35,6 +38,10 @@ import { formatDate, renderMarkdown } from '../utils'
 
 defineProps<{
   article: PublicArticleResponse
+}>()
+
+const emit = defineEmits<{
+  (e: 'convert'): void
 }>()
 </script>
 
@@ -56,6 +63,37 @@ defineProps<{
   color: #0f766e;
   font-weight: 900;
   margin-bottom: 28px;
+}
+
+.article-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.cta-button {
+  margin-top: 6px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #0f766e, #0d9488);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.1s ease;
+}
+
+.cta-button:hover {
+  opacity: 0.92;
+}
+
+.cta-button:active {
+  transform: translateY(1px);
 }
 
 .site-brand img {

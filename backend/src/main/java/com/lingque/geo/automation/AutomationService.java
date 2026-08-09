@@ -38,6 +38,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
 
         AutomationEntity entity = new AutomationEntity();
         entity.tenantId = tenantId;
+        entity.userId = tenantGuard.requireUserId();
         entity.name = request.name();
         entity.description = request.description();
         entity.triggerType = request.triggerType();
@@ -71,6 +72,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
 
         Long tenantId = tenantGuard.requireTenantId();
         wrapper.eq(AutomationEntity::getTenantId, tenantId);
+        wrapper.eq(AutomationEntity::getUserId, tenantGuard.requireUserId());
 
         if (StringUtils.hasText(status)) {
             wrapper.eq(AutomationEntity::getStatus, status);
@@ -139,8 +141,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
 
         AutomationEntity entity = loadForCurrentTenant(automationId);
 
-        entity.deleted = 1;
-        updateById(entity);
+        removeById(entity);
     }
 
     /**
@@ -238,6 +239,7 @@ public class AutomationService extends ServiceImpl<AutomationMapper, AutomationE
         AutomationEntity entity = getOne(new LambdaQueryWrapper<AutomationEntity>()
                 .eq(AutomationEntity::getId, automationId)
                 .eq(AutomationEntity::getTenantId, tenantId)
+                .eq(AutomationEntity::getUserId, tenantGuard.requireUserId())
                 .eq(AutomationEntity::getDeleted, 0));
         if (entity == null) {
             throw new BizException("任务不存在");

@@ -208,8 +208,7 @@ public class SupplierService extends ServiceImpl<SupplierMapper, SupplierEntity>
       throw new BizException("供应商不存在");
     }
 
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity);
   }
 
   public SupplierInfo configureMeijiehezi() {

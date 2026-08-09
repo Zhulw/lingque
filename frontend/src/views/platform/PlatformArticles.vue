@@ -264,6 +264,7 @@ import {
   type SourceDistItem
 } from '@/api/platform'
 import { getTenants, type CurrentTenant } from '@/api/tenant'
+import { renderMarkdown } from '@/views/public-article/utils'
 
 const route = useRoute()
 const router = useRouter()
@@ -397,7 +398,8 @@ function scoreClass(score: number) {
 }
 function truncateContent(content: string) {
   if (!content) return '—'
-  return content.length > 2000 ? content.substring(0, 2000) + '...' : content
+  const truncated = content.length > 2000 ? content.substring(0, 2000) + '...' : content
+  return renderMarkdown(truncated)
 }
 
 // Data loading

@@ -1,6 +1,7 @@
 package com.lingque.geo.visibility.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.visibility.analyzer.BrandMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.CompetitorMentionAnalyzer;
 import com.lingque.geo.visibility.analyzer.RecommendationAnalyzer;
@@ -9,6 +10,7 @@ import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.VisibilityRunStatus;
+import com.lingque.geo.visibility.VisibilityRegion;
 import com.lingque.geo.visibility.entity.VisibilityApiUsage;
 import com.lingque.geo.visibility.entity.VisibilityCompetitorMention;
 import com.lingque.geo.visibility.entity.VisibilityJob;
@@ -106,27 +108,34 @@ public class VisibilityJobRunner {
             return;
         }
 
-        List<VisibilityJob> jobs = jobMapper.selectList(new LambdaQueryWrapper<VisibilityJob>()
-                .eq(VisibilityJob::getTenantId, run.getTenantId())
-                .eq(VisibilityJob::getRunId, runId)
-                .eq(VisibilityJob::getStatus, "pending")
-                .eq(VisibilityJob::getDeleted, 0)
-                .orderByAsc(VisibilityJob::getId));
+        UserContext.setTenantId(run.getTenantId());
+        UserContext.setUserId(run.getUserId());
 
-        for (VisibilityJob job : jobs) {
-            VisibilityRun latestRun = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
-                    .eq(VisibilityRun::getId, runId)
-                    .eq(VisibilityRun::getTenantId, run.getTenantId())
-                    .eq(VisibilityRun::getDeleted, 0));
-            if (latestRun == null || VisibilityRunStatus.CANCELLED.equals(latestRun.getStatus())) {
-                break;
+        try {
+            List<VisibilityJob> jobs = jobMapper.selectList(new LambdaQueryWrapper<VisibilityJob>()
+                    .eq(VisibilityJob::getTenantId, run.getTenantId())
+                    .eq(VisibilityJob::getRunId, runId)
+                    .eq(VisibilityJob::getStatus, "pending")
+                    .eq(VisibilityJob::getDeleted, 0)
+                    .orderByAsc(VisibilityJob::getId));
+
+            for (VisibilityJob job : jobs) {
+                VisibilityRun latestRun = runMapper.selectOne(new LambdaQueryWrapper<VisibilityRun>()
+                        .eq(VisibilityRun::getId, runId)
+                        .eq(VisibilityRun::getTenantId, run.getTenantId())
+                        .eq(VisibilityRun::getDeleted, 0));
+                if (latestRun == null || VisibilityRunStatus.CANCELLED.equals(latestRun.getStatus())) {
+                    break;
+                }
+
+                executeJob(latestRun, job);
+                updateRunProgress(runId);
             }
 
-            executeJob(latestRun, job);
-            updateRunProgress(runId);
+            finalizeRun(runId);
+        } finally {
+            UserContext.clear();
         }
-
-        finalizeRun(runId);
     }
 
     private void executeJob(VisibilityRun run, VisibilityJob job) {
@@ -139,7 +148,7 @@ public class VisibilityJobRunner {
         jobMapper.updateById(job);
 
         try {
-            AiChatResponse chatResult = aiGateway.invoke(
+            AiChatResponse chatResult = aiGateway.invokeWithReservedQuota(
                     run.getTenantId(),
                     AiScenario.VISIBILITY,
                     new AiChatRequest(
@@ -187,6 +196,7 @@ public class VisibilityJobRunner {
             response.setProvider(chatResult.provider());
             response.setModel(chatResult.model());
             response.setQuestion(job.getQuestion());
+            response.setRegion(job.getRegion());
             response.setAnswer(answer);
             response.setBrandMentioned(brandResult.mentioned());
             response.setRecommended(recommended);
@@ -461,7 +471,7 @@ public class VisibilityJobRunner {
 
         OptimizerTaskEntity task = new OptimizerTaskEntity();
         task.setTenantId(run.getTenantId());
-        task.setUserId(null); // 系统自动创建，不关联具体用户
+        task.setUserId(run.getUserId());
         task.setName(String.format("[自动] %s 可见度优化任务", brandName));
         task.setBrandName(brandName);
         task.setIndustry(industry);
@@ -491,6 +501,10 @@ public class VisibilityJobRunner {
 
     private String buildUserPrompt(VisibilityRun run, String question) {
         StringBuilder builder = new StringBuilder();
+
+        if (run.getRegion() != null && !run.getRegion().isBlank()) {
+            builder.append("目标地区：").append(VisibilityRegion.label(run.getRegion())).append("\n");
+        }
 
         if (run.getIndustry() != null && !run.getIndustry().isBlank()) {
             builder.append("行业背景：").append(run.getIndustry()).append("\n");

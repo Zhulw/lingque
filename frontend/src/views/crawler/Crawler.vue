@@ -9,7 +9,7 @@
       <div class="page-actions" style="display: flex; align-items: center; gap: 12px;">
         <div class="auto-monitoring-tag">
           <span class="status-dot"></span>
-          <span>自动监控防护中 (每日02:00)</span>
+          <span>多模型检测与回测闭环</span>
         </div>
         <button class="btn btn-dark" type="button" @click="showCreateDialog = true">
           新建抓取任务
@@ -55,6 +55,8 @@
       :avg-coverage="avgCoverage"
     />
 
+    <MeasurementCoveragePanel :tasks="tasks" :avg-coverage="avgCoverage" />
+
     <section class="panel">
       <div class="panel-head">
         <div>
@@ -66,7 +68,7 @@
       <CrawlerTaskTable
         :tasks="tasks"
         @view="viewTask"
-        @report="(task: any) => { showReport = true; loadReport(task.id) }"
+        @report="goToReport"
         @delete="handleDelete"
       />
 
@@ -89,36 +91,26 @@
       :reset-key="createResetKey"
       @submit="handleCreate"
     />
-
-    <CrawlerReportDetail 
-      v-model:visible="showReport" 
-      :report="reportData" 
-      :loading="reportLoading"
-      :error="reportError"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import type { CrawlerResult, CrawlerTaskCreateRequest } from '@/api/crawler'
-import { deleteCrawlerTask, getReport } from '@/api/crawler'
+import { deleteCrawlerTask } from '@/api/crawler'
 import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
 import CrawlerMetricCards from './components/CrawlerMetricCards.vue'
-import CrawlerReportDetail from './components/CrawlerReportDetail.vue'
 import CrawlerTaskDrawer from './components/CrawlerTaskDrawer.vue'
 import CrawlerTaskTable from './components/CrawlerTaskTable.vue'
 import CreateCrawlerTaskDialog from './components/CreateCrawlerTaskDialog.vue'
+import MeasurementCoveragePanel from './components/MeasurementCoveragePanel.vue'
 import { useCrawlerTasks } from './composables/useCrawlerTasks'
-import type { CrawlerReportSummary } from './types/CrawlerReportTypes'
 
+const router = useRouter()
 const showCreateDialog = ref(false)
 const createResetKey = ref(0)
-const showReport = ref(false)
-const reportData = ref<CrawlerReportSummary | null>(null)
-const reportLoading = ref(false)
-const reportError = ref('')
 const deleting = ref(false)
 
 const {
@@ -185,19 +177,8 @@ function downloadCsv(rows: CrawlerResult[]) {
   URL.revokeObjectURL(url)
 }
 
-async function loadReport(taskId: number) {
-  reportLoading.value = true
-  reportError.value = ''
-  reportData.value = null
-  try {
-    const report = await getReport(taskId)
-    reportData.value = report
-  } catch (error: any) {
-    console.error('加载报告失败:', error)
-    reportError.value = error?.response?.data?.message || '加载报告失败，请稍后重试'
-  } finally {
-    reportLoading.value = false
-  }
+function goToReport(task: any) {
+  router.push({ path: `/workspace/crawler/report/${task.id}` })
 }
 
 async function handleDelete(task: any) {

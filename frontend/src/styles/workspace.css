@@ -1434,3 +1434,133 @@
     padding: 18px 14px 32px;
   }
 }
+
+/* ==========================================================================
+   2026 Modern SaaS Utilities & Glassmorphism Aesthetics
+   ========================================================================== */
+
+.lq-card {
+  background: var(--lq-color-surface);
+  border: 1px solid var(--lq-color-border);
+  border-radius: var(--lq-radius-lg);
+  box-shadow: var(--lq-shadow-sm);
+  transition: transform var(--lq-transition-base), box-shadow var(--lq-transition-base), border-color var(--lq-transition-base);
+}
+
+.lq-card--glass {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.lq-card--hover:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--lq-shadow-md);
+  border-color: var(--lq-color-border-glow);
+}
+
+.lq-card--glow {
+  box-shadow: var(--lq-shadow-glow);
+}
+
+/* Pulse Live Status Indicator */
+.lq-pulse-dot {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--lq-color-success);
+}
+
+.lq-pulse-dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background-color: var(--lq-color-success);
+  opacity: 0.4;
+  animation: lq-pulse 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.workspace-ai-status__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@keyframes lq-pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+}
+
+/* Badge Pills */
+.lq-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--lq-radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.lq-badge--primary {
+  background: var(--lq-color-primary-soft);
+  color: var(--lq-color-primary);
+}
+
+.lq-badge--success {
+  background: var(--lq-color-success-soft);
+  color: var(--lq-color-success);
+}
+
+.lq-badge--warning {
+  background: var(--lq-color-warning-soft);
+  color: var(--lq-color-warning);
+}
+
+.lq-badge--danger {
+  background: var(--lq-color-danger-soft);
+  color: var(--lq-color-danger);
+}
+
+.lq-badge--violet {
+  background: var(--lq-color-violet-soft);
+  color: var(--lq-color-violet);
+}
+
+/* Sparkline & Metric Delta */
+.lq-metric-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--lq-radius-sm);
+}
+
+.lq-metric-delta--up {
+  background: var(--lq-color-success-soft);
+  color: var(--lq-color-success);
+}
+
+.lq-metric-delta--down {
+  background: var(--lq-color-danger-soft);
+  color: var(--lq-color-danger);
+}
+

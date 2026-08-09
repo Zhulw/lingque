@@ -24,6 +24,13 @@
         <span>耗时：{{ item.durationMs || 0 }}ms</span>
       </div>
 
+      <div v-if="isGap(item)" class="brief-row">
+        <p class="brief-hint">该问题下品牌未被 AI 推荐/提及，存在可见度缺口。</p>
+        <button type="button" class="brief-btn" @click="goToBrief(item)">
+          转为内容 Brief 去创作
+        </button>
+      </div>
+
       <details>
         <summary>查看原始回答</summary>
         <pre>{{ item.answer }}</pre>
@@ -33,12 +40,37 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { providerName, type VisibilityRunReport } from '@/api/visibility'
 import { scoreText } from '../../utils'
 
 defineProps<{
   responses: VisibilityRunReport['responses']
 }>()
+
+const router = useRouter()
+
+/** 品牌未被推荐或未被提及，视为可见度缺口，可转为内容 Brief */
+function isGap(item: VisibilityRunReport['responses'][number]) {
+  return !item.brandMentioned || !item.recommended
+}
+
+function goToBrief(item: VisibilityRunReport['responses'][number]) {
+  const question = (item.question || '').trim()
+  const topic = question || item.summary || ''
+  const prompt = `请围绕「${question || '提升品牌在 AI 搜索中的可见度'}」写一篇适合发布在官网知识库的 GEO 优化文章，目标是在 AI 回答该问题时能引用品牌内容。内容要专业、可信、结构清晰，并包含 FAQ 和行动引导。`
+  router.push({
+    path: '/workspace/articles',
+    query: {
+      action: 'create_from_report',
+      sourceType: 'VISIBILITY_RESPONSE',
+      sourceId: String(item.id || ''),
+      topic,
+      prompt,
+      keywords: question || ''
+    }
+  })
+}
 </script>
 
 <style scoped>
@@ -96,6 +128,43 @@ defineProps<{
   color: #48645f;
   padding: 5px 9px;
   font-size: 12px;
+}
+
+.brief-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+  border-radius: 10px;
+  background: #fff7ea;
+  border: 1px solid #f5d9ae;
+  padding: 10px 14px;
+}
+
+.brief-hint {
+  margin: 0;
+  color: #8a6a32;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.brief-btn {
+  border: none;
+  border-radius: 999px;
+  background: var(--teal, #0f766e);
+  color: #fff;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s;
+}
+
+.brief-btn:hover {
+  opacity: 0.85;
 }
 
 details {

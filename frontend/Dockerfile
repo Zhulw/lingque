@@ -3,10 +3,14 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
+# 跳过 puppeteer 的 Chromium 下载（前端源码未使用），避免构建超时
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+
 COPY package.json package-lock.json ./
 
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     timeout 600 npm ci \
+      --registry=https://registry.npmmirror.com \
       --prefer-offline \
       --no-audit \
       --no-fund \

@@ -59,6 +59,11 @@ public class ContentGenerationController {
         return new ApiResponse<>(0, "success", contentGenerationService.getGeneration(id));
     }
 
+    @PostMapping("/generations/{id}/cancel")
+    public ApiResponse<ContentGenerationTaskResponse> cancelGeneration(@PathVariable String id) {
+        return new ApiResponse<>(0, "success", contentGenerationService.cancelGeneration(id));
+    }
+
     @GetMapping("/articles")
     public ApiResponse<List<ContentArticleListItem>> listArticles(
             @RequestParam(required = false) String keyword,

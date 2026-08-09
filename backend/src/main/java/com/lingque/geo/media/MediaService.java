@@ -166,8 +166,7 @@ public class MediaService extends ServiceImpl<MediaOutletMapper, MediaOutletEnti
 
   public void delete(String id) {
     MediaOutletEntity entity = loadForCurrentTenant(id);
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity);
   }
 
   private MediaOutletEntity loadForCurrentTenant(String id) {

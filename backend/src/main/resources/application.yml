@@ -80,100 +80,83 @@ lingque:
   jwt:
     secret: ${LINGQUE_JWT_SECRET:local-dev-jwt-secret-key-for-lingque-geo-platform-at-least-48-bytes-long}
     expiration: ${LINGQUE_JWT_EXPIRATION:86400000}
+  secrets:
+    # Infrastructure-only master key. User API keys and SMTP credentials are
+    # configured in the UI and encrypted with this key before database storage.
+    encryption-key: ${LINGQUE_CONFIG_ENCRYPTION_KEY:${LINGQUE_JWT_SECRET:local-dev-jwt-secret-key-for-lingque-geo-platform-at-least-48-bytes-long}}
   storage:
     type: local
-    local-root: ${LINGQUE_UPLOAD_DIR:/opt/lingque/uploads}
-  mail:
-    host: ${LINGQUE_MAIL_HOST:}
-    port: ${LINGQUE_MAIL_PORT:587}
-    username: ${LINGQUE_MAIL_USERNAME:}
-    password: ${LINGQUE_MAIL_PASSWORD:}
-    protocol: ${LINGQUE_MAIL_PROTOCOL:smtp}
-    properties:
-      mail.smtp.auth: ${LINGQUE_MAIL_SMTP_AUTH:true}
-      mail.smtp.starttls.enable: ${LINGQUE_MAIL_SMTP_STARTTLS:true}
+    # A relative default keeps direct local runs cross-platform. Docker and
+    # production deployments still provide an explicit absolute mount path.
+    local-root: ${LINGQUE_UPLOAD_DIR:./uploads}
   meijiehezi:
     base-url: ${MEIJIEHEZI_BASE_URL:https://vip.meijiehezi.com}
     api-doc-url: ${MEIJIEHEZI_API_DOC_URL:https://vip.meijiehezi.com/about.php/about.html}
     api-key: ${MEIJIEHEZI_API_KEY:}
     api-secret: ${MEIJIEHEZI_API_SECRET:}
     sign-type: ${MEIJIEHEZI_SIGN_TYPE:md5}
-  deepseek:
-    api-key: ${DEEPSEEK_API_KEY:}
-    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
-    model: ${DEEPSEEK_MODEL:deepseek-chat}
   ai:
     providers:
       deepseek:
-        base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
-        api-key: ${DEEPSEEK_API_KEY:}
-        model: ${DEEPSEEK_MODEL:deepseek-chat}
-        timeout-seconds: ${DEEPSEEK_TIMEOUT_SECONDS:60}
-        max-retries: ${DEEPSEEK_MAX_RETRIES:2}
-        concurrency-limit: ${DEEPSEEK_CONCURRENCY_LIMIT:5}
+        base-url: https://api.deepseek.com
+        model: deepseek-chat
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       kimi:
-        base-url: ${KIMI_BASE_URL:https://api.moonshot.cn}
-        api-key: ${KIMI_API_KEY:}
-        model: ${KIMI_MODEL:moonshot-v1-8k}
-        timeout-seconds: ${KIMI_TIMEOUT_SECONDS:60}
-        max-retries: ${KIMI_MAX_RETRIES:2}
-        concurrency-limit: ${KIMI_CONCURRENCY_LIMIT:5}
+        base-url: https://api.moonshot.cn/v1
+        model: moonshot-v1-8k
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       qwen:
-        base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
-        api-key: ${QWEN_API_KEY:}
-        model: ${QWEN_MODEL:qwen-turbo}
-        timeout-seconds: ${QWEN_TIMEOUT_SECONDS:60}
-        max-retries: ${QWEN_MAX_RETRIES:2}
-        concurrency-limit: ${QWEN_CONCURRENCY_LIMIT:5}
+        base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+        model: qwen-turbo
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       doubao:
-        base-url: ${DOUBAO_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
-        api-key: ${DOUBAO_API_KEY:}
-        model: ${DOUBAO_MODEL:}
-        timeout-seconds: ${DOUBAO_TIMEOUT_SECONDS:60}
-        max-retries: ${DOUBAO_MAX_RETRIES:2}
-        concurrency-limit: ${DOUBAO_CONCURRENCY_LIMIT:5}
+        base-url: https://ark.cn-beijing.volces.com/api/v3
+        model: ""
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       baidu:
-        base-url: ${BAIDU_BASE_URL:https://qianfan.baidubce.com/v2}
-        api-key: ${BAIDU_API_KEY:}
-        model: ${BAIDU_MODEL:ernie-speed}
-        timeout-seconds: ${BAIDU_TIMEOUT_SECONDS:60}
-        max-retries: ${BAIDU_MAX_RETRIES:2}
-        concurrency-limit: ${BAIDU_CONCURRENCY_LIMIT:5}
+        base-url: https://qianfan.baidubce.com/v2
+        model: ernie-speed
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       hunyuan:
-        base-url: ${HUNYUAN_BASE_URL:https://hunyuan.tencentcloudapi.com/v1}
-        api-key: ${HUNYUAN_API_KEY:}
-        model: ${HUNYUAN_MODEL:hunyuan-lite}
-        timeout-seconds: ${HUNYUAN_TIMEOUT_SECONDS:60}
-        max-retries: ${HUNYUAN_MAX_RETRIES:2}
-        concurrency-limit: ${HUNYUAN_CONCURRENCY_LIMIT:5}
+        base-url: https://hunyuan.tencentcloudapi.com/v1
+        model: hunyuan-lite
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       perplexity:
-        base-url: ${PERPLEXITY_BASE_URL:https://api.perplexity.ai}
-        api-key: ${PERPLEXITY_API_KEY:}
-        model: ${PERPLEXITY_MODEL:sonar-reasoning}
-        timeout-seconds: ${PERPLEXITY_TIMEOUT_SECONDS:60}
-        max-retries: ${PERPLEXITY_MAX_RETRIES:2}
-        concurrency-limit: ${PERPLEXITY_CONCURRENCY_LIMIT:5}
+        base-url: https://api.perplexity.ai
+        model: sonar-reasoning
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       chatgpt:
-        base-url: ${CHATGPT_BASE_URL:https://api.openai.com/v1}
-        api-key: ${CHATGPT_API_KEY:}
-        model: ${CHATGPT_MODEL:gpt-4o}
-        timeout-seconds: ${CHATGPT_TIMEOUT_SECONDS:60}
-        max-retries: ${CHATGPT_MAX_RETRIES:2}
-        concurrency-limit: ${CHATGPT_CONCURRENCY_LIMIT:5}
+        base-url: https://api.openai.com/v1
+        model: gpt-4o
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       claude:
-        base-url: ${CLAUDE_BASE_URL:https://api.anthropic.com/v1}
-        api-key: ${CLAUDE_API_KEY:}
-        model: ${CLAUDE_MODEL:claude-3-5-sonnet-20241022}
-        timeout-seconds: ${CLAUDE_TIMEOUT_SECONDS:60}
-        max-retries: ${CLAUDE_MAX_RETRIES:2}
-        concurrency-limit: ${CLAUDE_CONCURRENCY_LIMIT:5}
+        base-url: https://api.anthropic.com/v1
+        model: claude-3-5-sonnet-20241022
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
       gemini:
-        base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
-        api-key: ${GEMINI_API_KEY:}
-        model: ${GEMINI_MODEL:gemini-1.5-flash}
-        timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:60}
-        max-retries: ${GEMINI_MAX_RETRIES:2}
-        concurrency-limit: ${GEMINI_CONCURRENCY_LIMIT:5}
+        base-url: https://generativelanguage.googleapis.com/v1beta/openai
+        model: gemini-1.5-flash
+        timeout-seconds: 60
+        max-retries: 2
+        concurrency-limit: 5
   payment:
     simulate-enabled: ${LINGQUE_PAYMENT_SIMULATE_ENABLED:false}
     callback-base-url: ${LINGQUE_PAYMENT_CALLBACK_BASE_URL:}

@@ -1,0 +1,35 @@
+CREATE TABLE IF NOT EXISTS geo_growth_experiment (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    created_by BIGINT,
+    name VARCHAR(160) NOT NULL,
+    hypothesis TEXT NOT NULL,
+    target_metric VARCHAR(32) NOT NULL,
+    target_value NUMERIC(14,2),
+    duration_days INT NOT NULL DEFAULT 30,
+    investment_cost NUMERIC(14,2) NOT NULL DEFAULT 0,
+    related_article_id BIGINT,
+    status VARCHAR(24) NOT NULL DEFAULT 'draft',
+    baseline_visibility NUMERIC(10,2),
+    baseline_mention_rate NUMERIC(10,2),
+    baseline_citation_rate NUMERIC(10,2),
+    baseline_ai_sessions BIGINT,
+    baseline_conversions BIGINT,
+    baseline_revenue NUMERIC(14,2),
+    result_visibility NUMERIC(10,2),
+    result_mention_rate NUMERIC(10,2),
+    result_citation_rate NUMERIC(10,2),
+    result_ai_sessions BIGINT,
+    result_conversions BIGINT,
+    result_revenue NUMERIC(14,2),
+    result_lift NUMERIC(12,2),
+    result_summary TEXT,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted INT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_geo_growth_experiment_tenant_status
+    ON geo_growth_experiment (tenant_id, deleted, status, created_at DESC);

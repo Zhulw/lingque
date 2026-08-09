@@ -4,6 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.lingque.geo.ai.config.AiProviderConfig;
 import com.lingque.geo.ai.config.AiProviderProperties;
 import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.visibility.entity.VisibilityProviderConfig;
 import com.lingque.geo.visibility.mapper.VisibilityProviderConfigMapper;
 import java.math.BigDecimal;
@@ -13,35 +16,47 @@ import org.springframework.stereotype.Service;
 /**
  * AI Provider 配置解析服务。
  *
- * <p>优先级：数据库按租户覆盖配置 > 环境变量默认配置。
+ * <p>非敏感调用参数由平台管理员统一配置，用户记录只提供自己的 API Key。
+ * 优先级：平台全局配置 > 环境变量默认配置；用户 API Key > 系统后台 Key。
  */
 @Service
 public class AiProviderConfigService {
 
     private final AiProviderProperties properties;
     private final VisibilityProviderConfigMapper dbConfigMapper;
+    private final TenantGuard tenantGuard;
+    private final SecretEncryptionService secretEncryptionService;
 
     public AiProviderConfigService(AiProviderProperties properties,
-                                   VisibilityProviderConfigMapper dbConfigMapper) {
+                                   VisibilityProviderConfigMapper dbConfigMapper,
+                                   TenantGuard tenantGuard,
+                                   SecretEncryptionService secretEncryptionService) {
         this.properties = properties;
         this.dbConfigMapper = dbConfigMapper;
+        this.tenantGuard = tenantGuard;
+        this.secretEncryptionService = secretEncryptionService;
     }
 
     /**
      * 解析指定租户、场景下的生效 Provider 配置。
      *
-     * <p>若数据库中存在按租户覆盖配置，则覆盖环境变量默认值。
+     * <p>若数据库中存在按用户/租户覆盖配置，则覆盖环境变量默认值。
      */
     public AiProviderConfig resolve(Long tenantId, String providerCode, AiScenario scenario) {
+        if (tenantId == null) {
+            tenantId = tenantGuard.getTenantIdOrNull();
+            if (tenantId == null) {
+                tenantId = 0L;
+            }
+        }
+
         AiProviderProperties.ProviderConfig defaultConfig = properties.getProvider(providerCode)
                 .effective(scenario);
 
-        VisibilityProviderConfig dbConfig = null;
-        if (tenantId != null) {
-            dbConfig = findDbConfig(tenantId, providerCode, scenario);
-        }
+        VisibilityProviderConfig platformConfig = findPlatformConfig(providerCode, scenario);
+        VisibilityProviderConfig userCredential = findUserCredential(tenantId, providerCode, scenario);
 
-        return merge(defaultConfig, dbConfig, providerCode, scenario, tenantId);
+        return merge(defaultConfig, platformConfig, userCredential, providerCode, scenario, tenantId);
     }
 
     /**
@@ -51,37 +66,68 @@ public class AiProviderConfigService {
      */
     public List<AiProviderConfig> resolveAvailable(Long tenantId, AiScenario scenario) {
         return properties.getProviders().keySet().stream()
+                .filter(code -> isPlatformEnabled(code, scenario))
                 .map(code -> resolve(tenantId, code, scenario))
                 .filter(AiProviderConfig::available)
                 .toList();
     }
 
-    private VisibilityProviderConfig findDbConfig(Long tenantId, String providerCode, AiScenario scenario) {
-        QueryWrapper<VisibilityProviderConfig> wrapper = new QueryWrapper<>();
-        wrapper.eq("tenant_id", tenantId)
-                .eq("provider", providerCode)
-                .eq("enabled", true)
-                .eq("deleted", 0);
+    public AiProviderConfig resolvePlatform(String providerCode, AiScenario scenario) {
+        AiProviderProperties.ProviderConfig defaults = properties.getProvider(providerCode).effective(scenario);
+        return merge(defaults, findPlatformConfig(providerCode, scenario), null,
+                providerCode, scenario, 0L);
+    }
 
+    public boolean isPlatformEnabled(String providerCode, AiScenario scenario) {
+        VisibilityProviderConfig config = findPlatformConfig(providerCode, scenario);
+        return config == null || !Boolean.FALSE.equals(config.getEnabled());
+    }
+
+    private VisibilityProviderConfig findPlatformConfig(String providerCode, AiScenario scenario) {
+        QueryWrapper<VisibilityProviderConfig> wrapper = new QueryWrapper<>();
+        wrapper.eq("tenant_id", 0L)
+                .eq("user_id", 0L)
+                .eq("provider", providerCode)
+                .eq("deleted", 0);
+        applyScenario(wrapper, scenario);
+        wrapper.orderByDesc("scenario").orderByDesc("updated_at").last("LIMIT 1");
+        return dbConfigMapper.selectOne(wrapper);
+    }
+
+    private VisibilityProviderConfig findUserCredential(Long tenantId, String providerCode, AiScenario scenario) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            return null;
+        }
+        Long effectiveTenantId = tenantId != null ? tenantId : 0L;
+        QueryWrapper<VisibilityProviderConfig> wrapper = new QueryWrapper<>();
+        wrapper.eq("user_id", userId)
+                .and(w -> w.eq("tenant_id", effectiveTenantId).or().eq("tenant_id", 0L))
+                .eq("provider", providerCode)
+                .eq("deleted", 0);
+        applyScenario(wrapper, scenario);
+        wrapper.orderByDesc("scenario").orderByDesc("updated_at").last("LIMIT 1");
+        return dbConfigMapper.selectOne(wrapper);
+    }
+
+    private void applyScenario(QueryWrapper<VisibilityProviderConfig> wrapper, AiScenario scenario) {
         if (scenario != null) {
             wrapper.and(w -> w.eq("scenario", scenario.name()).or().isNull("scenario"));
         } else {
             wrapper.isNull("scenario");
         }
-
-        wrapper.orderByDesc("scenario")
-                .last("LIMIT 1");
-
-        return dbConfigMapper.selectOne(wrapper);
     }
 
     private AiProviderConfig merge(AiProviderProperties.ProviderConfig defaultConfig,
-                                   VisibilityProviderConfig dbConfig,
+                                   VisibilityProviderConfig platformConfig,
+                                   VisibilityProviderConfig userCredential,
                                    String providerCode,
                                    AiScenario scenario,
                                    Long tenantId) {
         String baseUrl = defaultConfig.getBaseUrl();
-        String apiKey = defaultConfig.getApiKey();
+        // Authenticated users must explicitly configure their own credential.
+        // Environment credentials are retained only for system-owned background work.
+        String apiKey = UserContext.getUserId() == null ? defaultConfig.getApiKey() : null;
         String model = defaultConfig.getModel();
         Integer timeoutSeconds = defaultConfig.getTimeoutSeconds();
         Integer maxRetries = defaultConfig.getMaxRetries();
@@ -90,34 +136,40 @@ public class AiProviderConfigService {
         BigDecimal costPer1kPrompt = defaultConfig.getCostPer1kPrompt();
         BigDecimal costPer1kCompletion = defaultConfig.getCostPer1kCompletion();
 
-        if (dbConfig != null) {
-            if (dbConfig.getBaseUrl() != null) {
-                baseUrl = dbConfig.getBaseUrl();
+        if (platformConfig != null) {
+            if (platformConfig.getBaseUrl() != null) {
+                baseUrl = platformConfig.getBaseUrl();
             }
-            if (dbConfig.getApiKeyEncrypted() != null && !dbConfig.getApiKeyEncrypted().isBlank()) {
-                apiKey = dbConfig.getApiKeyEncrypted();
+            if (platformConfig.getModel() != null) {
+                model = platformConfig.getModel();
             }
-            if (dbConfig.getModel() != null) {
-                model = dbConfig.getModel();
+            if (platformConfig.getTimeoutSeconds() != null) {
+                timeoutSeconds = platformConfig.getTimeoutSeconds();
             }
-            if (dbConfig.getTimeoutSeconds() != null) {
-                timeoutSeconds = dbConfig.getTimeoutSeconds();
+            if (platformConfig.getMaxRetries() != null) {
+                maxRetries = platformConfig.getMaxRetries();
             }
-            if (dbConfig.getMaxRetries() != null) {
-                maxRetries = dbConfig.getMaxRetries();
+            if (platformConfig.getDailyLimit() != null) {
+                dailyLimit = platformConfig.getDailyLimit();
             }
-            if (dbConfig.getDailyLimit() != null) {
-                dailyLimit = dbConfig.getDailyLimit();
+            if (platformConfig.getConcurrencyLimit() != null) {
+                concurrencyLimit = platformConfig.getConcurrencyLimit();
             }
-            if (dbConfig.getConcurrencyLimit() != null) {
-                concurrencyLimit = dbConfig.getConcurrencyLimit();
+            if (platformConfig.getCostPer1kPrompt() != null) {
+                costPer1kPrompt = platformConfig.getCostPer1kPrompt();
             }
-            if (dbConfig.getCostPer1kPrompt() != null) {
-                costPer1kPrompt = dbConfig.getCostPer1kPrompt();
+            if (platformConfig.getCostPer1kCompletion() != null) {
+                costPer1kCompletion = platformConfig.getCostPer1kCompletion();
             }
-            if (dbConfig.getCostPer1kCompletion() != null) {
-                costPer1kCompletion = dbConfig.getCostPer1kCompletion();
-            }
+        }
+
+        if (userCredential != null && userCredential.getApiKeyEncrypted() != null
+                && !userCredential.getApiKeyEncrypted().isBlank()) {
+            apiKey = secretEncryptionService.decrypt(userCredential.getApiKeyEncrypted());
+        }
+
+        if (!isPlatformEnabled(providerCode, scenario)) {
+            apiKey = null;
         }
 
         return new AiProviderConfig(

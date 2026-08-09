@@ -125,8 +125,7 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
 
   public void delete(String id) {
     BrandProfileEntity entity = loadForCurrentTenant(id);
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity);
   }
 
   private BrandProfileEntity loadForCurrentTenant(String id) {

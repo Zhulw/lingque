@@ -50,6 +50,8 @@ import com.lingque.geo.content.generation.template.ContentTemplateService;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
+import com.lingque.geo.user.entity.SysUserEntity;
+import com.lingque.geo.user.mapper.SysUserMapper;
 import com.lingque.geo.knowledge.dto.KnowledgeContextDtos.KnowledgeContextResponse;
 import com.lingque.geo.knowledge.service.KnowledgeCitationService;
 import com.lingque.geo.recheck.service.ArticleRecheckService;
@@ -57,6 +59,7 @@ import com.lingque.geo.recheck.dto.ArticleRecheckRunRequest;
 import com.lingque.geo.knowledge.service.KnowledgeContextService;
 import com.lingque.geo.content.generation.service.ContentGenerationProgressService;
 import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.image.ImageGenerationService;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
@@ -66,6 +69,11 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import jakarta.annotation.PreDestroy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +81,8 @@ import org.springframework.util.StringUtils;
 
 @Service
 public class ContentGenerationService {
+
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(ContentGenerationService.class);
 
     private final AiGateway aiGateway;
     private final AiGenerationRecordMapper generationRecordMapper;
@@ -90,6 +100,14 @@ public class ContentGenerationService {
     private final KnowledgeCitationService knowledgeCitationService;
     private final ContentGenerationProgressService progressService;
     private final ArticleRecheckService articleRecheckService;
+    private final ImageGenerationService imageGenerationService;
+    private final SysUserMapper sysUserMapper;
+    private final ThreadPoolExecutor generationExecutor = new ThreadPoolExecutor(
+            2, 4, 60L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(100), runnable -> {
+                Thread thread = new Thread(runnable, "content-generation-worker");
+                thread.setDaemon(true);
+                return thread;
+            }, new ThreadPoolExecutor.AbortPolicy());
 
     public ContentGenerationService(
             AiGateway aiGateway,
@@ -107,7 +125,9 @@ public class ContentGenerationService {
             ContentTemplateService contentTemplateService,
             KnowledgeCitationService knowledgeCitationService,
             ContentGenerationProgressService progressService,
-            ArticleRecheckService articleRecheckService
+            ArticleRecheckService articleRecheckService,
+            ImageGenerationService imageGenerationService,
+            SysUserMapper sysUserMapper
     ) {
         this.aiGateway = aiGateway;
         this.generationRecordMapper = generationRecordMapper;
@@ -125,6 +145,8 @@ public class ContentGenerationService {
         this.knowledgeCitationService = knowledgeCitationService;
         this.progressService = progressService;
         this.articleRecheckService = articleRecheckService;
+        this.imageGenerationService = imageGenerationService;
+        this.sysUserMapper = sysUserMapper;
     }
 
     public ContentGenerationResponse generate(ContentGenerationRequest request) {
@@ -135,13 +157,23 @@ public class ContentGenerationService {
     public ContentGenerationTaskResponse startAsync(ContentGenerationRequest request) {
         PreparedGeneration prepared = prepareGeneration(request, tenantGuard.requireTenantId(), tenantGuard.requireUserId());
 
-        CompletableFuture.runAsync(() -> {
-            try {
-                finishGeneration(prepared);
-            } catch (Exception ignored) {
-                // finishGeneration 内部已经负责把状态更新为 failed。
-            }
-        });
+        try {
+            generationExecutor.execute(() -> {
+                try {
+                    // 异步线程没有登录用户上下文，需在此恢复，供配图保存文件等链路使用
+                    UserContext.setUserId(prepared.userId());
+                    UserContext.setTenantId(prepared.tenantId());
+                    finishGeneration(prepared);
+                } catch (Exception e) {
+                    logger.error("文章生成任务执行失败 recordId={}: {}", prepared.recordId(), e.getMessage());
+                } finally {
+                    UserContext.clear();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            failQueuedTask(prepared.recordId(), "生成队列已满，请稍后重试");
+            throw new BizException("生成队列已满，请稍后重试");
+        }
 
         return new ContentGenerationTaskResponse(
                 String.valueOf(prepared.recordId()),
@@ -190,6 +222,22 @@ public class ContentGenerationService {
                 "生成中",
                 null
         );
+    }
+
+    public ContentGenerationTaskResponse cancelGeneration(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Long recordId = parseRequiredLong(id, "生成记录ID格式不正确");
+        int updated = jdbcTemplate.update("""
+                UPDATE ai_generation_record
+                SET status = 'failed', progress = 0, progress_stage = 'failed',
+                    error_message = '用户已停止等待，请重新生成', updated_at = NOW()
+                WHERE id = ? AND tenant_id = ? AND status = 'running' AND deleted = 0
+                """, recordId, tenantId);
+        if (updated == 0) {
+            return getGeneration(id);
+        }
+        progressService.fail(id, "用户已停止等待，请重新生成");
+        return getGeneration(id);
     }
 
     private PreparedGeneration prepareGeneration(ContentGenerationRequest request, Long tenantId, Long userId) {
@@ -258,6 +306,7 @@ public class ContentGenerationService {
         return new PreparedGeneration(
                 record.getId(),
                 tenantId,
+                userId,
                 providerCode,
                 scene,
                 contentType,
@@ -283,7 +332,7 @@ public class ContentGenerationService {
             throw new BizException("生成记录不存在");
         }
 
-        try {
+        try (ContentGenerationProgressService.Heartbeat ignored = progressService.startHeartbeat(recordIdText)) {
             progressService.generateOutline(recordIdText);
             progressService.generateBody(recordIdText);
 
@@ -297,6 +346,8 @@ public class ContentGenerationService {
                     ),
                     prepared.providerCode()
             );
+
+            assertTaskStillRunning(prepared.recordId(), prepared.tenantId());
 
             progressService.score(recordIdText);
 
@@ -338,10 +389,34 @@ public class ContentGenerationService {
             record.setSchemaJsonLd(schemaJsonLd);
             record.setTokensUsed(chatResult.totalTokens() != null ? chatResult.totalTokens().longValue() : 0L);
             record.setDurationMs(chatResult.durationMs());
+
+            // 生成文章配图（可选）：开启后由文生图服务生成插图并插入正文
+            if (isImageGenEnabled(prepared.request())) {
+                try {
+                    progressService.generateImages(recordIdText);
+                    String contentWithImages = generateAndInsertImages(prepared, content, title, summary);
+                    if (!contentWithImages.equals(content)) {
+                        record.setResultContent(contentWithImages);
+                    }
+                } catch (Exception imgEx) {
+                    logger.warn("文章配图生成失败，跳过: {}", imgEx.getMessage());
+                }
+            }
+
             record.setStatus("success");
             record.setErrorMessage(null);
             record.setUpdatedAt(LocalDateTime.now());
-            generationRecordMapper.updateById(record);
+            int completed = generationRecordMapper.update(
+                    record,
+                    new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<AiGenerationRecordEntity>()
+                            .eq(AiGenerationRecordEntity::getId, prepared.recordId())
+                            .eq(AiGenerationRecordEntity::getTenantId, prepared.tenantId())
+                            .eq(AiGenerationRecordEntity::getStatus, "running")
+                            .eq(AiGenerationRecordEntity::getDeleted, 0)
+            );
+            if (completed == 0) {
+                throw new BizException("生成任务已取消或终止");
+            }
 
             saveQuality(record.getId(), prepared.tenantId(), null, quality);
             saveKnowledgeUsageTracking(prepared.tenantId(), null, record.getId(), readMap(record.getContextJson()));
@@ -356,6 +431,181 @@ public class ContentGenerationService {
             generationRecordMapper.updateById(record);
             throw new BizException("AI 创文失败：" + e.getMessage());
         }
+    }
+
+    private void assertTaskStillRunning(Long recordId, Long tenantId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM ai_generation_record
+                WHERE id = ? AND tenant_id = ? AND status = 'running' AND deleted = 0
+                """, Integer.class, recordId, tenantId);
+        if (count == null || count == 0) {
+            throw new BizException("生成任务已取消或终止");
+        }
+    }
+
+    private void failQueuedTask(Long recordId, String message) {
+        jdbcTemplate.update("""
+                UPDATE ai_generation_record
+                SET status = 'failed', progress = 0, progress_stage = 'failed', error_message = ?, updated_at = NOW()
+                WHERE id = ? AND deleted = 0
+                """, message, recordId);
+        progressService.fail(String.valueOf(recordId), message);
+    }
+
+    @PreDestroy
+    public void shutdownGenerationExecutor() {
+        generationExecutor.shutdownNow();
+    }
+
+    // ===== 文章配图生成（通义万相文生图） =====
+
+    private boolean isImageGenEnabled(ContentGenerationRequest request) {
+        Map<String, Object> options = request.options();
+        return options != null && Boolean.TRUE.equals(options.get("generateImages"));
+    }
+
+    private int getImageCount(ContentGenerationRequest request) {
+        Map<String, Object> options = request.options();
+        if (options == null) {
+            return 0;
+        }
+        Object count = options.get("imageCount");
+        if (count instanceof Number number) {
+            return Math.max(1, Math.min(3, number.intValue()));
+        }
+        return 2;
+    }
+
+    private String generateAndInsertImages(PreparedGeneration prepared, String content, String title, String summary) {
+        int count = getImageCount(prepared.request());
+        if (count <= 0 || !StringUtils.hasText(content)) {
+            return content;
+        }
+        List<Map<String, Object>> plan = planArticleImages(prepared, content, title, summary, count);
+        if (plan.isEmpty()) {
+            return content;
+        }
+
+        List<Map<String, Object>> generated = new ArrayList<>();
+        for (Map<String, Object> item : plan) {
+            String prompt = textValue(item.get("prompt"));
+            if (!StringUtils.hasText(prompt)) {
+                continue;
+            }
+            String alt = StringUtils.hasText(textValue(item.get("alt"))) ? textValue(item.get("alt")) : "文章配图";
+            try {
+                String url = imageGenerationService.generateImage(prompt, "1024*576", alt);
+                Map<String, Object> img = new LinkedHashMap<>();
+                img.put("alt", alt);
+                img.put("url", url);
+                img.put("insertAfter", textValue(item.get("insertAfter")));
+                generated.add(img);
+            } catch (Exception e) {
+                logger.warn("单张配图生成失败: {}", e.getMessage());
+            }
+        }
+        if (generated.isEmpty()) {
+            return content;
+        }
+        return insertImagesIntoContent(content, generated);
+    }
+
+    private List<Map<String, Object>> planArticleImages(PreparedGeneration prepared, String content, String title, String summary, int count) {
+        String systemPrompt = """
+                你是一位资深的内容配图策划师。请为给定文章规划配图方案，配图用于作为插图插入文章正文。
+                要求：
+                1. 配图必须与文章主题和对应章节内容强相关，画面中不要出现任何文字、商标、Logo。
+                2. 每张图输出三个字段：
+                   - alt：图片替代文本（一句话概括画面内容，供无障碍与 SEO 使用）；
+                   - prompt：交给文生图模型的中文画面描述，要具体描述主体、场景、构图、风格（商务插画/扁平信息图/写实摄影/3D 渲染等），不含文字；
+                   - insertAfter：插入位置，必须是文章中真实存在的二级或三级标题文本（如"核心优势"），或填"开头"/"结尾"。
+                3. 严格返回 JSON：{"images":[{"alt":"...","prompt":"...","insertAfter":"..."}]}
+                """;
+        String userPrompt = "文章标题：" + title + "\n\n摘要：" + summary + "\n\n正文：\n" + content + "\n\n请为这篇文章规划 " + count + " 张配图。";
+
+        try {
+            AiChatResponse response = aiGateway.invoke(
+                    prepared.tenantId(),
+                    AiScenario.CONTENT_GENERATION,
+                    new AiChatRequest(systemPrompt, userPrompt, Map.of("temperature", 0.4)),
+                    prepared.providerCode()
+            );
+            Map<String, Object> parsed = parseGeneratedJson(response.answer());
+            List<Map<String, Object>> images = getMapList(parsed, "images");
+            return images.stream().limit(count).toList();
+        } catch (Exception e) {
+            logger.warn("配图规划失败: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    private String insertImagesIntoContent(String content, List<Map<String, Object>> images) {
+        List<String> lines = new ArrayList<>(List.of(content.split("\n", -1)));
+        List<Map<String, Object>> targets = new ArrayList<>();
+        for (int i = 0; i < images.size(); i++) {
+            Map<String, Object> img = images.get(i);
+            int idx = findHeadingInsertIndex(lines, textValue(img.get("insertAfter")));
+            if (idx < 0) {
+                idx = fallbackInsertIndex(lines, i);
+            }
+            targets.add(Map.of("index", idx, "image", img));
+        }
+        // 从后往前插入，避免行号偏移
+        targets.sort((a, b) -> Integer.compare((Integer) b.get("index"), (Integer) a.get("index")));
+        for (Map<String, Object> target : targets) {
+            int idx = (Integer) target.get("index");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> img = (Map<String, Object>) target.get("image");
+            String markdown = "![".concat(textValue(img.get("alt"))).concat("](").concat(textValue(img.get("url"))).concat(")");
+            lines.add(idx + 1, "");
+            lines.add(idx + 2, markdown);
+            lines.add(idx + 3, "");
+        }
+        return String.join("\n", lines);
+    }
+
+    private int findHeadingInsertIndex(List<String> lines, String headingText) {
+        if (!StringUtils.hasText(headingText)) {
+            return -1;
+        }
+        String normalized = headingText.replace("#", "").trim();
+        String fallback = normalized;
+        if (fallback.endsWith("章节")) {
+            fallback = fallback.substring(0, fallback.length() - 2);
+        }
+        if ("开头".equals(normalized)) {
+            return 0;
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i).trim();
+            if (line.startsWith("## ") || line.startsWith("### ")) {
+                String heading = line.replaceFirst("^#{2,3}\\s*", "");
+                if (heading.equals(normalized) || heading.equals(fallback)
+                        || heading.contains(normalized) || normalized.contains(heading)) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private int fallbackInsertIndex(List<String> lines, int imageIndex) {
+        int h2Count = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).trim().startsWith("## ")) {
+                if (h2Count == imageIndex) {
+                    return i;
+                }
+                h2Count++;
+            }
+        }
+        // 没有足够的 H2：放到正文非空内容的后部
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            if (!lines.get(i).trim().isEmpty()) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     private ContentGenerationResponse buildResponseFromRecord(AiGenerationRecordEntity record) {
@@ -444,6 +694,7 @@ public class ContentGenerationService {
     private record PreparedGeneration(
             Long recordId,
             Long tenantId,
+            Long userId,
             String providerCode,
             String scene,
             String contentType,
@@ -474,7 +725,10 @@ public class ContentGenerationService {
                     created_at,
                     tags,
                     keywords,
-                    schema_json_ld
+                    schema_json_ld,
+                    assignee_id,
+                    assignee_name,
+                    due_date
                 FROM article
                 WHERE deleted = 0
                 """);
@@ -514,7 +768,10 @@ public class ContentGenerationService {
                 rs.getObject("created_at") == null ? null : String.valueOf(rs.getObject("created_at")),
                 readPgTextArray(rs.getObject("tags")),
                 readPgTextArray(rs.getObject("keywords")),
-                rs.getString("schema_json_ld")
+                rs.getString("schema_json_ld"),
+                rs.getObject("assignee_id") == null ? null : String.valueOf(rs.getLong("assignee_id")),
+                rs.getString("assignee_name"),
+                rs.getObject("due_date") == null ? null : String.valueOf(rs.getObject("due_date"))
         ), params.toArray());
     }
 
@@ -540,7 +797,10 @@ public class ContentGenerationService {
                     updated_at,
                     tags,
                     keywords,
-                    schema_json_ld
+                    schema_json_ld,
+                    assignee_id,
+                    assignee_name,
+                    due_date
                 FROM article
                 WHERE deleted = 0 AND id = ?
                 """);
@@ -569,7 +829,10 @@ public class ContentGenerationService {
                         rs.getObject("updated_at") == null ? null : String.valueOf(rs.getObject("updated_at")),
                         readPgTextArray(rs.getObject("tags")),
                         readPgTextArray(rs.getObject("keywords")),
-                        rs.getString("schema_json_ld")
+                        rs.getString("schema_json_ld"),
+                        rs.getObject("assignee_id") == null ? null : String.valueOf(rs.getLong("assignee_id")),
+                        rs.getString("assignee_name"),
+                        rs.getObject("due_date") == null ? null : String.valueOf(rs.getObject("due_date"))
                 ),
                 params.toArray()
         );
@@ -937,6 +1200,37 @@ public class ContentGenerationService {
         String keywordsText = String.join(",", keywords);
         String reviewStatus = deriveReviewStatus(status);
 
+        // 任务负责人：assigneeId 为空表示不修改，0 表示清空负责人；否则校验为本租户成员
+        Long assigneeId = request.assigneeId();
+        String assigneeName = null;
+        boolean clearAssignee = false;
+        if (assigneeId != null) {
+            if (assigneeId == 0L) {
+                assigneeId = null;
+                clearAssignee = true;
+            } else {
+                SysUserEntity assignee = sysUserMapper.selectOne(
+                        new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysUserEntity>()
+                                .eq(SysUserEntity::getId, assigneeId)
+                                .eq(SysUserEntity::getTenantId, tenantId)
+                                .eq(SysUserEntity::getDeleted, 0));
+                if (assignee == null) {
+                    throw new BizException("所选负责人不是本租户成员");
+                }
+                assigneeName = StringUtils.hasText(assignee.realName) ? assignee.realName : assignee.username;
+            }
+        }
+
+        // 截止时间：null 表示不修改，空字符串表示清空
+        String dueDate = request.dueDate();
+        if (dueDate != null && !dueDate.isBlank()) {
+            try {
+                java.time.OffsetDateTime.parse(dueDate);
+            } catch (Exception e) {
+                throw new BizException("截止时间格式不正确，请使用 ISO 格式");
+            }
+        }
+
         StringBuilder sql = new StringBuilder("""
                 UPDATE article
                 SET title = ?,
@@ -947,7 +1241,6 @@ public class ContentGenerationService {
                     tags = ?,
                     keywords = ?,
                     updated_at = NOW()
-                WHERE deleted = 0 AND id = ?
                 """);
 
         List<Object> params = new ArrayList<>();
@@ -958,6 +1251,24 @@ public class ContentGenerationService {
         params.add(reviewStatus);
         params.add(tagsText);
         params.add(keywordsText);
+
+        if (assigneeId != null || clearAssignee) {
+            sql.append(", assignee_id = ?, assignee_name = ?");
+            params.add(assigneeId);
+            params.add(assigneeName);
+        }
+        if (dueDate != null) {
+            sql.append(", due_date = ?");
+            if (dueDate.isBlank()) {
+                params.add(null);
+            } else {
+                // timestamp without time zone 列需要传 Timestamp，保留用户填写的本地墙上时间
+                java.time.OffsetDateTime odt = java.time.OffsetDateTime.parse(dueDate);
+                params.add(java.sql.Timestamp.valueOf(odt.toLocalDateTime()));
+            }
+        }
+
+        sql.append(" WHERE deleted = 0 AND id = ?");
         params.add(articleId);
 
         sql.append(" AND tenant_id = ?");
@@ -2257,6 +2568,16 @@ public class ContentGenerationService {
                 3. 结构化数据友好：使用清晰的层级标题（H2/H3），便于 AI 抽取和引用
                 4. 问题覆盖：每个章节尽量回答一个潜在的用户搜索问题
                 5. 内部链接提示：在章节末尾给出可扩展的子主题方向（用 [扩展: ...] 标记）
+
+                【正文写作质量准则】
+                1. 开篇前置总结：正文第一段必须在 45 词内给出核心结论与要点摘要，便于 AI 搜索引擎直接引用，不要用"在当今时代"等空话铺垫。
+                2. 信息密度：每个 H2 章节至少包含 1 个可验证的数据点、具体例子或对比信息，避免空泛陈述。
+                3. 表格增强：存在可对比的维度（功能/价格/适用场景/优劣）时，必须使用 Markdown 表格呈现，AI 更容易抽取表格信息。
+                4. 段落控制：普通段落控制在 3~5 句，单段不超过 120 字；每章 2~3 段后插入一个小标题或列表，提升可读性。
+                5. 术语精准：行业术语使用准确，首次出现时给出简短解释；不堆砌关键词，自然融入。
+                6. 证据链：涉及品牌能力、服务流程、行业认知时，明确关联企业知识库中的事实；没有依据时不写具体数字。
+                7. FAQ 价值：FAQ 回答控制在 40~80 字，直接回答问题并包含核心关键词，不使用反问。
+                8. 长度要求：信息型内容正文不少于 1200 字；商业型不少于 900 字；交易型不少于 600 字。结构完整：引言 → 2~4 个 H2 主体章节 → 总结 → FAQ。
 
                 【输出格式】
                 5. 必须返回严格 JSON，不要输出 markdown 代码块，不要输出额外解释。

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import jakarta.servlet.DispatcherType;
 
 class JwtAuthenticationFilterTest {
 
@@ -88,6 +89,29 @@ class JwtAuthenticationFilterTest {
     filter.doFilter(request, response, chain);
 
     assertNull(tenantSeenByEndpoint.get());
+    assertNull(UserContext.getTenantId());
+  }
+
+  @Test
+  void authenticatesAsyncDispatchForStatelessSseCompletion() throws Exception {
+    JwtService jwtService = mock(JwtService.class);
+    when(jwtService.extractUsername("sse_token")).thenReturn("member");
+    when(jwtService.validateToken("sse_token", "member")).thenReturn(true);
+    when(jwtService.extractUserId("sse_token")).thenReturn(7L);
+    when(jwtService.extractTenantId("sse_token")).thenReturn(9L);
+    when(jwtService.extractRole("sse_token")).thenReturn("TENANT_MEMBER");
+
+    JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService);
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.setDispatcherType(DispatcherType.ASYNC);
+    request.addHeader("Authorization", "Bearer sse_token");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    AtomicReference<Long> tenantSeenByEndpoint = new AtomicReference<>();
+
+    filter.doFilter(request, response,
+        (req, res) -> tenantSeenByEndpoint.set(UserContext.getTenantId()));
+
+    assertEquals(9L, tenantSeenByEndpoint.get());
     assertNull(UserContext.getTenantId());
   }
 }

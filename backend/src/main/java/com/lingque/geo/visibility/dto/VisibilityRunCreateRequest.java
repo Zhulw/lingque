@@ -15,6 +15,8 @@ public record VisibilityRunCreateRequest(
         @Size(max = 120, message = "品牌名称过长")
         String brandName,
 
+        Long brandId,
+
         List<String> brandAliases,
 
         @Size(max = 255, message = "品牌官网域名过长")
@@ -25,6 +27,9 @@ public record VisibilityRunCreateRequest(
 
         @Size(max = 255, message = "目标客户过长")
         String targetCustomer,
+
+        @Size(max = 64, message = "目标地区过长")
+        String region,
 
         List<String> keywords,
 

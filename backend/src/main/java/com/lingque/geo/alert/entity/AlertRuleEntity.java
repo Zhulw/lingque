@@ -13,6 +13,7 @@ public class AlertRuleEntity {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long tenantId;
+    private Long userId;
     private String name;
     private String alertType;
     private BigDecimal thresholdValue;
@@ -31,6 +32,8 @@ public class AlertRuleEntity {
     public void setId(Long id) { this.id = id; }
     public Long getTenantId() { return tenantId; }
     public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public String getAlertType() { return alertType; }

@@ -66,7 +66,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     String fileName = UUID.randomUUID() + "." + fileType;
 
     String folderName = tenantId != null ? String.valueOf(tenantId) : "user_" + userId;
-    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
+    Path tenantRoot = resolveTenantRoot(folderName);
     try {
       Files.createDirectories(tenantRoot);
 
@@ -104,6 +104,62 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
 
   public FileResponse getById(String id) {
     return FileResponse.from(loadForCurrentTenant(id));
+  }
+
+  /**
+   * 保存由 AI 生成的图片（字节流），与上传共用同一套存储与缩略图逻辑。
+   */
+  public FileResponse storeImage(byte[] data, String originalName) {
+    Long tenantId = tenantGuard.getTenantIdOrNull();
+    Long userId = tenantGuard.requireUserId();
+
+    if (data == null || data.length == 0) {
+      throw new BizException("图片数据为空");
+    }
+
+    String cleanName = cleanOriginalFilename(originalName);
+    String fileType = getFileExtension(cleanName);
+    if (!StringUtils.hasText(fileType)) {
+      fileType = "png";
+      cleanName = cleanName + "." + fileType;
+    }
+
+    String fileName = UUID.randomUUID() + "." + fileType;
+    String folderName = tenantId != null ? String.valueOf(tenantId) : "user_" + userId;
+    Path tenantRoot = resolveTenantRoot(folderName);
+    try {
+      Files.createDirectories(tenantRoot);
+
+      Path filePath = tenantRoot.resolve(fileName).normalize();
+      assertPathInTenantRoot(filePath, tenantRoot);
+
+      Files.write(filePath, data);
+
+      FileRecordEntity entity = new FileRecordEntity();
+      entity.tenantId = tenantId;
+      entity.fileName = fileName;
+      entity.originalName = cleanName;
+      entity.filePath = filePath.toString();
+      entity.fileUrl = null;
+      entity.fileSize = (long) data.length;
+      entity.fileType = fileType;
+      entity.mimeType = "image/" + fileType;
+      entity.storageType = "local";
+      entity.thumbnailStatus = isThumbnailSupported(fileType) ? "pending" : "none";
+      entity.createdBy = userId;
+      entity.deleted = 0;
+
+      save(entity);
+
+      entity.fileUrl = "/api/v1/files/" + entity.id + "/download";
+      updateById(entity);
+
+      generateThumbnailIfNeeded(entity, filePath, tenantRoot);
+
+      return FileResponse.from(entity);
+    } catch (IOException e) {
+      throw new BizException("图片保存失败: " + e.getMessage());
+    }
   }
 
   public DownloadFile getDownloadFileById(String id) {
@@ -197,16 +253,27 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     }
 
     try {
-      Files.deleteIfExists(Paths.get(entity.filePath).normalize());
+      String folderName = entity.tenantId != null
+          ? String.valueOf(entity.tenantId)
+          : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
+      Path tenantRoot = resolveTenantRoot(folderName);
+      Files.deleteIfExists(resolveStoredPath(entity.filePath, entity.fileName, tenantRoot));
       if (StringUtils.hasText(entity.thumbnailPath)) {
-        Files.deleteIfExists(Paths.get(entity.thumbnailPath).normalize());
+        try {
+          Files.deleteIfExists(resolveStoredPath(
+              entity.thumbnailPath,
+              entity.id + ".jpg",
+              tenantRoot
+          ));
+        } catch (BizException ignored) {
+          // Never follow an invalid legacy thumbnail path during deletion.
+        }
       }
     } catch (IOException ignored) {
       // 文件删除失败不影响数据库逻辑删除，后续可通过清理任务处理孤儿文件。
     }
 
-    entity.deleted = 1;
-    updateById(entity);
+    removeById(entity);
   }
 
   private FileRecordEntity loadForCurrentTenant(String id) {
@@ -232,10 +299,8 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
 
   private DownloadFile buildDownloadFile(FileRecordEntity entity, Long tenantId) {
     String folderName = tenantId != null ? String.valueOf(tenantId) : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
-    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
-    Path filePath = Paths.get(entity.filePath).normalize();
-
-    assertPathInTenantRoot(filePath, tenantRoot);
+    Path tenantRoot = resolveTenantRoot(folderName);
+    Path filePath = resolveStoredPath(entity.filePath, entity.fileName, tenantRoot);
 
     if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
       throw new BizException("文件不存在");
@@ -250,18 +315,22 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   private DownloadFile buildThumbnailFile(FileRecordEntity entity) {
+    // 缩略图未生成成功或物理文件已丢失时，回退返回原图，避免缩略图端点 400 导致前端预览失败
     if (!"success".equals(entity.thumbnailStatus) || !StringUtils.hasText(entity.thumbnailPath)) {
-      throw new BizException("缩略图不存在");
+      return buildDownloadFile(entity);
     }
 
     String folderName = entity.tenantId != null ? String.valueOf(entity.tenantId) : (entity.createdBy != null ? "user_" + entity.createdBy : "global");
-    Path tenantRoot = Paths.get(localRoot, folderName).normalize();
-    Path thumbnailPath = Paths.get(entity.thumbnailPath).normalize();
-
-    assertPathInTenantRoot(thumbnailPath, tenantRoot);
+    Path tenantRoot = resolveTenantRoot(folderName);
+    Path thumbnailPath;
+    try {
+      thumbnailPath = resolveStoredPath(entity.thumbnailPath, entity.id + ".jpg", tenantRoot);
+    } catch (BizException ignored) {
+      return buildDownloadFile(entity);
+    }
 
     if (!Files.exists(thumbnailPath) || !Files.isRegularFile(thumbnailPath)) {
-      throw new BizException("缩略图不存在");
+      return buildDownloadFile(entity);
     }
 
     return new DownloadFile(
@@ -359,9 +428,57 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   }
 
   private void assertPathInTenantRoot(Path filePath, Path tenantRoot) {
-    if (!filePath.normalize().startsWith(tenantRoot.normalize())) {
+    if (!filePath.toAbsolutePath().normalize().startsWith(tenantRoot.toAbsolutePath().normalize())) {
       throw new BizException("文件路径不合法");
     }
+  }
+
+  /**
+   * Always use an absolute storage root. Relative roots used to be persisted as
+   * relative file paths, which made otherwise valid files fail the tenant
+   * boundary check after the process was restarted from another directory.
+   */
+  private Path resolveTenantRoot(String folderName) {
+    Path storageRoot = Paths.get(localRoot).toAbsolutePath().normalize();
+    Path tenantRoot = storageRoot.resolve(folderName).normalize();
+    assertPathInTenantRoot(tenantRoot, storageRoot);
+    return tenantRoot;
+  }
+
+  /**
+   * Resolve both current absolute paths and legacy relative/relocated records.
+   * A relocated record is accepted only when its basename exactly matches the
+   * server-generated filename and the expected file exists in this tenant's
+   * current root. This preserves tenant isolation while allowing storage roots
+   * to move between local Windows runs and Docker mounts.
+   */
+  private Path resolveStoredPath(String storedPath, String expectedFileName, Path tenantRoot) {
+    if (!StringUtils.hasText(storedPath) || !StringUtils.hasText(expectedFileName)) {
+      throw new BizException("文件路径不合法");
+    }
+
+    Path rawPath;
+    try {
+      rawPath = Paths.get(storedPath).normalize();
+    } catch (RuntimeException exception) {
+      throw new BizException("文件路径不合法");
+    }
+
+    Path absolutePath = rawPath.toAbsolutePath().normalize();
+    if (absolutePath.startsWith(tenantRoot)
+        && expectedFileName.equals(String.valueOf(absolutePath.getFileName()))) {
+      return absolutePath;
+    }
+
+    Path relocatedPath = tenantRoot.resolve(expectedFileName).normalize();
+    assertPathInTenantRoot(relocatedPath, tenantRoot);
+    if (expectedFileName.equals(String.valueOf(rawPath.getFileName()))
+        && Files.exists(relocatedPath)
+        && Files.isRegularFile(relocatedPath)) {
+      return relocatedPath;
+    }
+
+    throw new BizException("文件路径不合法");
   }
 
   private Long parseRequiredLong(String id) {

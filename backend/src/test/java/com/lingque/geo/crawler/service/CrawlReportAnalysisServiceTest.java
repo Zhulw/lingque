@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import com.lingque.geo.visibility.service.DeepSeekClient;
+import com.lingque.geo.ai.gateway.AiGateway;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -24,23 +24,23 @@ class CrawlReportAnalysisServiceTest {
 
     private CrawlerService crawlerService;
     private ObjectMapper objectMapper;
-    private DeepSeekClient deepSeekClient;
+    private AiGateway aiGateway;
     private CrawlReportAnalysisService analysisService;
 
     @BeforeEach
     void setUp() {
         crawlerService = Mockito.mock(CrawlerService.class);
         objectMapper = new ObjectMapper();
-        deepSeekClient = Mockito.mock(DeepSeekClient.class);
+        aiGateway = Mockito.mock(AiGateway.class);
         
-        // Mock DeepSeekClient to throw an exception to test the fallback heuristic logic
-        Mockito.when(deepSeekClient.chatWithSystemPrompt(Mockito.anyString(), Mockito.anyString(), Mockito.anyBoolean()))
+        // Mock AiGateway to throw an exception to test the fallback heuristic logic
+        Mockito.when(aiGateway.invoke(Mockito.any(), Mockito.any(), Mockito.any()))
             .thenThrow(new RuntimeException("Simulated LLM failure for testing heuristics"));
             
         analysisService = new CrawlReportAnalysisService(
             crawlerService,
             objectMapper,
-            deepSeekClient,
+            aiGateway,
             new TenantGuard()
         );
         UserContext.setTenantId(1L);

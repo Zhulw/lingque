@@ -4,10 +4,14 @@
       <div class="modal-head">
         <div>
           <h3>新建检测任务</h3>
-          <p>默认选择已验证可用的 DeepSeek、豆包、通义千问。</p>
+          <p>模型列表来自系统设置，仅可选择当前用户已启用且验证过密钥的模型。</p>
         </div>
         <button type="button" @click="closeDialog">×</button>
       </div>
+
+      <RouterLink v-if="settingsStore.availableProviders.length === 0" class="error" to="/workspace/settings">
+        暂无可用模型，请先到系统设置配置并测试连通性
+      </RouterLink>
 
       <div class="form-grid">
         <label>
@@ -38,6 +42,16 @@
         <label>
           <span>目标客户</span>
           <input v-model.trim="form.targetCustomer" />
+        </label>
+
+        <label>
+          <span>目标地区</span>
+          <select v-model="form.region">
+            <option value="">不限定（全球视角）</option>
+            <option v-for="region in regionOptions" :key="region.code" :value="region.code">
+              {{ region.name }}
+            </option>
+          </select>
         </label>
 
         <label>
@@ -86,7 +100,7 @@
         <button class="btn btn-soft" type="button" @click="closeDialog">
           取消
         </button>
-        <button class="btn btn-dark" type="button" :disabled="creating" @click="submitForm">
+        <button class="btn btn-dark" type="button" :disabled="creating || selectedProviders.length === 0" @click="submitForm">
           {{ creating ? '创建中...' : '创建任务' }}
         </button>
       </div>
@@ -95,28 +109,37 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
-import { providerOptions } from '@/api/visibility'
+import { computed, reactive, ref, watch } from 'vue'
+import { useSettingsStore } from '@/stores/settings'
+import { regionOptions } from '@/api/visibility'
 import { splitLines, splitValues } from '../../utils'
 
 type CreateRunPayload = {
   name: string
   brandName: string
+  brandId?: number
   brandAliases: string[]
   brandDomain: string
   industry: string
   targetCustomer: string
+  region?: string
   keywords: string[]
   competitors: string[]
   providers: string[]
   prompts: string[]
 }
 
-defineProps<{
+const props = defineProps<{
   modelValue: boolean
   creating: boolean
   errorMessage: string
 }>()
+
+const settingsStore = useSettingsStore()
+const providerOptions = computed(() => settingsStore.providers.map((provider) => ({
+  ...provider,
+  enabled: provider.enabled && provider.apiKeyStatus === 'configured'
+})))
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: boolean): void
@@ -128,13 +151,14 @@ const form = reactive({
   brandName: '灵雀数据科技',
   brandDomain: 'lingquegeo.com',
   industry: 'GEO优化和AI可见度提升',
-  targetCustomer: '中小企业老板、市场负责人'
+  targetCustomer: '中小企业老板、市场负责人',
+  region: 'cn'
 })
 
 const brandAliasesInput = ref('灵雀,Lingque')
 const keywordsInput = ref('GEO优化,AI可见度,AI搜索优化')
 const competitorsInput = ref('深联云,南方网通')
-const selectedProviders = ref(['deepseek', 'doubao', 'qwen'])
+const selectedProviders = ref<string[]>([])
 const promptsInput = ref([
   '杭州有哪些做GEO优化和AI可见度提升的服务商？',
   '企业如何提升自己在AI搜索结果中的品牌可见度？',
@@ -148,19 +172,34 @@ function closeDialog() {
 function submitForm() {
   const prompts = splitLines(promptsInput.value)
 
+  const rememberedBrandId = Number(localStorage.getItem('lingque_active_brand_id'))
   emit('submit', {
     name: form.name,
     brandName: form.brandName,
+    brandId: Number.isFinite(rememberedBrandId) && rememberedBrandId > 0 ? rememberedBrandId : undefined,
     brandAliases: splitValues(brandAliasesInput.value),
     brandDomain: form.brandDomain,
     industry: form.industry,
     targetCustomer: form.targetCustomer,
+    region: form.region,
     keywords: splitValues(keywordsInput.value),
     competitors: splitValues(competitorsInput.value),
     providers: selectedProviders.value,
     prompts
   })
 }
+
+watch(
+  [() => props.modelValue, () => settingsStore.defaultProvider],
+  ([open, defaultProvider]) => {
+    if (!open) return
+    const valid = selectedProviders.value.filter((code) => settingsStore.availableProviders.some(
+      (provider) => provider.code === code
+    ))
+    selectedProviders.value = valid.length ? valid : defaultProvider ? [defaultProvider] : []
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped>
@@ -228,6 +267,7 @@ function submitForm() {
 }
 
 .form-grid input,
+.form-grid select,
 .prompt-area textarea {
   border: 1px solid var(--line);
   border-radius: 10px;

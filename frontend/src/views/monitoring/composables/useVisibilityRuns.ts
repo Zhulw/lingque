@@ -16,9 +16,11 @@ export function useVisibilityRuns() {
   const startingIds = ref<string[]>([])
   const filterStatus = ref('')
   const errorMessage = ref('')
+  const loadError = ref('')
 
   async function loadRuns() {
     loading.value = true
+    loadError.value = ''
 
     try {
       const page = await getVisibilityRuns({
@@ -28,6 +30,8 @@ export function useVisibilityRuns() {
       })
 
       runs.value = page.records || []
+    } catch (error) {
+      loadError.value = error instanceof Error ? error.message : '任务列表加载失败，请稍后重试'
     } finally {
       loading.value = false
     }
@@ -79,6 +83,7 @@ export function useVisibilityRuns() {
     startingIds,
     filterStatus,
     errorMessage,
+    loadError,
     loadRuns,
     createRun,
     startRun
