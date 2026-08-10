@@ -9,6 +9,7 @@ import './styles/workspace.css'
 import './styles/platform.css'
 import './styles/element-overrides.css'
 import './styles/refinement.css'
+import './styles/premium-layout.css'
 
 import router from './router'
 import App from './App.vue'

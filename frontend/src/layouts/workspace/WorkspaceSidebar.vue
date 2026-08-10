@@ -46,6 +46,11 @@
       </span>
     </div>
 
+    <div class="workspace-navigation__caption">
+      <span>品牌增长中枢</span>
+      <i>GROWTH OS</i>
+    </div>
+
     <nav class="workspace-navigation" aria-label="AI 答案增长主导航">
       <div
         v-for="section in workspaceNavigation"
@@ -131,6 +136,14 @@
         </div>
       </div>
     </nav>
+
+    <div class="workspace-engine-state" aria-label="系统运行状态">
+      <span class="workspace-engine-state__orb">✦</span>
+      <span>
+        <strong>AI 增长引擎运行中</strong>
+        <small><i></i> 数据持续校准</small>
+      </span>
+    </div>
 
     <div
       v-if="visibleSettings.length"

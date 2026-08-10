@@ -14,15 +14,12 @@
         </svg>
       </button>
 
-      <div class="workspace-breadcrumb" aria-label="面包屑">
-        <router-link to="/workspace/dashboard">灵雀增长工作台</router-link>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m9 6 6 6-6 6"></path>
-        </svg>
-        <span v-if="showPageTitle">{{ breadcrumbSection }}</span>
-        <svg v-if="showPageTitle" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m9 6 6 6-6 6"></path>
-        </svg>
+      <div class="workspace-page-context" aria-label="当前页面">
+        <router-link to="/workspace/dashboard">
+          <i></i>
+          <span>{{ breadcrumbSection }}</span>
+          <em>LINGQUE OS</em>
+        </router-link>
         <strong>{{ showPageTitle ? pageTitle : breadcrumbSection }}</strong>
       </div>
     </div>
