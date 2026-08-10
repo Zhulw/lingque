@@ -138,7 +138,6 @@ public class AutopilotService {
     // ─── 自动扫描 ──────────────────────────────────────
 
     /** 扫描并生成优化任务（供调度器与手动触发调用） */
-    @Transactional
     public AutopilotScanResponse scanAndGenerate(Long tenantId, Long userId) {
         List<Candidate> candidates = scanCandidates(tenantId);
         int created = 0;
@@ -165,8 +164,17 @@ public class AutopilotService {
             entity.setDeleted(0);
             entity.setCreatedAt(now);
             entity.setUpdatedAt(now);
-            taskMapper.insert(entity);
-            created++;
+            try {
+                taskMapper.insert(entity);
+                created++;
+            } catch (Exception e) {
+                // A single malformed or temporarily unavailable recommendation must not make
+                // the whole operations scan unusable. Do not log the title/description because
+                // they may contain tenant business data.
+                skipped++;
+                log.warn("Autopilot candidate insert skipped: tenantId={}, category={}, actionType={}, cause={}",
+                        tenantId, candidate.category(), candidate.actionType(), e.getClass().getSimpleName());
+            }
         }
         return new AutopilotScanResponse(candidates.size(), created, skipped);
     }
@@ -210,7 +218,7 @@ public class AutopilotService {
             }
         }
         // 4. 问题缺席缺口（Prompt 缺口）
-        List<Map<String, Object>> gaps = jdbcTemplate.queryForList("""
+        List<Map<String, Object>> gaps = queryList("""
                 SELECT question, COUNT(*) AS total,
                        COUNT(*) FILTER (WHERE NOT brand_mentioned) AS missing
                 FROM visibility_response
@@ -350,6 +358,16 @@ public class AutopilotService {
             return jdbcTemplate.queryForMap(sql, tenantId);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private List<Map<String, Object>> queryList(String sql, Long tenantId) {
+        try {
+            return jdbcTemplate.queryForList(sql, tenantId);
+        } catch (Exception e) {
+            log.warn("Autopilot scan rule skipped because its data source is unavailable: tenantId={}, cause={}",
+                    tenantId, e.getClass().getSimpleName());
+            return List.of();
         }
     }
 
