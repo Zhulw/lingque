@@ -364,7 +364,8 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       { label: '发布与 Agent 交付', path: '/workspace/publish', icon: 'publish' },
       { label: '渠道与自动化', path: '/workspace/automations', icon: 'distribution' },
       { label: '线索承接', path: '/workspace/acquisition', icon: 'conversion' },
-      { label: 'AI 员工与私域', path: '/workspace/private-domain', icon: 'members' }
+      { label: 'AI 员工与私域', path: '/workspace/private-domain', icon: 'members' },
+      { label: '团队协作', path: '/workspace/collaboration', icon: 'members' }
     ],
     exactPaths: [
       '/workspace/action-center', '/action-center', '/workspace/growth-center', '/growth-center',
