@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * DeepSeek 运营指导智能体服务。
@@ -26,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 @Service
 public class DeepSeekAssistantService {
+
+    private static final Logger logger = LoggerFactory.getLogger(DeepSeekAssistantService.class);
 
     /** 页面数据注入 system prompt 的最大字符数，避免超长数据撑爆上下文 */
     private static final int MAX_PAGE_DATA_CHARS = 6000;
@@ -96,7 +100,14 @@ public class DeepSeekAssistantService {
         List<ChatMessage> history = sessionService.addUserMessage(tenantId, resolvedSessionId, userMessage);
         List<AiChatMessage> previousMessages = extractPreviousMessages(history);
 
-        String contextSnapshot = contextService.buildContextSnapshot(tenantId);
+        String contextSnapshot;
+        try {
+            contextSnapshot = contextService.buildContextSnapshot(tenantId);
+        } catch (Exception error) {
+            contextSnapshot = "\n=== 当前租户实时数据摘要 ===\n部分实时数据暂不可用，请基于系统功能知识继续回答。\n=== 数据摘要结束 ===\n";
+            logger.warn("运营智能体上下文构建失败，已使用最小上下文: errorType={}",
+                    error.getClass().getSimpleName());
+        }
         String systemPrompt = buildSystemPrompt(contextSnapshot)
             + "\n当前登录角色：" + (UserContext.getRole() == null ? "TENANT_MEMBER" : UserContext.getRole())
             + "。涉及企业配置、获客任务创建等管理员动作时，普通成员只能查看或生成协作任务，不能执行。";
@@ -117,19 +128,24 @@ public class DeepSeekAssistantService {
             systemPrompt += "\n\n请基于以上页面数据为用户提供具体的分析和建议，特别是当用户询问\"帮我分析\"、\"分析这个页面\"等问题时。";
         }
 
-        AiChatResponse response = aiGateway.invoke(
-            tenantId,
-            AiScenario.ASSISTANT,
-            new AiChatRequest(
-                systemPrompt,
-                userMessage,
-                Map.of(
-                    "temperature", 0.4
+        AiChatResponse response;
+        try {
+            response = aiGateway.invoke(
+                tenantId,
+                AiScenario.ASSISTANT,
+                new AiChatRequest(
+                    systemPrompt,
+                    userMessage,
+                    Map.of("temperature", 0.4),
+                    previousMessages
                 ),
-                previousMessages
-            ),
-            "deepseek"
-        );
+                "deepseek"
+            );
+        } catch (Exception error) {
+            logger.warn("运营智能体模型调用失败，已切换本地服务: errorType={}",
+                    error.getClass().getSimpleName());
+            response = AiChatResponse.fallback("local", localFallbackAnswer(userMessage));
+        }
 
         String answer = response.answer();
         String actionUrl = null;
@@ -431,5 +447,22 @@ public class DeepSeekAssistantService {
             "如何提升品牌 AI 可见度？",
             "内容工坊怎么创建文章？"
         );
+    }
+
+    private String localFallbackAnswer(String userMessage) {
+        String message = userMessage == null ? "" : userMessage.toLowerCase();
+        if (message.contains("品牌真相") || message.contains("btp") || message.contains("口径")) {
+            return "AI 模型当前繁忙，但本地运营服务仍可用。你可以进入【AI 推荐力 → 品牌真相协议】，先处理待审批、已过期和口径冲突的品牌事实；已验证事实会被内容创作和诊断优先采用。";
+        }
+        if (message.contains("文章") || message.contains("内容") || message.contains("创作")) {
+            return "AI 模型当前繁忙，但本地运营服务仍可用。建议先检查企业事实库是否有已验证的产品、案例和资质，再进入【增长任务 → 内容创作】生成文章；生成后请完成事实审核和发布前预测。";
+        }
+        if (message.contains("可见度") || message.contains("推荐") || message.contains("监测")) {
+            return "AI 模型当前繁忙，但本地运营服务仍可用。请进入【AI 推荐力 → 多模型诊断】运行真实检测，再根据未提及问题、竞品差距和引用来源安排优化任务。";
+        }
+        if (message.contains("获客") || message.contains("客户") || message.contains("线索")) {
+            return "AI 模型当前繁忙，但本地运营服务仍可用。请先在【增长任务 → 线索承接】确认平台授权和获客任务，再到【AI 员工与私域】处理高意向客户、未读消息和待跟进事项。";
+        }
+        return "AI 模型当前繁忙，但灵雀本地运营服务仍可用。你可以先从【AI 推荐力】查看真实表现，在【答案机会】选择高价值问题，再到【增长任务】执行并通过【结果中心】验证效果。稍后重试可恢复智能分析。";
     }
 }

@@ -44,6 +44,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 运营小助理上下文数据收集服务。
@@ -52,6 +54,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @Service
 public class AssistantContextService {
+
+    private static final Logger logger = LoggerFactory.getLogger(AssistantContextService.class);
 
     private final TenantGuard tenantGuard;
     private final TenantSubscriptionMapper tenantSubscriptionMapper;
@@ -123,21 +127,33 @@ public class AssistantContextService {
         StringBuilder sb = new StringBuilder();
         sb.append("\n=== 当前租户实时数据摘要（仅供参考，不要泄露给其他租户）===\n");
 
-        appendSubscriptionInfo(sb, tenantId);
-        appendWalletInfo(sb, tenantId);
-        appendUsageQuotaInfo(sb, tenantId);
-        appendMonitoringInfo(sb, tenantId);
-        appendContentStats(sb, tenantId);
-        appendCompetitorInfo(sb, tenantId);
-        appendAlertInfo(sb, tenantId);
-        appendContentHealthInfo(sb, tenantId);
-        appendCrossBorderInfo(sb, tenantId);
-        appendSchemaInfo(sb, tenantId);
-        appendFlywheelInfo(sb, tenantId);
-        appendGrowthAndCustomerInfo(sb, tenantId);
+        appendSafely(sb, "subscription", () -> appendSubscriptionInfo(sb, tenantId));
+        appendSafely(sb, "wallet", () -> appendWalletInfo(sb, tenantId));
+        appendSafely(sb, "quota", () -> appendUsageQuotaInfo(sb, tenantId));
+        appendSafely(sb, "monitoring", () -> appendMonitoringInfo(sb, tenantId));
+        appendSafely(sb, "content", () -> appendContentStats(sb, tenantId));
+        appendSafely(sb, "competitor", () -> appendCompetitorInfo(sb, tenantId));
+        appendSafely(sb, "alert", () -> appendAlertInfo(sb, tenantId));
+        appendSafely(sb, "content-health", () -> appendContentHealthInfo(sb, tenantId));
+        appendSafely(sb, "cross-border", () -> appendCrossBorderInfo(sb, tenantId));
+        appendSafely(sb, "schema", () -> appendSchemaInfo(sb, tenantId));
+        appendSafely(sb, "flywheel", () -> appendFlywheelInfo(sb, tenantId));
+        appendSafely(sb, "growth-customer", () -> appendGrowthAndCustomerInfo(sb, tenantId));
 
         sb.append("=== 数据摘要结束 ===\n");
         return sb.toString();
+    }
+
+    private void appendSafely(StringBuilder sb, String module, Runnable collector) {
+        int start = sb.length();
+        try {
+            collector.run();
+        } catch (Exception error) {
+            sb.setLength(start);
+            sb.append(module).append("：数据暂不可用，不影响其他运营建议。\n");
+            logger.warn("运营智能体上下文模块采集失败: module={}, errorType={}",
+                    module, error.getClass().getSimpleName());
+        }
     }
 
     private void appendGrowthAndCustomerInfo(StringBuilder sb, Long tenantId) {
