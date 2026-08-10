@@ -62,7 +62,6 @@
           </div>
 
           <div v-else-if="currentOrder?.payForm" class="payment-actions">
-            <div v-html="currentOrder.payForm" />
             <button class="btn btn-primary" @click="submitAlipayForm">确认支付</button>
           </div>
         </div>
@@ -219,14 +218,32 @@ async function handleSimulatePayment() {
 
 function submitAlipayForm() {
   if (!currentOrder.value?.payForm) return
-  const div = document.createElement('div')
-  div.innerHTML = currentOrder.value.payForm
-  const form = div.querySelector('form')
-  if (form) {
-    document.body.appendChild(form)
-    form.submit()
-    document.body.removeChild(form)
+  const parsed = new DOMParser().parseFromString(currentOrder.value.payForm, 'text/html')
+  const source = parsed.querySelector('form')
+  if (!source) return
+  const action = new URL(source.getAttribute('action') || '', window.location.origin)
+  const allowed = action.protocol === 'https:' && (
+    action.hostname === 'alipay.com' || action.hostname.endsWith('.alipay.com') ||
+    action.hostname === 'alipaydev.com' || action.hostname.endsWith('.alipaydev.com')
+  )
+  if (!allowed) {
+    notifyError(new Error('支付地址未通过安全校验'), '无法跳转支付')
+    return
   }
+  const form = document.createElement('form')
+  form.method = source.method?.toUpperCase() === 'GET' ? 'GET' : 'POST'
+  form.action = action.toString()
+  form.target = '_blank'
+  source.querySelectorAll('input[name]').forEach((input) => {
+    const field = document.createElement('input')
+    field.type = 'hidden'
+    field.name = input.getAttribute('name') || ''
+    field.value = input.getAttribute('value') || ''
+    form.appendChild(field)
+  })
+  document.body.appendChild(form)
+  form.submit()
+  form.remove()
 }
 
 async function onRechargeSuccess() {

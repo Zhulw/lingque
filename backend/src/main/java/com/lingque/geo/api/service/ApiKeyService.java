@@ -95,7 +95,7 @@ public class ApiKeyService {
         apiKeyMapper.updateById(entity);
     }
 
-    public Long authenticateTenant(String apiKey, String secret) {
+    public ApiKeyPrincipal authenticate(String apiKey, String secret) {
         if (!StringUtils.hasText(apiKey) || !StringUtils.hasText(secret)) {
             return null;
         }
@@ -107,7 +107,9 @@ public class ApiKeyService {
                         .eq(ApiKeyEntity::getDeleted, 0)
         );
 
-        return entity != null ? entity.getTenantId() : null;
+        return entity != null
+                ? new ApiKeyPrincipal(entity.getId(), entity.getTenantId(), entity.getRateLimit(), entity.getRateLimitPeriod())
+                : null;
     }
 
     private String generateApiKey() {
@@ -137,4 +139,5 @@ public class ApiKeyService {
 
     public record ApiKeyResponse(Long id, String keyName, String apiKey, String secret, java.sql.Timestamp createdAt) {}
     public record ApiKeyListResponse(Long id, String keyName, String status, Integer rateLimit, java.sql.Timestamp createdAt) {}
+    public record ApiKeyPrincipal(Long keyId, Long tenantId, Integer rateLimit, String rateLimitPeriod) {}
 }

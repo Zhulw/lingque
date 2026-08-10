@@ -6,6 +6,30 @@ export interface ChatReply {
   sessionId: string
   suggestions: string[]
   actionUrl?: string | null
+  actionDraft?: AssistantActionDraft | null
+}
+
+export interface AssistantActionDraft {
+  title: string
+  description: string
+  priority: 'HIGH' | 'MEDIUM' | 'LOW'
+  dueDays: number
+  actionUrl?: string | null
+  draftId?: number | null
+  actionType?: 'CREATE_TASK' | 'CREATE_FOLLOWUP' | 'START_VISIBILITY_RUN' | 'CREATE_ACQUISITION_CAMPAIGN' | null
+  parameters?: Record<string, unknown>
+  requiresConfirmation?: boolean
+  permissionRole?: string | null
+}
+
+export interface AssistantActionResult {
+  draftId: number
+  status: string
+  actionType: string
+  message: string
+  result?: unknown
+  actionUrl?: string | null
+  replayed?: boolean
 }
 
 export interface AssistantMessage {
@@ -25,6 +49,16 @@ export interface ProactiveSuggestion {
   title: string
   description: string
   actionUrl: string
+}
+
+export interface AssistantBriefing {
+  headline: string
+  tone: 'risk' | 'attention' | 'healthy'
+  urgentCount: number
+  attentionCount: number
+  actionCount: number
+  focus?: ProactiveSuggestion | null
+  generatedAt: string
 }
 
 /**
@@ -54,6 +88,11 @@ export async function getProactiveSuggestions(): Promise<ProactiveSuggestion[]> 
   return response.data.data
 }
 
+export async function getAssistantBriefing(): Promise<AssistantBriefing> {
+  const response = await request.get<ApiResponse<AssistantBriefing>>('/assistant/briefing')
+  return response.data.data
+}
+
 /**
  * 清空指定会话的多轮上下文
  */
@@ -73,4 +112,9 @@ export async function submitAssistantFeedback(data: {
 }): Promise<boolean> {
   const response = await request.post<ApiResponse<{ saved: boolean }>>('/assistant/feedback', data)
   return !!response.data.data?.saved
+}
+
+export async function executeAssistantAction(draftId: number): Promise<AssistantActionResult> {
+  const response = await request.post<ApiResponse<AssistantActionResult>>('/assistant/actions/execute', { draftId })
+  return response.data.data
 }

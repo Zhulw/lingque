@@ -1,6 +1,7 @@
 package com.lingque.geo.assistant.dto;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 运营指导智能体聊天响应
@@ -24,6 +25,8 @@ public class ChatReply {
      */
     private String actionUrl;
 
+    private ActionDraft actionDraft;
+
     public ChatReply() {
     }
 
@@ -38,6 +41,15 @@ public class ChatReply {
         this.sessionId = sessionId;
         this.suggestions = suggestions;
         this.actionUrl = actionUrl;
+    }
+
+    public ChatReply(String reply, String sessionId, List<String> suggestions, String actionUrl,
+                     ActionDraft actionDraft) {
+        this.reply = reply;
+        this.sessionId = sessionId;
+        this.suggestions = suggestions;
+        this.actionUrl = actionUrl;
+        this.actionDraft = actionDraft;
     }
 
     public String getReply() {
@@ -70,5 +82,40 @@ public class ChatReply {
 
     public void setActionUrl(String actionUrl) {
         this.actionUrl = actionUrl;
+    }
+
+    public ActionDraft getActionDraft() {
+        return actionDraft;
+    }
+
+    public void setActionDraft(ActionDraft actionDraft) {
+        this.actionDraft = actionDraft;
+    }
+
+    public record ActionDraft(
+        String title,
+        String description,
+        String priority,
+        int dueDays,
+        String actionUrl,
+        Long draftId,
+        String actionType,
+        Map<String, Object> parameters,
+        boolean requiresConfirmation,
+        String permissionRole
+    ) {
+        public ActionDraft(String title, String description, String priority, int dueDays, String actionUrl) {
+            this(title, description, priority, dueDays, actionUrl, null, null, Map.of(), false, null);
+        }
+
+        public ActionDraft asExecutable(Long id, String type, String role) {
+            return new ActionDraft(title, description, priority, dueDays, actionUrl, id, type,
+                parameters == null ? Map.of() : parameters, true, role);
+        }
+
+        public ActionDraft withoutExecutableAction() {
+            return new ActionDraft(title, description, priority, dueDays, actionUrl,
+                null, null, Map.of(), false, null);
+        }
     }
 }

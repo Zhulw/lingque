@@ -1,10 +1,12 @@
 import axios, { type AxiosInstance, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 
 const TOKEN_KEY = 'lingque_token'
+const SESSION_KEY = 'lingque_session_active'
 const USER_KEY = 'lingque_user'
 
 const AUTH_STORAGE_KEYS = [
   TOKEN_KEY,
+  SESSION_KEY,
   USER_KEY,
   'token',
   'user',
@@ -56,10 +58,6 @@ const request: AxiosInstance = axios.create({
 // 请求拦截器 - 自动携带 Token
 request.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = getToken()
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`
-    }
     return config
   },
   (error) => {
@@ -92,32 +90,53 @@ request.interceptors.response.use(
     return response
   },
   (error) => {
+    if (error?.code === 'ECONNABORTED') {
+      return Promise.reject(new Error('请求超时，请检查网络后重试'))
+    }
     if (error.response) {
       const status = error.response.status
       const data = error.response.data as ApiResponse | undefined
       const requestUrl = error.config?.url as string | undefined
+      const requestId = error.response.headers?.['x-request-id'] as string | undefined
 
       if (status === 401 && !isPublicRequest(requestUrl)) {
         clearAuthStorage()
         redirectToLogin()
       }
 
+      if (status === 403 && requestUrl?.includes('/auth/login')) {
+        return Promise.reject(new Error('登录请求被安全策略拦截，请重新完成安全验证后再试'))
+      }
+      if (status === 403) {
+        return Promise.reject(new Error('当前账号无权执行该操作'))
+      }
+      if (status === 429) {
+        return Promise.reject(new Error('请求过于频繁，请稍后再试'))
+      }
+      if (status >= 500) {
+        const reference = requestId ? `（请求编号：${requestId}）` : ''
+        return Promise.reject(new Error(`服务暂时不可用，请稍后重试${reference}`))
+      }
       if (data && data.message) {
         return Promise.reject(new Error(data.message))
       }
     }
-    return Promise.reject(error)
+    if (!error.response) {
+      return Promise.reject(new Error('网络连接异常，请检查网络或稍后重试'))
+    }
+    return Promise.reject(error instanceof Error ? error : new Error('请求失败，请稍后重试'))
   }
 )
 
 // Token 管理
-export const setToken = (token: string) => {
-  localStorage.setItem(TOKEN_KEY, token)
+export const setToken = (_token: string) => {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.setItem(SESSION_KEY, '1')
 }
 
 export const getToken = (): string | null => {
   if (!canUseStorage()) return null
-  return localStorage.getItem(TOKEN_KEY)
+  return localStorage.getItem(SESSION_KEY)
 }
 
 export const removeToken = () => {

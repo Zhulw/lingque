@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,10 @@ public class AssistantProactiveSuggestionService {
             // 飞轮引擎：优先检查（最高优先级，确保出现在 Top 3 中）
             checkFlywheelHealthLow(suggestions);
             checkFlywheelStalled(suggestions);
+            checkPrivateOperations(suggestions, tenantId);
+            checkAcquisitionReadiness(suggestions, tenantId);
+            checkSupportTickets(suggestions, tenantId);
+            checkArticleRecheck(suggestions, tenantId);
             // 闭环3：检查有可操作的内容差距
             checkOpenContentGaps(suggestions);
             // 闭环：检查自动生成的优化任务
@@ -63,6 +68,33 @@ public class AssistantProactiveSuggestionService {
         }
 
         return suggestions;
+    }
+
+    public Briefing generateBriefing() {
+        List<Suggestion> suggestions = generateProactiveSuggestions();
+        long urgent = suggestions.stream().filter(item -> "high".equals(item.level())).count();
+        long attention = suggestions.stream().filter(item -> "medium".equals(item.level())).count();
+        String headline;
+        String tone;
+        if (urgent > 0) {
+            headline = "今天优先处理 " + urgent + " 项高优先级问题";
+            tone = "risk";
+        } else if (attention > 0) {
+            headline = "整体运行稳定，有 " + attention + " 项值得推进";
+            tone = "attention";
+        } else if (suggestions.isEmpty()) {
+            headline = "暂未发现明显风险，建议保持持续监测";
+            tone = "healthy";
+        } else {
+            headline = "经营状态平稳，可继续推进增长动作";
+            tone = "healthy";
+        }
+        Suggestion focus = suggestions.stream()
+            .filter(item -> "high".equals(item.level()))
+            .findFirst()
+            .orElse(suggestions.isEmpty() ? null : suggestions.getFirst());
+        return new Briefing(headline, tone, (int) urgent, (int) attention,
+            suggestions.size(), focus, OffsetDateTime.now().toString());
     }
 
     /**
@@ -299,7 +331,7 @@ public class AssistantProactiveSuggestionService {
                         "有优化任务待处理",
                         String.format("系统已自动生成 %d 个优化任务，包含来自可见度监测、竞品分析等模块的具体建议。",
                                 pendingCount),
-                        "/workspace/content-optimizer"
+                        "/workspace/optimizer"
                 ));
             }
         } catch (Exception ignored) {}
@@ -331,6 +363,74 @@ public class AssistantProactiveSuggestionService {
     }
 
     public record Suggestion(String type, String level, String title, String description, String actionUrl) {}
+
+    public record Briefing(String headline, String tone, int urgentCount, int attentionCount,
+                           int actionCount, Suggestion focus, String generatedAt) {}
+
+    private void checkPrivateOperations(List<Suggestion> suggestions, Long tenantId) {
+        try {
+            Long unread = jdbcTemplate.queryForObject(
+                "SELECT coalesce(sum(unread_count),0) FROM private_conversation WHERE tenant_id=?", Long.class, tenantId);
+            Long due = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM private_followup_task
+                WHERE tenant_id=? AND status='pending' AND due_at<=NOW()+INTERVAL '1 day'
+                """, Long.class, tenantId);
+            Long review = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM private_message
+                WHERE tenant_id=? AND approval_status='pending_review'
+                """, Long.class, tenantId);
+            if (review != null && review > 0) {
+                suggestions.add(new Suggestion("private_review", "high", "有私域回复等待人工审核",
+                    review + " 条高风险回复尚未审核，建议优先处理，避免客户等待或错误承诺。", "/workspace/private-domain"));
+            } else if ((unread != null && unread > 0) || (due != null && due > 0)) {
+                suggestions.add(new Suggestion("private_followup", "high", "客户消息与跟进待处理",
+                    "当前有 " + (unread == null ? 0 : unread) + " 条未读消息、" + (due == null ? 0 : due)
+                        + " 项近期跟进，建议先处理高意向客户。", "/workspace/private-domain"));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void checkAcquisitionReadiness(List<Suggestion> suggestions, Long tenantId) {
+        try {
+            Long active = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM acquisition_campaign WHERE tenant_id=? AND status='active'", Long.class, tenantId);
+            Long connected = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM acquisition_platform_connection WHERE tenant_id=? AND status='connected'", Long.class, tenantId);
+            Long highIntent = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM acquisition_lead WHERE tenant_id=? AND intent_level='high' AND outreach_status='pending'", Long.class, tenantId);
+            if (active != null && active > 0 && (connected == null || connected == 0)) {
+                suggestions.add(new Suggestion("acquisition_auth", "high", "获客任务缺少官方授权",
+                    "存在运行中的获客任务，但没有可用的平台授权；请先完成企业账号授权。", "/workspace/acquisition"));
+            } else if (highIntent != null && highIntent > 0) {
+                suggestions.add(new Suggestion("acquisition_leads", "medium", "发现高意向获客线索",
+                    highIntent + " 条高意向线索尚未确认触达，建议人工核验并及时跟进。", "/workspace/acquisition"));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void checkSupportTickets(List<Suggestion> suggestions, Long tenantId) {
+        try {
+            Long open = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM customer_support_ticket WHERE tenant_id=? AND status IN ('open','processing')", Long.class, tenantId);
+            if (open != null && open > 0) suggestions.add(new Suggestion("support_open", "medium", "客户支持工单待推进",
+                "当前有 " + open + " 个工单仍在处理中，可前往客户成果中心查看进度。", "/workspace/customer-success"));
+        } catch (Exception ignored) {}
+    }
+
+    private void checkArticleRecheck(List<Suggestion> suggestions, Long tenantId) {
+        try {
+            List<Map<String,Object>> rows = jdbcTemplate.queryForList("""
+                SELECT article_id,overall_score FROM article_recheck_run
+                WHERE tenant_id=? AND deleted=0 AND status='completed'
+                ORDER BY finished_at DESC NULLS LAST LIMIT 1
+                """, tenantId);
+            if (!rows.isEmpty() && rows.getFirst().get("overall_score") instanceof Number score && score.doubleValue() < 60) {
+                suggestions.add(new Suggestion("recheck_low", "medium", "发布后回测得分偏低",
+                    String.format("最近一次文章回测仅 %.1f 分，建议根据引用与风险诊断继续优化。", score.doubleValue()),
+                    "/workspace/records"));
+            }
+        } catch (Exception ignored) {}
+    }
 
     /**
      * 飞轮引擎：检查全域健康得分是否偏低

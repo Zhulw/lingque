@@ -2,6 +2,7 @@ package com.lingque.geo.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.api.service.ApiKeyService;
+import com.lingque.geo.api.service.ApiKeyService.ApiKeyPrincipal;
 import com.lingque.geo.common.api.ApiResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -25,10 +26,12 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
   private final ApiKeyService apiKeyService;
   private final ObjectMapper objectMapper;
+  private final ApiKeyRateLimiter rateLimiter;
 
-  public ApiKeyAuthenticationFilter(ApiKeyService apiKeyService, ObjectMapper objectMapper) {
+  public ApiKeyAuthenticationFilter(ApiKeyService apiKeyService, ObjectMapper objectMapper, ApiKeyRateLimiter rateLimiter) {
     this.apiKeyService = apiKeyService;
     this.objectMapper = objectMapper;
+    this.rateLimiter = rateLimiter;
   }
 
   @Override
@@ -47,9 +50,16 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
       return;
     }
 
-    Long tenantId = apiKeyService.authenticateTenant(apiKey, secret);
-    if (tenantId == null) {
+    ApiKeyPrincipal principal = apiKeyService.authenticate(apiKey, secret);
+    if (principal == null) {
       writeUnauthorized(response);
+      return;
+    }
+    if (!rateLimiter.tryAcquire(principal.keyId(), principal.rateLimit(), principal.rateLimitPeriod())) {
+      response.setStatus(429);
+      response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+      response.setCharacterEncoding("UTF-8");
+      objectMapper.writeValue(response.getWriter(), ApiResponse.fail(429, "API 调用频率超出限制"));
       return;
     }
 
@@ -60,7 +70,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     Authentication previousAuthentication = SecurityContextHolder.getContext().getAuthentication();
 
     UserContext.clear();
-    UserContext.setTenantId(tenantId);
+    UserContext.setTenantId(principal.tenantId());
     UserContext.setRole("API_CLIENT");
     UserContext.setUsername("api-key");
     SecurityContextHolder.getContext().setAuthentication(

@@ -56,6 +56,34 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'GEO 运营工作台', workspaceSection: 'home' }
       },
       {
+        path: 'quick-start',
+        alias: '/quick-start',
+        name: 'QuickStart',
+        component: () => import('@/views/quick-start/QuickStart.vue'),
+        meta: { title: '3分钟智能入驻', workspaceSection: 'home' }
+      },
+      {
+        path: 'customer-success',
+        alias: '/customer-success',
+        name: 'CustomerSuccess',
+        component: () => import('@/views/customer-success/CustomerSuccess.vue'),
+        meta: { title: '客户成果中心', workspaceSection: 'home' }
+      },
+      {
+        path: 'acquisition',
+        alias: '/acquisition',
+        name: 'AcquisitionCenter',
+        component: () => import('@/views/acquisition/AcquisitionCenter.vue'),
+        meta: { title: '智能获客中心', workspaceSection: 'acquisition' }
+      },
+      {
+        path: 'private-domain',
+        alias: '/private-domain',
+        name: 'PrivateDomainCenter',
+        component: () => import('@/views/private-domain/PrivateDomainCenter.vue'),
+        meta: { title: 'AI 员工与私域增长', workspaceSection: 'acquisition' }
+      },
+      {
         path: 'growth-center',
         alias: '/growth-center',
         name: 'GrowthCenter',
@@ -358,6 +386,24 @@ const routes: RouteRecordRaw[] = [
         meta: {
           title: 'AI 引擎管理',
           platformSection: 'ai-engines'
+        }
+      },
+      {
+        path: 'acquisition-platforms',
+        name: 'PlatformAcquisitionSettings',
+        component: () => import('@/views/platform/PlatformAcquisitionSettings.vue'),
+        meta: {
+          title: '获客平台设置',
+          platformSection: 'acquisition-platforms'
+        }
+      },
+      {
+        path: 'customer-support',
+        name: 'PlatformCustomerSupport',
+        component: () => import('@/views/platform/PlatformCustomerSupport.vue'),
+        meta: {
+          title: '客户服务工作台',
+          platformSection: 'customer-support'
         }
       }
     ]

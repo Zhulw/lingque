@@ -37,6 +37,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function logout() {
+    void fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin' })
     user.value = null
     clearAuthStorage()
   }

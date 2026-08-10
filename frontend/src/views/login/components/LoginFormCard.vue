@@ -28,7 +28,11 @@
 
     <div class="captcha-section">
       <label class="captcha-label">安全人机验证</label>
-      <SliderCaptcha @success="onCaptchaSuccess" @fail="onCaptchaFail" />
+      <AliyunCaptcha
+        ref="captchaRef"
+        @success="onCaptchaSuccess"
+        @fail="onCaptchaFail"
+      />
     </div>
 
     <div class="form-row">
@@ -49,7 +53,7 @@
       :disabled="loading || !captchaVerified"
     >
       <span v-if="loading">登录中...</span>
-      <span v-else-if="!captchaVerified">请先完成拼图验证</span>
+      <span v-else-if="!captchaVerified">请先完成安全验证</span>
       <span v-else>登录并进入工作台</span>
     </button>
 
@@ -64,7 +68,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { LoginRequest } from '@/api/auth'
-import SliderCaptcha from '@/components/captcha/SliderCaptcha.vue'
+import AliyunCaptcha from '@/components/captcha/AliyunCaptcha.vue'
 
 const props = defineProps<{
   modelValue: LoginRequest
@@ -80,12 +84,13 @@ const emit = defineEmits<{
 }>()
 
 const captchaVerified = ref(false)
+const captchaRef = ref<InstanceType<typeof AliyunCaptcha> | null>(null)
 
 function onCaptchaSuccess(token: string) {
   captchaVerified.value = true
   emit('update:modelValue', {
     ...props.modelValue,
-    captchaToken: token
+    captchaVerifyParam: token
   })
 }
 
@@ -93,8 +98,13 @@ function onCaptchaFail() {
   captchaVerified.value = false
   emit('update:modelValue', {
     ...props.modelValue,
-    captchaToken: undefined
+    captchaVerifyParam: undefined
   })
+}
+
+function resetCaptcha() {
+  onCaptchaFail()
+  captchaRef.value?.reset()
 }
 
 function handleSubmit() {
@@ -114,6 +124,8 @@ function updateRemember(event: Event) {
   const target = event.target as HTMLInputElement
   emit('update:remember', target.checked)
 }
+
+defineExpose({ resetCaptcha })
 </script>
 
 <style scoped>

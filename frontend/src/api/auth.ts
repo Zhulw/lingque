@@ -18,7 +18,20 @@ export interface UserInfo {
 export interface LoginRequest {
   username: string
   password: string
-  captchaToken?: string
+  captchaVerifyParam?: string
+}
+
+export interface CaptchaPublicConfig {
+  enabled: boolean
+  provider: string
+  region: string
+  prefix: string
+  sceneId: string
+}
+
+export async function getCaptchaConfig(): Promise<CaptchaPublicConfig> {
+  const response = await request.get<ApiResponse<CaptchaPublicConfig>>('/auth/captcha/config')
+  return response.data.data
 }
 
 // 登录响应
@@ -31,7 +44,7 @@ export interface LoginResponse {
 export async function login(data: LoginRequest): Promise<LoginResponse> {
   const response = await request.post<ApiResponse<LoginResponse>>('/auth/login', data)
   const result = response.data.data
-  setToken(result.token)
+  setToken('cookie')
   setUserInfo(result.user)
   return result
 }
@@ -46,5 +59,6 @@ export async function getCurrentUser(): Promise<UserInfo> {
 
 export default {
   login,
-  getCurrentUser
+  getCurrentUser,
+  getCaptchaConfig
 }

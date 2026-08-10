@@ -1,4 +1,7 @@
 # Dev Profile - 开发环境配置
 lingque:
+  features:
+    simulated-ai-fallback-enabled: true
+    test-endpoints-enabled: true
   payment:
     simulate-enabled: true

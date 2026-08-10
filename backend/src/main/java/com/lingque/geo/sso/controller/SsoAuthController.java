@@ -4,19 +4,27 @@ import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.sso.dto.SsoProviderInfo;
 import com.lingque.geo.sso.service.SsoOidcService;
+import com.lingque.geo.sso.service.SsoOidcService.SsoLoginResult;
+import com.lingque.geo.auth.AuthCookieService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.beans.factory.annotation.Value;
 
 @RestController
 @RequestMapping("/sso")
 public class SsoAuthController {
 
   private final SsoOidcService ssoOidcService;
+  private final AuthCookieService authCookieService;
 
-  public SsoAuthController(SsoOidcService ssoOidcService) {
+  @Value("${lingque.backend-base-url}")
+  private String backendBaseUrl;
+
+  public SsoAuthController(SsoOidcService ssoOidcService, AuthCookieService authCookieService) {
     this.ssoOidcService = ssoOidcService;
+    this.authCookieService = authCookieService;
   }
 
   /** 登录页拉取可用的 SSO 提供方（公开） */
@@ -26,9 +34,9 @@ public class SsoAuthController {
   }
 
   /** 跳转到 IdP 授权页（公开），浏览器跟随 302 */
-  @GetMapping("/login/{providerType}")
-  public void authorize(@PathVariable String providerType, HttpServletRequest request, HttpServletResponse response) throws Exception {
-    String url = ssoOidcService.buildAuthorizeUrl(providerType, backendBase(request));
+  @GetMapping("/login/{providerId}")
+  public void authorize(@PathVariable Long providerId, HttpServletResponse response) throws Exception {
+    String url = ssoOidcService.buildAuthorizeUrl(providerId, backendBaseUrl);
     response.sendRedirect(url);
   }
 
@@ -44,14 +52,16 @@ public class SsoAuthController {
     if (error != null) {
       throw new BizException("SSO 授权被拒绝：" + (error_description != null ? error_description : error));
     }
-    String redirectUrl = ssoOidcService.handleCallback(code, state, backendBase(request));
+    String redirectUrl = ssoOidcService.handleCallback(code, state, backendBaseUrl);
     response.sendRedirect(redirectUrl);
   }
 
-  private String backendBase(HttpServletRequest request) {
-    String forwarded = request.getHeader("X-Forwarded-Proto");
-    String scheme = forwarded != null ? forwarded : request.getScheme();
-    int port = request.getServerPort();
-    return scheme + "://" + request.getServerName() + (port == 80 || port == 443 ? "" : ":" + port);
+  @PostMapping("/exchange")
+  public ApiResponse<SsoLoginResult> exchange(@RequestBody SsoExchangeRequest request, HttpServletResponse response) {
+    SsoLoginResult result = ssoOidcService.exchangeLoginCode(request.code());
+    authCookieService.set(response, result.token());
+    return ApiResponse.ok(new SsoLoginResult("", result.username()));
   }
+
+  public record SsoExchangeRequest(String code) {}
 }

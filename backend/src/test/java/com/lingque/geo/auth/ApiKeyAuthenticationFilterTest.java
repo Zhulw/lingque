@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.api.service.ApiKeyService;
+import com.lingque.geo.api.service.ApiKeyService.ApiKeyPrincipal;
 import jakarta.servlet.FilterChain;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -25,9 +26,9 @@ class ApiKeyAuthenticationFilterTest {
   @Test
   void bindsApiKeyTenantOnlyForCurrentRequest() throws Exception {
     ApiKeyService apiKeyService = mock(ApiKeyService.class);
-    when(apiKeyService.authenticateTenant("key", "secret")).thenReturn(42L);
+    when(apiKeyService.authenticate("key", "secret")).thenReturn(new ApiKeyPrincipal(7L, 42L, 1000, "HOUR"));
     ApiKeyAuthenticationFilter filter =
-        new ApiKeyAuthenticationFilter(apiKeyService, new ObjectMapper());
+        new ApiKeyAuthenticationFilter(apiKeyService, new ObjectMapper(), new ApiKeyRateLimiter());
 
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setServletPath("/api/public/health/score");
@@ -48,7 +49,7 @@ class ApiKeyAuthenticationFilterTest {
   void rejectsMissingApiCredentials() throws Exception {
     ApiKeyService apiKeyService = mock(ApiKeyService.class);
     ApiKeyAuthenticationFilter filter =
-        new ApiKeyAuthenticationFilter(apiKeyService, new ObjectMapper());
+        new ApiKeyAuthenticationFilter(apiKeyService, new ObjectMapper(), new ApiKeyRateLimiter());
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setServletPath("/api/public/health/score");
     MockHttpServletResponse response = new MockHttpServletResponse();

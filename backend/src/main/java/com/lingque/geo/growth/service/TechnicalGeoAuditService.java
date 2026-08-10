@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.knowledge.security.PublicHttpUrlValidator;
 import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.TechnicalAuditCheck;
 import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.TechnicalAuditResponse;
 import java.io.InputStream;
@@ -215,22 +216,7 @@ public class TechnicalGeoAuditService {
     }
 
     private void validatePublicAddress(URI uri) {
-        String scheme = uri.getScheme();
-        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) || uri.getHost() == null) {
-            throw new BizException("仅支持公开的 HTTP 或 HTTPS 地址");
-        }
-        try {
-            for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
-                if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
-                        || address.isSiteLocalAddress() || address.isMulticastAddress()) {
-                    throw new BizException("不允许审计内网或本机地址");
-                }
-            }
-        } catch (BizException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new BizException("目标域名无法解析");
-        }
+        PublicHttpUrlValidator.validate(uri.toString());
     }
 
     private URI originFile(URI uri, String path) {

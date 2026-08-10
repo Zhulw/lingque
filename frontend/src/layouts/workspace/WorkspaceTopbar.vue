@@ -28,10 +28,18 @@
     </div>
 
     <div class="workspace-topbar__actions">
-      <div class="lq-badge lq-badge--success workspace-ai-status" title="进入 AI 引擎监测中心查看任务状态">
-        <span class="workspace-ai-status__dot"></span>
-        <span>AI 引擎监测中心</span>
-      </div>
+      <button
+        class="workspace-ai-entry"
+        type="button"
+        title="打开灵雀 AI 顾问"
+        @click="openAiAdvisor"
+      >
+        <span class="workspace-ai-entry__spark">✦</span>
+        <span>
+          <strong>灵雀 AI 顾问</strong>
+          <small>分析本页并给出下一步</small>
+        </span>
+      </button>
 
       <BrandSwitcher />
       <div class="workspace-search">
@@ -417,6 +425,10 @@ function handleLogout() {
   showUserMenu.value = false
   authStore.logout()
   router.replace('/login')
+}
+
+function openAiAdvisor() {
+  window.dispatchEvent(new CustomEvent('open-assistant'))
 }
 
 watch(

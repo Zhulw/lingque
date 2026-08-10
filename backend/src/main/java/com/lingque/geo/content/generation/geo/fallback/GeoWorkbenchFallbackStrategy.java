@@ -6,6 +6,7 @@ import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Component;
 public class GeoWorkbenchFallbackStrategy implements AiFallbackStrategy {
 
     private final AiFallbackRegistry fallbackRegistry;
+    @Value("${lingque.features.simulated-ai-fallback-enabled:false}")
+    private boolean simulatedFallbackEnabled;
 
     public GeoWorkbenchFallbackStrategy(AiFallbackRegistry fallbackRegistry) {
         this.fallbackRegistry = fallbackRegistry;
@@ -26,7 +29,7 @@ public class GeoWorkbenchFallbackStrategy implements AiFallbackStrategy {
 
     @PostConstruct
     public void register() {
-        fallbackRegistry.register(AiScenario.GEO_WORKBENCH, this);
+        if (simulatedFallbackEnabled) fallbackRegistry.register(AiScenario.GEO_WORKBENCH, this);
     }
 
     @Override

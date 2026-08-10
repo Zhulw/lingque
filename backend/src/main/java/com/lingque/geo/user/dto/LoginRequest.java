@@ -7,6 +7,7 @@ public record LoginRequest(
     String username,
     @NotBlank(message = "密码不能为空")
     String password,
-    String captchaToken
+    @NotBlank(message = "请先完成安全验证")
+    String captchaVerifyParam
 ) {
 }

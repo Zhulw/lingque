@@ -5,15 +5,6 @@
       @navigate="openRoute"
     />
 
-    <!-- GEO V2 Multi-LLM Benchmark & Citation Radar -->
-    <GeoBenchmarkRadar />
-
-    <!-- GEO V2 RAG Optimizer & Citation Battle Grid -->
-    <div class="dashboard-grid dashboard-grid--v2">
-      <RagOptimizerPanel />
-      <CitationBattleMatrix />
-    </div>
-
     <OnboardingCard />
 
     <div v-if="loading" class="dashboard-skeleton" aria-label="首页数据加载中">
@@ -43,35 +34,28 @@
         @navigate="openRoute"
       />
 
-      <UspFeatureCard @navigate="openRoute" />
-
       <div class="dashboard-grid dashboard-grid--primary">
-        <VisibilityTrendPanel
-          :mention-rates="mentionRates"
-          :recommend-rates="recommendRates"
-          :trend-dates="trendDates"
-        />
-
-        <HealthScorePanel />
-      </div>
-
-      <AiReferralPanel />
-
-      <div class="dashboard-grid dashboard-grid--secondary">
-        <DashboardWorkflowCard
-          :steps="workflowSteps"
-          @navigate="openRoute"
-        />
-
         <NextActionsPanel
           :actions="nextActions"
           @navigate="openRoute"
         />
+        <HealthScorePanel />
       </div>
 
-      <div class="dashboard-grid dashboard-grid--bottom">
-        <PlatformPanel :platforms="platforms" />
+      <VisibilityTrendPanel
+        :mention-rates="mentionRates"
+        :recommend-rates="recommendRates"
+        :trend-dates="trendDates"
+      />
 
+      <DashboardWorkflowCard
+        :steps="workflowSteps"
+        @navigate="openRoute"
+      />
+
+      <AiReferralPanel />
+
+      <div class="dashboard-grid dashboard-grid--bottom">
         <RecentActivityPanel
           :items="latestPublications"
           @navigate="openRoute"
@@ -88,19 +72,13 @@ import { useRouter } from 'vue-router'
 import DashboardHero from './components/DashboardHero.vue'
 import OnboardingCard from './components/OnboardingCard.vue'
 import DashboardMetricCards from './components/DashboardMetricCards.vue'
-import UspFeatureCard from './components/UspFeatureCard.vue'
 import DashboardWorkflowCard from './components/DashboardWorkflowCard.vue'
 import NextActionsPanel from './components/NextActionsPanel.vue'
-import PlatformPanel from './components/PlatformPanel.vue'
 import RecentActivityPanel from './components/RecentActivityPanel.vue'
 import VisibilityTrendPanel from './components/VisibilityTrendPanel.vue'
 import HealthScorePanel from './components/HealthScorePanel.vue'
 import AiReferralPanel from './components/AiReferralPanel.vue'
 import AppSkeleton from '@/components/common/AppSkeleton.vue'
-
-import GeoBenchmarkRadar from '@/components/dashboard/GeoBenchmarkRadar.vue'
-import RagOptimizerPanel from '@/components/optimizer/RagOptimizerPanel.vue'
-import CitationBattleMatrix from '@/components/competitor/CitationBattleMatrix.vue'
 
 import { useDashboardPage } from './composables/useDashboardPage'
 
@@ -112,7 +90,6 @@ const {
   metricCards,
   workflowSteps,
   nextActions,
-  platforms,
   latestPublications,
   trendDates,
   mentionRates,
@@ -142,17 +119,12 @@ function openRoute(path: string) {
   align-items: stretch;
 }
 
-.dashboard-grid--v2 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-}
-
-.dashboard-grid--primary,
-.dashboard-grid--secondary {
-  grid-template-columns: minmax(0, 1.72fr) minmax(310px, 0.86fr);
+.dashboard-grid--primary {
+  grid-template-columns: minmax(0, 1.12fr) minmax(320px, 0.88fr);
 }
 
 .dashboard-grid--bottom {
-  grid-template-columns: minmax(330px, 0.86fr) minmax(0, 1.72fr);
+  grid-template-columns: 1fr;
 }
 
 .dashboard-skeleton {
@@ -197,9 +169,7 @@ function openRoute(path: string) {
 }
 
 @media (max-width: 1220px) {
-  .dashboard-grid--v2,
   .dashboard-grid--primary,
-  .dashboard-grid--secondary,
   .dashboard-grid--bottom,
   .skeleton-grid {
     grid-template-columns: 1fr;

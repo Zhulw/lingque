@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +39,7 @@ public class AutomationExecutor {
     private final MeijieheziClient meijieheziClient;
     private final ContentGenerationService contentGenerationService;
     private final ObjectMapper objectMapper;
+    private final JdbcTemplate jdbcTemplate;
 
     public AutomationExecutor(
             AutomationMapper automationMapper,
@@ -47,7 +49,8 @@ public class AutomationExecutor {
             MonitoringService monitoringService,
             MeijieheziClient meijieheziClient,
             ContentGenerationService contentGenerationService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            JdbcTemplate jdbcTemplate
     ) {
         this.automationMapper = automationMapper;
         this.automationRunMapper = automationRunMapper;
@@ -57,6 +60,7 @@ public class AutomationExecutor {
         this.meijieheziClient = meijieheziClient;
         this.contentGenerationService = contentGenerationService;
         this.objectMapper = objectMapper;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Transactional
@@ -233,24 +237,12 @@ public class AutomationExecutor {
 
         MonitoringRecordEntity record = new MonitoringRecordEntity();
         record.platform = platform;
-        record.mentionRate = config.get("mentionRate") != null
-                ? new BigDecimal(config.get("mentionRate").toString())
-                : BigDecimal.valueOf(Math.random() * 10);
-        record.recommendRate = config.get("recommendRate") != null
-                ? new BigDecimal(config.get("recommendRate").toString())
-                : BigDecimal.valueOf(Math.random() * 5);
-        record.totalMentions = config.get("totalMentions") != null
-                ? Integer.valueOf(config.get("totalMentions").toString())
-                : (int) (Math.random() * 1000);
-        record.positiveMentions = config.get("positiveMentions") != null
-                ? Integer.valueOf(config.get("positiveMentions").toString())
-                : (int) (Math.random() * 500);
-        record.negativeMentions = config.get("negativeMentions") != null
-                ? Integer.valueOf(config.get("negativeMentions").toString())
-                : (int) (Math.random() * 200);
-        record.neutralMentions = config.get("neutralMentions") != null
-                ? Integer.valueOf(config.get("neutralMentions").toString())
-                : (int) (Math.random() * 300);
+        record.mentionRate = requiredDecimal(config, "mentionRate");
+        record.recommendRate = requiredDecimal(config, "recommendRate");
+        record.totalMentions = requiredInteger(config, "totalMentions");
+        record.positiveMentions = requiredInteger(config, "positiveMentions");
+        record.negativeMentions = requiredInteger(config, "negativeMentions");
+        record.neutralMentions = requiredInteger(config, "neutralMentions");
         record.recordedAt = OffsetDateTime.now();
 
         monitoringService.create(record);
@@ -306,7 +298,7 @@ public class AutomationExecutor {
         String articleId = config.get("articleId") != null ? config.get("articleId").toString() : null;
         String keyword = config.get("keyword") != null ? config.get("keyword").toString() : null;
 
-        Map<String, Object> verification = verifyOptimizationEffect(articleId, keyword);
+        Map<String, Object> verification = verifyOptimizationEffect(automation.tenantId, articleId, keyword);
 
         StringBuilder result = new StringBuilder();
         result.append("【优化效果验证报告】\n");
@@ -359,17 +351,68 @@ public class AutomationExecutor {
         return suggestions;
     }
 
-    private Map<String, Object> verifyOptimizationEffect(String articleId, String keyword) {
-        Map<String, Object> result = new HashMap<>();
+    private Map<String, Object> verifyOptimizationEffect(Long tenantId, String articleId, String keyword) {
+        if (tenantId == null) throw new IllegalStateException("自动化任务缺少企业信息");
+        StringBuilder sql = new StringBuilder("""
+                SELECT overall_score, brand_mention_rate, geo_citation_score, risk_score, finished_at
+                FROM article_recheck_run
+                WHERE tenant_id = ? AND deleted = 0 AND status = 'completed'
+                """);
+        List<Object> args = new ArrayList<>();
+        args.add(tenantId);
+        if (articleId != null && !articleId.isBlank()) {
+            try {
+                args.add(Long.valueOf(articleId));
+            } catch (NumberFormatException error) {
+                throw new IllegalArgumentException("验证动作中的 articleId 格式不正确");
+            }
+            sql.append(" AND article_id = ?");
+        }
+        sql.append(" ORDER BY finished_at DESC NULLS LAST, created_at DESC LIMIT 2");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
 
-        result.put("可见度变化", "+15% (模拟数据)");
-        result.put("提及率变化", "+8% (模拟数据)");
-        result.put("推荐率变化", "+5% (模拟数据)");
-        result.put("信源数量", "增加3个 (模拟数据)");
-        result.put("关键词排名", "上升5位 (模拟数据)");
-        result.put("优化状态", "优化效果显著");
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        if (rows.isEmpty()) {
+            result.put("验证状态", "暂无完成的真实回测");
+            result.put("下一步", "请先发布文章并执行一次发布后回测");
+            if (keyword != null && !keyword.isBlank()) result.put("目标关键词", keyword);
+            return result;
+        }
 
+        Map<String, Object> latest = rows.getFirst();
+        result.put("数据来源", "发布后 AI 回测");
+        result.put("综合得分", metric(latest.get("overall_score")));
+        result.put("品牌提及率", percent(latest.get("brand_mention_rate")));
+        result.put("引用得分", metric(latest.get("geo_citation_score")));
+        result.put("风险分", metric(latest.get("risk_score")));
+        result.put("回测完成时间", String.valueOf(latest.get("finished_at")));
+        if (rows.size() > 1) {
+            double current = number(latest.get("overall_score"));
+            double previous = number(rows.get(1).get("overall_score"));
+            result.put("较上次综合分", String.format("%+.1f", current - previous));
+        } else {
+            result.put("较上次综合分", "首次回测，暂无对比基线");
+        }
+        if (keyword != null && !keyword.isBlank()) result.put("目标关键词", keyword);
         return result;
+    }
+
+    private double number(Object value) { return value instanceof Number n ? n.doubleValue() : 0D; }
+    private String metric(Object value) { return value == null ? "暂无数据" : String.format("%.1f", number(value)); }
+    private String percent(Object value) { return value == null ? "暂无数据" : String.format("%.1f%%", number(value)); }
+
+    private BigDecimal requiredDecimal(Map<String, Object> config, String key) {
+        Object value = config.get(key);
+        if (value == null) throw new IllegalArgumentException("监测动作缺少真实指标: " + key);
+        try { return new BigDecimal(value.toString()); }
+        catch (NumberFormatException error) { throw new IllegalArgumentException("监测指标格式不正确: " + key); }
+    }
+
+    private Integer requiredInteger(Map<String, Object> config, String key) {
+        Object value = config.get(key);
+        if (value == null) throw new IllegalArgumentException("监测动作缺少真实指标: " + key);
+        try { return Integer.valueOf(value.toString()); }
+        catch (NumberFormatException error) { throw new IllegalArgumentException("监测指标格式不正确: " + key); }
     }
 
     private Map<String, Object> parseConfig(String config) {

@@ -30,6 +30,17 @@
               <p>我已了解你所在的页面，可以分析数据、定位问题，也能带你完成下一步操作。</p>
             </section>
 
+            <section v-if="briefing" class="briefing-card" :class="briefing.tone">
+              <header><span>今日经营简报</span><small>实时数据</small></header>
+              <strong>{{ briefing.headline }}</strong>
+              <div class="briefing-metrics">
+                <span><b>{{ briefing.urgentCount }}</b> 紧急</span>
+                <span><b>{{ briefing.attentionCount }}</b> 待推进</span>
+                <span><b>{{ briefing.actionCount }}</b> 建议</span>
+              </div>
+              <button v-if="briefing.focus" @click="handleBriefingFocus">分析首要问题 <i>→</i></button>
+            </section>
+
             <section v-if="showProactiveBanner && proactiveSuggestions.length" class="proactive-banner">
               <header><span>今日行动建议</span><small>{{ proactiveSuggestions.length }} 项待关注</small></header>
               <button v-for="suggestion in proactiveSuggestions.slice(0, 3)" :key="suggestion.type"
@@ -58,6 +69,21 @@
               <span class="message-author">{{ msg.role === 'assistant' ? '灵雀 AI 顾问' : '你' }}</span>
               <div v-if="msg.role === 'assistant'" class="message-content" v-html="renderMarkdown(msg.content)"></div>
               <div v-else class="message-content">{{ msg.content }}</div>
+              <section v-if="msg.role === 'assistant' && msg.actionDraft" class="action-draft">
+                <header>
+                  <span>建议执行任务</span>
+                  <i :class="msg.actionDraft.priority.toLowerCase()">{{ priorityLabel(msg.actionDraft.priority) }}</i>
+                </header>
+                <strong>{{ msg.actionDraft.title }}</strong>
+                <p>{{ msg.actionDraft.description }}</p>
+                <small>建议 {{ msg.actionDraft.dueDays }} 天内完成</small>
+                <div>
+                  <button :disabled="msg.taskState === 'creating' || msg.taskState === 'created'" @click="createTaskFromDraft(msg)">
+                    {{ msg.taskState === 'created' ? actionDoneLabel(msg) : msg.taskState === 'creating' ? '正在执行…' : actionButtonLabel(msg) }}
+                  </button>
+                  <button v-if="msg.actionDraft.actionUrl" class="secondary" @click="handleDraftAction(msg)">查看相关数据</button>
+                </div>
+              </section>
               <div v-if="msg.role === 'assistant' && !msg.failed" class="message-tools">
                 <button v-if="msg.actionUrl" class="action-primary" @click="handleActionUrl(msg)">立即去处理 <span>→</span></button>
                 <button title="复制回复" @click="copyMessage(msg)">{{ copiedMessageId === msg.id ? '已复制' : '复制' }}</button>
@@ -106,7 +132,9 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { sendAssistantMessage, getProactiveSuggestions, clearAssistantSession, submitAssistantFeedback, type PageData, type ProactiveSuggestion } from '@/api/assistant'
+import { sendAssistantMessage, getProactiveSuggestions, getAssistantBriefing, clearAssistantSession, submitAssistantFeedback, executeAssistantAction, type PageData, type ProactiveSuggestion, type AssistantBriefing, type AssistantActionDraft } from '@/api/assistant'
+import { createCollaborationTask } from '@/api/collaboration'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { renderMarkdown } from '@/views/public-article/utils'
 import { useAuthStore } from '@/stores/auth'
 import AssistantLogo from './AssistantLogo.vue'
@@ -116,6 +144,8 @@ interface Message {
   role: 'user' | 'assistant'
   content: string
   actionUrl?: string | null
+  actionDraft?: AssistantActionDraft | null
+  taskState?: 'idle' | 'creating' | 'created' | 'failed'
   failed?: boolean
   rating?: 'helpful' | 'unhelpful'
 }
@@ -137,6 +167,7 @@ const currentPageData = ref<PageData | null>(null)
 const proactiveSuggestions = ref<ProactiveSuggestion[]>([])
 const showProactiveBanner = ref(false)
 const copiedMessageId = ref<number | null>(null)
+const briefing = ref<AssistantBriefing | null>(null)
 
 const emit = defineEmits<{
   (e: 'requestPageData'): void
@@ -305,7 +336,9 @@ async function send(text: string) {
       id: Date.now() + 1,
       role: 'assistant',
       content: reply.reply,
-      actionUrl: reply.actionUrl || null
+      actionUrl: reply.actionUrl || null,
+      actionDraft: reply.actionDraft || null,
+      taskState: 'idle'
     })
     if (reply.sessionId) {
       sessionId.value = reply.sessionId
@@ -426,6 +459,78 @@ function handleSuggestionAction(suggestion: ProactiveSuggestion) {
   }
 }
 
+function priorityLabel(priority: AssistantActionDraft['priority']) {
+  return priority === 'HIGH' ? '高优先级' : priority === 'LOW' ? '低优先级' : '中优先级'
+}
+
+function dueAtAfter(days: number) {
+  const due = new Date()
+  due.setDate(due.getDate() + Math.max(1, Math.min(30, days || 3)))
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())} 18:00`
+}
+
+async function createTaskFromDraft(msg: Message) {
+  if (!msg.actionDraft || msg.taskState === 'creating' || msg.taskState === 'created') return
+  if (msg.actionDraft.draftId && msg.actionDraft.requiresConfirmation) {
+    try {
+      await ElMessageBox.confirm(
+        `${msg.actionDraft.description}\n\n系统只会执行卡片中展示的操作，不会自动发送消息、发布内容或产生付费。`,
+        `确认执行：${msg.actionDraft.title}`,
+        { confirmButtonText: '确认执行', cancelButtonText: '暂不执行', type: 'warning' }
+      )
+    } catch { return }
+    msg.taskState = 'creating'
+    try {
+      const result = await executeAssistantAction(msg.actionDraft.draftId)
+      msg.taskState = 'created'
+      msg.actionUrl = result.actionUrl || msg.actionDraft.actionUrl || null
+      messages.value.push({
+        id: Date.now() + 2,
+        role: 'assistant',
+        content: `✅ ${result.message}。${result.replayed ? '该操作此前已执行，本次没有重复创建。' : '执行结果已经写入企业数据。'}`,
+        actionUrl: result.actionUrl || null
+      })
+      ElMessage.success(result.message)
+    } catch (e) {
+      msg.taskState = 'failed'
+      ElMessage.error(e instanceof Error ? e.message : '执行失败')
+    } finally { nextTick(scrollToBottom) }
+    return
+  }
+  msg.taskState = 'creating'
+  try {
+    await createCollaborationTask({
+      title: `[AI顾问] ${msg.actionDraft.title}`,
+      description: `${msg.actionDraft.description}\n\n优先级：${priorityLabel(msg.actionDraft.priority)}${msg.actionDraft.actionUrl ? `\n相关页面：${msg.actionDraft.actionUrl}` : ''}`,
+      dueAt: dueAtAfter(msg.actionDraft.dueDays)
+    })
+    msg.taskState = 'created'
+  } catch (e) {
+    msg.taskState = 'failed'
+    console.warn('创建 AI 顾问任务失败:', e)
+  }
+}
+
+function actionButtonLabel(msg: Message) {
+  return msg.actionDraft?.draftId ? '确认并执行' : '加入任务清单'
+}
+
+function actionDoneLabel(msg: Message) {
+  return msg.actionDraft?.draftId ? '已安全执行' : '已加入任务清单'
+}
+
+function handleDraftAction(msg: Message) {
+  const actionUrl = msg.actionDraft?.actionUrl
+  if (actionUrl) router.push(actionUrl)
+}
+
+function handleBriefingFocus() {
+  if (!briefing.value?.focus) return
+  const focus = briefing.value.focus
+  send(`请分析这个首要问题并给出可执行任务：${focus.title}。${focus.description}`)
+}
+
 async function loadProactiveSuggestions() {
   try {
     const suggestions = await getProactiveSuggestions()
@@ -433,6 +538,15 @@ async function loadProactiveSuggestions() {
     showProactiveBanner.value = suggestions.length > 0
   } catch (e) {
     console.warn('加载主动建议失败:', e)
+  }
+}
+
+async function loadBriefing() {
+  try {
+    briefing.value = await getAssistantBriefing()
+  } catch (e) {
+    briefing.value = null
+    console.warn('加载 AI 顾问简报失败:', e)
   }
 }
 
@@ -448,12 +562,15 @@ onMounted(() => {
   }
 
   window.addEventListener('open-assistant-analyze', handleOpenAssistantAnalyze)
+  window.addEventListener('open-assistant', open)
 
   loadProactiveSuggestions()
+  loadBriefing()
 })
 
 onUnmounted(() => {
   window.removeEventListener('open-assistant-analyze', handleOpenAssistantAnalyze)
+  window.removeEventListener('open-assistant', open)
 })
 
 function handleOpenAssistantAnalyze(event: Event) {
@@ -472,6 +589,7 @@ watch(() => route.path, () => {
   aiSuggestions.value = []
   currentPageData.value = null
   loadProactiveSuggestions()
+  loadBriefing()
 })
 </script>
 
@@ -1087,4 +1205,12 @@ watch(() => route.path, () => {
 .assistant-footer{display:block;padding:11px 14px 12px;border-top:1px solid #e2e8f0;background:#fff}.input-shell{display:flex;align-items:flex-end;gap:8px;padding:7px 7px 7px 12px;border:1px solid #dbe3ee;border-radius:14px;background:#f8fafc;transition:.18s ease}.input-shell:focus-within{border-color:#818cf8;background:#fff;box-shadow:0 0 0 3px rgba(99,102,241,.1)}.input-shell textarea{flex:1;max-height:84px;min-height:34px;padding:8px 0 3px;border:0;outline:0;resize:none;background:transparent;color:#1e293b;font:inherit;font-size:12.5px}.input-shell textarea::placeholder{color:#94a3b8}.input-shell button{display:grid;place-items:center;flex:0 0 auto;width:35px;height:35px;border:0;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#2563eb);color:#fff;cursor:pointer}.input-shell button:disabled{opacity:.35;cursor:not-allowed}.input-shell button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.assistant-footer>small{display:block;margin-top:6px;text-align:center;color:#b1bac8;font-size:9px}
 .assistant-launcher{position:relative;display:flex;align-items:center;gap:10px;min-width:178px;padding:8px 13px 8px 8px;border:1px solid rgba(255,255,255,.22);border-radius:18px;background:linear-gradient(125deg,#0f172a,#312e81);color:#fff;box-shadow:0 16px 38px rgba(30,41,100,.28);cursor:pointer;transition:.2s ease}.assistant-launcher:hover{transform:translateY(-3px);box-shadow:0 21px 46px rgba(30,41,100,.36)}.launcher-logo{width:43px;height:43px;padding:4px;border-radius:13px;background:rgba(255,255,255,.1)}.launcher-copy{display:flex;min-width:96px;flex-direction:column;align-items:flex-start}.launcher-copy strong{font-size:13px}.launcher-copy small{max-width:125px;margin-top:2px;overflow:hidden;color:#bfdbfe;font-size:9.5px;text-overflow:ellipsis;white-space:nowrap}.launcher-badge{position:absolute;right:-5px;top:-6px;display:grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border:2px solid #fff;border-radius:999px;background:#ef4444;color:#fff;font-size:9px;font-style:normal;font-weight:800}.assistant-launcher .assistant-pulse{inset:-3px;border-radius:20px;border-color:rgba(99,102,241,.28);pointer-events:none}.launcher-enter-active,.launcher-leave-active{transition:.2s}.launcher-enter-from,.launcher-leave-to{opacity:0;transform:scale(.9)}
 @media(max-width:480px){.floating-assistant{right:10px;bottom:10px}.assistant-panel{width:calc(100vw - 20px);height:calc(100dvh - 20px);border-radius:20px}.assistant-launcher{min-width:0}.launcher-copy{display:none}.assistant-body{padding:14px}.message-stack{max-width:88%}}
+.briefing-card{padding:14px;border:1px solid #dbeafe;border-radius:16px;background:linear-gradient(145deg,#fff,#f5f8ff);box-shadow:0 8px 22px rgba(30,64,175,.06)}
+.briefing-card.risk{border-color:#fecaca;background:linear-gradient(145deg,#fff,#fff7f7)}
+.briefing-card.attention{border-color:#fde68a;background:linear-gradient(145deg,#fff,#fffdf5)}
+.briefing-card.healthy{border-color:#bbf7d0;background:linear-gradient(145deg,#fff,#f5fff8)}
+.briefing-card header{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;color:#475569;font-size:11px;font-weight:700}.briefing-card header small{color:#94a3b8;font-weight:500}
+.briefing-card>strong{display:block;color:#172033;font-size:14px;line-height:1.45}.briefing-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:11px 0}.briefing-metrics span{padding:7px;border-radius:9px;background:rgba(255,255,255,.8);color:#64748b;text-align:center;font-size:10px}.briefing-metrics b{display:block;color:#1e293b;font-size:15px}
+.briefing-card>button{width:100%;padding:8px 10px;border:0;border-radius:9px;background:#eef2ff;color:#4338ca;font-size:11px;font-weight:700;cursor:pointer}.briefing-card>button i{float:right;font-style:normal}
+.action-draft{width:100%;margin-top:8px;padding:12px;border:1px solid #c7d2fe;border-radius:14px;background:linear-gradient(145deg,#fff,#f5f7ff);box-sizing:border-box}.action-draft header{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;color:#6366f1;font-size:10px;font-weight:800}.action-draft header i{padding:3px 7px;border-radius:999px;background:#fef3c7;color:#92400e;font-style:normal}.action-draft header i.high{background:#fee2e2;color:#b91c1c}.action-draft header i.low{background:#dcfce7;color:#166534}.action-draft>strong{display:block;color:#1e293b;font-size:12px}.action-draft>p{margin:5px 0;color:#64748b;font-size:10.5px;line-height:1.55}.action-draft>small{color:#94a3b8;font-size:9.5px}.action-draft>div{display:flex;gap:7px;margin-top:9px}.action-draft button{flex:1;padding:7px 9px;border:0;border-radius:8px;background:#4f46e5;color:#fff;font-size:10.5px;font-weight:700;cursor:pointer}.action-draft button.secondary{border:1px solid #dbe3ee;background:#fff;color:#475569}.action-draft button:disabled{opacity:.58;cursor:not-allowed}
 </style>

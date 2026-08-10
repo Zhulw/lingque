@@ -4,9 +4,11 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,9 +20,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
   private final JwtService jwtService;
+  private final AuthenticatedUserResolver userResolver;
 
   public JwtAuthenticationFilter(JwtService jwtService) {
+    this(jwtService, null);
+  }
+
+  @Autowired
+  public JwtAuthenticationFilter(JwtService jwtService, AuthenticatedUserResolver userResolver) {
     this.jwtService = jwtService;
+    this.userResolver = userResolver;
   }
 
   /**
@@ -44,9 +53,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
           String username = jwtService.extractUsername(jwt);
           if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             if (jwtService.validateToken(jwt, username)) {
-              Long userId = jwtService.extractUserId(jwt);
+              Long tokenUserId = jwtService.extractUserId(jwt);
+              Long userId = tokenUserId;
               Long tenantId = jwtService.extractTenantId(jwt);
               String role = normalizeRole(jwtService.extractRole(jwt));
+              if (userResolver != null) {
+                var membership = userResolver.resolve(tokenUserId, username).orElse(null);
+                if (membership == null) {
+                  filterChain.doFilter(request, response);
+                  return;
+                }
+                userId = membership.userId();
+                tenantId = membership.tenantId();
+                role = normalizeRole(membership.role());
+              }
 
               UserContext.setUserId(userId);
               UserContext.setTenantId(tenantId);
@@ -77,6 +97,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     String authHeader = request.getHeader("Authorization");
     if (authHeader != null && authHeader.startsWith("Bearer ")) {
       return authHeader.substring(7);
+    }
+    Cookie[] cookies = request.getCookies();
+    if (cookies != null) {
+      for (Cookie cookie : cookies) {
+        if (AuthCookieService.COOKIE_NAME.equals(cookie.getName())) return cookie.getValue();
+      }
     }
     return null;
   }

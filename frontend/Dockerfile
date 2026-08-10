@@ -5,6 +5,7 @@ WORKDIR /app
 
 # 跳过 puppeteer 的 Chromium 下载（前端源码未使用），避免构建超时
 ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV NODE_OPTIONS=--max-old-space-size=2048
 
 COPY package.json package-lock.json ./
 

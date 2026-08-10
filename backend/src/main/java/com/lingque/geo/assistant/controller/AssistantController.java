@@ -6,6 +6,7 @@ import com.lingque.geo.assistant.service.DeepSeekAssistantService;
 import com.lingque.geo.assistant.service.AssistantProactiveSuggestionService;
 import com.lingque.geo.assistant.service.AssistantSessionService;
 import com.lingque.geo.assistant.service.AssistantFeedbackService;
+import com.lingque.geo.assistant.service.AssistantActionService;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.api.ApiResponse;
 import jakarta.validation.Valid;
@@ -28,17 +29,20 @@ public class AssistantController {
     private final AssistantSessionService sessionService;
     private final TenantGuard tenantGuard;
     private final AssistantFeedbackService feedbackService;
+    private final AssistantActionService actionService;
 
     public AssistantController(DeepSeekAssistantService assistantService,
                                AssistantProactiveSuggestionService suggestionService,
                                AssistantSessionService sessionService,
                                TenantGuard tenantGuard,
-                               AssistantFeedbackService feedbackService) {
+                               AssistantFeedbackService feedbackService,
+                               AssistantActionService actionService) {
         this.assistantService = assistantService;
         this.suggestionService = suggestionService;
         this.sessionService = sessionService;
         this.tenantGuard = tenantGuard;
         this.feedbackService = feedbackService;
+        this.actionService = actionService;
     }
 
     @PostMapping("/chat")
@@ -93,6 +97,11 @@ public class AssistantController {
         return ApiResponse.ok(suggestionService.generateProactiveSuggestions());
     }
 
+    @GetMapping("/briefing")
+    public ApiResponse<AssistantProactiveSuggestionService.Briefing> getBriefing() {
+        return ApiResponse.ok(suggestionService.generateBriefing());
+    }
+
     /**
      * 清空指定会话的多轮上下文，便于用户开启全新话题。
      */
@@ -108,5 +117,16 @@ public class AssistantController {
     public ApiResponse<Map<String, Boolean>> feedback(@RequestBody AssistantFeedbackService.FeedbackRequest request) {
         feedbackService.save(request);
         return ApiResponse.ok(Map.of("saved", true));
+    }
+
+    @PostMapping("/actions/execute")
+    public ApiResponse<Map<String, Object>> executeAction(@RequestBody Map<String, Object> body) {
+        Object value = body == null ? null : body.get("draftId");
+        if (value == null) throw new com.lingque.geo.common.exception.BizException("缺少操作草案编号");
+        try {
+            return ApiResponse.ok(actionService.execute(Long.parseLong(String.valueOf(value))));
+        } catch (NumberFormatException error) {
+            throw new com.lingque.geo.common.exception.BizException("操作草案编号格式不正确");
+        }
     }
 }

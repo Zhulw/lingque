@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 运营小助理上下文数据收集服务。
@@ -70,6 +71,7 @@ public class AssistantContextService {
     private final CrossBorderRunMapper crossBorderRunMapper;
     private final SchemaTemplateMapper schemaTemplateMapper;
     private final FlywheelService flywheelService;
+    private final JdbcTemplate jdbc;
 
     public AssistantContextService(TenantGuard tenantGuard,
                                    TenantSubscriptionMapper tenantSubscriptionMapper,
@@ -88,7 +90,8 @@ public class AssistantContextService {
                                    GeoLocaleMapper geoLocaleMapper,
                                    CrossBorderRunMapper crossBorderRunMapper,
                                    SchemaTemplateMapper schemaTemplateMapper,
-                                   FlywheelService flywheelService) {
+                                   FlywheelService flywheelService,
+                                   JdbcTemplate jdbc) {
         this.tenantGuard = tenantGuard;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.subscriptionPlanMapper = subscriptionPlanMapper;
@@ -107,6 +110,7 @@ public class AssistantContextService {
         this.crossBorderRunMapper = crossBorderRunMapper;
         this.schemaTemplateMapper = schemaTemplateMapper;
         this.flywheelService = flywheelService;
+        this.jdbc = jdbc;
     }
 
     /**
@@ -130,9 +134,49 @@ public class AssistantContextService {
         appendCrossBorderInfo(sb, tenantId);
         appendSchemaInfo(sb, tenantId);
         appendFlywheelInfo(sb, tenantId);
+        appendGrowthAndCustomerInfo(sb, tenantId);
 
         sb.append("=== 数据摘要结束 ===\n");
         return sb.toString();
+    }
+
+    private void appendGrowthAndCustomerInfo(StringBuilder sb, Long tenantId) {
+        long campaigns = count("SELECT count(*) FROM acquisition_campaign WHERE tenant_id=?", tenantId);
+        long activeCampaigns = count("SELECT count(*) FROM acquisition_campaign WHERE tenant_id=? AND status='active'", tenantId);
+        long leads = count("SELECT count(*) FROM acquisition_lead WHERE tenant_id=?", tenantId);
+        long highIntentLeads = count("SELECT count(*) FROM acquisition_lead WHERE tenant_id=? AND intent_level='high'", tenantId);
+        long connectedPlatforms = count("SELECT count(*) FROM acquisition_platform_connection WHERE tenant_id=? AND status='connected'", tenantId);
+        sb.append("智能获客：任务 ").append(campaigns).append(" 个（运行中 ").append(activeCampaigns)
+            .append(" 个），线索 ").append(leads).append(" 条（高意向 ").append(highIntentLeads)
+            .append(" 条），已授权平台 ").append(connectedPlatforms).append(" 个。\n");
+
+        long employees = count("SELECT count(*) FROM ai_employee_profile WHERE tenant_id=? AND enabled", tenantId);
+        long customers = count("SELECT count(*) FROM private_customer WHERE tenant_id=?", tenantId);
+        long privateHighIntent = count("SELECT count(*) FROM private_customer WHERE tenant_id=? AND intent_score>=70", tenantId);
+        long unread = count("SELECT coalesce(sum(unread_count),0) FROM private_conversation WHERE tenant_id=?", tenantId);
+        long dueFollowups = count("SELECT count(*) FROM private_followup_task WHERE tenant_id=? AND status='pending' AND due_at<=NOW()+INTERVAL '1 day'", tenantId);
+        long deliveryPending = count("SELECT count(*) FROM private_message WHERE tenant_id=? AND delivery_status='awaiting_official_delivery'", tenantId);
+        long reviewPending = count("SELECT count(*) FROM private_message WHERE tenant_id=? AND approval_status='pending_review'", tenantId);
+        sb.append("AI 员工与私域：AI 员工 ").append(employees).append(" 个，客户 ").append(customers)
+            .append(" 位（高意向 ").append(privateHighIntent).append(" 位），未读消息 ").append(unread)
+            .append(" 条，24 小时内待跟进 ").append(dueFollowups).append(" 项，待官方通道 ")
+            .append(deliveryPending).append(" 条，待人工审核 ").append(reviewPending).append(" 条。\n");
+
+        long rechecks = count("SELECT count(*) FROM article_recheck_run WHERE tenant_id=? AND deleted=0 AND status='completed'", tenantId);
+        Double latestScore = jdbc.query("SELECT overall_score FROM article_recheck_run WHERE tenant_id=? AND deleted=0 AND status='completed' ORDER BY finished_at DESC NULLS LAST LIMIT 1",
+            rs -> rs.next() && rs.getObject(1) != null ? rs.getDouble(1) : null, tenantId);
+        sb.append("内容回测：已完成 ").append(rechecks).append(" 次");
+        if (latestScore != null) sb.append("，最近综合得分 ").append(String.format("%.1f", latestScore));
+        sb.append("。\n");
+
+        long tickets = count("SELECT count(*) FROM customer_support_ticket WHERE tenant_id=?", tenantId);
+        long openTickets = count("SELECT count(*) FROM customer_support_ticket WHERE tenant_id=? AND status IN ('open','processing')", tenantId);
+        sb.append("客户服务：工单 ").append(tickets).append(" 个（待处理 ").append(openTickets).append(" 个）。\n");
+    }
+
+    private long count(String sql, Long tenantId) {
+        Long value = jdbc.queryForObject(sql, Long.class, tenantId);
+        return value == null ? 0L : value;
     }
 
     private void appendSubscriptionInfo(StringBuilder sb, Long tenantId) {

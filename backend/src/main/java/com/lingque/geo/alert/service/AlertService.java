@@ -65,7 +65,6 @@ public class AlertService {
         return ruleMapper.selectList(
             new LambdaQueryWrapper<AlertRuleEntity>()
                 .eq(AlertRuleEntity::getTenantId, tenantId)
-                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId())
                 .orderByDesc(AlertRuleEntity::getCreatedAt)
         ).stream().map(AlertRuleResponse::from).toList();
     }
@@ -97,8 +96,7 @@ public class AlertService {
         AlertRuleEntity entity = ruleMapper.selectOne(
             new LambdaQueryWrapper<AlertRuleEntity>()
                 .eq(AlertRuleEntity::getId, id)
-                .eq(AlertRuleEntity::getTenantId, tenantId)
-                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId()));
+                .eq(AlertRuleEntity::getTenantId, tenantId));
         if (entity == null) {
             throw new BizException("预警规则不存在");
         }
@@ -120,8 +118,7 @@ public class AlertService {
         AlertRuleEntity entity = ruleMapper.selectOne(
             new LambdaQueryWrapper<AlertRuleEntity>()
                 .eq(AlertRuleEntity::getId, id)
-                .eq(AlertRuleEntity::getTenantId, tenantId)
-                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId()));
+                .eq(AlertRuleEntity::getTenantId, tenantId));
         if (entity == null) {
             throw new BizException("预警规则不存在");
         }
@@ -135,8 +132,7 @@ public class AlertService {
         Long tenantId = tenantGuard.requireTenantId();
         List<AlertRuleEntity> rules = ruleMapper.selectList(
             new LambdaQueryWrapper<AlertRuleEntity>()
-                .eq(AlertRuleEntity::getTenantId, tenantId)
-                .eq(AlertRuleEntity::getUserId, tenantGuard.requireUserId()));
+                .eq(AlertRuleEntity::getTenantId, tenantId));
         for (AlertRuleEntity rule : rules) {
             rule.setIsActive(active);
             rule.setUpdatedAt(LocalDateTime.now());

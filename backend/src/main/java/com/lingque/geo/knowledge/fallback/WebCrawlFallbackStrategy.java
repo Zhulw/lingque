@@ -8,6 +8,7 @@ import com.lingque.geo.ai.model.AiScenario;
 import jakarta.annotation.PostConstruct;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,6 +25,8 @@ public class WebCrawlFallbackStrategy implements AiFallbackStrategy {
     private static final Pattern BODY_PATTERN = Pattern.compile("网页正文内容：\\s*\\n\\s*(.+?)(?:\\n\\n请从|\\n请从|$)", Pattern.DOTALL);
 
     private final AiFallbackRegistry fallbackRegistry;
+    @Value("${lingque.features.simulated-ai-fallback-enabled:false}")
+    private boolean simulatedFallbackEnabled;
 
     public WebCrawlFallbackStrategy(AiFallbackRegistry fallbackRegistry) {
         this.fallbackRegistry = fallbackRegistry;
@@ -31,7 +34,7 @@ public class WebCrawlFallbackStrategy implements AiFallbackStrategy {
 
     @PostConstruct
     public void register() {
-        fallbackRegistry.register(AiScenario.WEB_CRAWL, this);
+        if (simulatedFallbackEnabled) fallbackRegistry.register(AiScenario.WEB_CRAWL, this);
     }
 
     @Override

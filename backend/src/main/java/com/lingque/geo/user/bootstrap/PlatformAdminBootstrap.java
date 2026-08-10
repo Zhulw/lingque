@@ -19,7 +19,7 @@ public class PlatformAdminBootstrap implements ApplicationRunner {
   @Value("${lingque.platform-admin.username:${LINGQUE_PLATFORM_ADMIN_USERNAME:superadmin}}")
   private String username;
 
-  @Value("${lingque.platform-admin.password:${LINGQUE_PLATFORM_ADMIN_PASSWORD:admin12345678}}")
+  @Value("${lingque.platform-admin.password:${LINGQUE_PLATFORM_ADMIN_PASSWORD}}")
   private String password;
 
   @Value("${lingque.platform-admin.real-name:${LINGQUE_PLATFORM_ADMIN_REAL_NAME:超级管理员}}")

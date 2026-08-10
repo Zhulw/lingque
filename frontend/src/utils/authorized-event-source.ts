@@ -1,5 +1,3 @@
-import { getToken } from '@/api/request'
-
 type EventListener = (event: MessageEvent<string>) => void
 
 export class AuthorizedEventSource {
@@ -30,13 +28,9 @@ export class AuthorizedEventSource {
 
   private async connect() {
     try {
-      const token = getToken()
       const response = await fetch(this.url, {
         method: 'GET',
-        headers: {
-          Accept: 'text/event-stream',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
+        headers: { Accept: 'text/event-stream' },
         cache: 'no-store',
         credentials: 'same-origin',
         signal: this.controller.signal

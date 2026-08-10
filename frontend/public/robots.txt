@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /workspace/
+Disallow: /platform/
+
+Sitemap: https://lingquegeo.com/sitemap.xml

@@ -8,6 +8,7 @@ export type WorkspaceRole =
 
 export type WorkspaceSectionId =
   | 'home'
+  | 'acquisition'
   | 'assets'
   | 'visibility'
   | 'content'
@@ -81,12 +82,12 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         icon: 'home'
       },
       {
-        label: '增长行动中心',
-        path: '/workspace/growth-center',
-        icon: 'analytics'
+        label: '客户成果中心',
+        path: '/workspace/customer-success',
+        icon: 'conversion'
       },
       {
-        label: '7步飞轮引擎',
+        label: '自动增长飞轮',
         path: '/workspace/flywheel',
         icon: 'optimizer'
       },
@@ -104,6 +105,10 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     exactPaths: [
       '/workspace/dashboard',
       '/dashboard',
+      '/workspace/quick-start',
+      '/quick-start',
+      '/workspace/customer-success',
+      '/customer-success',
       '/workspace/growth-center',
       '/growth-center',
       '/workspace/flywheel',
@@ -113,6 +118,22 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
       '/workspace/tutorial',
       '/tutorial'
     ]
+  },
+  {
+    id: 'acquisition',
+    label: '智能获客',
+    description: '发现、触达与客户接待',
+    path: '/workspace/acquisition',
+    icon: 'conversion',
+    children: [
+      { label: 'AI 员工与私域', path: '/workspace/private-domain', icon: 'members' },
+      { label: '关键词获客', path: '/workspace/acquisition?type=keyword', icon: 'keywords' },
+      { label: '同城获客', path: '/workspace/acquisition?type=local', icon: 'positioning' },
+      { label: '行业获客', path: '/workspace/acquisition?type=industry', icon: 'conversion' },
+      { label: '白名单监控', path: '/workspace/acquisition?type=watchlist', icon: 'visibility' },
+      { label: '互动执行', path: '/workspace/acquisition?type=interaction', icon: 'members' }
+    ],
+    exactPaths: ['/workspace/acquisition', '/acquisition', '/workspace/private-domain', '/private-domain']
   },
   {
     id: 'assets',
@@ -132,9 +153,9 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         icon: 'keywords'
       },
       {
-        label: '素材能力规划',
-        path: '/workspace/brand?section=creative-assets',
-        icon: 'imageAssets'
+        label: '可信证据库',
+        path: '/workspace/eeat',
+        icon: 'evidence'
       }
     ],
     exactPaths: [
@@ -172,11 +193,6 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: '优化建议',
         path: '/workspace/optimizer',
         icon: 'optimizer'
-      },
-      {
-        label: '跨境 GEO',
-        path: '/workspace/cross-border',
-        icon: 'globe'
       }
     ],
     exactPaths: [
@@ -217,16 +233,6 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: '自动发布',
         path: '/workspace/automations',
         icon: 'automation'
-      },
-      {
-        label: '品牌知识站',
-        path: '/workspace/site',
-        icon: 'site'
-      },
-      {
-        label: 'Schema 工具',
-        path: '/workspace/schema',
-        icon: 'schema'
       }
     ],
     exactPaths: [
@@ -273,17 +279,7 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         icon: 'health'
       },
       {
-        label: 'AI 购物追踪',
-        path: '/workspace/shopping',
-        icon: 'shopping'
-      },
-      {
-        label: 'Bot 流量识别',
-        path: '/workspace/bot-traffic',
-        icon: 'crawler'
-      },
-      {
-        label: 'AI 引用引流',
+        label: 'AI 流量归因',
         path: '/workspace/referral-analytics',
         icon: 'conversion'
       }

@@ -22,8 +22,8 @@ const statusText = ref('正在完成单点登录...')
 const statusMessage = ref('校验登录结果并跳转工作台')
 
 onMounted(async () => {
-  const token = typeof route.query.token === 'string' ? route.query.token : ''
-  if (!token) {
+  const code = typeof route.query.code === 'string' ? route.query.code : ''
+  if (!code) {
     statusText.value = '登录失败'
     statusMessage.value = '未收到 SSO 登录凭证，请返回登录页重试'
     setTimeout(() => router.replace('/login'), 2000)
@@ -31,7 +31,8 @@ onMounted(async () => {
   }
 
   try {
-    setToken(token)
+    await request.post<ApiResponse<{ token: string; username: string }>>('/sso/exchange', { code })
+    setToken('cookie')
     const response = await request.get<ApiResponse<any>>('/auth/me')
     const user = response.data?.data
     if (!user) {

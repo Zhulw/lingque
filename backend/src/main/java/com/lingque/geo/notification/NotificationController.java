@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,6 +23,8 @@ public class NotificationController {
     private final NotificationSettingService notificationSettingService;
     private final MailService mailService;
     private final TenantGuard tenantGuard;
+    @Value("${lingque.features.test-endpoints-enabled:false}")
+    private boolean testEndpointsEnabled;
 
     public NotificationController(NotificationService notificationService,
                                   NotificationSettingService notificationSettingService,
@@ -188,6 +191,10 @@ public class NotificationController {
     @PreAuthorize("hasRole('TENANT_ADMIN')")
     public ApiResponse<Map<String, Object>> simulateVisibilityChange(
             @Valid @RequestBody VisibilityChangeSimulateRequest request) {
+
+        if (!testEndpointsEnabled) {
+            throw new com.lingque.geo.common.exception.BizException(404, "测试接口未启用");
+        }
 
         tenantGuard.assertSameTenant(request.tenantId());
         if (!tenantGuard.requireUserId().equals(request.userId())) {

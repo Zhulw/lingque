@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.sso.dto.SsoConfigRequest;
 import com.lingque.geo.sso.dto.SsoConfigResponse;
 import com.lingque.geo.sso.entity.SsoConfigEntity;
@@ -16,9 +17,11 @@ import org.springframework.util.StringUtils;
 public class SsoConfigService extends ServiceImpl<SsoConfigMapper, SsoConfigEntity> {
 
   private final TenantGuard tenantGuard;
+  private final SecretEncryptionService secretEncryptionService;
 
-  public SsoConfigService(TenantGuard tenantGuard) {
+  public SsoConfigService(TenantGuard tenantGuard, SecretEncryptionService secretEncryptionService) {
     this.tenantGuard = tenantGuard;
+    this.secretEncryptionService = secretEncryptionService;
   }
 
   public List<SsoConfigResponse> listConfigs() {
@@ -39,7 +42,7 @@ public class SsoConfigService extends ServiceImpl<SsoConfigMapper, SsoConfigEnti
     SsoConfigEntity entity = new SsoConfigEntity();
     entity.tenantId = tenantId;
     apply(entity, request);
-    entity.enabled = Boolean.TRUE.equals(request.enabled()) ? 1 : 1;
+    entity.enabled = Boolean.TRUE.equals(request.enabled()) ? 1 : 0;
     entity.autoCreateUser = Boolean.TRUE.equals(request.autoCreateUser()) ? 1 : 0;
     entity.deleted = 0;
     save(entity);
@@ -53,7 +56,7 @@ public class SsoConfigService extends ServiceImpl<SsoConfigMapper, SsoConfigEnti
     validate(request);
 
     apply(entity, request);
-    entity.enabled = Boolean.TRUE.equals(request.enabled()) ? 1 : 1;
+    entity.enabled = Boolean.TRUE.equals(request.enabled()) ? 1 : 0;
     entity.autoCreateUser = Boolean.TRUE.equals(request.autoCreateUser()) ? 1 : 0;
     updateById(entity);
     return SsoConfigResponse.from(entity);
@@ -66,23 +69,23 @@ public class SsoConfigService extends ServiceImpl<SsoConfigMapper, SsoConfigEnti
     removeById(entity.id);
   }
 
-  public SsoConfigEntity requireEnabledByType(String providerType) {
-    if (!StringUtils.hasText(providerType)) {
-      throw new BizException("SSO 提供方类型不能为空");
+  public SsoConfigEntity requireEnabledById(Long providerId) {
+    if (providerId == null) {
+      throw new BizException("SSO 提供方不能为空");
     }
     SsoConfigEntity entity = getOne(new LambdaQueryWrapper<SsoConfigEntity>()
-        .eq(SsoConfigEntity::getProviderType, providerType)
+        .eq(SsoConfigEntity::getId, providerId)
         .eq(SsoConfigEntity::getEnabled, 1)
         .last("LIMIT 1"));
     if (entity == null) {
-      throw new BizException("未找到已启用的 " + providerType + " 单点登录配置");
+      throw new BizException("未找到已启用的单点登录配置");
     }
     return entity;
   }
 
   public SsoConfigEntity requireById(Long id) {
     SsoConfigEntity entity = getById(id);
-    if (entity == null) {
+    if (entity == null || entity.enabled == null || entity.enabled != 1) {
       throw new BizException("单点登录配置不存在");
     }
     return entity;
@@ -115,7 +118,7 @@ public class SsoConfigService extends ServiceImpl<SsoConfigMapper, SsoConfigEnti
     entity.clientId = request.clientId().trim();
     // 为空表示保持不变；仅当传入新值时才覆盖（防止更新时意外清空密钥）
     if (StringUtils.hasText(request.clientSecret())) {
-      entity.clientSecret = request.clientSecret().trim();
+      entity.clientSecret = secretEncryptionService.encrypt(request.clientSecret().trim());
     }
     entity.authorizationUri = request.authorizationUri().trim();
     entity.tokenUri = request.tokenUri().trim();

@@ -15,6 +15,7 @@
       </div>
 
       <LoginFormCard
+        ref="loginFormRef"
         v-model="form"
         v-model:remember="remember"
         :loading="loading"
@@ -63,6 +64,7 @@ const router = useRouter()
 const route = useRoute()
 const targetName = ref('工作台')
 const ssoProviders = ref<SsoProviderInfo[]>([])
+const loginFormRef = ref<InstanceType<typeof LoginFormCard> | null>(null)
 
 const ssoIcons: Record<string, string> = {
   generic: '🌐',
@@ -103,6 +105,8 @@ async function handleLogin() {
     setTimeout(() => {
       router.replace(getRedirectPath(route.query.redirect, user.role))
     }, 400)
+  } else {
+    loginFormRef.value?.resetCaptcha()
   }
 }
 </script>

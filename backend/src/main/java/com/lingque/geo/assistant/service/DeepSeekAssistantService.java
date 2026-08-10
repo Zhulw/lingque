@@ -6,8 +6,10 @@ import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.assistant.dto.ChatReply;
+import com.lingque.geo.assistant.dto.ChatReply.ActionDraft;
 import com.lingque.geo.assistant.service.AssistantSessionService.ChatMessage;
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.auth.UserContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collections;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * DeepSeek 运营指导智能体服务。
@@ -36,10 +39,14 @@ public class DeepSeekAssistantService {
     /** 允许小助理输出的系统内跳转路径前缀白名单 */
     private static final List<String> ALLOWED_ACTION_URL_PREFIXES = List.of(
         "/workspace/dashboard", "/workspace/monitoring", "/workspace/crawler",
-        "/workspace/flywheel", "/workspace/competitor", "/workspace/alert",
+        "/workspace/flywheel", "/workspace/acquisition", "/workspace/competitor", "/workspace/alert",
         "/workspace/content-health", "/workspace/articles", "/workspace/keywords",
-        "/workspace/brand", "/workspace/content-optimizer", "/workspace/schema",
-        "/workspace/cross-border", "/workspace/settings"
+        "/workspace/brand", "/workspace/optimizer", "/workspace/schema",
+        "/workspace/cross-border", "/workspace/settings", "/workspace/private-domain",
+        "/workspace/customer-success", "/workspace/growth-center", "/workspace/tutorial",
+        "/workspace/collaboration", "/workspace/media", "/workspace/publish",
+        "/workspace/automations", "/workspace/records", "/workspace/wallet",
+        "/workspace/site", "/workspace/quick-start", "/workspace/eeat", "/workspace/identity"
     );
 
     private final AiGateway aiGateway;
@@ -47,17 +54,27 @@ public class DeepSeekAssistantService {
     private final AssistantSessionService sessionService;
     private final ObjectMapper objectMapper;
     private final TenantGuard tenantGuard;
+    private final AssistantActionService actionService;
 
+    @Autowired
     public DeepSeekAssistantService(AiGateway aiGateway,
                                     AssistantContextService contextService,
                                     AssistantSessionService sessionService,
                                     ObjectMapper objectMapper,
-                                    TenantGuard tenantGuard) {
+                                    TenantGuard tenantGuard,
+                                    AssistantActionService actionService) {
         this.aiGateway = aiGateway;
         this.contextService = contextService;
         this.sessionService = sessionService;
         this.objectMapper = objectMapper;
         this.tenantGuard = tenantGuard;
+        this.actionService = actionService;
+    }
+
+    DeepSeekAssistantService(AiGateway aiGateway, AssistantContextService contextService,
+                             AssistantSessionService sessionService, ObjectMapper objectMapper,
+                             TenantGuard tenantGuard) {
+        this(aiGateway, contextService, sessionService, objectMapper, tenantGuard, null);
     }
 
     public boolean available() {
@@ -80,7 +97,9 @@ public class DeepSeekAssistantService {
         List<AiChatMessage> previousMessages = extractPreviousMessages(history);
 
         String contextSnapshot = contextService.buildContextSnapshot(tenantId);
-        String systemPrompt = buildSystemPrompt(contextSnapshot);
+        String systemPrompt = buildSystemPrompt(contextSnapshot)
+            + "\n当前登录角色：" + (UserContext.getRole() == null ? "TENANT_MEMBER" : UserContext.getRole())
+            + "。涉及企业配置、获客任务创建等管理员动作时，普通成员只能查看或生成协作任务，不能执行。";
         
         if (pageUrl != null && !pageUrl.isEmpty()) {
             systemPrompt += "\n\n【用户当前状态】\n用户正在查看页面：" + (pageTitle != null ? pageTitle : "未知页面") + " (URL: " + pageUrl + ")。请结合该页面的功能上下文回答问题，如果是数据页面可以主动提出帮忙分析。";
@@ -114,6 +133,7 @@ public class DeepSeekAssistantService {
 
         String answer = response.answer();
         String actionUrl = null;
+        ActionDraft actionDraft = null;
 
         String parsedReply;
         List<String> suggestions;
@@ -148,6 +168,14 @@ public class DeepSeekAssistantService {
                 }
                 JsonNode actionNode = root.path("actionUrl");
                 actionUrl = sanitizeActionUrl(actionNode.isTextual() ? actionNode.asText() : null);
+                actionDraft = parseActionDraft(root.path("actionDraft"), actionUrl);
+                if (actionDraft != null && actionService != null) {
+                    try {
+                        actionDraft = actionService.prepare(actionDraft);
+                    } catch (Exception ignored) {
+                        actionDraft = actionDraft.withoutExecutableAction();
+                    }
+                }
             } catch (Exception e) {
                 if (answer == null || answer.trim().isEmpty()) {
                     parsedReply = "抱歉，小助理开小差了，没有生成有效的回复。请您重新提问。";
@@ -159,7 +187,41 @@ public class DeepSeekAssistantService {
         }
 
         sessionService.addAssistantMessage(tenantId, resolvedSessionId, parsedReply);
-        return new ChatReply(parsedReply, resolvedSessionId, suggestions, actionUrl);
+        return new ChatReply(parsedReply, resolvedSessionId, suggestions, actionUrl, actionDraft);
+    }
+
+    ActionDraft parseActionDraft(JsonNode node, String fallbackActionUrl) {
+        if (node == null || !node.isObject()) {
+            return null;
+        }
+        String title = limit(node.path("title").asText(""), 80);
+        if (title.isBlank()) {
+            return null;
+        }
+        String description = limit(node.path("description").asText(""), 600);
+        String priority = node.path("priority").asText("MEDIUM").trim().toUpperCase();
+        if (!List.of("HIGH", "MEDIUM", "LOW").contains(priority)) {
+            priority = "MEDIUM";
+        }
+        int dueDays = Math.max(1, Math.min(30, node.path("dueDays").asInt(3)));
+        String draftActionUrl = sanitizeActionUrl(node.path("actionUrl").asText(null));
+        String actionType = limit(node.path("actionType").asText(""), 64).toUpperCase();
+        Map<String, Object> parameters = Map.of();
+        if (node.path("parameters").isObject()) {
+            parameters = objectMapper.convertValue(node.path("parameters"),
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        }
+        return new ActionDraft(title, description, priority, dueDays,
+            draftActionUrl == null ? fallbackActionUrl : draftActionUrl,
+            null, actionType.isBlank() ? null : actionType, parameters, false, null);
+    }
+
+    private String limit(String value, int maxLength) {
+        if (value == null) {
+            return "";
+        }
+        String normalized = value.trim();
+        return normalized.length() <= maxLength ? normalized : normalized.substring(0, maxLength);
     }
 
     /**
@@ -202,7 +264,7 @@ public class DeepSeekAssistantService {
             14. 发布记录：查看历史发布记录。
             15. 品牌知识站：对外展示的品牌站点管理。
             16. 成员权限：租户成员与角色管理（仅 TENANT_ADMIN）。
-            17. 套餐与额度：查看套餐与额度使用情况（仅 TENANT_ADMIN），支持在线充值和模拟支付。
+            17. 套餐与额度：查看套餐与额度使用情况（仅 TENANT_ADMIN）；只有平台已配置真实支付渠道时才可在线充值。
             18. 竞品情报：监控竞品在 AI 搜索中的表现，对标可见度分数，发现内容差距并制定赶超策略。
             19. AI 预警：设置预警规则，当品牌在 AI 搜索中的表现发生异常（可见度下降、提及率波动等）时及时收到通知。
             20. 内容健康评分：批量审计内容的 AI 搜索友好度，从结构化、权威性、实体清晰度、问答匹配、时效性五个维度评分。
@@ -214,6 +276,13 @@ public class DeepSeekAssistantService {
                - 组织设置（仅 TENANT_ADMIN）：组织资料（企业 Logo/官网/规模/简介/地区/时区/品牌色）、成员管理、SSO 单点登录配置、API Key 管理、审计日志。
             25. AI 收录检测报告：为任务生成的可视化检测报告，包含 GEO 总分、各引擎收录矩阵、六类问题得分、竞品出现次数、风险诊断与优化建议，支持"让小助理分析"和导出 PDF。
             26. 报告分享：可生成带有效期与密码的分享链接，方便把报告分享给其他人查看。
+            27. 智能获客中心：关键词、同城、行业、白名单四类获客任务；启动前必须完成企业自己的官方平台授权。
+            28. AI 员工与私域：企业知识、人设、统一私信、客户画像、合规群发、朋友圈计划和企业商机；外发消息必须人工审核并走官方通道。
+            29. 客户成果中心：展示客户健康度、价值达成、关键里程碑、风险和支持工单。
+            30. 增长行动中心：Prompt 趋势发现、URL 级引用地图、发布前引用预测和 Agent 内容交付。
+            31. 团队协作：企业成员共享评论和任务，AI 顾问可以在用户确认后创建任务。
+            32. 新手学院与快速入驻：按步骤完成企业资料、知识库、AI 引擎、监测、创作、发布和回测。
+            33. AI 生图：根据文章结构规划并生成配图，生成前检查企业额度与图像模型配置。
 
             """ + contextSnapshot + """
 
@@ -251,11 +320,27 @@ public class DeepSeekAssistantService {
             {
               "answer": "你对用户的对话答复（遵循上述回复风格要求）",
               "suggestions": ["推荐问题1", "推荐问题2", "推荐问题3"],
-              "actionUrl": "/workspace/monitoring/runs/123"
+              "actionUrl": "/workspace/monitoring/runs/123",
+              "actionDraft": {
+                "title": "复查本周品牌可见度下降原因",
+                "description": "查看最新报告中的低分平台和问题类型，整理三项修复动作；完成标准：形成明确负责人和复测日期。",
+              "priority": "HIGH",
+              "dueDays": 3,
+              "actionUrl": "/workspace/monitoring/runs/123",
+              "actionType": "CREATE_TASK",
+              "parameters": {"title":"复查本周品牌可见度下降原因","description":"定位低分平台并形成三项修复动作","dueDays":3}
+              }
             }
             说明：
             - "suggestions" 必须是 3 个与当前对话上下文紧密相关、有引导性、用户最可能接着问的问题（每个不超过20字）。
-            - "actionUrl" 为可选字段：仅当你强烈建议用户立刻去某个具体页面处理时才输出，必须是系统内真实存在的页面路径；如果当前不需要跳转，则省略该字段或输出 null。常见的合法路径示例：/workspace/dashboard、/workspace/monitoring、/workspace/monitoring/runs、/workspace/crawler、/workspace/crawler/report/（后接任务ID）、/workspace/flywheel、/workspace/competitor、/workspace/alert、/workspace/content-health、/workspace/articles、/workspace/keywords、/workspace/brand、/workspace/content-optimizer、/workspace/schema、/workspace/cross-border、/workspace/settings。不要输出这些路径之外的地址。
+            - "actionUrl" 为可选字段：仅当你强烈建议用户立刻去某个具体页面处理时才输出，必须是系统内真实存在的页面路径；如果当前不需要跳转，则省略该字段或输出 null。可用路径包括：/workspace/dashboard、/workspace/quick-start、/workspace/customer-success、/workspace/growth-center、/workspace/flywheel、/workspace/collaboration、/workspace/tutorial、/workspace/monitoring、/workspace/monitoring/runs、/workspace/crawler、/workspace/private-domain、/workspace/acquisition、/workspace/competitor、/workspace/alert、/workspace/content-health、/workspace/articles、/workspace/media、/workspace/publish、/workspace/automations、/workspace/records、/workspace/site、/workspace/keywords、/workspace/brand、/workspace/optimizer、/workspace/schema、/workspace/cross-border、/workspace/settings。不要输出这些路径之外的地址。
+            - "actionDraft" 为可选字段：当回答中存在一个明确、值得执行的下一步时生成任务草案；仅生成一项最高优先级任务。title 不超过 30 字，description 必须包含原因、动作和完成标准，priority 只能是 HIGH/MEDIUM/LOW，dueDays 为 1-30。不要声称任务已经创建，必须等待用户确认。
+            - 可执行 actionType 仅允许：CREATE_TASK、CREATE_FOLLOWUP、START_VISIBILITY_RUN、CREATE_ACQUISITION_CAMPAIGN。
+            - CREATE_TASK 参数：title、description、dueDays，可选 assigneeId。
+            - CREATE_FOLLOWUP 参数：customerId、title、dueDays，可选 conversationId、priority、reason；必须来自当前页面真实客户数据。
+            - START_VISIBILITY_RUN 参数：runId；只能使用当前租户已有且允许启动的真实任务 ID。
+            - CREATE_ACQUISITION_CAMPAIGN 参数：name、type、platform，按类型提供 keywords/city/radiusKm/targetIndustry/watchAccounts；仅企业管理员可执行，并且只创建草稿。
+            - 发送私信、发布文章、支付、删除数据、修改授权与密钥绝不能生成可执行操作，只能导航并提示用户人工确认。
             """;
     }
 

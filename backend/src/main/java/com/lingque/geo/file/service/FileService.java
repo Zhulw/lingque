@@ -16,11 +16,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import java.util.Iterator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -43,6 +47,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
   );
 
   private static final int THUMBNAIL_MAX_SIZE = 360;
+  private static final long MAX_IMAGE_PIXELS = 40_000_000L;
 
   @Value("${lingque.storage.local-root}")
   private String localRoot;
@@ -73,7 +78,9 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
       Path filePath = tenantRoot.resolve(fileName).normalize();
       assertPathInTenantRoot(filePath, tenantRoot);
 
-      Files.write(filePath, file.getBytes());
+      try (var input = file.getInputStream()) {
+        Files.copy(input, filePath, StandardCopyOption.REPLACE_EXISTING);
+      }
 
       FileRecordEntity entity = new FileRecordEntity();
       entity.tenantId = tenantId;
@@ -352,6 +359,7 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
       entity.thumbnailStatus = "processing";
       updateById(entity);
 
+      validateImageDimensions(sourcePath);
       BufferedImage source = ImageIO.read(sourcePath.toFile());
       if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
         throw new IOException("图片无法读取");
@@ -395,6 +403,21 @@ public class FileService extends ServiceImpl<FileRecordMapper, FileRecordEntity>
     } catch (Exception ignored) {
       entity.thumbnailStatus = "failed";
       updateById(entity);
+    }
+  }
+
+  private void validateImageDimensions(Path sourcePath) throws IOException {
+    try (ImageInputStream input = ImageIO.createImageInputStream(sourcePath.toFile())) {
+      Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+      if (!readers.hasNext()) throw new IOException("图片格式无法识别");
+      ImageReader reader = readers.next();
+      try {
+        reader.setInput(input, true, true);
+        long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+        if (pixels <= 0 || pixels > MAX_IMAGE_PIXELS) throw new IOException("图片尺寸过大");
+      } finally {
+        reader.dispose();
+      }
     }
   }
 

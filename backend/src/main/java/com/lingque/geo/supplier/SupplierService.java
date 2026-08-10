@@ -11,6 +11,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.supplier.dto.SupplierCreateRequest;
 import com.lingque.geo.supplier.dto.SupplierResponse;
 import com.lingque.geo.supplier.dto.SupplierUpdateRequest;
@@ -21,10 +22,13 @@ import com.lingque.geo.supplier.mapper.SupplierMapper;
 public class SupplierService extends ServiceImpl<SupplierMapper, SupplierEntity> {
   private final MeijieheziClient meijieheziClient;
   private final MeijieheziProperties properties;
+  private final SecretEncryptionService secretEncryptionService;
 
-  public SupplierService(MeijieheziClient meijieheziClient, MeijieheziProperties properties) {
+  public SupplierService(MeijieheziClient meijieheziClient, MeijieheziProperties properties,
+                         SecretEncryptionService secretEncryptionService) {
     this.meijieheziClient = meijieheziClient;
     this.properties = properties;
+    this.secretEncryptionService = secretEncryptionService;
   }
 
   public SupplierResponse create(SupplierCreateRequest request) {
@@ -41,8 +45,8 @@ public class SupplierService extends ServiceImpl<SupplierMapper, SupplierEntity>
     entity.type = request.type();
     entity.baseUrl = request.baseUrl();
     entity.apiDocUrl = request.apiDocUrl();
-    entity.apiKey = request.apiKey();
-    entity.apiSecret = request.apiSecret();
+    entity.apiKey = secretEncryptionService.encrypt(request.apiKey());
+    entity.apiSecret = secretEncryptionService.encrypt(request.apiSecret());
     entity.signType = request.signType();
     entity.healthPath = request.healthPath();
     entity.mediaListPath = request.mediaListPath();
@@ -161,10 +165,10 @@ public class SupplierService extends ServiceImpl<SupplierMapper, SupplierEntity>
       entity.apiDocUrl = request.apiDocUrl();
     }
     if (request.apiKey() != null) {
-      entity.apiKey = request.apiKey();
+      entity.apiKey = secretEncryptionService.encrypt(request.apiKey());
     }
     if (request.apiSecret() != null) {
-      entity.apiSecret = request.apiSecret();
+      entity.apiSecret = secretEncryptionService.encrypt(request.apiSecret());
     }
     if (StringUtils.hasText(request.signType())) {
       entity.signType = request.signType();

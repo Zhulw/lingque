@@ -150,6 +150,22 @@
 
       <router-link
         class="platform-navigation__item"
+        to="/platform/acquisition-platforms"
+        :class="{ 'is-active': route.path.startsWith('/platform/acquisition-platforms') }"
+        :title="collapsed ? '获客平台设置' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"></path><circle cx="12" cy="12" r="9"></circle></svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>获客平台设置</strong>
+          <small>OAuth 模板与平台开关</small>
+        </span>
+      </router-link>
+
+      <router-link
+        class="platform-navigation__item"
         to="/platform/plans"
         :class="{ 'is-active': route.path.startsWith('/platform/plans') }"
         :title="collapsed ? '套餐与配额管理' : undefined"
@@ -165,6 +181,22 @@
         <span class="platform-navigation__copy">
           <strong>套餐与配额管理</strong>
           <small>订阅套餐与租户额度</small>
+        </span>
+      </router-link>
+
+      <router-link
+        class="platform-navigation__item"
+        to="/platform/customer-support"
+        :class="{ 'is-active': route.path.startsWith('/platform/customer-support') }"
+        :title="collapsed ? '客户服务' : undefined"
+        @click="emit('close-mobile')"
+      >
+        <span class="platform-navigation__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4V5Z"></path><path d="M8 9h8M8 12h5"></path></svg>
+        </span>
+        <span class="platform-navigation__copy">
+          <strong>客户服务</strong>
+          <small>工单、回复与满意度闭环</small>
         </span>
       </router-link>
     </nav>

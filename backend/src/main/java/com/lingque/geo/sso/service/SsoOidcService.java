@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.JwtService;
 import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.common.security.SecretEncryptionService;
 import com.lingque.geo.sso.dto.SsoProviderInfo;
 import com.lingque.geo.sso.entity.SsoConfigEntity;
 import com.lingque.geo.user.entity.SysUserEntity;
@@ -33,15 +34,18 @@ public class SsoOidcService {
 
   private static final Logger logger = LoggerFactory.getLogger(SsoOidcService.class);
   private static final long STATE_TTL_MS = 10 * 60 * 1000L;
+  private static final long LOGIN_CODE_TTL_MS = 60 * 1000L;
 
   private final SsoConfigService ssoConfigService;
   private final SysUserMapper sysUserMapper;
   private final JwtService jwtService;
   private final PasswordEncoder passwordEncoder;
   private final ObjectMapper objectMapper;
+  private final SecretEncryptionService secretEncryptionService;
   private final RestTemplate restTemplate = new RestTemplate();
 
   private final Map<String, StateEntry> stateStore = new ConcurrentHashMap<>();
+  private final Map<String, LoginCodeEntry> loginCodeStore = new ConcurrentHashMap<>();
 
   @Value("${lingque.frontend-base-url:http://localhost:3000}")
   private String frontendBaseUrl;
@@ -50,12 +54,14 @@ public class SsoOidcService {
                         SysUserMapper sysUserMapper,
                         JwtService jwtService,
                         PasswordEncoder passwordEncoder,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        SecretEncryptionService secretEncryptionService) {
     this.ssoConfigService = ssoConfigService;
     this.sysUserMapper = sysUserMapper;
     this.jwtService = jwtService;
     this.passwordEncoder = passwordEncoder;
     this.objectMapper = objectMapper;
+    this.secretEncryptionService = secretEncryptionService;
   }
 
   /** 登录页公开展示的可用 SSO 提供方 */
@@ -67,13 +73,13 @@ public class SsoOidcService {
         .map(cfg -> new SsoProviderInfo(
             cfg.providerName,
             cfg.providerType,
-            "/api/v1/sso/login/" + cfg.providerType))
+            "/api/v1/sso/login/" + cfg.id))
         .toList();
   }
 
   /** 构造跳转到 IdP 的授权地址 */
-  public String buildAuthorizeUrl(String providerType, String backendBase) {
-    SsoConfigEntity config = ssoConfigService.requireEnabledByType(providerType);
+  public String buildAuthorizeUrl(Long providerId, String backendBase) {
+    SsoConfigEntity config = ssoConfigService.requireEnabledById(providerId);
     String state = UUID.randomUUID().toString().replace("-", "");
     stateStore.put(state, new StateEntry(config.id, System.currentTimeMillis()));
 
@@ -108,7 +114,7 @@ public class SsoOidcService {
     Map<String, Object> userInfo = fetchUserInfo(config, accessToken);
 
     String username = resolveUsername(userInfo);
-    SysUserEntity user = findByUsername(username);
+    SysUserEntity user = findByUsername(config.tenantId, username);
     if (user == null) {
       if (!(config.autoCreateUser != null && config.autoCreateUser == 1)) {
         throw new BizException("SSO 账号「" + username + "」未在本系统注册，且未开启自动创建，请联系管理员");
@@ -123,13 +129,27 @@ public class SsoOidcService {
     }
 
     String token = jwtService.generateToken(user.username, user.id, user.tenantId, user.role);
-    return frontendBaseUrl + "/sso/callback?token=" + token + "&username=" + encode(user.username);
+    String loginCode = UUID.randomUUID().toString().replace("-", "");
+    loginCodeStore.put(loginCode, new LoginCodeEntry(token, user.username, System.currentTimeMillis()));
+    return frontendBaseUrl + "/sso/callback?code=" + loginCode;
+  }
+
+  public SsoLoginResult exchangeLoginCode(String code) {
+    if (!StringUtils.hasText(code)) {
+      throw new BizException("SSO 登录码不能为空");
+    }
+    LoginCodeEntry entry = loginCodeStore.remove(code);
+    if (entry == null || System.currentTimeMillis() - entry.createdAt > LOGIN_CODE_TTL_MS) {
+      throw new BizException("SSO 登录码无效或已过期，请重新登录");
+    }
+    return new SsoLoginResult(entry.token, entry.username);
   }
 
   private String exchangeToken(SsoConfigEntity config, String code, String redirectUri) {
     HttpHeaders headers = new HttpHeaders();
     headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-    headers.setBasicAuth(config.clientId, config.clientSecret == null ? "" : config.clientSecret);
+    headers.setBasicAuth(config.clientId,
+        config.clientSecret == null ? "" : secretEncryptionService.decrypt(config.clientSecret));
 
     MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
     body.add("grant_type", "authorization_code");
@@ -191,8 +211,9 @@ public class SsoOidcService {
     throw new BizException("SSO 用户信息中无法识别用户标识（email/sub）");
   }
 
-  private SysUserEntity findByUsername(String username) {
+  private SysUserEntity findByUsername(Long tenantId, String username) {
     return sysUserMapper.selectOne(new LambdaQueryWrapper<SysUserEntity>()
+        .eq(SysUserEntity::getTenantId, tenantId)
         .eq(SysUserEntity::getUsername, username)
         .eq(SysUserEntity::getDeleted, 0)
         .last("LIMIT 1"));
@@ -227,5 +248,11 @@ public class SsoOidcService {
   }
 
   private record StateEntry(Long configId, long createdAt) {
+  }
+
+  private record LoginCodeEntry(String token, String username, long createdAt) {
+  }
+
+  public record SsoLoginResult(String token, String username) {
   }
 }

@@ -9,13 +9,17 @@ import com.lingque.geo.integration.dto.IntegrationConfigRequest;
 import com.lingque.geo.integration.dto.IntegrationConfigResponse;
 import com.lingque.geo.integration.entity.IntegrationConfigEntity;
 import com.lingque.geo.integration.mapper.IntegrationConfigMapper;
+import com.lingque.geo.knowledge.security.PublicHttpUrlValidator;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
 
 @Service
 public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMapper, IntegrationConfigEntity> {
@@ -26,7 +30,10 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
 
   private final TenantGuard tenantGuard;
   private final ObjectMapper objectMapper;
-  private final RestTemplate restTemplate = new RestTemplate();
+  private final HttpClient httpClient = HttpClient.newBuilder()
+      .connectTimeout(Duration.ofSeconds(8))
+      .followRedirects(HttpClient.Redirect.NEVER)
+      .build();
 
   public IntegrationConfigService(TenantGuard tenantGuard, ObjectMapper objectMapper) {
     this.tenantGuard = tenantGuard;
@@ -53,7 +60,7 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
     entity.userId = userId;
     entity.type = request.type().trim();
     entity.name = request.name().trim();
-    entity.enabled = Boolean.TRUE.equals(request.enabled()) ? 1 : 1;
+    entity.enabled = Boolean.FALSE.equals(request.enabled()) ? 0 : 1;
     entity.configJson = toJson(request.config());
     entity.status = STATUS_NOT_CONNECTED;
     entity.deleted = 0;
@@ -68,11 +75,9 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
 
     entity.type = request.type().trim();
     entity.name = request.name().trim();
-    entity.enabled = Boolean.TRUE.equals(request.enabled()) ? 1 : 1;
+    entity.enabled = Boolean.FALSE.equals(request.enabled()) ? 0 : 1;
     entity.configJson = toJson(request.config());
-    if (STATUS_CONNECTED.equals(entity.status)) {
-      entity.status = STATUS_NOT_CONNECTED;
-    }
+    entity.status = STATUS_NOT_CONNECTED;
     updateById(entity);
     return IntegrationConfigResponse.from(entity, objectMapper);
   }
@@ -83,7 +88,6 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
     removeById(entity.id);
   }
 
-  /** 连通性测试：对 Webhook/机器人类集成发送一条探针消息 */
   public IntegrationConfigResponse test(Long id) {
     Long tenantId = tenantGuard.requireTenantId();
     IntegrationConfigEntity entity = requireOwned(id, tenantId);
@@ -97,10 +101,10 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
         throw new BizException("缺少 Webhook 地址（config.url）");
       }
       ok = ping(url);
-      message = ok ? "连接成功" : "连接失败：目标未返回成功状态";
+      message = ok ? "连接成功" : "连接失败：目标未返回 2xx 成功状态";
     } catch (Exception e) {
       ok = false;
-      message = e instanceof BizException biz ? biz.getMessage() : "测试异常：" + e.getMessage();
+      message = e instanceof BizException biz ? biz.getMessage() : "测试异常：" + safeMessage(e);
     }
 
     entity.status = ok ? STATUS_CONNECTED : STATUS_FAILED;
@@ -110,20 +114,16 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
     return IntegrationConfigResponse.from(entity, objectMapper);
   }
 
-  private boolean ping(String url) {
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    HttpEntity<String> entity = new HttpEntity<>("{\"type\":\"probe\",\"message\":\"灵雀 GEO 集成连通性测试\"}", headers);
-    try {
-      ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-      return response.getStatusCode().is2xxSuccessful();
-    } catch (Exception e) {
-      // 部分 Webhook 服务（如钉钉/企业微信）即使返回错误码也视为已连通
-      if (e instanceof org.springframework.web.client.HttpClientErrorException httpErr) {
-        return httpErr.getStatusCode().is4xxClientError() || httpErr.getStatusCode().is5xxServerError();
-      }
-      return false;
-    }
+  private boolean ping(String rawUrl) throws Exception {
+    URI uri = validateWebhookUrl(rawUrl);
+    HttpRequest request = HttpRequest.newBuilder(uri)
+        .timeout(Duration.ofSeconds(10))
+        .header("Content-Type", "application/json;charset=UTF-8")
+        .POST(HttpRequest.BodyPublishers.ofString(
+            "{\"type\":\"probe\",\"message\":\"灵雀 GEO 集成连通性测试\"}"))
+        .build();
+    HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
+    return response.statusCode() >= 200 && response.statusCode() < 300;
   }
 
   private void validate(IntegrationConfigRequest request) {
@@ -133,6 +133,17 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
     if (!StringUtils.hasText(request.name())) {
       throw new BizException("集成名称不能为空");
     }
+    if (request.config() != null && request.config().get("url") != null) {
+      validateWebhookUrl(String.valueOf(request.config().get("url")));
+    }
+  }
+
+  private URI validateWebhookUrl(String url) {
+    URI uri = PublicHttpUrlValidator.validate(url);
+    if (!"https".equalsIgnoreCase(uri.getScheme())) {
+      throw new BizException("生产 Webhook 必须使用 HTTPS 地址");
+    }
+    return uri;
   }
 
   private IntegrationConfigEntity requireOwned(Long id, Long tenantId) {
@@ -156,6 +167,7 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
     }
   }
 
+  @SuppressWarnings("unchecked")
   private Map<String, Object> parseConfig(IntegrationConfigEntity entity) {
     if (entity.configJson == null || entity.configJson.isBlank()) {
       return Map.of();
@@ -165,5 +177,9 @@ public class IntegrationConfigService extends ServiceImpl<IntegrationConfigMappe
     } catch (Exception e) {
       throw new BizException("集成配置解析失败");
     }
+  }
+
+  private String safeMessage(Exception e) {
+    return StringUtils.hasText(e.getMessage()) ? e.getMessage() : e.getClass().getSimpleName();
   }
 }

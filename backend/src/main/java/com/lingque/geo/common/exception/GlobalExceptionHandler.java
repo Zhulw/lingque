@@ -25,8 +25,12 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(BizException.class)
   public ResponseEntity<ApiResponse<Void>> handleBizException(BizException ex) {
     logger.warn("业务异常: {}", ex.getMessage());
+    HttpStatus status = HttpStatus.resolve(ex.getCode());
+    if (status == null || !status.isError()) {
+      status = HttpStatus.BAD_REQUEST;
+    }
     return ResponseEntity
-        .status(HttpStatus.BAD_REQUEST)
+        .status(status)
         .body(ApiResponse.fail(ex.getCode(), ex.getMessage()));
   }
 
