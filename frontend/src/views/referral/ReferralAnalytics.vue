@@ -23,6 +23,54 @@
       </div>
     </header>
 
+    <section class="integration-panel">
+      <div class="integration-head">
+        <div>
+          <span class="integration-kicker">AUTO ATTRIBUTION</span>
+          <h2>三步自动接入企业官网</h2>
+          <p>填写域名、安装一行代码，灵雀会自动识别 AI 来源、页面访问、表单与咨询转化。</p>
+        </div>
+        <span :class="['integration-health', { active: sites.some((item) => item.installed) }]">
+          <i></i>{{ sites.some((item) => item.installed) ? '归因链路运行中' : '等待接入官网' }}
+        </span>
+      </div>
+
+      <div class="integration-steps">
+        <div><b>01</b><span><strong>添加官网</strong><small>企业之间完全隔离</small></span></div>
+        <i>→</i>
+        <div><b>02</b><span><strong>安装一行代码</strong><small>无需修改服务器 CORS</small></span></div>
+        <i>→</i>
+        <div><b>03</b><span><strong>自动检测</strong><small>首次访问即自动激活</small></span></div>
+      </div>
+
+      <form class="site-create" @submit.prevent="handleCreateSite">
+        <el-input v-model="siteDomain" size="large" placeholder="输入企业官网，例如 https://www.example.com" />
+        <el-button type="primary" size="large" native-type="submit" :loading="creatingSite">生成接入代码</el-button>
+      </form>
+
+      <div v-if="siteLoading" class="integration-loading">正在读取站点接入状态...</div>
+      <div v-else-if="sites.length" class="site-list">
+        <article v-for="site in sites" :key="site.id" class="site-card">
+          <div class="site-card__top">
+            <span class="site-logo">{{ site.domain.slice(0, 1).toUpperCase() }}</span>
+            <span><strong>{{ site.domain }}</strong><small>站点 ID · {{ site.siteKey.slice(0, 10) }}</small></span>
+            <span :class="['site-status', { active: site.installed }]">
+              <i></i>{{ site.installed ? '已自动接入' : '等待首次访问' }}
+            </span>
+          </div>
+          <div class="snippet-row">
+            <code>{{ trackerSnippet(site) }}</code>
+            <el-button type="primary" plain @click="copySnippet(site)">复制代码</el-button>
+          </div>
+          <div class="site-card__foot">
+            <span v-if="site.lastEventAt">最近事件：{{ formatSiteTime(site.lastEventAt) }} · {{ site.lastEventType === 'conversion' ? '转化' : '页面访问' }}</span>
+            <span v-else>将代码放在网站公共模板的 &lt;head&gt; 中，访问官网后会自动变为“已接入”。</span>
+            <button type="button" @click="handleDeleteSite(site)">移除</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <!-- ===== 统计面板 ===== -->
     <section class="stats-row">
       <div class="stat-card">
@@ -143,11 +191,11 @@
             <tr><th>文章</th><th>会话</th><th>浏览</th><th>转化</th></tr>
           </thead>
           <tbody>
-            <tr v-for="article in topArticles" :key="article.articleId">
+            <tr v-for="article in topArticles" :key="`${article.articleId || 'site'}-${article.title}`">
               <td>
                 <div class="article-cell">
                   <b :title="article.title">{{ article.title }}</b>
-                  <span class="article-id">#{{ article.articleId }}</span>
+                  <span class="article-id">{{ article.articleId ? `#${article.articleId}` : '企业官网' }}</span>
                 </div>
               </td>
               <td>{{ article.sessions }}</td>
@@ -275,21 +323,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart, BarChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import {
+  createAttributionSite,
+  deleteAttributionSite,
   getReferralAttribution,
   getReferralOverview,
+  listAttributionSites,
+  type AttributionSite,
   type AttributionFunnel,
   type AttributionKeywordItem,
   type ConversionEventItem,
   type ReferralOverview
 } from '@/api/referral'
 import { notifyError } from '@/utils/feedback'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 use([CanvasRenderer, LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent])
 
@@ -301,6 +354,11 @@ const attribution = ref<{
   keywords: AttributionKeywordItem[]
   conversions: ConversionEventItem[]
 }>({ funnel: null, keywords: [], conversions: [] })
+const sites = ref<AttributionSite[]>([])
+const siteDomain = ref('')
+const siteLoading = ref(false)
+const creatingSite = ref(false)
+let siteCheckTimer: ReturnType<typeof setInterval> | null = null
 
 const totals = computed(() => overview.value?.totals ?? {
   sessions: 0,
@@ -397,7 +455,71 @@ async function loadOverview(range?: number) {
   }
 }
 
-onMounted(() => loadOverview())
+async function loadSites() {
+  siteLoading.value = true
+  try {
+    sites.value = await listAttributionSites()
+  } catch (error) {
+    notifyError(error, '读取官网接入状态失败')
+  } finally {
+    siteLoading.value = false
+  }
+}
+
+async function handleCreateSite() {
+  if (!siteDomain.value.trim()) return ElMessage.warning('请先输入企业官网域名')
+  creatingSite.value = true
+  try {
+    const site = await createAttributionSite(siteDomain.value.trim())
+    if (!sites.value.some((item) => item.id === site.id)) sites.value.unshift(site)
+    siteDomain.value = ''
+    ElMessage.success('接入代码已生成，请安装到官网公共模板')
+  } catch (error) {
+    notifyError(error, '生成接入代码失败')
+  } finally {
+    creatingSite.value = false
+  }
+}
+
+function trackerSnippet(site: AttributionSite) {
+  return `<script async src="${window.location.origin}/api/v1/public/analytics/referral/tracker.js" data-site-key="${site.siteKey}"><\/script>`
+}
+
+async function copySnippet(site: AttributionSite) {
+  try {
+    await navigator.clipboard.writeText(trackerSnippet(site))
+    ElMessage.success('接入代码已复制')
+  } catch {
+    ElMessage.error('复制失败，请手动选择代码复制')
+  }
+}
+
+async function handleDeleteSite(site: AttributionSite) {
+  try {
+    await ElMessageBox.confirm(`确认移除 ${site.domain} 的归因接入吗？`, '移除官网', { type: 'warning' })
+    await deleteAttributionSite(site.id)
+    sites.value = sites.value.filter((item) => item.id !== site.id)
+    ElMessage.success('官网接入已移除')
+  } catch (error: any) {
+    if (error !== 'cancel' && error !== 'close') notifyError(error, '移除官网失败')
+  }
+}
+
+function formatSiteTime(value: string) {
+  return value ? value.replace('T', ' ').slice(0, 16) : ''
+}
+
+onMounted(() => {
+  loadOverview()
+  loadSites()
+  siteCheckTimer = setInterval(() => {
+    if (sites.value.some((item) => !item.installed)) loadSites()
+  }, 10000)
+})
+
+onUnmounted(() => {
+  if (siteCheckTimer) clearInterval(siteCheckTimer)
+})
 
 const funnel = computed(() => attribution.value.funnel)
 const keywords = computed(() => attribution.value.keywords)
@@ -415,6 +537,30 @@ function funnelWidth(value: number) {
 </script>
 
 <style scoped>
+.integration-panel {
+  position: relative; margin-bottom: 18px; padding: 24px; overflow: hidden;
+  border: 1px solid rgba(62, 187, 158, .22); border-radius: 20px;
+  background: radial-gradient(circle at 92% 5%, rgba(74, 226, 190, .16), transparent 30%), linear-gradient(135deg, #071f29, #0a4141 64%, #0a5f54);
+  box-shadow: 0 26px 55px -35px rgba(3, 59, 61, .85); color: #fff;
+}
+.integration-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+.integration-kicker { color: #73e7cb; font-size: 9px; font-weight: 850; letter-spacing: .15em; }
+.integration-head h2 { margin: 7px 0 5px; font-size: 23px; letter-spacing: -.035em; }
+.integration-head p { margin: 0; color: rgba(232, 255, 249, .62); font-size: 12px; }
+.integration-health { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 999px; color: rgba(255,255,255,.62); background: rgba(255,255,255,.05); font-size: 10px; white-space: nowrap; }
+.integration-health i,.site-status i { width: 6px; height: 6px; border-radius: 50%; background: #9ca9aa; }
+.integration-health.active { color: #9af3dc; }.integration-health.active i,.site-status.active i { background: #58e0bd; box-shadow: 0 0 9px #58e0bd; }
+.integration-steps { display: flex; align-items: center; gap: 14px; margin: 20px 0; padding: 15px; border: 1px solid rgba(255,255,255,.09); border-radius: 15px; background: rgba(255,255,255,.045); }
+.integration-steps > div { min-width: 0; flex: 1; display: flex; align-items: center; gap: 9px; }
+.integration-steps > div b { width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center; border-radius: 9px; color: #81e9d0; background: rgba(86,220,188,.11); font-size: 9px; }
+.integration-steps span,.integration-steps strong,.integration-steps small { display: block; }.integration-steps strong { font-size: 11px; }.integration-steps small { margin-top: 2px; color: rgba(225,247,242,.44); font-size: 8px; }.integration-steps > i { color: rgba(255,255,255,.2); font-style: normal; }
+.site-create { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; }.site-create :deep(.el-input__wrapper) { background: rgba(255,255,255,.96); }.site-create :deep(.el-button) { min-width: 138px; }
+.integration-loading { padding: 20px; color: rgba(255,255,255,.55); text-align: center; font-size: 11px; }
+.site-list { display: grid; gap: 10px; margin-top: 14px; }.site-card { padding: 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 15px; background: rgba(255,255,255,.07); backdrop-filter: blur(10px); }
+.site-card__top { display: flex; align-items: center; gap: 10px; }.site-logo { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #073f3a; background: #8cebd5; font-weight: 850; }.site-card__top > span:nth-child(2) { min-width: 0; flex: 1; }.site-card__top strong,.site-card__top small { display: block; }.site-card__top strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; }.site-card__top small { margin-top: 3px; color: rgba(255,255,255,.4); font-size: 8px; }
+.site-status { display: inline-flex; align-items: center; gap: 6px; color: rgba(255,255,255,.5); font-size: 9px; }.site-status.active { color: #8eead3; }
+.snippet-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; margin-top: 11px; }.snippet-row code { padding: 10px 11px; overflow: auto; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; color: #a9ded2; background: rgba(1,17,22,.38); font-size: 9px; white-space: nowrap; }
+.site-card__foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 9px; color: rgba(255,255,255,.44); font-size: 9px; }.site-card__foot button { border: 0; color: rgba(255,176,168,.72); background: none; cursor: pointer; }
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -498,5 +644,6 @@ function funnelWidth(value: number) {
 @media (max-width: 640px) {
   .page-header { flex-direction: column; }
   .stats-row { grid-template-columns: 1fr; }
+  .integration-head { flex-direction: column; }.integration-steps { align-items: stretch; flex-direction: column; }.integration-steps > i { display: none; }.site-create,.snippet-row { grid-template-columns: 1fr; }.site-card__foot { flex-direction: column; }
 }
 </style>

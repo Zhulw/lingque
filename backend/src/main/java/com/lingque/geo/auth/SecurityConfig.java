@@ -90,6 +90,16 @@ public class SecurityConfig {
     configuration.setMaxAge(3600L);
 
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    // The public attribution beacon is intentionally embeddable on verified customer
+    // domains. It carries no cookie or credential and the service validates the random
+    // site key against the configured page domain before accepting an event.
+    CorsConfiguration publicBeacon = new CorsConfiguration();
+    publicBeacon.setAllowedOriginPatterns(List.of("*"));
+    publicBeacon.setAllowedMethods(List.of("POST", "OPTIONS"));
+    publicBeacon.setAllowedHeaders(List.of("Content-Type"));
+    publicBeacon.setAllowCredentials(false);
+    publicBeacon.setMaxAge(3600L);
+    source.registerCorsConfiguration("/public/analytics/referral/site-beacon", publicBeacon);
     source.registerCorsConfiguration("/**", configuration);
     return source;
   }

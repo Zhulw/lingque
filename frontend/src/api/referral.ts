@@ -124,3 +124,28 @@ export async function getReferralAttribution(days = 30): Promise<ReferralAttribu
   })
   return response.data.data
 }
+
+export interface AttributionSite {
+  id: number
+  domain: string
+  siteKey: string
+  status: 'pending' | 'active'
+  installed: boolean
+  lastEventAt: string | null
+  lastEventType: string | null
+  snippet: string
+}
+
+export async function listAttributionSites(): Promise<AttributionSite[]> {
+  const response = await request.get<ApiResponse<AttributionSite[]>>('/referral/sites')
+  return response.data.data || []
+}
+
+export async function createAttributionSite(domain: string): Promise<AttributionSite> {
+  const response = await request.post<ApiResponse<AttributionSite>>('/referral/sites', { domain })
+  return response.data.data
+}
+
+export async function deleteAttributionSite(id: number): Promise<void> {
+  await request.delete(`/referral/sites/${id}`)
+}

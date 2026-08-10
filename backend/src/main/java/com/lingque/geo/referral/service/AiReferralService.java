@@ -313,23 +313,37 @@ public class AiReferralService {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT
                     article_id                            AS article_id,
+                    site_id                               AS site_id,
+                    entry_path                            AS entry_path,
                     COUNT(*)                              AS sessions,
                     COALESCE(SUM(pageviews), 0)           AS pageviews,
                     COUNT(*) FILTER (WHERE converted)     AS conversions
                 FROM ai_referral_session
-                WHERE tenant_id = ? AND article_id IS NOT NULL AND last_seen_at >= ?
-                GROUP BY article_id
+                WHERE tenant_id = ? AND last_seen_at >= ?
+                GROUP BY article_id, site_id, entry_path
                 ORDER BY sessions DESC
                 LIMIT 6
                 """, tenantId, Timestamp.from(since.toInstant()));
         List<ReferralArticleItem> items = new ArrayList<>();
         for (Map<String, Object> row : rows) {
-            long articleId = toLong(row.get("article_id"));
-            List<String> titles = jdbcTemplate.query(
-                    "SELECT COALESCE(title, '') FROM article WHERE id = ? AND deleted = 0",
-                    (rs, rowNum) -> rs.getString(1),
-                    articleId);
-            String title = titles.isEmpty() ? null : titles.get(0);
+            Long articleId = row.get("article_id") == null ? null : toLong(row.get("article_id"));
+            String title;
+            if (articleId != null) {
+                List<String> titles = jdbcTemplate.query(
+                        "SELECT COALESCE(title, '') FROM article WHERE id = ? AND deleted = 0",
+                        (rs, rowNum) -> rs.getString(1),
+                        articleId);
+                title = titles.isEmpty() ? "已删除文章" : titles.get(0);
+            } else {
+                Long siteId = row.get("site_id") == null ? null : toLong(row.get("site_id"));
+                List<String> domains = siteId == null ? List.of() : jdbcTemplate.query(
+                        "SELECT domain FROM ai_attribution_site WHERE id = ? AND tenant_id = ? AND deleted = 0",
+                        (rs, rowNum) -> rs.getString(1),
+                        siteId, tenantId);
+                String domain = domains.isEmpty() ? "企业官网" : domains.get(0);
+                String entryPath = row.get("entry_path") == null ? "" : String.valueOf(row.get("entry_path"));
+                title = domain + (entryPath.isBlank() || "/".equals(entryPath) ? "" : entryPath);
+            }
             items.add(new ReferralArticleItem(
                     articleId,
                     title == null ? "已删除文章" : title,
@@ -419,10 +433,12 @@ public class AiReferralService {
     private List<ConversionEventItem> queryConversionEvents(Long tenantId, OffsetDateTime since) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT e.id, e.platform_code, e.article_id, e.event_name, e.event_value,
-                       e.currency, e.order_id, e.entry_path, e.created_at,
+                       e.currency, e.order_id, e.entry_path, e.created_at, site.domain AS site_domain,
                        COALESCE(a.title, '已删除文章') AS article_title
                 FROM ai_referral_event e
                 LEFT JOIN article a ON a.id = e.article_id
+                LEFT JOIN ai_attribution_site site
+                  ON site.id = e.site_id AND site.tenant_id = e.tenant_id AND site.deleted = 0
                 WHERE e.tenant_id = ? AND e.event_type = 'conversion' AND e.created_at >= ?
                 ORDER BY e.created_at DESC
                 LIMIT 50
@@ -438,7 +454,9 @@ public class AiReferralService {
                     PLATFORM_NAMES.getOrDefault(code, code),
                     isAiPlatform(code),
                     row.get("article_id") == null ? null : toLong(row.get("article_id")),
-                    String.valueOf(row.get("article_title")),
+                    row.get("article_id") == null && row.get("site_domain") != null
+                            ? String.valueOf(row.get("site_domain"))
+                            : String.valueOf(row.get("article_title")),
                     row.get("event_name") == null ? "转化" : String.valueOf(row.get("event_name")),
                     toBigDecimal(row.get("event_value")),
                     row.get("currency") == null ? "CNY" : String.valueOf(row.get("currency")),
