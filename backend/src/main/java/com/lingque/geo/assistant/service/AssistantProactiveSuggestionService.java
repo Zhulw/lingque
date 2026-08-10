@@ -413,7 +413,7 @@ public class AssistantProactiveSuggestionService {
             Long open = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM customer_support_ticket WHERE tenant_id=? AND status IN ('open','processing')", Long.class, tenantId);
             if (open != null && open > 0) suggestions.add(new Suggestion("support_open", "medium", "客户支持工单待推进",
-                "当前有 " + open + " 个工单仍在处理中，可前往客户成果中心查看进度。", "/workspace/customer-success"));
+                "当前有 " + open + " 个工单仍在处理中，可前往结果中心查看进度。", "/workspace/results"));
         } catch (Exception ignored) {}
     }
 

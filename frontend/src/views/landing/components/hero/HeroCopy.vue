@@ -6,28 +6,28 @@
     </div>
 
     <h1>
-      让你的品牌，<br />
-      成为 AI 的<span>标准答案</span>
+      让 AI 先推荐你，<br />
+      再把推荐变成<span>真实客户</span>
     </h1>
 
     <p>
-      灵雀 GEO 帮助企业构建品牌知识库，监测 AI 回答中的品牌可见度，
-      并通过内容生成、发布和回测持续提升品牌被提及与被推荐的机会。
+      灵雀从真实客户问题中发现品牌缺口，追溯 AI 引用证据，生成增长任务，
+      并把内容发布、再检测、访问和成交连成一条可证明的 AI 答案增长闭环。
     </p>
 
     <div class="hero-actions">
-      <RouterLink class="btn btn-primary" to="/login">
-        登录工作台
+      <RouterLink class="btn btn-primary" to="/login?redirect=/workspace/quick-start">
+        免费检测推荐力
         <span>→</span>
       </RouterLink>
-      <button class="btn btn-ghost" type="button" @click="scrollToWorkflow">查看 GEO 闭环</button>
+      <button class="btn btn-ghost" type="button" @click="scrollToWorkflow">查看答案增长闭环</button>
     </div>
 
     <div class="trust-row">
-      <span>品牌知识建档</span>
-      <span>AI 可见度诊断</span>
-      <span>可信内容生产</span>
-      <span>发布与回测闭环</span>
+      <span>灵雀推荐力</span>
+      <span>答案机会雷达</span>
+      <span>引用证据图谱</span>
+      <span>访问与成交归因</span>
     </div>
   </div>
 </template>

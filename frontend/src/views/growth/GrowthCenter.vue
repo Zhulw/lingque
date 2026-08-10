@@ -2,9 +2,9 @@
   <div class="growth-page" v-loading="loading">
     <header class="growth-hero">
       <div>
-        <span class="eyebrow">GEO GROWTH OS</span>
-        <h1>增长行动中心</h1>
-        <p>把监测证据转化为下一步行动，并持续验证 AI 可见度带来的业务价值。</p>
+        <span class="eyebrow">LINGQUE ACTION OS</span>
+        <h1>增长任务指挥中心</h1>
+        <p>灵雀 AI 顾问把推荐力缺口转成可执行、可验收的任务，并在发布后自动安排回测与结果验证。</p>
       </div>
       <div class="hero-actions">
         <el-select v-model="days" style="width: 118px" @change="loadData">

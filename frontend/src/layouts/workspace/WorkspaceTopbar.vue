@@ -15,7 +15,7 @@
       </button>
 
       <div class="workspace-breadcrumb" aria-label="面包屑">
-        <router-link to="/workspace/dashboard">工作台</router-link>
+        <router-link to="/workspace/dashboard">灵雀增长工作台</router-link>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m9 6 6 6-6 6"></path>
         </svg>
@@ -31,13 +31,13 @@
       <button
         class="workspace-ai-entry"
         type="button"
-        title="打开灵雀 AI 顾问"
+        title="打开灵雀 AI 增长顾问"
         @click="openAiAdvisor"
       >
         <span class="workspace-ai-entry__spark">✦</span>
         <span>
-          <strong>灵雀 AI 顾问</strong>
-          <small>分析本页并给出下一步</small>
+          <strong>灵雀 AI 增长顾问</strong>
+          <small>读懂真实数据并推进下一步</small>
         </span>
       </button>
 

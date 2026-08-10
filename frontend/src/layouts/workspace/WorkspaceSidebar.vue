@@ -11,7 +11,7 @@
         <div class="workspace-product__mark" aria-hidden="true">
           <img :src="OFFICIAL_LOGO_SRC" alt="" />
         </div>
-        <span class="workspace-product__name">灵雀 GEO</span>
+        <span class="workspace-product__name">灵雀 AI 答案增长</span>
       </router-link>
 
       <button
@@ -41,12 +41,12 @@
         />
       </span>
       <span>
-        <small>当前企业空间</small>
+        <small>当前品牌空间</small>
         <strong>{{ workspaceName }}</strong>
       </span>
     </div>
 
-    <nav class="workspace-navigation" aria-label="工作台主导航">
+    <nav class="workspace-navigation" aria-label="AI 答案增长主导航">
       <div
         v-for="section in workspaceNavigation"
         :key="section.id"
@@ -174,8 +174,8 @@
           </svg>
         </span>
         <span class="workspace-settings-trigger__copy">
-          <strong>组织与设置</strong>
-          <small>成员、额度与系统配置</small>
+          <strong>品牌空间设置</strong>
+          <small>成员、额度、授权与系统配置</small>
         </span>
       </button>
     </div>

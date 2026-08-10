@@ -1,16 +1,16 @@
 <template>
   <main class="login-page">
     <RouterLink class="brand" to="/">
-      <img src="/lingque-official-logo-v4.png" alt="灵雀 GEO" />
-      <span>灵雀 GEO</span>
+      <img src="/lingque-official-logo-v4.png" alt="灵雀 AI 答案增长" />
+      <span>灵雀 AI 答案增长</span>
     </RouterLink>
 
     <section class="login-wrap">
       <div class="intro">
         <div class="eyebrow">LINGQUE GEO WORKSPACE</div>
-        <h1>登录工作台</h1>
+        <h1>登录 AI 答案增长工作台</h1>
         <p>
-          使用统一账号入口，登录后将按权限进入对应的业务工作台。
+          用真实数据看见推荐机会、执行增长任务，并证明每一次 AI 推荐带来的客户价值。
         </p>
       </div>
 
@@ -101,7 +101,7 @@ async function handleLogin() {
   if (user) {
     targetName.value = normalizeLoginRole(user.role) === 'PLATFORM_ADMIN'
       ? '平台管理工作台'
-      : '企业 GEO 工作台'
+      : 'AI 答案增长工作台'
     setTimeout(() => {
       router.replace(getRedirectPath(route.query.redirect, user.role))
     }, 400)

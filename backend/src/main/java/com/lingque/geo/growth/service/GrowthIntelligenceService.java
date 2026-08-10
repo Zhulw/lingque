@@ -20,6 +20,7 @@ import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.OnboardingProgress;
 import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.OnboardingStep;
 import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.PromptOpportunity;
 import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.PeriodMetrics;
+import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.RecommendationPower;
 import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.TechnicalAuditSummary;
 import com.lingque.geo.growth.dto.GrowthIntelligenceDtos.TrustSummary;
 import java.math.BigDecimal;
@@ -40,11 +41,18 @@ public class GrowthIntelligenceService {
     private final JdbcTemplate jdbcTemplate;
     private final TenantGuard tenantGuard;
     private final ObjectMapper objectMapper;
+    private final RecommendationPowerCalculator recommendationPowerCalculator;
 
-    public GrowthIntelligenceService(JdbcTemplate jdbcTemplate, TenantGuard tenantGuard, ObjectMapper objectMapper) {
+    public GrowthIntelligenceService(
+            JdbcTemplate jdbcTemplate,
+            TenantGuard tenantGuard,
+            ObjectMapper objectMapper,
+            RecommendationPowerCalculator recommendationPowerCalculator
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.tenantGuard = tenantGuard;
         this.objectMapper = objectMapper;
+        this.recommendationPowerCalculator = recommendationPowerCalculator;
     }
 
     public CommandCenterResponse commandCenter(int requestedDays) {
@@ -60,8 +68,35 @@ public class GrowthIntelligenceService {
         GrowthStackHealth growthStack = growthStack(tenantId);
         TechnicalAuditSummary latestAudit = latestTechnicalAudit(tenantId);
         List<ActionItem> actions = buildActions(onboarding, trust, opportunities, citations, attribution, latestAudit);
-        return new CommandCenterResponse(onboarding, trust, actions, opportunities, citations,
+        RecommendationPower recommendationPower = recommendationPower(tenantId, days, trust, impactProof, citations);
+        return new CommandCenterResponse(recommendationPower, onboarding, trust, actions, opportunities, citations,
                 attribution, impactProof, evidenceTrail, growthStack, latestAudit, LocalDateTime.now());
+    }
+
+    private RecommendationPower recommendationPower(
+            Long tenantId,
+            int days,
+            TrustSummary trust,
+            ImpactProof impactProof,
+            CitationIntelligence citations
+    ) {
+        Timestamp since = Timestamp.valueOf(LocalDateTime.now().minusDays(days));
+        Map<String, Object> recommendation = jdbcTemplate.queryForMap("""
+                SELECT COUNT(*) FILTER (WHERE status = 'success') AS samples,
+                       COALESCE(100.0 * COUNT(*) FILTER (WHERE status = 'success' AND recommended)
+                           / NULLIF(COUNT(*) FILTER (WHERE status = 'success'), 0), 0) AS recommendation_rate
+                FROM visibility_response
+                WHERE tenant_id = ? AND deleted = 0 AND created_at >= ?
+                """, tenantId, since);
+        PeriodMetrics current = impactProof.current();
+        return recommendationPowerCalculator.calculate(new RecommendationPowerCalculator.Input(
+                toLong(recommendation.get("samples")),
+                decimal(recommendation.get("recommendation_rate")),
+                current.mentionRate(),
+                current.visibilityScore(),
+                citations.ownedShare(),
+                trust.confidenceScore()
+        ));
     }
 
     public List<PromptOpportunity> promptOpportunities(int requestedDays, int requestedLimit) {
@@ -102,14 +137,14 @@ public class GrowthIntelligenceService {
                 "/workspace/bot-traffic"));
         steps.add(step("audit", "完成技术 GEO 审计", "检查抓取、Schema 和 AI 可读结构",
                 count("SELECT COUNT(*) FROM geo_technical_audit WHERE tenant_id = ?", tenantId) > 0,
-                "/workspace/growth-center"));
+                "/workspace/action-center"));
 
         int completed = (int) steps.stream().filter(OnboardingStep::completed).count();
         int percent = steps.isEmpty() ? 0 : (int) Math.round(completed * 100.0 / steps.size());
         OnboardingStep next = steps.stream().filter(item -> !item.completed()).findFirst().orElse(null);
         return new OnboardingProgress(percent, completed, steps.size(), steps,
                 next == null ? "持续监测并执行增长建议" : next.label(),
-                next == null ? "/workspace/growth-center" : next.actionUrl());
+                next == null ? "/workspace/action-center" : next.actionUrl());
     }
 
     private TrustSummary buildTrust(Long tenantId) {
@@ -499,22 +534,22 @@ public class GrowthIntelligenceService {
             PromptOpportunity top = opportunities.getFirst();
             actions.add(action("prompt-gap", "visibility", "high", "补齐高价值 Prompt 缺口",
                     "“" + abbreviate(top.question(), 38) + "”缺席率为 " + top.missingRate() + "%",
-                    "提高品牌提及率并缩小竞品差距", "查看机会", "/workspace/growth-center#prompts", top.opportunityScore()));
+                    "提高品牌提及率并缩小竞品差距", "查看机会", "/workspace/opportunities", top.opportunityScore()));
         }
         if (!citations.claimRisks().isEmpty()) {
             actions.add(action("fact-check", "reputation", "high", "核验 AI 中的品牌主张",
                     citations.claimRisks().size() + " 条品牌回答缺少自有权威来源",
-                    "降低错误信息与过时叙事风险", "开始核验", "/workspace/growth-center#citations", new BigDecimal("88")));
+                    "降低错误信息与过时叙事风险", "开始核验", "/workspace/action-center#citations", new BigDecimal("88")));
         }
         if (latestAudit == null || latestAudit.score() < 70) {
             actions.add(action("technical-audit", "technical", "medium", "完成技术 GEO 审计",
                     latestAudit == null ? "尚未检查官网对 AI Agent 的可访问性" : "最近技术得分为 " + latestAudit.score(),
-                    "消除抓取、结构化数据和引用障碍", "立即审计", "/workspace/growth-center#audit", new BigDecimal("82")));
+                    "消除抓取、结构化数据和引用障碍", "立即审计", "/workspace/action-center#audit", new BigDecimal("82")));
         }
         if (!attribution.referralTrackingReady() || !attribution.botTrackingReady()) {
             actions.add(action("attribution", "attribution", "medium", "打通 AI 流量归因",
                     "Referral 或 Bot 数据仍未完整接入", "证明 GEO 带来的访问、转化与收入",
-                    "查看接入", "/workspace/growth-center#attribution", new BigDecimal("78")));
+                    "查看接入", "/workspace/results", new BigDecimal("78")));
         }
         return actions.stream().sorted((left, right) -> right.score().compareTo(left.score())).limit(8).toList();
     }

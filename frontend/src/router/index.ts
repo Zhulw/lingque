@@ -4,13 +4,14 @@ import Landing from '@/views/landing/Landing.vue'
 import Login from '@/views/login/Login.vue'
 import MainLayout from '@/layouts/MainLayout.vue'
 import Dashboard from '@/views/dashboard/Dashboard.vue'
+import { getRedirectPath } from '@/views/login/utils'
 
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'Landing',
     component: Landing,
-    meta: { requiresAuth: false, title: '灵雀 GEO' }
+    meta: { requiresAuth: false, title: 'AI 答案增长系统' }
   },
   {
     path: '/login',
@@ -53,7 +54,21 @@ const routes: RouteRecordRaw[] = [
         alias: '/dashboard',
         name: 'Dashboard',
         component: Dashboard,
-        meta: { title: 'GEO 运营工作台', workspaceSection: 'home' }
+        meta: { title: '灵雀 AI 答案增长工作台', workspaceSection: 'recommendation' }
+      },
+      {
+        path: 'recommendation',
+        alias: '/recommendation',
+        name: 'RecommendationPowerCenter',
+        component: () => import('@/views/brand-growth/RecommendationPowerCenter.vue'),
+        meta: { title: '灵雀推荐力', workspaceSection: 'recommendation' }
+      },
+      {
+        path: 'opportunities',
+        alias: '/opportunities',
+        name: 'AnswerOpportunityCenter',
+        component: () => import('@/views/brand-growth/AnswerOpportunityCenter.vue'),
+        meta: { title: '答案机会雷达', workspaceSection: 'opportunities' }
       },
       {
         path: 'quick-start',
@@ -63,11 +78,11 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '3分钟智能入驻', workspaceSection: 'home' }
       },
       {
-        path: 'customer-success',
-        alias: '/customer-success',
+        path: 'results',
+        alias: ['/results', '/workspace/customer-success', '/customer-success'],
         name: 'CustomerSuccess',
         component: () => import('@/views/customer-success/CustomerSuccess.vue'),
-        meta: { title: '客户成果中心', workspaceSection: 'home' }
+        meta: { title: '结果中心', workspaceSection: 'results' }
       },
       {
         path: 'acquisition',
@@ -84,11 +99,11 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 员工与私域增长', workspaceSection: 'acquisition' }
       },
       {
-        path: 'growth-center',
-        alias: '/growth-center',
+        path: 'action-center',
+        alias: ['/action-center', '/workspace/growth-center', '/growth-center'],
         name: 'GrowthCenter',
         component: () => import('@/views/growth/GrowthCenter.vue'),
-        meta: { title: '增长行动中心', workspaceSection: 'home' }
+        meta: { title: '增长任务中心', workspaceSection: 'actions' }
       },
       {
         path: 'flywheel',
@@ -472,7 +487,7 @@ router.beforeEach((to, _from) => {
   }
 
   if (to.path === '/login' && hasLoginState) {
-    return getRoleHome(currentRole)
+    return getRedirectPath(to.query.redirect, currentRole)
   }
 
   const requiredRoles = getRequiredRoles(to)
@@ -486,8 +501,8 @@ router.beforeEach((to, _from) => {
 })
 
 router.afterEach((to) => {
-  const title = (to.meta?.title as string) || '灵雀 GEO'
-  document.title = title ? `${title} · 灵雀 GEO` : '灵雀 GEO'
+  const title = (to.meta?.title as string) || 'AI 答案增长系统'
+  document.title = title ? `${title} · 灵雀` : '灵雀 AI 答案增长'
 })
 
 export default router

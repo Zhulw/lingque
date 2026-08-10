@@ -35,6 +35,27 @@ export interface TrustSummary {
   collectedAt: string | null
 }
 
+export interface RecommendationPowerComponent {
+  key: string
+  label: string
+  value: number
+  weight: number
+  contribution: number
+  status: 'strong' | 'healthy' | 'opportunity' | 'priority'
+  explanation: string
+}
+
+export interface RecommendationPower {
+  available: boolean
+  score: number
+  level: 'leading' | 'growing' | 'emerging' | 'starting' | 'not_available'
+  sampleSize: number
+  formulaVersion: string
+  components: RecommendationPowerComponent[]
+  summary: string
+  calculatedAt: string
+}
+
 export interface GrowthAction {
   id: string
   category: string
@@ -305,6 +326,7 @@ export interface TechnicalAuditResult extends TechnicalAuditSummary {
 }
 
 export interface GrowthCommandCenter {
+  recommendationPower: RecommendationPower
   onboarding: OnboardingProgress
   trust: TrustSummary
   actions: GrowthAction[]

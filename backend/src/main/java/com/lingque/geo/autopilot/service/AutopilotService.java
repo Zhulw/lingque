@@ -237,13 +237,13 @@ public class AutopilotService {
         if (claimRisks > 0) {
             candidates.add(new Candidate("reputation", "medium", "核验 AI 中的品牌主张（" + claimRisks + " 条缺自有来源）",
                     "部分回答提及品牌但缺少自有权威来源，建议补充可引用的事实页面。",
-                    "OPEN_PAGE", "/workspace/growth-center#citations", 80));
+                    "OPEN_PAGE", "/workspace/action-center#citations", 80));
         }
         // 6. 技术审计缺失
         if (count("SELECT COUNT(*) FROM geo_technical_audit WHERE tenant_id = ?", tenantId) == 0) {
             candidates.add(new Candidate("technical", "medium", "完成技术 GEO 审计",
                     "尚未检查官网对 AI Agent 的可访问性与结构化数据情况。",
-                    "OPEN_PAGE", "/workspace/growth-center#audit", 75));
+                    "OPEN_PAGE", "/workspace/action-center#audit", 75));
         }
         // 7. 品牌情绪负面
         long negativeSentiment = count("""

@@ -8,7 +8,19 @@
       @click="$emit('navigate', metric.route)"
     >
       <span :class="['metric-icon', `metric-icon--${metric.icon}`]">
-        <svg v-if="metric.icon === 'mention'" viewBox="0 0 24 24" aria-hidden="true">
+        <svg v-if="metric.icon === 'power'" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+          <circle cx="12" cy="12" r="5" />
+          <path d="m9.5 12 1.7 1.7 3.6-4" />
+        </svg>
+        <svg v-else-if="metric.icon === 'opportunity'" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 18 9 13l3 3 7-9" />
+          <path d="M14 7h5v5" />
+        </svg>
+        <svg v-else-if="metric.icon === 'conversion'" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 5h16v14H4z" /><path d="M8 15l3-3 2 2 4-5" />
+        </svg>
+        <svg v-else-if="metric.icon === 'mention'" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 5.5h16v11H8l-4 3z" />
           <path d="M8 9h8M8 13h5" />
         </svg>
@@ -112,6 +124,24 @@ defineEmits<{
   box-shadow: 0 4px 12px rgba(8, 145, 178, 0.12);
 }
 
+.metric-icon--power {
+  background: #e7f8f3;
+  color: #0b8b74;
+  box-shadow: 0 4px 12px rgba(11, 139, 116, 0.12);
+}
+
+.metric-icon--opportunity {
+  background: #fff6df;
+  color: #bb7a12;
+  box-shadow: 0 4px 12px rgba(187, 122, 18, 0.12);
+}
+
+.metric-icon--conversion {
+  background: #eaf4ff;
+  color: #2563a9;
+  box-shadow: 0 4px 12px rgba(37, 99, 169, 0.12);
+}
+
 .metric-icon--alert {
   background: var(--lq-color-amber-soft);
   color: var(--lq-color-amber);
@@ -155,7 +185,8 @@ defineEmits<{
   border-radius: var(--lq-radius-sm);
 }
 
-.metric-meta-pill.is-positive {
+.metric-meta-pill.is-positive,
+.metric-meta-pill.is-success {
   background: var(--lq-color-success-soft);
   color: var(--lq-color-success);
 }
@@ -165,9 +196,20 @@ defineEmits<{
   color: var(--lq-color-warning);
 }
 
-.metric-meta-pill.is-negative {
+.metric-meta-pill.is-negative,
+.metric-meta-pill.is-danger {
   background: var(--lq-color-danger-soft);
   color: var(--lq-color-danger);
+}
+
+.metric-meta-pill.is-primary {
+  background: var(--lq-color-primary-soft);
+  color: var(--lq-color-primary);
+}
+
+.metric-meta-pill.is-neutral {
+  background: #f1f5f5;
+  color: #718087;
 }
 
 .metric-arrow {

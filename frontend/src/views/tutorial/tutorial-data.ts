@@ -79,9 +79,24 @@ export const tutorialChapters: TutorialChapter[] = [
         keywords: ['AI 顾问', '经营简报', '任务草案', '团队协作', '分析本页']
       },
       {
+        id: 'answer-growth-loop', title: '跑通四大增长中心', time: '10–20 分钟',
+        summary: '从真实 AI 检测出发，依次完成推荐力诊断、答案机会选择、增长任务执行和结果验证。',
+        route: '/workspace/recommendation', routeLabel: '打开 AI 推荐力中心',
+        result: '建立一条可以从原始 AI 回答追溯到业务转化的增长证据链。',
+        steps: [
+          step('建立推荐力基线', '进入“AI 推荐力”，完成至少一次真实多模型检测；无样本时系统不会展示虚构分数。'),
+          step('核验原始证据', '点击证据链中的回答，确认问题、模型、品牌提及、引用 URL 和检测时间都能追溯。'),
+          step('选择答案机会', '进入“答案机会”，优先选择需求热度高、品牌尚未出现且更接近客户决策的问题。'),
+          step('执行增长任务', '进入“增长任务”，按建议补充品牌事实、生成内容、发布并安排回测。'),
+          step('验证业务结果', '进入“结果中心”，查看推荐力、AI 引流、转化和客户成果，并导出月报。')
+        ],
+        tips: ['灵雀推荐力采用 LRI-1.0 口径，当前版本的五项权重会在页面公开展示。', '分数变化必须结合样本量和证据完整度判断。'],
+        keywords: ['灵雀推荐力', 'LRI', '答案机会', '增长任务', '结果中心', '证据链']
+      },
+      {
         id: 'customer-success', title: '查看成果与联系客户成功团队', time: '5 分钟',
         summary: '查看从 AI 提及、引用到访问和转化的成果，并提交满意度或服务工单。',
-        route: '/workspace/customer-success', routeLabel: '打开客户成果中心',
+        route: '/workspace/results', routeLabel: '打开结果中心',
         result: '能向管理层说明 GEO 产生的价值，并获得持续的人工服务支持。',
         steps: [
           step('查看成果指标', '查看可见度、品牌提及、AI 引流、客户转化和证据可追溯率。'),
@@ -432,7 +447,7 @@ export const tutorialChapters: TutorialChapter[] = [
       {
         id: 'growth-map', title: '趋势发现 → 引用地图 → Agent 交付', time: '12 分钟',
         summary: '发现需求变化，定位 URL 机会，并把公开知识交付给 AI Agent。',
-        route: '/workspace/growth-center', routeLabel: '打开增长行动中心',
+        route: '/workspace/action-center', routeLabel: '打开增长任务中心',
         result: '得到趋势机会、URL 行动清单，并验证 Agent 资源可访问。',
         steps: [
           step('发现 Prompt 趋势', '选择业务主题，观察问题热度、增速和竞争程度。'),
@@ -448,7 +463,7 @@ export const tutorialChapters: TutorialChapter[] = [
       {
         id: 'experiment', title: '增长实验与自动驾驶', time: '8 分钟',
         summary: '用假设、指标和周期管理实验，让系统持续提出下一步行动。',
-        route: '/workspace/growth-center', routeLabel: '创建增长实验',
+        route: '/workspace/action-center', routeLabel: '创建增长实验',
         result: '建立一个有基线、有目标、有复盘结论的实验。',
         steps: [
           step('定义假设', '明确对哪些页面做什么，会让哪个指标在多久内提升多少。'),

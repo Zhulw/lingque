@@ -11,6 +11,7 @@ public final class GrowthIntelligenceDtos {
     }
 
     public record CommandCenterResponse(
+            RecommendationPower recommendationPower,
             OnboardingProgress onboarding,
             TrustSummary trust,
             List<ActionItem> actions,
@@ -22,6 +23,32 @@ public final class GrowthIntelligenceDtos {
             GrowthStackHealth growthStack,
             TechnicalAuditSummary latestTechnicalAudit,
             LocalDateTime generatedAt
+    ) {
+    }
+
+    /**
+     * 灵雀推荐力：只基于租户真实监测样本计算，没有样本时不产生虚假分数。
+     */
+    public record RecommendationPower(
+            boolean available,
+            BigDecimal score,
+            String level,
+            long sampleSize,
+            String formulaVersion,
+            List<RecommendationPowerComponent> components,
+            String summary,
+            LocalDateTime calculatedAt
+    ) {
+    }
+
+    public record RecommendationPowerComponent(
+            String key,
+            String label,
+            BigDecimal value,
+            BigDecimal weight,
+            BigDecimal contribution,
+            String status,
+            String explanation
     ) {
     }
 

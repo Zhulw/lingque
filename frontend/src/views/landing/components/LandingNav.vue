@@ -3,11 +3,11 @@
     <div class="nav-inner">
       <RouterLink class="brand" to="/" @click.prevent="scrollToSection('hero')">
         <span class="brand-mark">
-          <img src="/lingque-official-logo-v4.png" alt="灵雀 GEO" />
+          <img src="/lingque-official-logo-v4.png" alt="灵雀 AI 答案增长" />
         </span>
         <span class="brand-text">
-          <strong>灵雀 GEO</strong>
-          <small>AI Search Brand Engine</small>
+          <strong>灵雀 AI 答案增长</strong>
+          <small>AI Answer Growth OS</small>
         </span>
       </RouterLink>
 
@@ -25,8 +25,8 @@
 
       <div class="nav-actions">
         <RouterLink class="login-link" to="/login">登录</RouterLink>
-        <RouterLink class="nav-cta" to="/login">
-          进入工作台
+        <RouterLink class="nav-cta" to="/login?redirect=/workspace/quick-start">
+          免费测推荐力
           <span>→</span>
         </RouterLink>
       </div>

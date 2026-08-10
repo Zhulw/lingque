@@ -2,9 +2,9 @@
   <section class="dashboard-panel actions-panel">
     <header class="panel-head">
       <div>
-        <span class="panel-eyebrow">NEXT ACTIONS</span>
-        <h2>待办与异常</h2>
-        <p>只保留当前需要处理的事项</p>
+        <span class="panel-eyebrow">NEXT BEST ACTION</span>
+        <h2>今天最值得做的事</h2>
+        <p>灵雀 AI 顾问已按影响力与紧迫度排序</p>
       </div>
       <span v-if="actions.length" class="action-count">{{ actions.length }}</span>
     </header>

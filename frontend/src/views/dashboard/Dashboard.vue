@@ -2,6 +2,7 @@
   <div class="geo-dashboard">
     <DashboardHero
       :current-date="currentDate"
+      :recommendation-power="recommendationPower"
       @navigate="openRoute"
     />
 
@@ -87,6 +88,7 @@ const {
   loading,
   loadError,
   currentDate,
+  recommendationPower,
   metricCards,
   workflowSteps,
   nextActions,
