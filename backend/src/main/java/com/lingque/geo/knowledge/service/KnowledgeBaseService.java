@@ -138,10 +138,10 @@ public class KnowledgeBaseService {
         jdbcTemplate.update("""
                 INSERT INTO brand_knowledge_item (
                     id, tenant_id, brand_profile_id, category, title, content,
-                    source_type, source_name, confidence_score, status, sort_order,
-                    deleted, created_by, created_at, updated_at
+                    source_type, source_name, source_url, tags, confidence_score, status, sort_order,
+                    governance_status, owner_user_id, deleted, created_by, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NOW(), NOW())
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unreviewed', ?, 0, ?, NOW(), NOW())
                 """,
                 id,
                 tenantId,
@@ -150,10 +150,13 @@ public class KnowledgeBaseService {
                 request.title().trim(),
                 request.content().trim(),
                 normalize(request.sourceType(), "manual"),
-                request.sourceName(),
+                optional(request.sourceName(), 255, "来源名称"),
+                normalizeSourceUrl(request.sourceUrl()),
+                optional(request.tags(), 500, "事实标签"),
                 request.confidenceScore() != null ? request.confidenceScore() : BigDecimal.valueOf(80),
                 normalize(request.status(), "active"),
                 request.sortOrder() != null ? request.sortOrder() : 0,
+                userId,
                 userId
         );
 
@@ -172,9 +175,16 @@ public class KnowledgeBaseService {
                     content = ?,
                     source_type = ?,
                     source_name = ?,
+                    source_url = ?,
+                    tags = ?,
                     confidence_score = ?,
                     status = ?,
                     sort_order = ?,
+                    governance_status = 'unreviewed',
+                    verified_by = NULL,
+                    verified_at = NULL,
+                    review_due_at = NULL,
+                    version = version + 1,
                     updated_at = NOW()
                 WHERE id = ? AND tenant_id = ? AND deleted = 0
                 """,
@@ -183,7 +193,9 @@ public class KnowledgeBaseService {
                 required(request.title(), "知识标题不能为空"),
                 required(request.content(), "知识内容不能为空"),
                 normalize(request.sourceType(), "manual"),
-                request.sourceName(),
+                optional(request.sourceName(), 255, "来源名称"),
+                normalizeSourceUrl(request.sourceUrl()),
+                optional(request.tags(), 500, "事实标签"),
                 request.confidenceScore() != null ? request.confidenceScore() : BigDecimal.valueOf(80),
                 normalize(request.status(), "active"),
                 request.sortOrder() != null ? request.sortOrder() : 0,
@@ -1757,6 +1769,34 @@ private KeywordOnboardingStateResponse getKeywordOnboardingState(Long tenantId, 
 
     private String normalize(String value, String fallback) {
         return StringUtils.hasText(value) ? value.trim() : fallback;
+    }
+
+    private String optional(String value, int maxLength, String label) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        String normalized = value.trim();
+        if (normalized.length() > maxLength) {
+            throw new BizException(label + "不能超过" + maxLength + "个字符");
+        }
+        return normalized;
+    }
+
+    private String normalizeSourceUrl(String value) {
+        String normalized = optional(value, 1000, "来源链接");
+        if (normalized == null) {
+            return null;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(normalized);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+            if (!("http".equals(scheme) || "https".equals(scheme)) || !StringUtils.hasText(uri.getHost())) {
+                throw new IllegalArgumentException("unsupported source URL");
+            }
+            return uri.toASCIIString();
+        } catch (IllegalArgumentException error) {
+            throw new BizException("来源链接必须是有效的 http 或 https 地址");
+        }
     }
 
     private Long parseNullableLong(String value) {

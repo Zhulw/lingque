@@ -7,6 +7,7 @@
         <p>灵雀推荐力不是演示分数。它根据真实AI回答中的推荐、提及、可见位置、自有引用和证据完整度计算，并保留可核验的原始证据。</p>
         <div class="hero-cta-row">
           <button class="primary" type="button" @click="go('/workspace/monitoring/runs')">开始一次真实检测</button>
+          <button class="secondary" type="button" @click="go('/workspace/brand-truth')">治理品牌真相</button>
           <button class="secondary" type="button" @click="go('/workspace/opportunities')">查看答案机会</button>
           <button class="secondary" type="button" @click="printReport">导出推荐力报告</button>
         </div>

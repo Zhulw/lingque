@@ -43,7 +43,7 @@ public class DeepSeekAssistantService {
         "/workspace/content-health", "/workspace/articles", "/workspace/keywords",
         "/workspace/brand", "/workspace/optimizer", "/workspace/schema",
         "/workspace/cross-border", "/workspace/settings", "/workspace/private-domain",
-        "/workspace/recommendation", "/workspace/opportunities", "/workspace/action-center", "/workspace/results", "/workspace/tutorial",
+        "/workspace/recommendation", "/workspace/brand-truth", "/workspace/opportunities", "/workspace/action-center", "/workspace/results", "/workspace/tutorial",
         "/workspace/collaboration", "/workspace/media", "/workspace/publish",
         "/workspace/automations", "/workspace/records", "/workspace/wallet",
         "/workspace/site", "/workspace/quick-start", "/workspace/eeat", "/workspace/identity"

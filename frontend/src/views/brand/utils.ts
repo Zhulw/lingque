@@ -65,6 +65,8 @@ export const defaultKnowledgeForm: BrandKnowledgeItemRequest = {
   content: '',
   sourceType: 'manual',
   sourceName: '人工录入',
+  sourceUrl: '',
+  tags: '',
   confidenceScore: 80,
   status: 'active',
   sortOrder: 0

@@ -37,6 +37,8 @@ public final class KnowledgeDtos {
             String content,
             String sourceType,
             String sourceName,
+            String sourceUrl,
+            String tags,
             BigDecimal confidenceScore,
             String status,
             Integer sortOrder

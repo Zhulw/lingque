@@ -64,6 +64,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '灵雀推荐力', workspaceSection: 'recommendation' }
       },
       {
+        path: 'brand-truth',
+        alias: '/brand-truth',
+        name: 'BrandTruthCenter',
+        component: () => import('@/views/brand-truth/BrandTruthCenter.vue'),
+        meta: { title: '品牌真相协议', workspaceSection: 'recommendation' }
+      },
+      {
         path: 'opportunities',
         alias: '/opportunities',
         name: 'AnswerOpportunityCenter',

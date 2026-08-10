@@ -317,6 +317,7 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     icon: 'visibility',
     children: [
       { label: '推荐力总览', path: '/workspace/recommendation', icon: 'visibility' },
+      { label: '品牌真相协议', path: '/workspace/brand-truth', icon: 'evidence' },
       { label: '多模型诊断', path: '/workspace/monitoring', icon: 'analytics' },
       { label: '企业事实库', path: '/workspace/brand?section=knowledge', icon: 'knowledge' },
       { label: '可信证据库', path: '/workspace/eeat', icon: 'evidence' },
@@ -324,6 +325,7 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     ],
     exactPaths: [
       '/workspace/dashboard', '/dashboard', '/workspace/recommendation', '/recommendation',
+      '/workspace/brand-truth', '/brand-truth',
       '/workspace/monitoring', '/monitoring', '/workspace/brand', '/brand',
       '/workspace/eeat', '/eeat', '/workspace/quick-start', '/quick-start',
       '/workspace/tutorial', '/tutorial'

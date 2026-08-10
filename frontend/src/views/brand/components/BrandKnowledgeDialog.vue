@@ -53,6 +53,16 @@
         </label>
 
         <label>
+          <span>来源链接</span>
+          <input v-model="form.sourceUrl" placeholder="https:// 官方网页或可核验资料" />
+        </label>
+
+        <label>
+          <span>事实标签</span>
+          <input v-model="form.tags" placeholder="产品, 价格, 华东区（逗号分隔）" />
+        </label>
+
+        <label>
           <span>可信度评分</span>
           <input v-model.number="form.confidenceScore" type="number" min="0" max="100" />
         </label>

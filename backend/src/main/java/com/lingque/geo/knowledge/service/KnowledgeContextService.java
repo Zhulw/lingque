@@ -128,7 +128,8 @@ public class KnowledgeContextService {
     private List<ItemRow> loadActiveItems(Long tenantId) {
         String sql = """
                 SELECT id, category, title, content, source_type, source_name,
-                       confidence_score, sort_order
+                       confidence_score, sort_order, governance_status,
+                       (review_due_at IS NULL OR review_due_at >= NOW()) AS review_current
                 FROM brand_knowledge_item
                 WHERE tenant_id = ?
                   AND deleted = 0
@@ -146,7 +147,9 @@ public class KnowledgeContextService {
                         str(row.get("source_type")),
                         str(row.get("source_name")),
                         decimalValue(row.get("confidence_score")),
-                        intValue(row.get("sort_order"))
+                        intValue(row.get("sort_order")),
+                        str(row.get("governance_status")),
+                        Boolean.TRUE.equals(row.get("review_current"))
                 ))
                 .toList();
     }
@@ -209,6 +212,14 @@ public class KnowledgeContextService {
         int score = 0;
 
         score += categoryPriority(scene, item.category()) * 20;
+
+        // BTP verified facts are preferred by every AI workflow. Unreviewed facts remain
+        // available for backwards compatibility, but can no longer outrank approved truth.
+        if ("verified".equals(item.governanceStatus())) {
+            score += item.reviewCurrent() ? 140 : -80;
+        } else if ("rejected".equals(item.governanceStatus())) {
+            score -= 120;
+        }
 
         if (item.confidenceScore() != null) {
             score += Math.min(100, item.confidenceScore().intValue()) / 5;
@@ -384,7 +395,9 @@ public class KnowledgeContextService {
             String sourceType,
             String sourceName,
             BigDecimal confidenceScore,
-            Integer sortOrder
+            Integer sortOrder,
+            String governanceStatus,
+            boolean reviewCurrent
     ) {
     }
 }

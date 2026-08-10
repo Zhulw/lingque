@@ -83,6 +83,8 @@ export interface BrandKnowledgeItemRequest {
   content: string
   sourceType: string
   sourceName?: string
+  sourceUrl?: string
+  tags?: string
   confidenceScore?: number
   status: string
   sortOrder?: number
