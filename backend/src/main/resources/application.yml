@@ -89,13 +89,14 @@ management:
         include: health,prometheus
   endpoint:
     health:
+      show-details: when-authorized
       probes:
         enabled: true
       group:
         readiness:
-          include: readinessState,db,redis,uploadStorage
+          include: readinessState,db,redis,diskSpace,uploadStorage
         liveness:
-          include: livenessState
+          include: livenessState,ping
     prometheus:
       enabled: true
 
@@ -103,8 +104,6 @@ logging:
   level:
     root: WARN
     com.lingque.geo: INFO
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-system}] %logger{36} - %msg%n"
 
 # ── ShedLock: distributed scheduler lock ─────────────────────────────────────
 # Ensures only one JVM instance executes each @Scheduled task.
@@ -116,6 +115,8 @@ shedlock:
 
 lingque:
   environment: ${LINGQUE_ENV:local}
+  database:
+    slow-query-threshold: ${LINGQUE_SLOW_QUERY_THRESHOLD:100ms}
   backend-base-url: ${LINGQUE_BACKEND_BASE_URL:http://localhost:4000}
   features:
     simulated-ai-fallback-enabled: ${LINGQUE_SIMULATED_AI_FALLBACK_ENABLED:false}

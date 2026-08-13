@@ -1,48 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  灵雀 GEO 日志配置
-  - 全链路追踪 ID（X-Request-ID）通过 MDC 贯穿所有日志
-  - 生产环境输出 JSON 格式，供 ELK / Loki 解析
-  - 本地开发使用彩色友好格式
--->
-<configuration scan="true" scanPeriod="30 seconds">
+<configuration>
+  <springProperty scope="context" name="ROOT_LEVEL" source="logging.level.root" defaultValue="WARN"/>
+  <springProperty scope="context" name="APP_LEVEL" source="logging.level.com.lingque.geo" defaultValue="INFO"/>
 
-  <!-- 环境变量：SPRING_PROFILES_ACTIVE 或 LINGQUE_ENV -->
-  <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="lingque-geo"/>
-  <springProperty scope="context" name="LOG_LEVEL" source="logging.level.root" defaultValue="WARN"/>
-  <springProperty scope="context" name="LINGQUE_ENV" source="lingque.environment" defaultValue="local"/>
-
-  <!-- ═══════════════════════════════════════════════════════════════
-       公共属性
-       ═══════════════════════════════════════════════════════════════ -->
-  <property name="CONSOLE_LOG_PATTERN"
-            value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %highlight(%-5level) [%X{requestId:-?}] %cyan(%logger{36}) - %msg%n"/>
-  <property name="JSON_LOG_PATTERN"
-            value="{&quot;ts&quot;:&quot;$date{yyyy-MM-dd'T'HH:mm:ss.SSSZ}&quot;,&quot;level&quot;:&quot;$level&quot;,&quot;requestId&quot;:&quot;$X{requestId}&quot;,&quot;logger&quot;:&quot;$logger&quot;,&quot;msg&quot;:&quot;$message&quot;,&quot;thread&quot;:&quot;$thread&quot;$exception}"/>
-
-  <!-- ═══════════════════════════════════════════════════════════════
-       Console Appender（本地 / 测试）
-       ═══════════════════════════════════════════════════════════════ -->
-  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+  <appender name="DEV_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
-      <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-system}] %logger{36} - %msg%n</pattern>
       <charset>UTF-8</charset>
     </encoder>
   </appender>
 
-  <!-- ═══════════════════════════════════════════════════════════════
-       JSON Appender（生产 / ELK / Loki）
-       ═══════════════════════════════════════════════════════════════ -->
   <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-    <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-      <pattern>${JSON_LOG_PATTERN}</pattern>
-      <charset>UTF-8</charset>
-    </encoder>
+    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder"/>
   </appender>
 
-  <!-- ═══════════════════════════════════════════════════════════════
-       异步 Appender（防止日志 I/O 阻塞业务线程）
-       ═══════════════════════════════════════════════════════════════ -->
   <appender name="ASYNC_JSON" class="ch.qos.logback.classic.AsyncAppender">
     <appender-ref ref="JSON_CONSOLE"/>
     <queueSize>1024</queueSize>
@@ -51,44 +22,17 @@
     <neverBlock>true</neverBlock>
   </appender>
 
-  <!-- ═══════════════════════════════════════════════════════════════
-       非阻塞 Async Appender（CONSOLE 版）
-       ═══════════════════════════════════════════════════════════════ -->
-  <appender name="ASYNC_CONSOLE" class="ch.qos.logback.classic.AsyncAppender">
-    <appender-ref ref="CONSOLE"/>
-    <queueSize>1024</queueSize>
-    <discardingThreshold>0</discardingThreshold>
-    <includeCallerData>false</includeCallerData>
-    <neverBlock>true</neverBlock>
-  </appender>
-
-  <!-- ═══════════════════════════════════════════════════════════════
-       Root Logger
-       ═══════════════════════════════════════════════════════════════ -->
   <springProfile name="prod">
-    <root level="${LOG_LEVEL}">
+    <root level="${ROOT_LEVEL}">
       <appender-ref ref="ASYNC_JSON"/>
     </root>
-    <!-- 生产环境关闭 springdoc swagger 日志噪声 -->
-    <logger name="org.springdoc" level="WARN"/>
-    <logger name="io.swagger" level="WARN"/>
+    <logger name="com.lingque.geo" level="${APP_LEVEL}"/>
   </springProfile>
 
   <springProfile name="!prod">
-    <root level="${LOG_LEVEL}">
-      <appender-ref ref="ASYNC_CONSOLE"/>
+    <root level="${ROOT_LEVEL}">
+      <appender-ref ref="DEV_CONSOLE"/>
     </root>
-    <!-- 应用包默认 INFO -->
-    <logger name="com.lingque.geo" level="INFO" additivity="false">
-      <appender-ref ref="ASYNC_CONSOLE"/>
-    </logger>
-    <!-- 框架包降噪 -->
-    <logger name="org.springframework" level="WARN"/>
-    <logger name="org.mybatis" level="WARN"/>
-    <logger name="com.baomidou.mybatisplus" level="WARN"/>
-    <logger name="net.javacrumbs.shedlock" level="WARN"/>
-    <logger name="org.flywaydb" level="INFO"/>
-    <logger name="org.springdoc" level="WARN"/>
+    <logger name="com.lingque.geo" level="${APP_LEVEL}"/>
   </springProfile>
-
 </configuration>

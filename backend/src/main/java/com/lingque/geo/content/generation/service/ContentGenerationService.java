@@ -2239,7 +2239,7 @@ public class ContentGenerationService {
             if (brandProfileId != null) {
                 return brandProfileService.getById(String.valueOf(brandProfileId));
             }
-            return brandProfileService.getCurrentTenantBrand();
+            return brandProfileService.getCurrentTenantBrand(tenantGuard.requireTenantId());
         } catch (Exception ignored) {
             return null;
         }

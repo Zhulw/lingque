@@ -69,6 +69,13 @@ public class WebCrawlService {
     private final WebCrawlTaskMapper taskMapper;
     private final TaskProgressService taskProgressService;
     private final TenantGuard tenantGuard;
+    private final java.util.concurrent.ExecutorService crawlExecutor =
+            new java.util.concurrent.ThreadPoolExecutor(
+                    3, 6, 60L, java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(100),
+                    new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+    private final Map<Long, java.util.concurrent.Semaphore> tenantTaskLimits =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     // Thread-safe bounded cache (replaces the unsynchronized LinkedHashMap LRU).
     private final Cache<String, CacheEntry> contentCache = Caffeine.newBuilder()
@@ -134,11 +141,11 @@ public class WebCrawlService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
+                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlExecutor);
                 }
             });
         } else {
-            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx));
+            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlExecutor);
         }
 
         return toResponse(task, null);
@@ -224,7 +231,13 @@ public class WebCrawlService {
     private void runCrawl(Long taskId, AsyncContext ctx) {
         ctx.apply();
         String taskKey = "webcrawl:" + taskId;
+        java.util.concurrent.Semaphore tenantLimit = tenantTaskLimits.computeIfAbsent(
+                ctx.tenantId() == null ? 0L : ctx.tenantId(),
+                ignored -> new java.util.concurrent.Semaphore(3));
+        boolean tenantAcquired = false;
         try {
+            tenantLimit.acquire();
+            tenantAcquired = true;
             WebCrawlTaskEntity task = taskMapper.selectById(taskId);
             if (task == null) {
                 log.warn("网页采集任务不存在, taskId={}", taskId);
@@ -284,7 +297,15 @@ public class WebCrawlService {
                 log.warn("更新任务失败状态失败", ex);
             }
             taskProgressService.fail(taskKey, "任务执行失败: " + e.getMessage());
+        } finally {
+            if (tenantAcquired) tenantLimit.release();
+            UserContext.clear();
         }
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void shutdownExecutor() {
+        crawlExecutor.shutdownNow();
     }
 
     private WebCrawlResult crawlAndExtractWithRetry(String url, Long tenantId) throws Exception {

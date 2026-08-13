@@ -63,11 +63,7 @@ public class AiCircuitBreakerConfig {
                             "AI 熔断器状态变更 | provider={} | from={} | to={}",
                             event.getCircuitBreakerName(),
                             event.getStateTransition().getFromState(),
-                            event.getStateTransition().getToState()))
-                    .onFailureRateThresholdExceeded(event -> log.warn(
-                            "AI 熔断器失败率超标 | provider={} | rate={}%",
-                            event.getCircuitBreakerName(),
-                            String.format("%.1f", event.getFailureRate())));
+                            event.getStateTransition().getToState()));
         }
 
         return registry;

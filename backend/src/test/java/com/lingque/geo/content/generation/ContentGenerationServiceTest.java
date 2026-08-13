@@ -124,7 +124,7 @@ class ContentGenerationServiceTest {
         List<String> keywords = List.of("GEO", "AI搜索");
 
         stubArticle(title, content, keywords);
-        when(brandProfileService.getCurrentTenantBrand()).thenReturn(brandProfile("Lingque"));
+        when(brandProfileService.getCurrentTenantBrand(anyLong())).thenReturn(brandProfile("Lingque"));
 
         ContentScoreCardResponse card = service.scoreCard(String.valueOf(ARTICLE_ID));
 
@@ -158,7 +158,7 @@ class ContentGenerationServiceTest {
         List<String> keywords = List.of("AI搜索");
 
         stubArticle(title, content, keywords);
-        when(brandProfileService.getCurrentTenantBrand()).thenReturn(null);
+        when(brandProfileService.getCurrentTenantBrand(anyLong())).thenReturn(null);
 
         ContentScoreCardResponse card = service.scoreCard(String.valueOf(ARTICLE_ID));
 
@@ -173,7 +173,7 @@ class ContentGenerationServiceTest {
         List<String> keywords = List.of("第一");
 
         stubArticle(title, content, keywords);
-        when(brandProfileService.getCurrentTenantBrand()).thenReturn(null);
+        when(brandProfileService.getCurrentTenantBrand(anyLong())).thenReturn(null);
 
         ContentScoreCardResponse card = service.scoreCard(String.valueOf(ARTICLE_ID));
 

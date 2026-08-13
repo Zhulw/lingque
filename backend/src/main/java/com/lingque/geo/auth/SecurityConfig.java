@@ -1,5 +1,7 @@
 package com.lingque.geo.auth;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lingque.geo.common.api.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
 import java.util.List;
@@ -27,14 +29,17 @@ public class SecurityConfig {
 
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
   private final ApiKeyAuthenticationFilter apiKeyAuthenticationFilter;
+  private final ObjectMapper objectMapper;
 
   @Value("${lingque.cors.allowed-origins:*}")
   private String allowedOrigins;
 
   public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
-                        ApiKeyAuthenticationFilter apiKeyAuthenticationFilter) {
+                        ApiKeyAuthenticationFilter apiKeyAuthenticationFilter,
+                        ObjectMapper objectMapper) {
     this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     this.apiKeyAuthenticationFilter = apiKeyAuthenticationFilter;
+    this.objectMapper = objectMapper;
   }
 
   @Bean
@@ -45,7 +50,8 @@ public class SecurityConfig {
         .sessionManagement(session -> session
             .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
-            .requestMatchers("/actuator/health", "/health", "/auth/login", "/auth/captcha/config", "/public/**",
+            .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness",
+                "/health", "/auth/login", "/auth/captcha/config", "/public/**",
                 "/api/public/**", "/sso/**", "/acquisition/oauth/*/callback").permitAll()
             .requestMatchers(HttpMethod.GET, "/report/share/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/recharge/orders/*/notify").permitAll()
@@ -55,17 +61,14 @@ public class SecurityConfig {
                 if (response.isCommitted()) {
                   return;
                 }
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                response.setContentType("application/json;charset=UTF-8");
-                response.getWriter().write("{\"code\":401,\"message\":\"未登录或登录已过期，请重新登录\",\"data\":null}");
+                writeSecurityError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "未登录或登录已过期，请重新登录");
             })
             .accessDeniedHandler((request, response, accessDeniedException) -> {
                 if (response.isCommitted()) {
                   return;
                 }
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                response.setContentType("application/json;charset=UTF-8");
-                response.getWriter().write("{\"code\":403,\"message\":\"无权执行该操作\",\"data\":null}");
+                writeSecurityError(response, HttpServletResponse.SC_FORBIDDEN, "无权执行该操作");
             }))
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(apiKeyAuthenticationFilter, JwtAuthenticationFilter.class);
@@ -77,19 +80,16 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
     if ("*".equals(allowedOrigins)) {
-      // SECURITY: when credentials (cookies) are required, a wildcard origin is not allowed
-      // by the CORS spec.  Force the deployer to provide explicit origins.
       throw new IllegalStateException(
-          "CORS allowed-origins must not be '*' when credentials are enabled. " +
-          "Set CORS_ALLOWED_ORIGINS to a comma-separated list of explicit domains.");
+          "CORS allowed-origins must not be '*' when credentials are enabled. "
+              + "Set CORS_ALLOWED_ORIGINS to explicit domains.");
     }
     List<String> origins = Arrays.stream(allowedOrigins.split(","))
         .map(String::trim)
-        .filter(o -> !o.isEmpty())
+        .filter(origin -> !origin.isEmpty())
         .toList();
     if (origins.isEmpty()) {
-      throw new IllegalStateException(
-          "CORS allowed-origins is empty. Set CORS_ALLOWED_ORIGINS to at least one domain.");
+      throw new IllegalStateException("CORS allowed-origins must contain at least one domain.");
     }
     configuration.setAllowedOrigins(origins);
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
@@ -115,5 +115,12 @@ public class SecurityConfig {
   @Bean
   public PasswordEncoder passwordEncoder() {
     return new BCryptPasswordEncoder();
+  }
+
+  private void writeSecurityError(HttpServletResponse response, int status, String message)
+      throws java.io.IOException {
+    response.setStatus(status);
+    response.setContentType("application/json;charset=UTF-8");
+    objectMapper.writeValue(response.getWriter(), ApiResponse.fail(status, message));
   }
 }

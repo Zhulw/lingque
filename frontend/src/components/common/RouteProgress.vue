@@ -9,7 +9,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -19,6 +19,8 @@ const finished = ref(false)
 const progress = ref(0)
 let timer: ReturnType<typeof setInterval> | null = null
 let hideTimer: ReturnType<typeof setTimeout> | null = null
+let activeRequests = 0
+let routePending = false
 
 function start() {
   if (hideTimer) {
@@ -36,6 +38,7 @@ function start() {
 }
 
 function done() {
+  if (routePending || activeRequests > 0) return
   if (timer) {
     clearInterval(timer)
     timer = null
@@ -51,16 +54,37 @@ function done() {
 
 // 组件挂载后注册，首次整页加载不显示进度条（由页面骨架屏承接）
 router.beforeEach((to, from) => {
-  if (to.fullPath !== from.fullPath) start()
+  if (to.fullPath !== from.fullPath) {
+    routePending = true
+    start()
+  }
   return true
 })
 router.afterEach(() => {
+  routePending = false
   done()
+})
+
+function handleRequestStart() {
+  activeRequests += 1
+  start()
+}
+
+function handleRequestEnd() {
+  activeRequests = Math.max(0, activeRequests - 1)
+  done()
+}
+
+onMounted(() => {
+  window.addEventListener('lingque:request:start', handleRequestStart)
+  window.addEventListener('lingque:request:end', handleRequestEnd)
 })
 
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
   if (hideTimer) clearTimeout(hideTimer)
+  window.removeEventListener('lingque:request:start', handleRequestStart)
+  window.removeEventListener('lingque:request:end', handleRequestEnd)
 })
 </script>
 

@@ -1,5 +1,6 @@
 package com.lingque.geo.visibility.controller;
 
+import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.visibility.dto.VisibilityTestRequest;
 import com.lingque.geo.visibility.dto.VisibilityTestResult;
 import com.lingque.geo.visibility.service.VisibilityAnalysisService;
@@ -18,16 +19,6 @@ public class VisibilityController {
 
     @PostMapping("/test")
     public ApiResponse<VisibilityTestResult> test(@Valid @RequestBody VisibilityTestRequest request) {
-        return ApiResponse.success(visibilityAnalysisService.test(request));
-    }
-
-    public record ApiResponse<T>(
-            int code,
-            String message,
-            T data
-    ) {
-        public static <T> ApiResponse<T> success(T data) {
-            return new ApiResponse<>(0, "success", data);
-        }
+        return ApiResponse.ok(visibilityAnalysisService.test(request));
     }
 }

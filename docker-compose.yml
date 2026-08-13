@@ -36,8 +36,8 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      # readiness：等 Flyway + 全部连接就绪后再收流量
-      test: ["CMD", "curl", "-sf", "http://localhost:4000/api/v1/actuator/health/readiness"]
+      # Dependency-free readiness probe executed by the JRE already in the image.
+      test: ["CMD", "java", "/app/HealthCheck.java"]
       interval: 15s
       timeout: 10s
       retries: 3

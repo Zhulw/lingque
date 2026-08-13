@@ -94,6 +94,14 @@ public final class PublicHttpUrlValidator {
       throw new BizException("不允许采集本机、内网或保留地址");
     }
 
+    // Numeric literals cannot be DNS-rebound. Preserve their original textual
+    // representation (notably compressed IPv6) after all address checks pass.
+    boolean numericLiteral = asciiHost.contains(":")
+            || asciiHost.matches("\\d{1,3}(?:\\.\\d{1,3}){3}");
+    if (numericLiteral) {
+      return uri;
+    }
+
     // Build a URI using the resolved host to prevent the Host-header from
     // triggering a second (potentially rebinding) DNS lookup at the HTTP client.
     try {

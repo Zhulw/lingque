@@ -108,6 +108,7 @@ defineProps<{
 const emit = defineEmits<{
   (event: 'update:status', value: string): void
   (event: 'filter'): void
+  (event: 'create'): void
   (event: 'history', automation: Automation): void
   (event: 'execute', automation: Automation): void
   (event: 'enable', automation: Automation): void

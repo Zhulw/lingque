@@ -43,29 +43,20 @@ public class CrawlerService {
 
     private static final Logger log = LoggerFactory.getLogger(CrawlerService.class);
 
-    // Bounded thread pool to prevent DoS from unbounded thread creation.
-    // Size is tuned for the crawl workload: enough concurrency without exhausting system resources.
-    private static final int CRAWLER_THREAD_KEEP_ALIVE_SECONDS = 60;
-    private final java.util.concurrent.ExecutorService crawlerExecutor =
+    // Orchestration and provider calls use separate bounded pools. This avoids
+    // parent/child starvation without allowing an external outage to create an
+    // unbounded number of application threads.
+    private final java.util.concurrent.ExecutorService crawlerTaskExecutor =
             new java.util.concurrent.ThreadPoolExecutor(
-                    2,                                          // corePoolSize
-                    16,                                         // maxPoolSize — limits maximum concurrency
-                    CRAWLER_THREAD_KEEP_ALIVE_SECONDS, java.util.concurrent.TimeUnit.SECONDS,
-                    new java.util.concurrent.LinkedBlockingQueue<>(200), // queue cap before rejection
-                    new java.util.concurrent.ThreadFactory() {
-                        private int n = 1;
-                        @Override public java.lang.Thread newThread(Runnable r) {
-                            Thread t = new Thread(r, "crawler-worker-" + n++);
-                            t.setDaemon(true);
-                            return t;
-                        }
-                    },
-                    new java.util.concurrent.RejectedExecutionHandler() {
-                        @Override public void rejectedExecution(Runnable r, java.util.concurrent.ThreadPoolExecutor executor) {
-                            log.warn("Crawler thread pool saturated; task rejected. pool={}, active={}, queue={}",
-                                    executor.getPoolSize(), executor.getActiveCount(), executor.getQueue().size());
-                        }
-                    });
+                    3, 6, 60L, TimeUnit.SECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(100),
+                    new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+    private final java.util.concurrent.ExecutorService crawlerQueryExecutor =
+            new java.util.concurrent.ThreadPoolExecutor(
+                    8, 12, 60L, TimeUnit.SECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(200),
+                    new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+    private final Map<Long, Semaphore> tenantTaskLimits = new java.util.concurrent.ConcurrentHashMap<>();
 
     // 同时最多向 5 个 provider 并发提问，与 AiGateway concurrencyLimit 保持一致
     private static final int CONCURRENT_PROVIDER_LIMIT = 5;
@@ -179,11 +170,11 @@ public class CrawlerService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerExecutor);
+                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerTaskExecutor);
                 }
             });
         } else {
-            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerExecutor);
+            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerTaskExecutor);
         }
 
         return toResponse(task);
@@ -192,7 +183,12 @@ public class CrawlerService {
     private void runCrawl(Long taskId, AsyncContext ctx) {
         ctx.apply();
         String taskKey = "crawler:" + taskId;
+        Semaphore tenantLimit = tenantTaskLimits.computeIfAbsent(
+                ctx.tenantId() == null ? 0L : ctx.tenantId(), ignored -> new Semaphore(3));
+        boolean tenantAcquired = false;
         try {
+            tenantLimit.acquire();
+            tenantAcquired = true;
             CrawlerTaskEntity task = taskMapper.selectById(taskId);
             if (task == null) {
                 log.warn("异步抓取任务不存在, taskId={}", taskId);
@@ -217,26 +213,21 @@ public class CrawlerService {
             for (String providerCode : providers) {
                 for (String question : questions) {
                     CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
-                        // Each worker thread gets its own context snapshot applied to the static
-                        // ThreadLocal.  We do NOT clear it in the finally block because:
-                        //  (a) UserContext is a static ThreadLocal shared by all worker threads;
-                        //      clearing here would erase another thread's snapshot.
-                        //  (b) Each lambda captures its own ctx record (immutable value type),
-                        //      so the values applied are always consistent for this thread.
                         ctx.apply();
+                        boolean providerAcquired = false;
                         try {
                             semaphore.acquire();
+                            providerAcquired = true;
                             CrawlerResultEntity result = crawlSingleQuestionWithRetry(task, providerCode, question);
                             resultMapper.insert(result);
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
                             log.warn("抓取并发控制被中断");
                         } finally {
-                            semaphore.release();
-                            // UserContext is NOT cleared here — see comment above.
-                            // It will be cleared once by the main thread in runCrawl's finally.
+                            if (providerAcquired) semaphore.release();
+                            UserContext.clear();
                         }
-                    }, crawlerExecutor);
+                    }, crawlerQueryExecutor);
                     futures.add(future);
                 }
             }
@@ -307,9 +298,6 @@ public class CrawlerService {
 
             // 检查提及率是否下跌（防跌预警）
             try {
-                // Guard: compare within the same tenant.  brandName is used as the matching key
-                // (crawler tasks store brand name directly; no brandId FK exists on this entity).
-                // The tenantId filter prevents cross-tenant interference.
                 CrawlerTaskEntity previousTask = taskMapper.selectOne(
                         new LambdaQueryWrapper<CrawlerTaskEntity>()
                                 .eq(CrawlerTaskEntity::getTenantId, task.tenantId)
@@ -365,8 +353,15 @@ public class CrawlerService {
             }
             taskProgressService.fail(taskKey, e.getMessage());
         } finally {
+            if (tenantAcquired) tenantLimit.release();
             UserContext.clear();
         }
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void shutdownExecutors() {
+        crawlerTaskExecutor.shutdownNow();
+        crawlerQueryExecutor.shutdownNow();
     }
 
     private CrawlerResultEntity crawlSingleQuestionWithRetry(

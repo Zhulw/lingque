@@ -322,8 +322,8 @@ public class AiGateway {
                 AiChatResponse response = circuitBreakerWrapper.execute(
                         config.provider(),
                         scenario,
-                        actualRequest,
-                        () -> provider.chat(actualRequest)
+                        request,
+                        () -> provider.chat(request)
                 );
                 usageService.recordSuccess(tenantId, null, scenario, traceId, config, response);
                 recordMetrics(config, scenario, response, response.fallback() ? "FALLBACK" : "SUCCESS");

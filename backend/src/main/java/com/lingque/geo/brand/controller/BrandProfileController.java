@@ -13,9 +13,11 @@ import org.springframework.web.bind.annotation.*;
 public class BrandProfileController {
 
   private final BrandProfileService brandProfileService;
+  private final TenantGuard tenantGuard;
 
-  public BrandProfileController(BrandProfileService brandProfileService) {
+  public BrandProfileController(BrandProfileService brandProfileService, TenantGuard tenantGuard) {
     this.brandProfileService = brandProfileService;
+    this.tenantGuard = tenantGuard;
   }
 
   @PostMapping
