@@ -12,9 +12,11 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 # 再复制源码。
 COPY src ./src
+COPY docker/HealthCheck.java /build/HealthCheck.java
 
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -s mvn-settings.xml -DskipTests package
+    mvn -B -s mvn-settings.xml -DskipTests package \
+    && javac -d /build/health /build/HealthCheck.java
 
 FROM eclipse-temurin:21-jre
 
@@ -30,11 +32,11 @@ RUN apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 \
 WORKDIR /app
 
 COPY --from=build /build/target/*.jar /app/app.jar
-COPY docker/HealthCheck.java /app/HealthCheck.java
+COPY --from=build /build/health/HealthCheck.class /app/HealthCheck.class
 
 EXPOSE 4000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD java /app/HealthCheck.java
+    CMD java -cp /app HealthCheck
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
