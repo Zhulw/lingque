@@ -7,8 +7,11 @@ export function useWalletPage() {
   const loading = ref(true)
   const filterType = ref('')
 
-  watch(filterType, async () => {
-    await loadTransactions()
+  // 请求序号：快速切换筛选时仅采纳最新一次请求的结果，避免旧响应覆盖新筛选
+  let txSeq = 0
+
+  watch(filterType, () => {
+    loadTransactions()
   })
 
   async function loadWallet() {
@@ -21,6 +24,7 @@ export function useWalletPage() {
   }
 
   async function loadTransactions() {
+    const seq = ++txSeq
     loading.value = true
 
     try {
@@ -29,12 +33,18 @@ export function useWalletPage() {
         pageSize: 20,
         type: filterType.value || undefined
       })
-      transactions.value = result.records
+      if (seq === txSeq) {
+        transactions.value = result.records
+      }
     } catch (error) {
-      console.error('交易记录加载失败:', error)
-      transactions.value = []
+      if (seq === txSeq) {
+        console.error('交易记录加载失败:', error)
+        transactions.value = []
+      }
     } finally {
-      loading.value = false
+      if (seq === txSeq) {
+        loading.value = false
+      }
     }
   }
 

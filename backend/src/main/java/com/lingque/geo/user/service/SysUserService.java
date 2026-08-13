@@ -285,6 +285,62 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     updateById(entity);
   }
 
+  /**
+   * 当前用户自助修改个人资料（姓名/邮箱/手机号）。
+   * 仅允许修改本人字段，不涉及角色与状态，保证普通成员也可在设置中心维护自己的资料。
+   */
+  @Transactional
+  public UserResponse updateSelfProfile(Long userId, String realName, String email, String phone) {
+    LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
+    wrapper.eq(SysUserEntity::getId, userId);
+    wrapper.eq(SysUserEntity::getDeleted, 0);
+    SysUserEntity entity = getOne(wrapper);
+    if (entity == null) {
+      throw new BizException("用户不存在");
+    }
+
+    String normalizedEmail = StringUtils.hasText(email) ? email.trim() : null;
+    String normalizedPhone = StringUtils.hasText(phone) ? phone.trim() : null;
+    String normalizedRealName = StringUtils.hasText(realName) ? realName.trim() : null;
+
+    if (normalizedEmail != null) {
+      LambdaQueryWrapper<SysUserEntity> emailWrapper = new LambdaQueryWrapper<>();
+      emailWrapper.eq(SysUserEntity::getEmail, normalizedEmail);
+      emailWrapper.eq(SysUserEntity::getDeleted, 0);
+      emailWrapper.ne(SysUserEntity::getId, userId);
+      if (count(emailWrapper) > 0) {
+        throw new BizException("该邮箱已被其他账号绑定");
+      }
+    }
+
+    entity.realName = normalizedRealName;
+    entity.email = normalizedEmail;
+    entity.phone = normalizedPhone;
+    updateById(entity);
+    return UserResponse.from(entity);
+  }
+
+  /**
+   * 当前用户自助修改密码：校验原密码后更新。
+   */
+  public void changePassword(Long userId, String oldPassword, String newPassword) {
+    if (!StringUtils.hasText(newPassword) || newPassword.trim().length() < 6) {
+      throw new BizException("新密码长度不能少于6位");
+    }
+    LambdaQueryWrapper<SysUserEntity> wrapper = new LambdaQueryWrapper<>();
+    wrapper.eq(SysUserEntity::getId, userId);
+    wrapper.eq(SysUserEntity::getDeleted, 0);
+    SysUserEntity entity = getOne(wrapper);
+    if (entity == null) {
+      throw new BizException("用户不存在");
+    }
+    if (!passwordEncoder.matches(oldPassword, entity.passwordHash)) {
+      throw new BizException("原密码错误");
+    }
+    entity.passwordHash = passwordEncoder.encode(newPassword.trim());
+    updateById(entity);
+  }
+
   public UserResponse promoteToTenantAdmin(String id) {
     SysUserEntity entity = loadForCurrentTenant(id);
     if ("PLATFORM_ADMIN".equals(entity.role)) {

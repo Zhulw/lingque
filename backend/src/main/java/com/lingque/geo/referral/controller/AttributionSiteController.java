@@ -4,6 +4,7 @@ import com.lingque.geo.common.api.ApiResponse;
 import com.lingque.geo.referral.dto.AttributionSiteDtos.SiteBeaconRequest;
 import com.lingque.geo.referral.dto.AttributionSiteDtos.SiteCreateRequest;
 import com.lingque.geo.referral.dto.AttributionSiteDtos.SiteItem;
+import com.lingque.geo.referral.dto.ReferralDtos.SiteVerifyResponse;
 import com.lingque.geo.referral.service.AttributionSiteService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -39,6 +40,12 @@ public class AttributionSiteController {
     public ApiResponse<Void> delete(@PathVariable Long id) {
         service.delete(id);
         return ApiResponse.ok(null);
+    }
+
+    /** 立即验证接入是否生效 */
+    @PostMapping("/referral/sites/{id}/verify")
+    public ApiResponse<SiteVerifyResponse> verify(@PathVariable Long id) {
+        return ApiResponse.ok(service.verify(id));
     }
 
     @GetMapping(value = "/public/analytics/referral/tracker.js", produces = "application/javascript;charset=UTF-8")

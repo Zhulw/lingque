@@ -57,8 +57,23 @@ export async function getCurrentUser(): Promise<UserInfo> {
   return user
 }
 
+// 自助修改个人资料（本人姓名/邮箱/手机号）
+export async function updateProfile(data: { realName?: string; email?: string; phone?: string }): Promise<UserInfo> {
+  const response = await request.put<ApiResponse<UserInfo>>('/auth/profile', data)
+  const user = response.data.data
+  setUserInfo(user)
+  return user
+}
+
+// 修改密码（自助改密）
+export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
+  await request.post<ApiResponse<void>>('/auth/password', { oldPassword, newPassword })
+}
+
 export default {
   login,
   getCurrentUser,
-  getCaptchaConfig
+  getCaptchaConfig,
+  updateProfile,
+  changePassword
 }

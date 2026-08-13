@@ -53,6 +53,20 @@ public class OptimizerController {
     return ApiResponse.ok();
   }
 
+  /** 优化建议一键转为协作任务 */
+  @PostMapping("/suggestions/{id}/to-task")
+  public ApiResponse<Map<String, Long>> convertSuggestionToTask(
+      @PathVariable Long id,
+      @RequestBody(required = false) Map<String, String> body) {
+    Map<String, String> payload = body == null ? Map.of() : body;
+    Long assigneeId = null;
+    if (payload.get("assigneeId") != null && !payload.get("assigneeId").isBlank()) {
+      assigneeId = Long.valueOf(payload.get("assigneeId"));
+    }
+    Long taskId = optimizerService.convertSuggestionToTask(id, assigneeId, payload.get("dueAt"));
+    return ApiResponse.ok(Map.of("taskId", taskId));
+  }
+
   @DeleteMapping("/tasks/{id}")
   public ApiResponse<Void> deleteTask(@PathVariable Long id) {
     optimizerService.deleteTask(id);

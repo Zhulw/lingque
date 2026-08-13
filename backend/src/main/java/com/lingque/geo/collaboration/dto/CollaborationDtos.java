@@ -44,6 +44,7 @@ public final class CollaborationDtos {
             Long assignerId,
             String assignerName,
             String status,
+            String priority,
             String dueAt,
             String completedAt,
             String createdAt
@@ -54,7 +55,8 @@ public final class CollaborationDtos {
             String title,
             String description,
             Long assigneeId,
-            String dueAt
+            String dueAt,
+            String priority
     ) {}
 
     /** 任务状态更新请求 */

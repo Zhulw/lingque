@@ -58,12 +58,14 @@ export function useEeatAssessments() {
 
   async function loadAssessments() {
     loading.value = true
+    errorMessage.value = ''
 
     try {
       const result = await getEeatAssessments(1, 50)
       assessments.value = result.records
-    } catch {
+    } catch (error) {
       assessments.value = []
+      errorMessage.value = error instanceof Error ? error.message : 'E-E-A-T 评估加载失败'
     } finally {
       loading.value = false
     }

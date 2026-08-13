@@ -23,6 +23,9 @@ export interface ApiResponse<T = unknown> {
   code: number
   message: string
   data: T
+  requestId?: string
+  timestamp?: string
+  errors?: Record<string, string[]>
 }
 
 // 分页响应结构
@@ -50,14 +53,17 @@ export const clearAuthStorage = () => {
 const request: AxiosInstance = axios.create({
   baseURL: '/api/v1',
   timeout: 30000,
+  withCredentials: true,  // 始终携带 HttpOnly cookie（后端 AuthCookieService 注入的 JWT）
   headers: {
     'Content-Type': 'application/json;charset=UTF-8'
   }
 })
 
-// 请求拦截器 - 自动携带 Token
+// 请求拦截器 - 自动携带 Token（备用：如果浏览器未自动发送 cookie）
 request.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    // 由于后端使用 HttpOnly cookie 存储 JWT，浏览器会自动发送，无需前端显式设置。
+    // 此处保留用于万一需要 Header 模式迁移时的扩展。
     return config
   },
   (error) => {
@@ -129,7 +135,11 @@ request.interceptors.response.use(
 )
 
 // Token 管理
+// 后端使用 HttpOnly cookie 存储 JWT，前端无需显式存储 token。
+// setToken / getToken / removeToken 仅用于清除本地状态，不用于携带认证。
 export const setToken = (_token: string) => {
+  // JWT lives in an HttpOnly cookie set by AuthCookieService — no client-side access needed.
+  // The browser sends it automatically with withCredentials=true.
   localStorage.removeItem(TOKEN_KEY)
   localStorage.setItem(SESSION_KEY, '1')
 }

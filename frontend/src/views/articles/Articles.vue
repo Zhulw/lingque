@@ -1109,6 +1109,9 @@ const generationTimeoutHandling = ref(false)
 const displayGenerationContent = ref('')
 const displayArticleContent = ref('')
 
+// 图片解析为异步操作，用递增序号防止跨文章竞态：仅最新一次请求的结果会被写入
+let imageResolveSeq = 0
+
 async function resolveContentImages(content: string): Promise<string> {
   if (!content || !content.includes('![')) return content
   let resolved = content
@@ -1561,10 +1564,13 @@ function clearGenerationTracking() {
 function stageLabel(stage: string): string {
   const labels: Record<string, string> = {
     start: '准备生成',
+    analyze_requirements: '分析生成要求',
     retrieve_knowledge: '检索品牌知识',
     generate_outline: '生成文章大纲',
     generate_body: '生成正文内容',
+    generate_images: '生成文章配图',
     score: '质量评分',
+    completed: '生成完成',
     complete: '生成完成',
     failed: '生成失败',
     unknown: '等待中'
@@ -1631,8 +1637,9 @@ async function pollGeneration(recordId: string) {
     if (task.status === 'success' && task.result) {
       generationResult.value = task.result
       displayGenerationContent.value = task.result.content || ''
+      const resolveSeq = ++imageResolveSeq
       resolveContentImages(task.result.content || '').then((resolved) => {
-        displayGenerationContent.value = resolved
+        if (resolveSeq === imageResolveSeq) displayGenerationContent.value = resolved
       })
       generating.value = false
       generationProgress.value = 100
@@ -1665,6 +1672,13 @@ async function pollGeneration(recordId: string) {
       return
     }
 
+    // 轮询模式也能拿到分步进度（SSE 断开后的兜底体验）
+    if (task.progress != null && task.progress > 0) {
+      generationProgress.value = Math.max(generationProgress.value, Math.min(100, task.progress))
+    }
+    if (task.progressStage) {
+      generationStage.value = task.progressStage
+    }
     generationStatusText.value = 'AI 正在生成内容，页面可保持打开，也可以稍后返回查看'
   } catch (error: any) {
     generateError.value = error?.message || '查询生成状态失败'
@@ -1941,8 +1955,9 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
     const article = await getContentArticle(id)
     currentArticle.value = article
     displayArticleContent.value = article.content || ''
+    const resolveSeq = ++imageResolveSeq
     resolveContentImages(article.content || '').then((resolved) => {
-      displayArticleContent.value = resolved
+      if (resolveSeq === imageResolveSeq) displayArticleContent.value = resolved
     })
     if (mode === 'edit') {
       await loadMemberOptions()

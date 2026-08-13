@@ -5,7 +5,7 @@
       :loading="loading"
       :run-id="String(route.params.id)"
       @back="goBack"
-      @refresh="loadReport"
+      @refresh="() => loadReport(String(route.params.id))"
     />
 
     <ReportSummaryCards
@@ -48,12 +48,16 @@
     </section>
 
     <div v-if="loading" class="empty">加载中...</div>
-    <div v-if="!loading && !report" class="empty">未找到报告</div>
+    <div v-else-if="error" class="empty">
+      <p>{{ error }}</p>
+      <button class="empty__retry" type="button" @click="() => loadReport(String(route.params.id))">重试</button>
+    </div>
+    <div v-else-if="!report" class="empty">未找到报告</div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
 import DetailHeader from './components/detail/DetailHeader.vue'
@@ -72,15 +76,22 @@ const router = useRouter()
 const {
   report,
   loading,
+  error,
   loadReport: fetchReport
 } = useVisibilityRunDetail()
 
-onMounted(loadReport)
-
-function loadReport() {
-  const id = String(route.params.id)
+function loadReport(id: string) {
   fetchReport(id)
 }
+
+// 路由参数（run id）变化时重新加载，避免详情页展示上一份报告的陈旧数据
+watch(
+  () => route.params.id,
+  (id) => {
+    if (id) loadReport(String(id))
+  },
+  { immediate: true }
+)
 
 function goBack() {
   router.push('/workspace/monitoring/runs')
@@ -98,6 +109,16 @@ function goBack() {
   padding: 24px;
   text-align: center;
   color: var(--muted);
+}
+
+.empty__retry {
+  margin-top: 12px;
+  padding: 8px 20px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+  background: #fff;
+  color: #14a68d;
+  cursor: pointer;
 }
 
 @media (max-width: 1100px) {

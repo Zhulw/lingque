@@ -9,6 +9,7 @@ import com.lingque.geo.notification.NotificationService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -32,9 +33,10 @@ public class VisibilityMonitorScheduler {
     }
 
     /**
-     * 每天凌晨2点定时运行
+     * 每天凌晨2点定时运行（分布式锁：防止多实例重复执行）
      */
     @Scheduled(cron = "0 0 2 * * ?")
+    @SchedulerLock(name = "VisibilityMonitorScheduler.runDailyMonitoring", lockAtMostFor = "30m")
     public void runDailyMonitoring() {
         log.info("开始执行每日可见度监控任务...");
         

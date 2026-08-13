@@ -38,8 +38,17 @@
         @delete="handleDelete"
       />
 
-      <div v-if="loading" class="loading">加载中...</div>
-      <div v-if="!loading && tasks.length === 0" class="empty">暂无优化任务，点击右上角创建</div>
+      <div v-if="loading" class="loading" aria-busy="true">
+        <AppSkeleton v-for="i in 6" :key="i" type="table-row" :columns="8" :col-widths="['18%','12%','10%','10%','10%','10%','15%','15%']" style="height:52px" />
+      </div>
+      <EmptyState
+        v-else-if="tasks.length === 0"
+        variant="empty"
+        title="暂无优化任务"
+        description="创建第一个 GEO 优化任务，基于 AI 可见度数据自动生成优化建议"
+        action-text="新建优化任务"
+        @action="showCreateDialog = true"
+      />
     </section>
 
     <OptimizerTaskDrawer
@@ -47,6 +56,7 @@
       @close="closeTask"
       @adopt="adoptSuggestion"
       @ignore="ignoreSuggestion"
+      @to-task="handleToTask"
     />
 
     <CreateOptimizerTaskDialog
@@ -61,7 +71,10 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import type { OptimizerTask, OptimizerTaskCreateRequest } from '@/api/optimizer'
+import { useRouter } from 'vue-router'
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import type { OptimizerSuggestion, OptimizerTask, OptimizerTaskCreateRequest } from '@/api/optimizer'
 import { deleteOptimizerTask } from '@/api/optimizer'
 import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
@@ -71,6 +84,7 @@ import OptimizerTaskDrawer from './components/OptimizerTaskDrawer.vue'
 import OptimizerTaskTable from './components/OptimizerTaskTable.vue'
 import { useOptimizerTasks } from './composables/useOptimizerTasks'
 
+const router = useRouter()
 const showCreateDialog = ref(false)
 const createResetKey = ref(0)
 const {
@@ -87,6 +101,7 @@ const {
   createTask,
   adoptSuggestion,
   ignoreSuggestion,
+  convertToTask,
   viewTask,
   closeTask
 } = useOptimizerTasks()
@@ -115,6 +130,23 @@ async function handleDelete(task: OptimizerTask) {
   } catch (error) {
     console.error('删除优化任务失败:', error)
     notifyError(error, '删除优化任务失败，请稍后重试')
+  }
+}
+
+async function handleToTask(suggestion: OptimizerSuggestion) {
+  try {
+    await convertToTask(suggestion)
+    notifySuccess('建议已转为协作任务')
+    const go = await confirmAction('已创建协作任务，是否前往团队协作页面查看？', {
+      title: '转为任务',
+      confirmButtonText: '前往查看'
+    })
+    if (go) {
+      router.push('/workspace/collaboration')
+    }
+  } catch (error) {
+    console.error('建议转为协作任务失败:', error)
+    notifyError(error, '转为协作任务失败，请稍后重试')
   }
 }
 </script>

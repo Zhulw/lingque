@@ -310,6 +310,7 @@ public final class GrowthIntelligenceDtos {
             long conversions,
             BigDecimal revenue,
             List<String> questions,
+            List<String> providers,
             String status,
             String recommendedAction
     ) {

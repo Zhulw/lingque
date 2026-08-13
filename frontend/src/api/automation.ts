@@ -23,9 +23,12 @@ export interface AutomationRunRecord {
   id: number
   automationId: number
   status: string
+  startAt: string
+  endAt: string
+  duration: number
+  result: string
   errorMessage: string
-  startedAt: string
-  finishedAt: string
+  createdAt: string
 }
 
 export interface AutomationCreateRequest {

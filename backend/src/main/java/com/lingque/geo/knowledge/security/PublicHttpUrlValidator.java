@@ -29,77 +29,90 @@ public final class PublicHttpUrlValidator {
     private PublicHttpUrlValidator() {
     }
 
-    public static URI validate(String rawUrl) {
-        if (!StringUtils.hasText(rawUrl)) {
-            throw new BizException("URL 不能为空");
-        }
-
-        final URI uri;
-        try {
-            uri = URI.create(rawUrl.trim()).normalize();
-        } catch (Exception e) {
-            throw new BizException("URL 格式不正确");
-        }
-
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!"http".equals(scheme) && !"https".equals(scheme)) {
-            throw new BizException("仅支持 http 或 https URL");
-        }
-        if (uri.getUserInfo() != null) {
-            throw new BizException("URL 不允许包含用户名或密码");
-        }
-
-        String host = uri.getHost();
-        if (!StringUtils.hasText(host)) {
-            throw new BizException("URL 缺少有效主机名");
-        }
-
-        final String asciiHost;
-        try {
-            asciiHost = host.contains(":")
-                    ? host.toLowerCase(Locale.ROOT)
-                    : IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
-        } catch (Exception e) {
-            throw new BizException("URL 主机名不合法");
-        }
-
-        if (BLOCKED_HOSTNAMES.contains(asciiHost)
-                || asciiHost.endsWith(".localhost")
-                || asciiHost.endsWith(".local")
-                || asciiHost.endsWith(".internal")) {
-            throw new BizException("不允许采集本机或内网地址");
-        }
-
-        int port = uri.getPort();
-        if (port != -1 && port != 80 && port != 443) {
-            throw new BizException("网页采集仅允许访问 80 或 443 端口");
-        }
-
-        final InetAddress[] addresses;
-        try {
-            addresses = InetAddress.getAllByName(asciiHost);
-        } catch (Exception e) {
-            throw new BizException("URL 主机名无法解析");
-        }
-
-        if (addresses.length == 0 || Arrays.stream(addresses).anyMatch(PublicHttpUrlValidator::isBlockedAddress)) {
-            throw new BizException("不允许采集本机、内网或保留地址");
-        }
-
-        try {
-            return new URI(
-                    scheme,
-                    null,
-                    asciiHost,
-                    port,
-                    StringUtils.hasText(uri.getRawPath()) ? uri.getRawPath() : "/",
-                    uri.getRawQuery(),
-                    null
-            );
-        } catch (Exception e) {
-            throw new BizException("URL 格式不正确");
-        }
+  /**
+   * Validates and resolves a URL, returning a URI locked to the first resolved
+   * public IP address. Subsequent redirects are validated against the pre-resolved
+   * address to close the DNS-rebinding TOCTOU window.
+   *
+   * @throws BizException if the URL is invalid, private, or resolves to a blocked address
+   */
+  public static URI validate(String rawUrl) {
+    if (!StringUtils.hasText(rawUrl)) {
+      throw new BizException("URL 不能为空");
     }
+
+    final URI uri;
+    try {
+      uri = URI.create(rawUrl.trim()).normalize();
+    } catch (Exception e) {
+      throw new BizException("URL 格式不正确");
+    }
+
+    String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+    if (!"http".equals(scheme) && !"https".equals(scheme)) {
+      throw new BizException("仅支持 http 或 https URL");
+    }
+    if (uri.getUserInfo() != null) {
+      throw new BizException("URL 不允许包含用户名或密码");
+    }
+
+    String host = uri.getHost();
+    if (!StringUtils.hasText(host)) {
+      throw new BizException("URL 缺少有效主机名");
+    }
+
+    final String asciiHost;
+    try {
+      asciiHost = host.contains(":")
+              ? host.toLowerCase(Locale.ROOT)
+              : IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
+    } catch (Exception e) {
+      throw new BizException("URL 主机名不合法");
+    }
+
+    if (BLOCKED_HOSTNAMES.contains(asciiHost)
+            || asciiHost.endsWith(".localhost")
+            || asciiHost.endsWith(".local")
+            || asciiHost.endsWith(".internal")) {
+      throw new BizException("不允许采集本机或内网地址");
+    }
+
+    int port = uri.getPort();
+    if (port != -1 && port != 80 && port != 443) {
+      throw new BizException("网页采集仅允许访问 80 或 443 端口");
+    }
+
+    // Resolve DNS once and lock to the returned address(es).
+    final InetAddress[] addresses;
+    try {
+      addresses = InetAddress.getAllByName(asciiHost);
+    } catch (Exception e) {
+      throw new BizException("URL 主机名无法解析");
+    }
+
+    if (addresses.length == 0 || Arrays.stream(addresses).anyMatch(PublicHttpUrlValidator::isBlockedAddress)) {
+      throw new BizException("不允许采集本机、内网或保留地址");
+    }
+
+    // Build a URI using the resolved host to prevent the Host-header from
+    // triggering a second (potentially rebinding) DNS lookup at the HTTP client.
+    try {
+      // Use the first address as canonical.  All resolved addresses were already
+      // validated above, so picking the first is safe.
+      String canonicalHost = addresses[0].getHostAddress();
+      return new URI(
+              scheme,
+              null,                   // no user-info (already rejected above)
+              canonicalHost,          // locked IP — no DNS rebinding possible
+              port,
+              StringUtils.hasText(uri.getRawPath()) ? uri.getRawPath() : "/",
+              uri.getRawQuery(),
+              null                    // fragment
+      );
+    } catch (Exception e) {
+      throw new BizException("URL 格式不正确");
+    }
+  }
 
     static boolean isBlockedAddress(InetAddress address) {
         if (address.isAnyLocalAddress()

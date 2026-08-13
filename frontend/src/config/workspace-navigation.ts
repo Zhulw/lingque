@@ -442,6 +442,12 @@ export const workspaceSettingsNavigation: WorkspaceNavigationChild[] = [
     path: '/workspace/integrations',
     icon: 'automation',
     roles: ['TENANT_ADMIN']
+  },
+  {
+    label: '系统健康',
+    path: '/workspace/health-center',
+    icon: 'health',
+    roles: ['TENANT_ADMIN', 'TENANT_MEMBER']
   }
 ]
 

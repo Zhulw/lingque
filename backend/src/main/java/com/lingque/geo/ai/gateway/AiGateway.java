@@ -4,6 +4,7 @@ import com.lingque.geo.ai.config.AiProviderConfig;
 import com.lingque.geo.ai.config.AiProviderRegistry;
 import com.lingque.geo.ai.exception.AiException;
 import com.lingque.geo.ai.fallback.AiFallbackRegistry;
+import com.lingque.geo.ai.gateway.AiCircuitBreakerWrapper;
 import com.lingque.geo.ai.metrics.AiMetrics;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
@@ -22,6 +23,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,6 +50,8 @@ public class AiGateway {
     private final AiFallbackRegistry fallbackRegistry;
     private final AiMetrics metrics;
     private final SubscriptionService subscriptionService;
+    private final JdbcTemplate jdbcTemplate;
+    private final AiCircuitBreakerWrapper circuitBreakerWrapper;
 
     /**
      * 本地并发限流器：key = provider:scenario，value = Semaphore。
@@ -78,13 +82,17 @@ public class AiGateway {
                      AiApiUsageService usageService,
                      AiFallbackRegistry fallbackRegistry,
                      AiMetrics metrics,
-                     SubscriptionService subscriptionService) {
+                     SubscriptionService subscriptionService,
+                     JdbcTemplate jdbcTemplate,
+                     AiCircuitBreakerWrapper circuitBreakerWrapper) {
         this.configService = configService;
         this.providerRegistry = providerRegistry;
         this.usageService = usageService;
         this.fallbackRegistry = fallbackRegistry;
         this.metrics = metrics;
         this.subscriptionService = subscriptionService;
+        this.jdbcTemplate = jdbcTemplate;
+        this.circuitBreakerWrapper = circuitBreakerWrapper;
     }
 
     /**
@@ -126,24 +134,32 @@ public class AiGateway {
         AiChatRequest actualRequest = request.scenario() == null ? request.withScenario(scenario) : request;
         String traceId = actualRequest.traceId();
 
-        if (!quotaReserved && !consumeQuota(tenantId, scenario)) {
-            if (fallbackRegistry.supports(scenario)) {
-                AiChatResponse fallback = fallbackRegistry.fallback(scenario, actualRequest);
-                if (fallback != null) {
-                    usageService.recordSuccess(tenantId, null, scenario, traceId, null, fallback);
-                    metrics.recordCall(fallback.provider(), fallback.model(), scenario, "QUOTA_FALLBACK", 0L);
-                    logger.info("AI 调用因额度不足已降级: scenario={}, traceId={}", scenario, traceId);
-                    return fallback;
+        // Track whether we consumed quota so we can refund on total failure.
+        final boolean quotaConsumed;
+        if (quotaReserved) {
+            quotaConsumed = false; // caller already reserved, we don't touch quota here
+        } else {
+            quotaConsumed = !consumeQuota(tenantId, scenario);
+            if (quotaConsumed) {
+                // Quota was not available (already depleted) — try fallback before giving up.
+                if (fallbackRegistry.supports(scenario)) {
+                    AiChatResponse fallback = fallbackRegistry.fallback(scenario, actualRequest);
+                    if (fallback != null) {
+                        usageService.recordSuccess(tenantId, null, scenario, traceId, null, fallback);
+                        metrics.recordCall(fallback.provider(), fallback.model(), scenario, "QUOTA_FALLBACK", 0L);
+                        logger.info("AI 调用因额度不足已降级: scenario={}, traceId={}", scenario, traceId);
+                        return fallback;
+                    }
                 }
+                throw new AiException(
+                        "套餐额度不足，场景=" + scenario,
+                        preferredProvider,
+                        scenario,
+                        null,
+                        false,
+                        0L
+                );
             }
-            throw new AiException(
-                    "套餐额度不足，场景=" + scenario,
-                    preferredProvider,
-                    scenario,
-                    null,
-                    false,
-                    0L
-            );
         }
 
         List<AiProviderConfig> candidates = resolveCandidates(tenantId, scenario, preferredProvider);
@@ -211,23 +227,69 @@ public class AiGateway {
 
     private List<AiProviderConfig> resolveCandidates(Long tenantId, AiScenario scenario, String preferredProvider) {
         List<AiProviderConfig> available = configService.resolveAvailable(tenantId, scenario);
-        if (preferredProvider == null || preferredProvider.isBlank()) {
-            return available;
+        // 健康感知：跳过最近健康探测失败或调用刚失败的引擎（首选引擎除外，避免用户显式选择被无视）
+        List<AiProviderConfig> healthy = new ArrayList<>();
+        for (AiProviderConfig config : available) {
+            if (preferredProvider != null && preferredProvider.equalsIgnoreCase(config.provider())) {
+                healthy.add(config);
+                continue;
+            }
+            if (isRecentlyFailed(config.provider())) {
+                logger.warn("Provider {} 最近探测/调用失败，自动切换备用引擎", config.provider());
+                continue;
+            }
+            healthy.add(config);
         }
-        AiProviderConfig preferred = available.stream()
+        if (healthy.isEmpty()) {
+            // 全部被过滤时仍按原候选尝试，避免引擎全部故障时业务完全不可用
+            healthy = available;
+        }
+        if (preferredProvider == null || preferredProvider.isBlank()) {
+            return healthy;
+        }
+        AiProviderConfig preferred = healthy.stream()
                 .filter(c -> preferredProvider.equalsIgnoreCase(c.provider()))
                 .findFirst()
                 .orElse(null);
         if (preferred == null) {
             logger.warn("首选 Provider {} 不可用，将使用其他可用 Provider", preferredProvider);
-            return available;
+            return healthy;
         }
         List<AiProviderConfig> ordered = new ArrayList<>();
         ordered.add(preferred);
-        available.stream()
+        healthy.stream()
                 .filter(c -> !preferredProvider.equalsIgnoreCase(c.provider()))
                 .forEach(ordered::add);
         return ordered;
+    }
+
+    /** 6 小时内有健康探测失败记录或运行时失败记录的引擎视为故障，参与候选排序时优先跳过 */
+    private boolean isRecentlyFailed(String provider) {
+        try {
+            List<String> errors = jdbcTemplate.query(
+                    "SELECT last_error_message FROM visibility_provider_config"
+                            + " WHERE tenant_id = 0 AND user_id = 0 AND provider = ? AND deleted = 0"
+                            + " AND last_error_message IS NOT NULL AND last_error_message <> ''"
+                            + " AND last_verified_at > NOW() - INTERVAL '6 hours'"
+                            + " ORDER BY updated_at DESC LIMIT 1",
+                    (rs, i) -> rs.getString(1), provider);
+            return !errors.isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 运行时失败也同步到健康表，让后续调用立即可感知，无需等待下一轮探测 */
+    private void recordProviderFailure(String provider, String error) {
+        try {
+            jdbcTemplate.update("""
+                    UPDATE visibility_provider_config
+                    SET last_error_message = ?, last_verified_at = NOW(), updated_at = NOW()
+                    WHERE tenant_id = 0 AND user_id = 0 AND provider = ? AND deleted = 0
+                    """, error, provider);
+        } catch (Exception e) {
+            logger.debug("记录 AI Provider 运行失败状态异常 provider={}: {}", provider, e.getMessage());
+        }
     }
 
     private AiChatResponse tryProviderWithRetries(Long tenantId,
@@ -257,7 +319,12 @@ public class AiGateway {
                     );
                 }
 
-                AiChatResponse response = provider.chat(request);
+                AiChatResponse response = circuitBreakerWrapper.execute(
+                        config.provider(),
+                        scenario,
+                        actualRequest,
+                        () -> provider.chat(actualRequest)
+                );
                 usageService.recordSuccess(tenantId, null, scenario, traceId, config, response);
                 recordMetrics(config, scenario, response, response.fallback() ? "FALLBACK" : "SUCCESS");
                 logger.debug("AI 调用成功: provider={}, scenario={}, traceId={}", config.provider(), scenario, traceId);
@@ -270,6 +337,7 @@ public class AiGateway {
                             config.provider(), config.model(), durationMs,
                             String.valueOf(e.statusCode()), e.getMessage());
                     metrics.recordCall(config.provider(), config.model(), scenario, "FAILED", durationMs);
+                    recordProviderFailure(config.provider(), e.getMessage());
                     logger.warn("AI 调用最终失败: provider={}, scenario={}, status={}, retryable={}",
                             config.provider(), scenario, e.statusCode(), e.retryable());
                     return null;
@@ -283,6 +351,7 @@ public class AiGateway {
                         config.provider(), config.model(), durationMs,
                         null, e.getMessage());
                 metrics.recordCall(config.provider(), config.model(), scenario, "FAILED", durationMs);
+                recordProviderFailure(config.provider(), e.getMessage());
                 logger.warn("AI 调用非预期异常: provider={}, scenario={}", config.provider(), scenario, e);
                 return null;
             } finally {

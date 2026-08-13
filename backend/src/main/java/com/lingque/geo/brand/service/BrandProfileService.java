@@ -7,9 +7,12 @@ import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.brand.dto.*;
 import com.lingque.geo.brand.entity.BrandProfileEntity;
 import com.lingque.geo.brand.mapper.BrandProfileMapper;
+import com.lingque.geo.common.config.RedisCacheConfig;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import java.util.List;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -55,9 +58,8 @@ public class BrandProfileService extends ServiceImpl<BrandProfileMapper, BrandPr
     return BrandProfileResponse.from(loadForCurrentTenant(id));
   }
 
-  public BrandProfileResponse getCurrentTenantBrand() {
-    Long tenantId = tenantGuard.requireTenantId();
-
+  @Cacheable(value = RedisCacheConfig.CACHE_BRAND_PROFILE, key = "'tenant:' + #tenantId")
+  public BrandProfileResponse getCurrentTenantBrand(Long tenantId) {
     BrandProfileEntity entity = getOne(new LambdaQueryWrapper<BrandProfileEntity>()
         .eq(BrandProfileEntity::getTenantId, tenantId)
         .eq(BrandProfileEntity::getDeleted, 0)

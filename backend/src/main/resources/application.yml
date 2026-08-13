@@ -23,13 +23,11 @@ spring:
       max-request-size: 100MB
   application:
     name: lingque-geo-java-api
-
   mvc:
     throw-exception-if-no-handler-found: true
   web:
     resources:
       add-mappings: false
-
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:15432}/${POSTGRES_DB:lingque_geo}
     username: ${POSTGRES_USER:lingque}
@@ -42,16 +40,28 @@ spring:
       validation-timeout: 3000
       idle-timeout: 600000
       max-lifetime: 1800000
-
   lifecycle:
     timeout-per-shutdown-phase: 30s
-
   flyway:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
     validate-on-migrate: true
     out-of-order: true
+  # ── Redis (required for ShedLock, API-key rate limiting, JWT blacklist) ──
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: ${REDIS_TIMEOUT:5000ms}
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 4
+          min-idle: 1
+          max-wait: ${REDIS_MAX_WAIT:2000ms}
 
 springdoc:
   api-docs:
@@ -81,6 +91,11 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis,uploadStorage
+        liveness:
+          include: livenessState
     prometheus:
       enabled: true
 
@@ -91,11 +106,23 @@ logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-system}] %logger{36} - %msg%n"
 
+# ── ShedLock: distributed scheduler lock ─────────────────────────────────────
+# Ensures only one JVM instance executes each @Scheduled task.
+# Provider is set via net.javacrumbs.shedlock.provider.redis-template in code.
+shedlock:
+  defaults:
+    lock-at-most-for: ${SHEDLOCK_LOCK_AT_MOST_FOR:10m}
+    lock-at-least-for: ${SHEDLOCK_LOCK_AT_LEAST_FOR:5s}
+
 lingque:
+  environment: ${LINGQUE_ENV:local}
   backend-base-url: ${LINGQUE_BACKEND_BASE_URL:http://localhost:4000}
   features:
     simulated-ai-fallback-enabled: ${LINGQUE_SIMULATED_AI_FALLBACK_ENABLED:false}
     test-endpoints-enabled: ${LINGQUE_TEST_ENDPOINTS_ENABLED:false}
+  http:
+    connect-timeout-ms: ${LINGQUE_HTTP_CONNECT_TIMEOUT:5000}
+    read-timeout-ms: ${LINGQUE_HTTP_READ_TIMEOUT:10000}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   captcha:
@@ -108,7 +135,9 @@ lingque:
     access-key-id: ${LINGQUE_CAPTCHA_ACCESS_KEY_ID:}
     access-key-secret: ${LINGQUE_CAPTCHA_ACCESS_KEY_SECRET:}
   jwt:
-    secret: ${LINGQUE_JWT_SECRET}
+    # SECURITY: LINGQUE_JWT_SECRET MUST be set in production.  Application will fail
+    # to start if the secret is missing or shorter than 32 bytes.
+    secret: ${LINGQUE_JWT_SECRET:}
     expiration: ${LINGQUE_JWT_EXPIRATION:86400000}
   secrets:
     # Infrastructure-only master key. User API keys and SMTP credentials are

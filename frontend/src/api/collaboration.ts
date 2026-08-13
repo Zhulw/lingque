@@ -27,6 +27,7 @@ export interface CollaborationTask {
   assignerId: number
   assignerName: string
   status: 'OPEN' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED'
+  priority: 'HIGH' | 'MEDIUM' | 'LOW'
   dueAt: string | null
   completedAt: string | null
   createdAt: string
@@ -75,6 +76,7 @@ export async function createCollaborationTask(payload: {
   description?: string
   assigneeId?: number
   dueAt?: string
+  priority?: 'HIGH' | 'MEDIUM' | 'LOW'
 }) {
   const response = await request.post<ApiResponse<CollaborationTask>>('/collaboration/tasks', payload)
   return response.data.data

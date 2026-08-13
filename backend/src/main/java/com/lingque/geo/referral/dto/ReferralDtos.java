@@ -1,6 +1,7 @@
 package com.lingque.geo.referral.dto;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -30,9 +31,31 @@ public final class ReferralDtos {
             @Size(max = 96, message = "订单号过长") String orderId
     ) {}
 
-    /** 总览响应：总量 + 平台分布 + 按日趋势 + 落地页 TOP */
+    /** AI 归因摘要订阅：开启后按频率（日报/周报）把归因报告发送到收件邮箱 */
+    public record ReferralDigestSetting(
+            boolean enabled,
+            String frequency,
+            String email
+    ) {}
+
+    public record ReferralDigestUpdateRequest(
+            boolean enabled,
+            String frequency,
+            String email
+    ) {}
+
+    /** 站点验证结果：lastEventAt 非空表示已检测到接入事件 */
+    public record SiteVerifyResponse(
+            Long id,
+            String domain,
+            String status,
+            boolean installed,
+            OffsetDateTime lastEventAt,
+            String lastEventType
+    ) {}
     public record ReferralOverviewResponse(
             ReferralTotals totals,
+            ReferralImpact impact,
             List<ReferralPlatformItem> platforms,
             List<ReferralTrendPoint> trend,
             List<ReferralArticleItem> topArticles
@@ -47,6 +70,20 @@ public final class ReferralDtos {
             BigDecimal conversionValue
     ) {}
 
+    /**
+     * AI 影响力洞察：AI 引用 vs 全站 的转化效率与金额贡献对比，
+     * 直接回答"AI 流量带来的增量价值"。
+     */
+    public record ReferralImpact(
+            BigDecimal aiConversionRate,
+            BigDecimal allConversionRate,
+            BigDecimal aiConversionValue,
+            BigDecimal allConversionValue,
+            BigDecimal aiAvgValuePerConversion,
+            BigDecimal allAvgValuePerConversion,
+            BigDecimal aiConversionShare
+    ) {}
+
     public record ReferralPlatformItem(
             String code,
             String name,
@@ -54,6 +91,7 @@ public final class ReferralDtos {
             long sessions,
             long pageviews,
             long conversions,
+            BigDecimal conversionValue,
             BigDecimal conversionRate,
             BigDecimal share
     ) {}
@@ -62,7 +100,8 @@ public final class ReferralDtos {
             String date,
             long pageviews,
             long conversions,
-            long sessions
+            long sessions,
+            BigDecimal conversionValue
     ) {}
 
     public record ReferralArticleItem(
@@ -73,9 +112,10 @@ public final class ReferralDtos {
             long conversions
     ) {}
 
-    /** 归因报表响应：转化漏斗 + 关键词归因 + 转化明细 */
+    /** 归因报表响应：转化漏斗 + UTM 渠道归因 + 关键词归因 + 转化明细 */
     public record ReferralAttributionResponse(
             AttributionFunnel funnel,
+            List<AttributionChannelItem> channels,
             List<AttributionKeywordItem> keywords,
             List<ConversionEventItem> conversions
     ) {}
@@ -92,13 +132,24 @@ public final class ReferralDtos {
             BigDecimal allConversionRate
     ) {}
 
-    /** 关键词归因：用户在 AI 引擎中的提问(≈关键词) → 落地文章 → 会话/转化 */
+    /** UTM 渠道归因：按 utm_source 分组的会话/转化/转化金额（无 UTM 归为 direct） */
+    public record AttributionChannelItem(
+            String channel,
+            long sessions,
+            long conversions,
+            BigDecimal conversionValue
+    ) {}
+
+    /** 关键词归因：用户在 AI 引擎中的提问(≈关键词) → 落地文章 → 会话/转化/金额/主要来源 */
     public record AttributionKeywordItem(
             String keyword,
             long aiSessions,
             long sessions,
             long pageviews,
             long conversions,
+            BigDecimal conversionValue,
+            String platformCode,
+            String platformName,
             BigDecimal conversionRate
     ) {}
 

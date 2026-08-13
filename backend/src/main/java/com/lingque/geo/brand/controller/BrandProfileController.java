@@ -1,5 +1,6 @@
 package com.lingque.geo.brand.controller;
 
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.brand.dto.*;
 import com.lingque.geo.brand.service.BrandProfileService;
 import com.lingque.geo.common.api.ApiResponse;
@@ -24,7 +25,8 @@ public class BrandProfileController {
 
   @GetMapping("/current")
   public ApiResponse<BrandProfileResponse> getCurrentTenantBrand() {
-    return ApiResponse.ok(brandProfileService.getCurrentTenantBrand());
+    Long tenantId = tenantGuard.requireTenantId();
+    return ApiResponse.ok(brandProfileService.getCurrentTenantBrand(tenantId));
   }
 
   @GetMapping("/{id}")

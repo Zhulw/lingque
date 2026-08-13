@@ -92,7 +92,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getBrandRegistry,
   createBrandRegistry,
@@ -138,18 +138,23 @@ async function loadBrands() {
         ?? brands.value[0]?.id
         ?? null
     }
-  } catch {
+  } catch (e: any) {
+    ElMessage.error(e?.message || '品牌列表加载失败')
     brands.value = []
   } finally {
     loading.value = false
   }
 }
 
+function notifyBrandChanged() {
+  window.dispatchEvent(new CustomEvent('lingque:brand-changed', { detail: { brandId: activeBrandId.value } }))
+}
+
 function selectBrand(id: number) {
   activeBrandId.value = id
   localStorage.setItem(ACTIVE_BRAND_KEY, String(id))
   showMenu.value = false
-  window.dispatchEvent(new CustomEvent('lingque:brand-changed', { detail: { brandId: id } }))
+  notifyBrandChanged()
 }
 
 function openManage() {
@@ -206,6 +211,15 @@ async function handleSave() {
 async function handleDelete() {
   if (!editingBrand.value?.id) return
   try {
+    await ElMessageBox.confirm(
+      `确定删除品牌「${editingBrand.value.name}」吗？该品牌下的检测与内容数据将不再展示。`,
+      '删除品牌',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return // 用户取消
+  }
+  try {
     await deleteBrandRegistry(editingBrand.value.id)
     ElMessage.success('品牌已删除')
     manageVisible.value = false
@@ -213,6 +227,7 @@ async function handleDelete() {
       localStorage.removeItem(ACTIVE_BRAND_KEY)
     }
     await loadBrands()
+    notifyBrandChanged()
   } catch (e: any) {
     ElMessage.error(e?.message || '删除失败')
   }

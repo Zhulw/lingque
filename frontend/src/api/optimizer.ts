@@ -73,6 +73,23 @@ export async function updateSuggestionStatus(
   await request.put(`/optimizer/suggestions/${id}/status`, { status })
 }
 
+export interface SuggestionToTaskPayload {
+  assigneeId?: number
+  dueAt?: string
+}
+
+/** 优化建议一键转为协作任务，返回协作任务 id */
+export async function convertSuggestionToTask(
+  id: number,
+  payload?: SuggestionToTaskPayload
+): Promise<{ taskId: number }> {
+  const response = await request.post<ApiResponse<{ taskId: number }>>(
+    `/optimizer/suggestions/${id}/to-task`,
+    payload || {}
+  )
+  return response.data.data
+}
+
 export async function deleteOptimizerTask(id: number): Promise<void> {
   await request.delete(`/optimizer/tasks/${id}`)
 }

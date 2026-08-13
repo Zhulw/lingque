@@ -322,6 +322,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '个人设置', roles: ['TENANT_ADMIN', 'TENANT_MEMBER'], workspaceSection: 'settings' }
       },
       {
+        path: 'health-center',
+        alias: '/health-center',
+        name: 'HealthCenter',
+        component: () => import('@/views/health-center/HealthCenter.vue'),
+        meta: { title: '系统健康', roles: ['TENANT_ADMIN', 'TENANT_MEMBER'], workspaceSection: 'settings' }
+      },
+      {
         path: 'audit-logs',
         alias: '/audit-logs',
         name: 'AuditLogs',
@@ -432,7 +439,10 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/'
+    redirect: () => {
+      // 已登录用户访问无效路径时兜底到工作台，未登录回公开落地页
+      return getToken() ? '/workspace/dashboard' : '/'
+    }
   }
 ]
 

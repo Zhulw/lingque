@@ -33,6 +33,8 @@ export interface CampaignPayload {
   name: string; type: CampaignType; platform: string; keywords?: string; city?: string; radiusKm?: number;
   targetIndustry?: string; watchAccounts?: string; messageTemplate?: string; autoReplyEnabled?: boolean
 }
+export interface OutreachScriptResult { scripts: string[] }
+export interface LeadReanalyzeResult { intentScore: number; intentLevel: string; intentReason: string }
 
 export async function getAcquisitionOverview() {
   const res = await request.get<ApiResponse<AcquisitionOverview>>('/acquisition/overview')
@@ -48,6 +50,14 @@ export async function updateAcquisitionCampaignStatus(id: number, status: string
 }
 export async function approveAcquisitionLead(id: number, content: string) {
   const res = await request.post<ApiResponse<AcquisitionLead>>(`/acquisition/leads/${id}/approve`, { content })
+  return res.data.data
+}
+export async function generateLeadOutreachScript(id: number, intention?: string) {
+  const res = await request.post<ApiResponse<OutreachScriptResult>>(`/acquisition/leads/${id}/outreach-script`, intention ? { intention } : {})
+  return res.data.data
+}
+export async function reanalyzeAcquisitionLead(id: number) {
+  const res = await request.post<ApiResponse<LeadReanalyzeResult>>(`/acquisition/leads/${id}/reanalyze`)
   return res.data.data
 }
 export async function listTenantAcquisitionPlatforms() {

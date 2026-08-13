@@ -79,6 +79,7 @@ import RecentActivityPanel from './components/RecentActivityPanel.vue'
 import VisibilityTrendPanel from './components/VisibilityTrendPanel.vue'
 import HealthScorePanel from './components/HealthScorePanel.vue'
 import AiReferralPanel from './components/AiReferralPanel.vue'
+import TermGlossaryPanel from './components/TermGlossaryPanel.vue'
 import AppSkeleton from '@/components/common/AppSkeleton.vue'
 
 import { useDashboardPage } from './composables/useDashboardPage'

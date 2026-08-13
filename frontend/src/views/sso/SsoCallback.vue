@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import request, { setToken, setUserInfo } from '@/api/request'
+import request, { setToken, setUserInfo, clearAuthStorage } from '@/api/request'
 import type { ApiResponse } from '@/api/request'
 import { getRedirectPath } from '@/views/login/utils'
 
@@ -48,16 +48,11 @@ onMounted(async () => {
     statusText.value = '登录失败'
     statusMessage.value = error?.message || 'SSO 登录校验失败，请重试'
     setTimeout(() => {
-      clearSsoToken()
+      clearAuthStorage()
       router.replace('/login')
     }, 2000)
   }
 })
-
-function clearSsoToken() {
-  localStorage.removeItem('lingque_token')
-  localStorage.removeItem('lingque_user')
-}
 </script>
 
 <style scoped>

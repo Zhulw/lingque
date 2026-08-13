@@ -20,8 +20,21 @@ public record AiProviderConfig(
         BigDecimal costPer1kPrompt,
         BigDecimal costPer1kCompletion,
         AiScenario scenario,
-        Long tenantId
+        Long tenantId,
+        KeySource keySource
 ) {
+
+    /** 当前生效 API Key 的来源：用户个人 > 公司共享 > 平台兜底。 */
+    public enum KeySource {
+        /** 用户个人配置的 Key，仅本人可用 */
+        PERSONAL,
+        /** 企业管理员配置的公司共享 Key，同企业所有账号共用 */
+        COMPANY,
+        /** 平台统一兜底 Key，开箱即用 */
+        PLATFORM,
+        /** 未配置 Key */
+        NONE
+    }
 
     public boolean available() {
         return baseUrl != null && !baseUrl.isBlank()

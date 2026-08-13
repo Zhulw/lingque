@@ -32,6 +32,15 @@
           查看公开页
         </a>
         <button
+          v-else
+          class="secondary-btn"
+          type="button"
+          :disabled="publishingId === item.id"
+          @click="$emit('predict', item)"
+        >
+          发布前预测
+        </button>
+        <button
           class="primary-btn"
           type="button"
           :disabled="publishingId === item.id || item.publishStatus === 'published'"
@@ -56,6 +65,7 @@ defineProps<{
 
 defineEmits<{
   (event: 'publish', item: ArticleListItem): void
+  (event: 'predict', item: ArticleListItem): void
   (event: 'toggleSelect', id: string): void
 }>()
 </script>

@@ -33,6 +33,62 @@ public class PdfReportRenderer {
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    /** 客户成功中心周报/月报的单行指标 */
+    public record MetricRow(String label, String value) {
+    }
+
+    /** 客户成功中心周报/月报的可渲染数据 */
+    public record CustomerSuccessReportData(
+            String title,
+            String brandName,
+            String dateRange,
+            List<MetricRow> metrics,
+            String trendSummary,
+            List<String> actions
+    ) {
+    }
+
+    public byte[] renderCustomerSuccess(CustomerSuccessReportData report) throws IOException {
+        try (PDDocument document = new PDDocument();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            PageCanvas canvas = new PageCanvas(document);
+
+            canvas.heading(safe(report.title()), 40);
+            canvas.paragraph("品牌：" + safe(report.brandName()), 24, true);
+            canvas.paragraph("统计周期：" + safe(report.dateRange()), 22, false);
+
+            canvas.section("关键指标");
+            if (report.metrics() == null || report.metrics().isEmpty()) {
+                canvas.muted("暂无指标数据。");
+            } else {
+                for (MetricRow row : report.metrics()) {
+                    canvas.metricRow(safe(row.label()), safe(row.value()));
+                }
+            }
+
+            canvas.section("趋势简述");
+            if (report.trendSummary() == null || report.trendSummary().isBlank()) {
+                canvas.muted("暂无趋势数据。");
+            } else {
+                canvas.paragraph(report.trendSummary(), 22, false);
+            }
+
+            canvas.section("下一步行动建议");
+            if (report.actions() == null || report.actions().isEmpty()) {
+                canvas.muted("暂无行动建议。");
+            } else {
+                int index = 1;
+                for (String action : report.actions()) {
+                    canvas.item(index++ + ". " + safe(action), "");
+                }
+            }
+
+            canvas.finish();
+            document.save(output);
+            return output.toByteArray();
+        }
+    }
+
     public byte[] render(VisibilityRunReportResponse report) throws IOException {
         try (PDDocument document = new PDDocument();
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -196,6 +252,19 @@ public class PdfReportRenderer {
             graphics.setFont(fonts.bold(23));
             graphics.drawString(value, MARGIN_X + 330, y);
             y += 48;
+        }
+
+        private void metricRow(String label, String value) throws IOException {
+            ensureSpace(48);
+            graphics.setColor(LINE);
+            graphics.fillRect(MARGIN_X, y - 40, PAGE_WIDTH - MARGIN_X * 2, 1);
+            graphics.setColor(MUTED);
+            graphics.setFont(fonts.regular(21));
+            graphics.drawString(label, MARGIN_X, y);
+            graphics.setColor(INK);
+            graphics.setFont(fonts.bold(23));
+            graphics.drawString(value, MARGIN_X + 420, y);
+            y += 44;
         }
 
         private void item(String title, String detail) throws IOException {

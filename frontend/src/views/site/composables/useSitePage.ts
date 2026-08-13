@@ -23,8 +23,9 @@ export function useSitePage() {
     try {
       const result = await getSiteConfigs({ pageNo: 1, pageSize: 50 })
       sites.value = result.records
-    } catch {
+    } catch (error: unknown) {
       sites.value = []
+      notifyError(error, '品牌知识站加载失败')
     } finally {
       loading.value = false
     }

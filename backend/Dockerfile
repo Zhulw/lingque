@@ -33,7 +33,7 @@ COPY --from=build /build/target/*.jar /app/app.jar
 
 EXPOSE 4000
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f http://localhost:4000/api/v1/actuator/health || exit 1
+HEALTHCHECK --interval=15s --timeout=10s --start-period=90s --retries=3 \
+    CMD curl -sf http://localhost:4000/api/v1/actuator/health/readiness || exit 1
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

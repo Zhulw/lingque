@@ -42,7 +42,7 @@ public class SsoOidcService {
   private final PasswordEncoder passwordEncoder;
   private final ObjectMapper objectMapper;
   private final SecretEncryptionService secretEncryptionService;
-  private final RestTemplate restTemplate = new RestTemplate();
+  private final RestTemplate restTemplate;
 
   private final Map<String, StateEntry> stateStore = new ConcurrentHashMap<>();
   private final Map<String, LoginCodeEntry> loginCodeStore = new ConcurrentHashMap<>();
@@ -55,13 +55,15 @@ public class SsoOidcService {
                         JwtService jwtService,
                         PasswordEncoder passwordEncoder,
                         ObjectMapper objectMapper,
-                        SecretEncryptionService secretEncryptionService) {
+                        SecretEncryptionService secretEncryptionService,
+                        RestTemplate restTemplate) {
     this.ssoConfigService = ssoConfigService;
     this.sysUserMapper = sysUserMapper;
     this.jwtService = jwtService;
     this.passwordEncoder = passwordEncoder;
     this.objectMapper = objectMapper;
     this.secretEncryptionService = secretEncryptionService;
+    this.restTemplate = restTemplate;
   }
 
   /** 登录页公开展示的可用 SSO 提供方 */

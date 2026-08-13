@@ -1,5 +1,7 @@
 import { ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { getArticleList, publishSiteArticle, batchPublishSite, type ArticleListItem } from '@/api/content'
+import { predictCitation, type CitationPrediction } from '@/api/growth'
 import { normalizeArticles } from '../utils'
 
 export function usePublishPage() {
@@ -12,6 +14,8 @@ export function usePublishPage() {
   const selectedIds = ref<Set<string>>(new Set())
   const message = ref('')
   const errorText = ref('')
+  const predicting = ref(false)
+  const prediction = ref<{ article: ArticleListItem; result: CitationPrediction } | null>(null)
 
   const filteredArticles = computed(() => {
     if (!publishStatus.value) return articles.value
@@ -32,7 +36,17 @@ export function usePublishPage() {
     filteredArticles.value.filter(a => a.publishStatus !== 'published')
   )
 
-  async function loadArticles() {
+  // 搜索防抖 + 请求序号：避免快速输入时旧结果覆盖新结果
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
+  let articleSeq = 0
+
+  function loadArticles() {
+    if (searchTimer) clearTimeout(searchTimer)
+    searchTimer = setTimeout(runLoadArticles, 300)
+  }
+
+  async function runLoadArticles() {
+    const seq = ++articleSeq
     loading.value = true
     message.value = ''
     errorText.value = ''
@@ -41,14 +55,18 @@ export function usePublishPage() {
       const data = await getArticleList({
         keyword: keyword.value || undefined
       })
+      if (seq !== articleSeq) return
       articles.value = Array.isArray(data)
         ? normalizeArticles(data)
         : normalizeArticles(data?.records || data?.items || [])
     } catch (error: unknown) {
+      if (seq !== articleSeq) return
       errorText.value = error instanceof Error ? error.message : '文章加载失败'
       articles.value = []
     } finally {
-      loading.value = false
+      if (seq === articleSeq) {
+        loading.value = false
+      }
     }
   }
 
@@ -64,9 +82,29 @@ export function usePublishPage() {
       message.value = `发布成功：${result.publicPath}`
     } catch (error: unknown) {
       errorText.value = error instanceof Error ? error.message : '发布失败'
+      ElMessage.error(errorText.value)
     } finally {
       publishingId.value = ''
     }
+  }
+
+  async function predict(item: ArticleListItem) {
+    predicting.value = true
+    message.value = ''
+    errorText.value = ''
+    try {
+      const result = await predictCitation({ articleId: Number(item.id) })
+      prediction.value = { article: item, result }
+    } catch (error: unknown) {
+      errorText.value = error instanceof Error ? error.message : '预测失败'
+      ElMessage.error(errorText.value)
+    } finally {
+      predicting.value = false
+    }
+  }
+
+  function closePrediction() {
+    prediction.value = null
   }
 
   function toggleSelect(id: string) {
@@ -140,8 +178,12 @@ export function usePublishPage() {
     selectableArticles,
     message,
     errorText,
+    predicting,
+    prediction,
     loadArticles,
     publishArticle,
+    predict,
+    closePrediction,
     toggleSelect,
     toggleSelectAll,
     clearSelection,

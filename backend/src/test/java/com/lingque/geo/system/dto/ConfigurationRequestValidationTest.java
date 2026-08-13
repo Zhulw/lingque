@@ -27,7 +27,7 @@ class ConfigurationRequestValidationTest {
 
   @Test
   void acceptsUnlimitedProviderDailyLimit() {
-    var request = new ProviderUpdateRequest(true, null, null, null, 60, 2, 0, 3);
+    var request = new ProviderUpdateRequest(true, null, null, null, 60, 2, 0, 3, null);
     assertTrue(validator.validate(request).isEmpty());
   }
 
@@ -35,16 +35,17 @@ class ConfigurationRequestValidationTest {
   void providerDtoDoesNotConfuseConfiguredKeyWithEnabledState() {
     var config = new AiProviderConfig(
         "deepseek", "https://example.com", "sk-configured", "model", 60, 2, 0, 1,
-        BigDecimal.ZERO, BigDecimal.ZERO, AiScenario.VISIBILITY, 1L);
+        BigDecimal.ZERO, BigDecimal.ZERO, AiScenario.VISIBILITY, 1L, AiProviderConfig.KeySource.PERSONAL);
     var response = ProviderConfigDTO.from(config, new AiProviderProperties.ProviderConfig(), false);
 
     assertFalse(response.enabled());
     assertEquals("configured", response.apiKeyStatus());
+    assertEquals("PERSONAL", response.keySource());
   }
 
   @Test
   void rejectsUnsafeProviderRuntimeValues() {
-    var request = new ProviderUpdateRequest(true, null, null, null, 2, 9, -1, 0);
+    var request = new ProviderUpdateRequest(true, null, null, null, 2, 9, -1, 0, null);
     assertEquals(4, validator.validate(request).size());
   }
 

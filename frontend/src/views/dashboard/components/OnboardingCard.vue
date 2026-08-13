@@ -2,8 +2,8 @@
   <section v-if="visible && overview && !overview.completed" class="onboarding-card">
     <div class="onboarding-head">
       <div>
-        <h3>🎯 7 步上手，10 分钟跑通 GEO 全流程</h3>
-        <p>按顺序完成以下任务，让 AI 开始认识并推荐你的品牌</p>
+        <h3>🚀 上线向导 · {{ overview.completionPercentage }}%</h3>
+        <p>按顺序完成以下任务，约 30 分钟跑通「发现 → 内容 → 监测 → 归因」完整闭环</p>
       </div>
       <button type="button" class="onboarding-dismiss" title="稍后再说" @click="dismiss">
         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -16,44 +16,64 @@
       <div class="progress-track">
         <div class="progress-fill" :style="{ width: overview.completionPercentage + '%' }"></div>
       </div>
-      <span class="progress-text">{{ overview.completedCount }}/{{ overview.totalCount }} 已完成 · {{ overview.completionPercentage }}%</span>
+      <span class="progress-text">{{ overview.completedCount }}/{{ overview.totalCount }} 已完成</span>
     </div>
 
-    <div class="onboarding-steps">
-      <button
-        v-for="(step, index) in overview.steps"
-        :key="step.key"
-        type="button"
-        class="onboarding-step"
-        :class="{ done: step.done }"
-        @click="go(step)"
-      >
-        <span class="step-index" :class="{ checked: step.done }">
-          <svg v-if="step.done" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <template v-else>{{ index + 1 }}</template>
-        </span>
-        <span class="step-body">
-          <span class="step-title">{{ step.title }}</span>
-          <span class="step-desc">{{ step.description }}</span>
-        </span>
-        <span class="step-arrow">→</span>
-      </button>
+    <div v-if="overview.nextAction" class="onboarding-next" @click="go(overview.nextAction)">
+      <span class="next-label">接下来建议</span>
+      <span class="next-title">{{ overview.nextAction.title }}</span>
+      <span class="next-desc">{{ overview.nextAction.description }}</span>
+      <span class="next-go">立即完成 →</span>
+    </div>
+
+    <div v-for="category in categories" :key="category" class="onboarding-group">
+      <div class="group-label">{{ category }}</div>
+      <div class="onboarding-steps">
+        <button
+          v-for="step in stepsByCategory(category)"
+          :key="step.key"
+          type="button"
+          class="onboarding-step"
+          :class="{ done: step.done, highlight: overview.nextAction?.key === step.key }"
+          @click="go(step)"
+        >
+          <span class="step-index" :class="{ checked: step.done }">
+            <svg v-if="step.done" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <template v-else>•</template>
+          </span>
+          <span class="step-body">
+            <span class="step-title">{{ step.title }}</span>
+            <span class="step-desc">{{ step.description }}</span>
+          </span>
+          <span class="step-arrow">→</span>
+        </button>
+      </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getOnboardingSteps, type OnboardingOverview, type OnboardingStep } from '@/api/onboarding'
+import { getOnboardingSteps, type OnboardingOverview, type OnboardingStep, type NextAction } from '@/api/onboarding'
 
 const DISMISS_KEY = 'lingque_onboarding_dismissed'
 
 const router = useRouter()
 const overview = ref<OnboardingOverview | null>(null)
 const visible = ref(true)
+
+const categories = computed<string[]>(() => {
+  const set = new Set<string>()
+  for (const step of overview.value?.steps ?? []) set.add(step.category)
+  return [...set]
+})
+
+function stepsByCategory(category: string): OnboardingStep[] {
+  return (overview.value?.steps ?? []).filter((s) => s.category === category)
+}
 
 onMounted(async () => {
   visible.value = !localStorage.getItem(DISMISS_KEY)
@@ -65,7 +85,7 @@ onMounted(async () => {
   }
 })
 
-function go(step: OnboardingStep) {
+function go(step: OnboardingStep | NextAction) {
   router.push(step.path)
 }
 
@@ -156,6 +176,73 @@ function dismiss() {
   white-space: nowrap;
 }
 
+.onboarding-next {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(41, 167, 143, 0.4);
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(41, 167, 143, 0.15), rgba(41, 167, 143, 0.06));
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.onboarding-next:hover {
+  box-shadow: 0 4px 12px rgba(29, 138, 117, 0.15);
+}
+
+.next-label {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #29a78f;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.next-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #073b36;
+  white-space: nowrap;
+}
+
+.next-desc {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: #6d7f7b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-go {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #29a78f;
+}
+
+.onboarding-group {
+  margin-bottom: 12px;
+}
+
+.onboarding-group:last-child {
+  margin-bottom: 0;
+}
+
+.group-label {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9aa9a6;
+  letter-spacing: 0.06em;
+}
+
 .onboarding-steps {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -184,6 +271,11 @@ function dismiss() {
 
 .onboarding-step.done {
   opacity: 0.75;
+}
+
+.onboarding-step.highlight {
+  border-color: rgba(41, 167, 143, 0.7);
+  background: rgba(41, 167, 143, 0.06);
 }
 
 .step-index {

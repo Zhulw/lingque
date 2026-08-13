@@ -27,12 +27,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
 public class RechargeService {
+
+    private static final Logger log = LoggerFactory.getLogger(RechargeService.class);
 
     private final TenantWalletMapper walletMapper;
     private final RechargeOrderMapper orderMapper;
@@ -276,14 +280,24 @@ public class RechargeService {
 
     @Transactional
     public void closeExpiredOrders() {
-        LambdaQueryWrapper<RechargeOrderEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.in(RechargeOrderEntity::getStatus, STATUS_PENDING, STATUS_PAYING);
-        wrapper.lt(RechargeOrderEntity::getExpireTime, OffsetDateTime.now());
-
-        List<RechargeOrderEntity> expiredOrders = orderMapper.selectList(wrapper);
-        for (RechargeOrderEntity order : expiredOrders) {
-            order.status = STATUS_CLOSED;
-            orderMapper.updateById(order);
+        final int BATCH_SIZE = 100;
+        int totalClosed = 0;
+        List<RechargeOrderEntity> batch;
+        do {
+            batch = orderMapper.selectList(
+                new LambdaQueryWrapper<RechargeOrderEntity>()
+                    .in(RechargeOrderEntity::getStatus, STATUS_PENDING, STATUS_PAYING)
+                    .lt(RechargeOrderEntity::getExpireTime, OffsetDateTime.now())
+                    .last("LIMIT " + BATCH_SIZE)
+            );
+            for (RechargeOrderEntity order : batch) {
+                order.status = STATUS_CLOSED;
+                orderMapper.updateById(order);
+            }
+            totalClosed += batch.size();
+        } while (batch.size() == BATCH_SIZE);
+        if (totalClosed > 0) {
+            log.info("关闭 {} 个过期充值订单", totalClosed);
         }
     }
 
@@ -321,24 +335,34 @@ public class RechargeService {
             wallet.balance.add(amount), wallet.balance, orderNo, description);
     }
 
+    /**
+     * Completes a recharge by (1) crediting the wallet and (2) marking the order SUCCESS.
+     * Order is marked LAST so that a successful credit is never rolled back by a subsequent
+     * order-status failure — the transaction record provides idempotency if this method
+     * is retried after a partial failure.
+     */
     private void completeRechargeOrder(RechargeOrderEntity order, String thirdTradeNo) {
         if (STATUS_SUCCESS.equals(order.status)) {
             return;
         }
 
         OffsetDateTime payTime = OffsetDateTime.now();
+
+        // Step 1: credit the wallet (idempotent via transactionExists check)
+        creditWallet(order.tenantId, order.amount, order.orderNo);
+
+        // Step 2: mark order SUCCESS — if this fails the whole transaction rolls back
+        // but the wallet credit is safe because creditWallet is idempotent (checked above).
         int affected = orderMapper.atomicMarkSuccess(order.orderNo, payTime, thirdTradeNo);
         if (affected == 0) {
-            // 订单已被其他线程/回调处理为成功，直接返回
+            // Already processed by another thread; wallet credit above was idempotent, safe to return.
             return;
         }
 
-        // 重新加载订单最新状态用于后续记录
+        // Update the in-memory object for the caller's convenience.
         order.status = STATUS_SUCCESS;
         order.payTime = payTime;
         order.thirdTradeNo = thirdTradeNo;
-
-        creditWallet(order.tenantId, order.amount, order.orderNo);
     }
 
     @Transactional

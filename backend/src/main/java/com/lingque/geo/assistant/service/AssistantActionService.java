@@ -118,7 +118,7 @@ public class AssistantActionService {
   private Object executeAction(String type, Map<String, Object> p) {
     return switch (type) {
       case "CREATE_TASK" -> collaborationService.createTask(new TaskCreateRequest(
-          text(p, "title"), optional(p, "description"), longOrNull(p.get("assigneeId")), dueAt(p)));
+          text(p, "title"), optional(p, "description"), longOrNull(p.get("assigneeId")), dueAt(p), null));
       case "CREATE_FOLLOWUP" -> privateDomainService.createFollowup(new PrivateDomainService.FollowupRequest(
           requiredLong(p, "customerId"), longOrNull(p.get("conversationId")), text(p, "title"),
           OffsetDateTime.parse(dueAt(p)), optional(p, "priority"), optional(p, "reason")));

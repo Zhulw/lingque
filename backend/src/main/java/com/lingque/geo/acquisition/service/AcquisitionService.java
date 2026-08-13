@@ -1,5 +1,11 @@
 package com.lingque.geo.acquisition.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lingque.geo.ai.gateway.AiGateway;
+import com.lingque.geo.ai.model.AiChatRequest;
+import com.lingque.geo.ai.model.AiChatResponse;
+import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.common.exception.BizException;
 import jakarta.validation.constraints.Max;
@@ -12,22 +18,32 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AcquisitionService {
+    private static final Logger logger = LoggerFactory.getLogger(AcquisitionService.class);
     private static final List<String> TYPES = List.of("keyword", "local", "industry", "watchlist");
     private static final List<String> PLATFORMS = List.of("douyin", "kuaishou", "xiaohongshu", "wechat_channels");
+    private static final int OUTREACH_SCRIPT_COUNT = 3;
     private final JdbcTemplate jdbc;
     private final TenantGuard tenantGuard;
+    private final AiGateway aiGateway;
+    private final ObjectMapper objectMapper;
 
-    public AcquisitionService(JdbcTemplate jdbc, TenantGuard tenantGuard) {
+    public AcquisitionService(JdbcTemplate jdbc, TenantGuard tenantGuard, AiGateway aiGateway, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
         this.tenantGuard = tenantGuard;
+        this.aiGateway = aiGateway;
+        this.objectMapper = objectMapper;
     }
 
     public record CampaignRequest(
@@ -61,6 +77,9 @@ public class AcquisitionService {
             String consentStatus, String createdAt) {}
 
     public record OutreachRequest(@NotBlank @Size(max = 2000) String content) {}
+    public record OutreachScriptRequest(@Size(max = 500) String intention) {}
+    public record OutreachScripts(List<String> scripts) {}
+    public record LeadReanalyzeResult(int intentScore, String intentLevel, String intentReason) {}
     public record PlatformCapability(String platform, String label, String status, String note) {}
     public record Overview(long campaignCount, long activeCampaignCount, long leadCount, long highIntentCount,
             long approvedCount, long repliedCount, List<CampaignItem> campaigns, List<LeadItem> leads,
@@ -162,6 +181,160 @@ public class AcquisitionService {
                 VALUES (?, ?, 'outbound', 'platform_dm', ?, 'approved', ?)
                 """, tenantId, leadId, request.content().trim(), tenantGuard.requireUserId());
         return findLead(tenantId, leadId);
+    }
+
+    /**
+     * AI 生成 3 条候选建联话术。AI 调用或解析失败时降级为本地模板话术，保证始终可用。
+     */
+    public OutreachScripts generateOutreachScripts(long leadId, OutreachScriptRequest request) {
+        long tenantId = tenantGuard.requireTenantId();
+        LeadItem lead = findLead(tenantId, leadId);
+        String brandName = brandName(tenantId, lead);
+        String intention = request == null ? null : clean(request.intention());
+        try {
+            String system = """
+                    你是企业私域获客的合规运营专家。请为下面的客户线索生成 3 条候选建联话术。
+                    要求：
+                    1. 每条 60-120 字，中文，语气合规、友好、自然；
+                    2. 结合客户公开互动内容做个性化开场，体现对客户需求的理解；
+                    3. 不得承诺虚假效果、不得夸大收益，不得含绝对化用语；
+                    4. 不得诱导用户回复（如"回复即送礼"）、不得索取联系方式或引导加微信；
+                    5. 保持企业品牌名的自然出现，发送前由人工确认。
+                    只输出一个合法 JSON 对象，格式为 {"scripts": ["话术1", "话术2", "话术3"]}，不要输出任何其他文字或 markdown 标记。""";
+            String prompt = "企业品牌名：" + brandName
+                    + "\n客户公开互动内容：" + lead.publicContent()
+                    + "\n客户展示名：" + (lead.displayName() == null ? "" : lead.displayName())
+                    + "\n线索意向：" + lead.intentLevel() + "（评分 " + lead.intentScore() + "，"
+                    + (lead.intentReason() == null ? "" : lead.intentReason()) + "）"
+                    + "\n补充意图说明：" + (intention == null ? "无" : intention);
+            AiChatResponse response = aiGateway.invoke(tenantId, AiScenario.ASSISTANT,
+                    new AiChatRequest(system, prompt, Map.of("temperature", 0.7))
+                            .withTraceId("acquisition-outreach-" + leadId));
+            return fillScripts(parseScripts(response.answer()), brandName, lead);
+        } catch (Exception e) {
+            logger.warn("AI 建联话术生成失败，已降级为本地模板: leadId={}, errorType={}",
+                    leadId, e.getClass().getSimpleName());
+            return fillScripts(List.of(), brandName, lead);
+        }
+    }
+
+    /**
+     * AI 意向重分析：保留规则评分，用 AI 对公开内容做语义意图研判补充理由；
+     * 规则无命中且 AI 判定高意向时，将评分提升至 60 以上。AI 调用失败时静默保留原评分。
+     */
+    public LeadReanalyzeResult reanalyzeLead(long leadId) {
+        long tenantId = tenantGuard.requireTenantId();
+        LeadItem lead = findLead(tenantId, leadId);
+        Intent rule = scoreIntent(lead.publicContent());
+        boolean ruleMissed = rule.score() <= 20;
+        boolean needAi = lead.intentReason() == null || lead.intentReason().isBlank() || ruleMissed;
+        if (!needAi) {
+            return new LeadReanalyzeResult(lead.intentScore(), lead.intentLevel(), lead.intentReason());
+        }
+        try {
+            String system = """
+                    你是企业获客线索的意向研判专家。请根据客户在公开渠道发布的内容，判断其真实采购意向。
+                    只输出一个合法 JSON 对象：{"intent": "high|medium|low", "category": "采购意向|仅了解|无关", "confidence": 0.0 到 1.0 之间的小数}。
+                    intent 含义：high=明确采购/合作需求，medium=有潜在需求但信号不明确，low=仅了解或无关。
+                    必须基于内容语义判断，不得臆测，不得输出任何其他文字或 markdown 标记。""";
+            String prompt = "客户公开互动内容：" + lead.publicContent()
+                    + "\n客户展示名：" + (lead.displayName() == null ? "" : lead.displayName())
+                    + "\n现有规则评分：" + lead.intentScore() + "（" + lead.intentLevel() + "）";
+            AiChatResponse response = aiGateway.invoke(tenantId, AiScenario.ASSISTANT,
+                    new AiChatRequest(system, prompt, Map.of("temperature", 0.2))
+                            .withTraceId("acquisition-reanalyze-" + leadId));
+            JsonNode root = objectMapper.readTree(stripJsonFence(response.answer()));
+            String aiIntent = root.path("intent").asText("").trim().toLowerCase(Locale.ROOT);
+            String category = root.path("category").asText("").trim();
+            double confidence = root.path("confidence").asDouble(0);
+            int score = rule.score();
+            if (ruleMissed && "high".equals(aiIntent)) {
+                score = Math.max(score, 70);
+            }
+            String reason = rule.reason();
+            if (!aiIntent.isEmpty()) {
+                String levelLabel = switch (aiIntent) {
+                    case "high" -> "高意向";
+                    case "medium" -> "中意向";
+                    default -> "低意向";
+                };
+                reason = reason + " · AI 语义研判：" + levelLabel
+                        + (category.isBlank() ? "" : "（" + category + "）")
+                        + (confidence > 0 ? "，置信度 " + Math.round(confidence * 100) + "%" : "");
+            }
+            score = Math.min(98, score);
+            String level = score >= 68 ? "high" : score >= 42 ? "medium" : "low";
+            jdbc.update("""
+                    UPDATE acquisition_lead SET intent_score = ?, intent_level = ?, intent_reason = ?, updated_at = NOW()
+                    WHERE id = ? AND tenant_id = ?
+                    """, score, level, reason, leadId, tenantId);
+            return new LeadReanalyzeResult(score, level, reason);
+        } catch (Exception e) {
+            logger.warn("AI 意向重分析失败，保留原评分: leadId={}, errorType={}",
+                    leadId, e.getClass().getSimpleName());
+            return new LeadReanalyzeResult(lead.intentScore(), lead.intentLevel(), lead.intentReason());
+        }
+    }
+
+    private List<String> parseScripts(String answer) {
+        if (answer == null || answer.isBlank()) return List.of();
+        try {
+            JsonNode root = objectMapper.readTree(stripJsonFence(answer));
+            JsonNode arr = root.path("scripts");
+            List<String> scripts = new ArrayList<>();
+            if (arr.isArray()) {
+                for (JsonNode node : arr) {
+                    if (scripts.size() >= OUTREACH_SCRIPT_COUNT) break;
+                    String script = node.asText("").trim();
+                    if (!script.isBlank()) scripts.add(script);
+                }
+            }
+            return scripts;
+        } catch (Exception e) {
+            logger.debug("AI 话术响应解析失败: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    private String stripJsonFence(String answer) {
+        String json = answer == null ? "" : answer.trim();
+        if (json.startsWith("```")) {
+            int firstLine = json.indexOf('\n');
+            if (firstLine > 0) json = json.substring(firstLine + 1);
+            if (json.endsWith("```")) json = json.substring(0, json.length() - 3);
+        }
+        return json.trim();
+    }
+
+    private OutreachScripts fillScripts(List<String> scripts, String brandName, LeadItem lead) {
+        List<String> result = new ArrayList<>(scripts);
+        List<String> fallback = fallbackScripts(brandName, lead);
+        for (String script : fallback) {
+            if (result.size() >= OUTREACH_SCRIPT_COUNT) break;
+            if (!result.contains(script)) result.add(script);
+        }
+        return new OutreachScripts(result.subList(0, Math.min(OUTREACH_SCRIPT_COUNT, result.size())));
+    }
+
+    private List<String> fallbackScripts(String brandName, LeadItem lead) {
+        String snippet = lead.publicContent();
+        if (snippet != null && snippet.length() > 60) snippet = snippet.substring(0, 60);
+        String brand = brandName == null || brandName.isBlank() ? "我们" : brandName;
+        String display = lead.displayName() == null || lead.displayName().isBlank() ? "你好" : lead.displayName();
+        String signal = snippet == null || snippet.isBlank() ? "你在公开内容中的分享" : "你提到的" + "“" + snippet + "”";
+        return List.of(
+                display + "，你好。看到" + signal + "，感觉你正在关注相关的事情。如果你愿意，我可以在这里补充一份相关资料供你参考，内容由人工确认后发送。",
+                display + "，你好。注意到" + signal + "，我们对这个话题有一些公开的整理和资料。如有需要，欢迎随时告诉我，我会如实介绍，不夸大任何效果。",
+                display + "，你好。近期看到你发布的公开内容比较关注" + (snippet == null ? "相关话题" : "这个话题") + "。" + brand + "正好有对应的信息可以分享，如果你有兴趣，可以进一步交流，全程可人工确认。");
+    }
+
+    private String brandName(long tenantId, LeadItem lead) {
+        List<String> names = jdbc.query("""
+                SELECT brand_name FROM brand_profile
+                WHERE tenant_id = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT 1
+                """, (rs, row) -> rs.getString(1), tenantId);
+        if (!names.isEmpty() && names.getFirst() != null && !names.getFirst().isBlank()) return names.getFirst();
+        return clean(lead.campaignName()) == null ? "本企业" : lead.campaignName();
     }
 
     private List<PlatformCapability> platformCapabilities() {

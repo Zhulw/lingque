@@ -7,7 +7,7 @@ public record LoginRequest(
     String username,
     @NotBlank(message = "密码不能为空")
     String password,
-    @NotBlank(message = "请先完成安全验证")
+    // 仅在验证码启用时必填，由 AuthController 依据配置校验
     String captchaVerifyParam
 ) {
 }

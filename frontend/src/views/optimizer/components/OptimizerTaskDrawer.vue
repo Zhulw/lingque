@@ -65,6 +65,12 @@
                 @click="$emit('adopt', suggestion)"
               >采纳</button>
               <button
+                v-if="suggestion.status === 'OPEN'"
+                class="btn-sm btn-task"
+                type="button"
+                @click="$emit('to-task', suggestion)"
+              >转为任务</button>
+              <button
                 v-if="suggestion.status !== 'IGNORED'"
                 class="btn-sm btn-ghost"
                 type="button"
@@ -102,6 +108,7 @@ defineEmits<{
   (event: 'close'): void
   (event: 'adopt', suggestion: OptimizerSuggestion): void
   (event: 'ignore', suggestion: OptimizerSuggestion): void
+  (event: 'to-task', suggestion: OptimizerSuggestion): void
 }>()
 </script>
 
@@ -308,6 +315,11 @@ defineEmits<{
 .btn-soft {
   background: #e6f8f1;
   color: #1d8a75;
+}
+
+.btn-task {
+  background: #e6f0fe;
+  color: #2563eb;
 }
 
 .btn-ghost {

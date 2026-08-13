@@ -51,6 +51,16 @@ public class CompetitorIntelligenceController {
         return ApiResponse.ok(service.analyzeGap(competitorId));
     }
 
+    /**
+     * 更新内容差距处理状态（OPEN/IN_PROGRESS/CONTENT_GENERATED/DONE/IGNORED）
+     */
+    @PutMapping("/content-gaps/{id}/status")
+    public ApiResponse<CompetitorContentGapResponse> updateGapStatus(
+            @PathVariable Long id,
+            @RequestParam String status) {
+        return ApiResponse.ok(service.updateGapStatus(id, status));
+    }
+
     @GetMapping("/overview")
     public ApiResponse<CompetitorOverviewResponse> getOverview(
             @RequestParam(defaultValue = "30") int days) {

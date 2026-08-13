@@ -73,8 +73,17 @@
           <p>管理您的竞品档案，查看对标数据和内容差距。</p>
         </div>
       </div>
-      <div v-if="loading" class="loading">加载中...</div>
-      <div v-else-if="profiles.length === 0" class="empty">暂无竞品，点击右上角添加</div>
+      <div v-if="loading" class="loading" aria-busy="true">
+        <AppSkeleton v-for="i in 8" :key="i" type="table-row" :columns="7" :col-widths="['18%','14%','14%','14%','14%','14%','12%']" style="height:52px" />
+      </div>
+      <EmptyState
+        v-else-if="profiles.length === 0"
+        variant="empty"
+        title="暂无竞品情报"
+        description="添加第一个竞品，开启 AI 搜索声量对标与内容差距分析"
+        action-text="添加竞品"
+        @action="showCreateDialog = true"
+      />
       <table v-else class="data-table">
         <thead>
           <tr>
@@ -147,17 +156,52 @@
       </div>
     </section>
 
+    <section class="panel" v-if="recommendedActions.length > 0">
+      <div class="panel-head">
+        <div>
+          <h3>🚀 赶超推荐行动</h3>
+          <p>基于内容差距自动生成的优先级行动清单，按严重度排序，逐一修补以缩小与竞品的差距。</p>
+        </div>
+      </div>
+      <div class="action-list">
+        <div v-for="(action, i) in recommendedActions" :key="action.id" class="action-item">
+          <span class="action-index">{{ i + 1 }}</span>
+          <div class="action-body">
+            <div class="action-head">
+              <span class="severity-tag" :class="action.severity.toLowerCase()">{{ action.severity }}</span>
+              <span class="severity-tag gap-status" :class="'st-' + action.status.toLowerCase()">{{ gapStatusLabel(action.status) }}</span>
+              <b>{{ action.topic }}</b>
+              <span class="action-competitor">vs {{ action.competitorName }}</span>
+            </div>
+            <p>{{ action.aiSuggestion }}</p>
+            <button class="btn-link fix-gap-btn" type="button" @click="handleFixGap(action)">
+              ✍ 生成修补文章
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" v-if="contentGaps.length > 0">
       <div class="panel-head">
         <div>
           <h3>内容差距分析</h3>
-          <p>竞品被引用但您的品牌未被引用的话题。</p>
+          <p>竞品被引用但您的品牌未被引用的话题。建议按"高优先级 → 中 → 低"顺序修补。</p>
         </div>
+        <select v-model="gapStatusFilter" class="metric-select" @change="filterGaps">
+          <option value="">全部状态</option>
+          <option value="OPEN">待处理</option>
+          <option value="IN_PROGRESS">处理中</option>
+          <option value="CONTENT_GENERATED">已生成内容</option>
+          <option value="DONE">已完成</option>
+          <option value="IGNORED">已忽略</option>
+        </select>
       </div>
       <div class="gap-list">
-        <div v-for="gap in contentGaps" :key="gap.id" class="gap-item">
+        <div v-for="gap in filteredGaps" :key="gap.id" class="gap-item">
           <div class="gap-head">
             <span class="severity-tag" :class="gap.severity.toLowerCase()">{{ gap.severity }}</span>
+            <span class="severity-tag gap-status" :class="'st-' + gap.status.toLowerCase()">{{ gapStatusLabel(gap.status) }}</span>
             <b>{{ gap.topic }}</b>
             <small>竞品: {{ gap.competitorName }}</small>
           </div>
@@ -165,9 +209,35 @@
           <div class="gap-meta">
             <span>{{ formatDate(gap.createdAt) }}</span>
             <span>{{ gap.gapType ? gap.gapType : '内容差距' }}</span>
-            <button class="btn-link fix-gap-btn" type="button" @click="handleFixGap(gap)">
-              ✍ 一键生成对标修补文章
-            </button>
+            <div class="gap-actions">
+              <button
+                v-if="gap.status === 'OPEN'"
+                class="btn-link"
+                type="button"
+                @click="handleGapStatus(gap, 'IN_PROGRESS')"
+              >
+                ▶ 开始处理
+              </button>
+              <button class="btn-link fix-gap-btn" type="button" @click="handleFixGap(gap)">
+                ✍ 一键生成对标修补文章
+              </button>
+              <button
+                v-if="gap.status !== 'DONE' && gap.status !== 'IGNORED'"
+                class="btn-link"
+                type="button"
+                @click="handleGapStatus(gap, 'DONE')"
+              >
+                ✔ 标记完成
+              </button>
+              <button
+                v-if="gap.status !== 'IGNORED' && gap.status !== 'DONE'"
+                class="btn-link muted-link"
+                type="button"
+                @click="handleGapStatus(gap, 'IGNORED')"
+              >
+                忽略
+              </button>
+            </div>
           </div>
           <div v-if="gap.relatedKeywords" class="gap-keywords">
             <span v-for="kw in gap.relatedKeywords.split(',')" :key="kw" class="keyword-tag">{{ kw.trim() }}</span>
@@ -225,10 +295,13 @@ import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, RadarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, RadarComponent, LegendComponent } from 'echarts/components'
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import {
   getCompetitorProfiles, createCompetitorProfile, deleteCompetitorProfile,
   getCompetitorContentGaps, getCompetitorBenchmarks, analyzeCompetitorGap,
   getCompetitorOverview, getShareOfVoice, getCompetitorComparison, getCompetitorTrends,
+  updateCompetitorGapStatus,
   type CompetitorProfile, type CompetitorContentGap, type CompetitorBenchmark,
   type CompetitorOverview, type ShareOfVoice, type CompetitorComparison, type CompetitorTrend
 } from '@/api/competitor'
@@ -239,6 +312,11 @@ use([CanvasRenderer, BarChart, RadarChart, LineChart, GridComponent, TooltipComp
 const router = useRouter()
 
 function handleFixGap(gap: CompetitorContentGap) {
+  // 点击生成修补文章时，先异步标记差距为"处理中"
+  if (gap.status === 'OPEN') {
+    updateCompetitorGapStatus(gap.id, 'IN_PROGRESS').catch(() => {})
+    gap.status = 'IN_PROGRESS'
+  }
   router.push({
     path: '/workspace/articles',
     query: {
@@ -264,12 +342,28 @@ const loading = ref(false)
 const creating = ref(false)
 const analyzing = ref(false)
 const showCreateDialog = ref(false)
+const gapStatusFilter = ref('')
+
+const filteredGaps = computed(() => {
+  if (!gapStatusFilter.value) return contentGaps.value
+  return contentGaps.value.filter(g => g.status === gapStatusFilter.value)
+})
 
 const form = ref({ name: '', domain: '', industry: '', aliases: '', keywords: '' })
 
 const highSeverityGaps = computed(() => contentGaps.value.filter(g => g.severity === 'HIGH').length)
 const mediumSeverityGaps = computed(() => contentGaps.value.filter(g => g.severity === 'MEDIUM').length)
 const lowSeverityGaps = computed(() => contentGaps.value.filter(g => g.severity === 'LOW').length)
+
+const severityRank: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 }
+
+// 赶超推荐行动：未完成的差距按严重度排序，形成优先级行动清单
+const recommendedActions = computed(() => {
+  return [...contentGaps.value]
+    .filter(g => g.status !== 'DONE' && g.status !== 'IGNORED')
+    .sort((a, b) => (severityRank[a.severity] ?? 9) - (severityRank[b.severity] ?? 9))
+    .slice(0, 8)
+})
 
 function formatDate(date?: string) {
   if (!date) return '-'
@@ -286,6 +380,32 @@ function formatDate(date?: string) {
     return `${year}-${month}-${day} ${hours}:${minutes}`
   } catch {
     return date.replace('T', ' ').slice(0, 16)
+  }
+}
+
+const gapStatusLabels: Record<string, string> = {
+  OPEN: '待处理',
+  IN_PROGRESS: '处理中',
+  CONTENT_GENERATED: '已生成内容',
+  DONE: '已完成',
+  IGNORED: '已忽略'
+}
+
+function gapStatusLabel(status: string) {
+  return gapStatusLabels[status?.toUpperCase()] || status || '-'
+}
+
+function filterGaps() {
+  // 状态筛选为纯前端过滤，无需重新请求
+}
+
+async function handleGapStatus(gap: CompetitorContentGap, status: string) {
+  try {
+    await updateCompetitorGapStatus(gap.id, status)
+    gap.status = status
+    notifySuccess(`差距已标记为「${gapStatusLabel(status)}」`)
+  } catch (error) {
+    notifyError(error, '更新差距状态失败')
   }
 }
 
@@ -576,8 +696,47 @@ async function handleAnalyze(competitorId: number, _name: string) {
 .gap-keywords { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .keyword-tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #e0f2fe; color: #0369a1; }
 
-.gap-meta { display: flex; gap: 12px; margin-top: 6px; }
+.gap-meta { display: flex; gap: 12px; margin-top: 6px; align-items: center; flex-wrap: wrap; }
 .gap-meta span { font-size: 11px; color: #94a3b8; }
+.gap-actions { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.muted-link { color: #94a3b8 !important; }
+
+.gap-status { font-weight: 800; }
+.st-open { background: #fef9c3; color: #a16207; }
+.st-in_progress { background: #eff6ff; color: #2563eb; }
+.st-content_generated { background: #f3e8ff; color: #7e22ce; }
+.st-done { background: #ecfdf5; color: #047857; }
+.st-ignored { background: #f1f5f9; color: #64748b; }
+
+.action-list { display: flex; flex-direction: column; gap: 10px; }
+.action-item {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+}
+.action-index {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0f766e, #14b8a6);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+.action-body { flex: 1; min-width: 0; }
+.action-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.action-head b { font-size: 14px; }
+.action-competitor { color: #94a3b8; font-size: 11px; margin-left: auto; }
+.action-body p { font-size: 12px; color: #475569; margin: 0 0 8px; line-height: 1.6; }
 
 .dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .dialog-card { width: 480px; padding: 28px; border-radius: 20px; background: #fff; }
@@ -609,6 +768,7 @@ async function handleAnalyze(competitorId: number, _name: string) {
 .comparison-table th { white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
 
+.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
 .score-bar {
   position: relative;
   height: 24px;

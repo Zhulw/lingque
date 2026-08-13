@@ -158,6 +158,7 @@ public class CollaborationService {
         entity.setAssignerId(userId);
         entity.setAssignerName(assigner == null ? "" : displayName(assigner));
         entity.setStatus("OPEN");
+        entity.setPriority(normalizePriority(request.priority()));
         entity.setDueAt(parseTimestamp(request.dueAt()));
         entity.setDeleted(0);
         entity.setCreatedAt(Timestamp.from(Instant.now()));
@@ -293,6 +294,13 @@ public class CollaborationService {
         return value.length() <= max ? value : value.substring(0, max) + "…";
     }
 
+    private String normalizePriority(String priority) {
+        if ("HIGH".equals(priority) || "LOW".equals(priority)) {
+            return priority;
+        }
+        return "MEDIUM";
+    }
+
     private CommentItem toCommentItem(CollaborationCommentEntity entity) {
         List<String> mentions = new ArrayList<>();
         if (StringUtils.hasText(entity.getMentionNames())) {
@@ -306,7 +314,7 @@ public class CollaborationService {
     private TaskItem toTaskItem(CollaborationTaskEntity entity) {
         return new TaskItem(entity.getId(), entity.getTitle(), entity.getDescription(),
                 entity.getAssigneeId(), entity.getAssigneeName(), entity.getAssignerId(), entity.getAssignerName(),
-                entity.getStatus(), formatTimestamp(entity.getDueAt()),
+                entity.getStatus(), entity.getPriority(), formatTimestamp(entity.getDueAt()),
                 formatTimestamp(entity.getCompletedAt()), formatTimestamp(entity.getCreatedAt()));
     }
 }

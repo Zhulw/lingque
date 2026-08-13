@@ -16,16 +16,46 @@
       </div>
     </div>
 
+    <div class="auto-stats">
+      <div class="stat-card stat-primary">
+        <span>自动化任务</span>
+        <b>{{ stats.total }}</b>
+        <small>已配置的自动化任务总数</small>
+      </div>
+      <div class="stat-card stat-success">
+        <span>运行中</span>
+        <b>{{ stats.active }}</b>
+        <small>当前启用的任务</small>
+      </div>
+      <div class="stat-card">
+        <span>已停用</span>
+        <b>{{ stats.inactive }}</b>
+        <small>暂停中的任务</small>
+      </div>
+      <div class="stat-card">
+        <span>累计执行</span>
+        <b>{{ stats.totalRuns }}</b>
+        <small>全部任务累计运行次数</small>
+      </div>
+      <div class="stat-card">
+        <span>平均成功率</span>
+        <b>{{ stats.successRate }}%</b>
+        <small>成功执行 / 总执行</small>
+      </div>
+    </div>
+
     <AutomationTable
       v-model:status="filterStatus"
       :automations="automations"
       :loading="loading"
       @filter="loadAutomations"
+      @history="openHistory"
       @execute="handleExecute"
       @enable="enable"
       @disable="disable"
       @edit="openEditDialog"
       @delete="handleDelete"
+      @create="openCreateDialog"
     />
 
     <AutomationDialog
@@ -34,6 +64,12 @@
       :saving="saving"
       :form="form"
       @submit="handleSave"
+    />
+
+    <AutomationRunHistoryDrawer
+      :visible="showHistory"
+      :automation="historyAutomation"
+      @close="closeHistory"
     />
   </div>
 </template>
@@ -44,10 +80,13 @@ import type { Automation, AutomationCreateRequest } from '@/api/automation'
 import { confirmAction, notifySuccess } from '@/utils/feedback'
 
 import AutomationDialog from './components/AutomationDialog.vue'
+import AutomationRunHistoryDrawer from './components/AutomationRunHistoryDrawer.vue'
 import AutomationTable from './components/AutomationTable.vue'
 import { useAutomationsPage } from './composables/useAutomationsPage'
 
 const showDialog = ref(false)
+const showHistory = ref(false)
+const historyAutomation = ref<Automation | null>(null)
 const {
   automations,
   loading,
@@ -55,6 +94,7 @@ const {
   editingAutomation,
   saving,
   form,
+  stats,
   loadAutomations,
   prepareCreate,
   prepareEdit,
@@ -64,6 +104,16 @@ const {
   disable,
   removeAutomation
 } = useAutomationsPage()
+
+function openHistory(automation: Automation) {
+  historyAutomation.value = automation
+  showHistory.value = true
+}
+
+function closeHistory() {
+  showHistory.value = false
+  historyAutomation.value = null
+}
 
 onMounted(loadAutomations)
 
@@ -105,3 +155,46 @@ async function handleDelete(automation: Automation) {
   }
 }
 </script>
+
+<style scoped>
+.auto-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  margin-bottom: 20px;
+}
+@media (max-width: 1200px) {
+  .auto-stats { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 640px) {
+  .auto-stats { grid-template-columns: repeat(2, 1fr); }
+}
+.stat-card {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e7ebe7;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+.stat-card span {
+  display: block;
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.stat-card b {
+  display: block;
+  font-size: 30px;
+  line-height: 1.1;
+  color: #0f172a;
+}
+.stat-card small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.stat-card.stat-primary { border-color: #c7d2fe; background: linear-gradient(135deg, #eef2ff, #fff); }
+.stat-card.stat-success { border-color: #a7f3d0; background: linear-gradient(135deg, #ecfdf5, #fff); }
+</style>

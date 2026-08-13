@@ -1,5 +1,6 @@
 package com.lingque.geo.subscription;
 
+import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.subscription.service.RechargeService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.BufferedReader;
@@ -8,6 +9,8 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,21 +22,34 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/recharge")
 public class PaymentNotifyController {
 
+  private static final Logger log = LoggerFactory.getLogger(PaymentNotifyController.class);
+
   private final RechargeService rechargeService;
 
   public PaymentNotifyController(RechargeService rechargeService) {
     this.rechargeService = rechargeService;
   }
 
-  @PostMapping(
-      value = "/orders/{orderNo}/notify",
-      produces = MediaType.TEXT_PLAIN_VALUE
-  )
-  public ResponseEntity<String> handlePaymentNotify(@PathVariable String orderNo,
+    /**
+     * Handles payment platform callbacks. Returns 200 "success" on successful processing so the
+     * payment provider stops retrying. Returns 4xx with a plain-text error message on
+     * verification or validation failures so the provider can record the failure and stop polling.
+     */
+    @PostMapping(
+        value = "/orders/{orderNo}/notify",
+        produces = MediaType.TEXT_PLAIN_VALUE
+    )
+    public ResponseEntity<String> handlePaymentNotify(@PathVariable String orderNo,
                                                     HttpServletRequest request) {
-    rechargeService.processPaymentCallback(orderNo, extractRequestParams(request));
-    return ResponseEntity.ok("success");
-  }
+        try {
+            rechargeService.processPaymentCallback(orderNo, extractRequestParams(request));
+            return ResponseEntity.ok("success");
+        } catch (BizException e) {
+            // Tell the payment provider not to retry — a 4xx status stops their webhook loop.
+            log.warn("Payment notify rejected: orderNo={}, reason={}", orderNo, e.getMessage());
+            return ResponseEntity.badRequest().body("fail: " + e.getMessage());
+        }
+    }
 
   private Map<String, String> extractRequestParams(HttpServletRequest request) {
     Map<String, String> params = new HashMap<>();

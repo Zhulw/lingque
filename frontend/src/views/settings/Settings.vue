@@ -61,10 +61,9 @@
           <div class="section-head">
             <div>
               <h2>个人资料</h2>
-              <p>展示当前账号信息，姓名/邮箱/手机号可编辑后保存</p>
+              <p>展示当前账号信息，姓名/邮箱/手机号可自行编辑后保存</p>
             </div>
             <button
-              v-if="isTenantAdmin"
               class="save-btn"
               :disabled="savingProfile"
               @click="saveProfile"
@@ -91,7 +90,6 @@
                 <label>姓名</label>
                 <input
                   v-model="profileForm.realName"
-                  :disabled="!isTenantAdmin"
                   placeholder="请输入姓名"
                 />
               </div>
@@ -99,7 +97,6 @@
                 <label>邮箱</label>
                 <input
                   v-model="profileForm.email"
-                  :disabled="!isTenantAdmin"
                   placeholder="name@example.com"
                 />
               </div>
@@ -107,7 +104,6 @@
                 <label>手机号</label>
                 <input
                   v-model="profileForm.phone"
-                  :disabled="!isTenantAdmin"
                   placeholder="13800000000"
                 />
               </div>
@@ -116,7 +112,6 @@
                 <input :value="roleLabel(profileForm.role)" disabled />
               </div>
             </div>
-            <p v-if="!isTenantAdmin" class="smtp-hint">普通成员如需修改个人资料，请联系企业管理员。</p>
           </div>
         </template>
 
@@ -157,6 +152,24 @@
                       未配置 Key
                     </span>
                     <span
+                      v-if="provider.keySource === 'PERSONAL'"
+                      class="status-badge source-personal"
+                    >
+                      个人 Key
+                    </span>
+                    <span
+                      v-else-if="provider.keySource === 'COMPANY'"
+                      class="status-badge source-company"
+                    >
+                      公司共享
+                    </span>
+                    <span
+                      v-else-if="provider.keySource === 'PLATFORM'"
+                      class="status-badge source-platform"
+                    >
+                      平台兜底
+                    </span>
+                    <span
                       class="status-badge"
                       :class="provider.enabled ? 'enabled' : 'disabled'"
                     >
@@ -190,7 +203,7 @@
               <div v-if="editingCode === provider.code" class="engine-config">
                 <div class="key-config-intro">
                   <strong>填写服务商 API Key</strong>
-                  <span>密钥将加密保存，仅用于你的 AI 请求；接口与模型由超级管理员统一配置。</span>
+                  <span>密钥将加密保存；接口与模型由平台统一配置。</span>
                 </div>
                 <div class="config-grid single-col">
                   <div class="config-row">
@@ -207,6 +220,13 @@
                     </div>
                   </div>
                 </div>
+                <label v-if="isTenantAdmin" class="share-checkbox">
+                  <input type="checkbox" v-model="shareToCompany" />
+                  <span>保存为公司共享 Key（同公司所有账号均可使用）</span>
+                </label>
+                <p v-else class="smtp-hint">
+                  公司管理员可配置共享 Key 供全员使用；在此填写将保存为个人 Key，仅你自己可用。
+                </p>
                 <div v-if="connectionResults[provider.code]" class="connection-result"
                   :class="connectionResults[provider.code].available ? 'is-success' : 'is-error'">
                   <strong>{{ connectionResults[provider.code].available ? '连接正常' : '连接失败' }}</strong>
@@ -720,17 +740,20 @@
           <div class="section-head">
             <div>
               <h2>高级设置</h2>
-              <p>调整平台运行参数，以下选项会同步到服务器并保留浏览器降级备份</p>
+              <p>公司级共享参数，同公司所有账号生效；仅企业管理员可修改</p>
             </div>
             <button
               class="save-btn"
-              :disabled="savingAdvanced"
+              :disabled="savingAdvanced || !isTenantAdmin"
               @click="saveAdvancedSettings"
             >
               <span v-if="savingAdvanced" class="spinner light"></span>
               {{ savingAdvanced ? '保存中...' : '保存高级设置' }}
             </button>
           </div>
+          <p v-if="!isTenantAdmin" class="smtp-hint">
+            高级设置为公司级共享配置，仅企业管理员可修改，当前仅可查看。
+          </p>
 
           <div class="settings-group">
             <div class="setting-item">
@@ -745,6 +768,7 @@
                   min="1"
                   max="20"
                   class="number-input"
+                  :disabled="!isTenantAdmin"
                 />
               </div>
             </div>
@@ -760,6 +784,7 @@
                   min="0"
                   max="100"
                   class="number-input"
+                  :disabled="!isTenantAdmin"
                 />
               </div>
             </div>
@@ -769,7 +794,7 @@
                 <p>竞品排名变化幅度超过此百分比时触发通知</p>
               </div>
               <div class="setting-control">
-                <select v-model="advancedSettings.competitorSensitivity" class="select-input">
+                <select v-model="advancedSettings.competitorSensitivity" class="select-input" :disabled="!isTenantAdmin">
                   <option value="low">低（变化 &gt;20% 通知）</option>
                   <option value="medium">中（变化 &gt;10% 通知）</option>
                   <option value="high">高（变化 &gt;5% 通知）</option>
@@ -782,7 +807,7 @@
                 <p>超过此天数的监测数据将被自动清理</p>
               </div>
               <div class="setting-control">
-                <select v-model.number="advancedSettings.dataRetentionDays" class="select-input">
+                <select v-model.number="advancedSettings.dataRetentionDays" class="select-input" :disabled="!isTenantAdmin">
                   <option :value="30">30 天</option>
                   <option :value="90">90 天</option>
                   <option :value="180">180 天</option>
@@ -811,7 +836,7 @@
                 <h3>修改密码</h3>
                 <p>定期更新账号密码，提升账号安全性</p>
               </div>
-              <button class="config-btn" disabled>暂未开放，请联系管理员</button>
+              <button class="config-btn" type="button" @click="openPasswordDialog">修改密码</button>
             </div>
           </div>
           <div class="settings-group">
@@ -825,6 +850,37 @@
                 <p>上次登录时间：{{ formatTime(profileForm.lastLoginAt) || '—' }}</p>
               </div>
               <span class="status-badge key-ready">活跃</span>
+            </div>
+          </div>
+
+          <!-- 修改密码弹窗 -->
+          <div v-if="passwordDialogVisible" class="modal-mask" @click.self="closePasswordDialog">
+            <div class="modal-card">
+              <h3>修改密码</h3>
+              <div class="config-row">
+                <label>原密码</label>
+                <input type="password" v-model="passwordForm.oldPassword" placeholder="请输入当前密码" />
+              </div>
+              <div class="config-row">
+                <label>新密码</label>
+                <input type="password" v-model="passwordForm.newPassword" placeholder="至少 6 位" />
+              </div>
+              <div class="config-row">
+                <label>确认新密码</label>
+                <input type="password" v-model="passwordForm.confirmPassword" placeholder="再次输入新密码" />
+              </div>
+              <div class="config-actions">
+                <button class="test-btn" type="button" @click="closePasswordDialog">取消</button>
+                <button
+                  class="save-btn"
+                  type="button"
+                  :disabled="savingPassword"
+                  @click="savePassword"
+                >
+                  <span v-if="savingPassword" class="spinner light"></span>
+                  {{ savingPassword ? '保存中...' : '确认修改' }}
+                </button>
+              </div>
             </div>
           </div>
         </template>
@@ -1129,6 +1185,7 @@
 
 <script setup lang="ts">
 import { computed, ref, reactive, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useRouter } from 'vue-router'
 import { listAiProviders, testAiProvider, updateAiProvider, type AiProviderConfig, type ProviderUpdateRequest, type TestProviderResponse } from '@/api/ai-providers'
 import { getNotificationSettings, sendTestMail, updateNotificationSettings, type NotificationSettingUpdateRequest } from '@/api/notifications'
@@ -1146,8 +1203,8 @@ import {
   type PlanFrequency,
   type MarketSetting
 } from '@/api/monitoring'
-import { getCurrentUser as fetchCurrentUser } from '@/api/auth'
-import { getUsers, updateUser, type User } from '@/api/user'
+import { getCurrentUser as fetchCurrentUser, updateProfile as fetchUpdateProfile, changePassword } from '@/api/auth'
+import { getUsers, type User } from '@/api/user'
 import { getCurrentTenant, updateCurrentTenant, type CurrentTenant, type TenantUpdateRequest } from '@/api/tenant'
 import { getSsoConfigs, type SsoConfig } from '@/api/sso'
 import { listApiKeys, createApiKey, revokeApiKey, type ApiKeyListItem, type ApiKeyCreated } from '@/api/api-keys'
@@ -1192,6 +1249,16 @@ const orgTabs = [
 ]
 
 const activeTab = ref(isTenantAdmin.value ? 'org-profile' : 'personal-profile')
+const route = useRoute()
+
+// 支持 ?section=ai|referral 等直达对应 tab（上线向导跳转用）
+const SECTION_TAB_MAP: Record<string, string> = {
+  ai: 'ai-engines',
+  monitoring: 'monitoring',
+  profile: 'personal-profile',
+  org: 'org-profile',
+  members: 'org-members'
+}
 const providers = ref<AiProviderConfig[]>([])
 const editingCode = ref<string | null>(null)
 const editForm = reactive<Record<string, ProviderEditForm>>({})
@@ -1202,6 +1269,16 @@ const testingCode = ref<string | null>(null)
 const savingCode = ref<string | null>(null)
 const connectionResults = reactive<Record<string, TestProviderResponse>>({})
 const smtpPasswordConfigured = ref(false)
+const shareToCompany = ref(true)
+
+// ===== 修改密码 =====
+const passwordDialogVisible = ref(false)
+const savingPassword = ref(false)
+const passwordForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
 
 const enabledCount = computed(() => providers.value.filter(p => p.enabled).length)
 
@@ -1392,6 +1469,13 @@ function switchTab(key: string) {
   activeTab.value = key
 }
 
+onMounted(() => {
+  const section = route.query.section as string | undefined
+  if (section && SECTION_TAB_MAP[section]) {
+    activeTab.value = SECTION_TAB_MAP[section]
+  }
+})
+
 function roleLabel(role: string): string {
   const map: Record<string, string> = {
     PLATFORM_ADMIN: '超级管理员',
@@ -1439,12 +1523,15 @@ async function saveProfile() {
   }
   savingProfile.value = true
   try {
-    const updated = await updateUser(profileForm.id, {
+    const updated = await fetchUpdateProfile({
       realName: profileForm.realName || undefined,
       email: profileForm.email || undefined,
       phone: profileForm.phone || undefined
     })
     authStore.user = { ...authStore.user, ...updated } as any
+    profileForm.realName = updated.realName
+    profileForm.email = updated.email
+    profileForm.phone = updated.phone
     profileBaseline.value = JSON.stringify({
       realName: profileForm.realName,
       email: profileForm.email,
@@ -1613,6 +1700,43 @@ function closeApiKeyDialog() {
   newApiKey.value = null
 }
 
+// ===== 修改密码 =====
+function openPasswordDialog() {
+  passwordForm.oldPassword = ''
+  passwordForm.newPassword = ''
+  passwordForm.confirmPassword = ''
+  passwordDialogVisible.value = true
+}
+
+function closePasswordDialog() {
+  passwordDialogVisible.value = false
+}
+
+async function savePassword() {
+  if (!passwordForm.oldPassword) {
+    notifyError('', '请输入原密码')
+    return
+  }
+  if (!passwordForm.newPassword || passwordForm.newPassword.length < 6) {
+    notifyError('', '新密码长度不能少于 6 位')
+    return
+  }
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    notifyError('', '两次输入的新密码不一致')
+    return
+  }
+  savingPassword.value = true
+  try {
+    await changePassword(passwordForm.oldPassword, passwordForm.newPassword)
+    closePasswordDialog()
+    notifySuccess('密码修改成功，下次登录请使用新密码')
+  } catch (error) {
+    notifyError(error, '密码修改失败')
+  } finally {
+    savingPassword.value = false
+  }
+}
+
 async function revokeKey(key: ApiKeyListItem) {
   if (!window.confirm(`确定吊销 API Key「${key.keyName}」吗？此操作不可恢复。`)) return
   try {
@@ -1759,10 +1883,10 @@ async function loadAdvancedSettings() {
       advancedSettings.competitorSensitivity = result.competitorSensitivity ?? 'medium'
       advancedSettings.dataRetentionDays = result.dataRetentionDays ?? 90
     }
+    // 仅在加载成功后更新脏值基线；失败时保留上一次基线，用户仍可感知设置未加载成功
+    advancedBaseline.value = JSON.stringify(advancedSettings)
   } catch (error) {
     notifyError(error, '高级设置加载失败')
-  } finally {
-    advancedBaseline.value = JSON.stringify(advancedSettings)
   }
 }
 
@@ -1795,6 +1919,7 @@ function toggleConfig(code: string) {
     editingCode.value = null
   } else {
     editingCode.value = code
+    shareToCompany.value = true
     delete editForm[code]
     getFormItem(code)
   }
@@ -1832,7 +1957,8 @@ async function saveProvider(code: string) {
   }
 
   const request: ProviderUpdateRequest = {
-    apiKey: form.apiKey.trim()
+    apiKey: form.apiKey.trim(),
+    sharedToCompany: isTenantAdmin.value ? shareToCompany.value : false
   }
 
   savingCode.value = code
@@ -1841,7 +1967,7 @@ async function saveProvider(code: string) {
     editingCode.value = null
     delete editForm[code]
     await loadProviders()
-    notifySuccess('API Key 已加密保存')
+    notifySuccess(shareToCompany.value && isTenantAdmin.value ? 'API Key 已加密保存并共享给公司成员' : 'API Key 已加密保存')
   } catch (error) {
     notifyError(error, 'API Key 保存失败')
   } finally {
@@ -1920,6 +2046,7 @@ function validatePlanForm() {
   if (!planForm.brandName.trim()) return '请填写品牌名称'
   const questions = planForm.questionsText.split('\n').map((q) => q.trim()).filter(Boolean)
   if (questions.length === 0) return '请至少填写一个检测问题'
+  if (planForm.providers.length === 0) return '请至少选择一个检测平台'
   return ''
 }
 
@@ -2385,6 +2512,21 @@ onMounted(() => {
   color: #6b7280;
 }
 
+.status-badge.source-personal {
+  background: #f3e8ff;
+  color: #7c3aed;
+}
+
+.status-badge.source-company {
+  background: #ecfeff;
+  color: #0891b2;
+}
+
+.status-badge.source-platform {
+  background: #fef3c7;
+  color: #b45309;
+}
+
 .engine-meta {
   display: flex;
   flex-wrap: wrap;
@@ -2792,6 +2934,24 @@ onMounted(() => {
 .smtp-hint {
   font-size: 12px;
   color: #94a3b8;
+}
+
+.share-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: #334155;
+  cursor: pointer;
+  user-select: none;
+}
+
+.share-checkbox input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #6366f1;
+  cursor: pointer;
 }
 
 .default-tag {

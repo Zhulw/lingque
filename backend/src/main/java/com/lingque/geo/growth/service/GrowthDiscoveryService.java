@@ -97,7 +97,8 @@ public class GrowthDiscoveryService {
                            COUNT(*) FILTER (WHERE s.created_at >= ? AND s.created_at < ?) AS previous_citations,
                            COUNT(DISTINCT s.response_id) FILTER (WHERE s.created_at >= ?) AS answer_count,
                            COUNT(DISTINCT r.provider) FILTER (WHERE s.created_at >= ?) AS provider_count,
-                           ARRAY_AGG(DISTINCT r.question) FILTER (WHERE s.created_at >= ?) AS questions
+                           ARRAY_AGG(DISTINCT r.question) FILTER (WHERE s.created_at >= ?) AS questions,
+                           ARRAY_AGG(DISTINCT r.provider) FILTER (WHERE s.created_at >= ?) AS providers
                     FROM visibility_source s
                     LEFT JOIN visibility_response r ON r.id = s.response_id AND r.deleted = 0
                     WHERE s.tenant_id = ? AND s.deleted = 0 AND s.created_at >= ?
@@ -117,7 +118,7 @@ public class GrowthDiscoveryService {
                          AND length(e.entry_path) > 1 AND c.url LIKE '%' || e.entry_path || '%') AS revenue
                 FROM citations c
                 ORDER BY c.current_citations DESC, c.previous_citations DESC LIMIT ?
-                """, currentStart, previousStart, currentStart, currentStart, currentStart, currentStart,
+                """, currentStart, previousStart, currentStart, currentStart, currentStart, currentStart, currentStart,
                 tenantId, previousStart, tenantId, currentStart, tenantId, currentStart,
                 tenantId, currentStart, tenantId, currentStart, limit);
         return rows.stream().map(row -> {
@@ -129,7 +130,8 @@ public class GrowthDiscoveryService {
             return new UrlCitationItem(text(row.get("url")), text(row.get("domain")), owned, current, previous,
                     delta, growth(current, previous), (int) number(row.get("answer_count")),
                     (int) number(row.get("provider_count")), number(row.get("bot_visits")), number(row.get("ai_sessions")),
-                    number(row.get("conversions")), decimal(row.get("revenue")), array(row.get("questions")), status,
+                    number(row.get("conversions")), decimal(row.get("revenue")), array(row.get("questions")),
+                    array(row.get("providers")), status,
                     urlRecommendation(status, owned, number(row.get("ai_sessions")), number(row.get("conversions"))));
         }).toList();
     }

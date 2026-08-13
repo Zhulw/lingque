@@ -80,6 +80,13 @@ export async function analyzeCompetitorGap(competitorId: number): Promise<Compet
   return res.data.data
 }
 
+export async function updateCompetitorGapStatus(id: number, status: string): Promise<CompetitorContentGap> {
+  const res = await request.put<ApiResponse<CompetitorContentGap>>(`/competitor/content-gaps/${id}/status`, null, {
+    params: { status }
+  })
+  return res.data.data
+}
+
 // ========== 新增 API ==========
 
 export interface CompetitorOverview {

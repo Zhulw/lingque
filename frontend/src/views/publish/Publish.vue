@@ -2,6 +2,8 @@
   <div class="publish-page">
     <PublishHero @refresh="loadArticles" />
 
+    <AgentDeliveryPanel />
+
     <section class="publish-card">
       <div class="card-head">
         <div>
@@ -44,11 +46,43 @@
         :publishing-id="publishingId"
         :selected-ids="selectedIds"
         @publish="publishArticle"
+        @predict="predict"
         @toggle-select="toggleSelect"
       />
 
       <p v-if="message" class="success-text">{{ message }}</p>
       <p v-if="errorText" class="error-text">{{ errorText }}</p>
+    </section>
+
+    <section v-if="prediction" class="publish-card predict-panel">
+      <div class="predict-head">
+        <div>
+          <span>PRE-PUBLISH PREDICTION · 发布前效果预测</span>
+          <h3>{{ prediction.article.title }}</h3>
+        </div>
+        <button class="close-btn" type="button" @click="closePrediction">关闭</button>
+      </div>
+      <div class="predict-score">
+        <strong>{{ prediction.result.score }}</strong>
+        <span>/ 100 引用潜力评分 · AI 引用概率约 {{ prediction.result.estimatedCitationProbability }}%（{{ levelLabel(prediction.result.level) }}）</span>
+      </div>
+      <p class="predict-methodology">{{ prediction.result.methodology }}</p>
+      <ul class="predict-checks">
+        <li v-for="check in prediction.result.checks" :key="check.key" :class="{ passed: check.passed }">
+          <b>{{ check.label }}</b>
+          <span>{{ check.evidence }}</span>
+          <em>{{ check.score }}/{{ check.maxScore }}</em>
+        </li>
+      </ul>
+      <div v-if="prediction.result.matchedPrompts.length" class="predict-block">
+        <b>命中的真实用户问题</b>
+        <span v-for="q in prediction.result.matchedPrompts" :key="q">{{ q }}</span>
+      </div>
+      <div v-if="prediction.result.recommendations.length" class="predict-block">
+        <b>发布前建议</b>
+        <p v-for="(rec, i) in prediction.result.recommendations" :key="i">{{ i + 1 }}. {{ rec }}</p>
+      </div>
+      <p v-if="predicting" class="predict-loading">正在分析结构与证据...</p>
     </section>
   </div>
 </template>
@@ -59,6 +93,7 @@ import { onMounted } from 'vue'
 import PublishArticleList from './components/PublishArticleList.vue'
 import PublishFilterBar from './components/PublishFilterBar.vue'
 import PublishHero from './components/PublishHero.vue'
+import AgentDeliveryPanel from './components/AgentDeliveryPanel.vue'
 import { usePublishPage } from './composables/usePublishPage'
 
 const {
@@ -73,12 +108,20 @@ const {
   selectableArticles,
   message,
   errorText,
+  predicting,
+  prediction,
   loadArticles,
   publishArticle,
+  predict,
+  closePrediction,
   toggleSelect,
   toggleSelectAll,
   batchPublish
 } = usePublishPage()
+
+function levelLabel(level: string) {
+  return level === 'high' ? '高' : level === 'medium' ? '中' : '低'
+}
 
 onMounted(loadArticles)
 </script>
@@ -178,6 +221,163 @@ p {
   margin-top: 16px;
   color: #dc2626;
   font-weight: 900;
+}
+
+.predict-panel {
+  margin-top: 18px;
+}
+
+.predict-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.predict-head span {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.predict-head h3 {
+  margin: 8px 0 0;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.close-btn {
+  flex-shrink: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 8px 14px;
+  background: #ffffff;
+  color: #475569;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.predict-score {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef2ff, #f8fafc);
+}
+
+.predict-score strong {
+  font-size: 40px;
+  color: #111827;
+}
+
+.predict-score span {
+  color: #475569;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.predict-methodology {
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.predict-checks {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.predict-checks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #f3d0ca;
+  border-radius: 12px;
+  background: #fff5f3;
+  font-size: 12px;
+}
+
+.predict-checks li.passed {
+  border-color: #d1fae5;
+  background: #ecfdf5;
+}
+
+.predict-checks li b {
+  flex-shrink: 0;
+}
+
+.predict-checks li span {
+  flex: 1;
+  min-width: 0;
+  color: #64748b;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.predict-checks li em {
+  flex-shrink: 0;
+  font-style: normal;
+  font-weight: 900;
+  color: #b45309;
+}
+
+.predict-checks li.passed em {
+  color: #047857;
+}
+
+.predict-block {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.predict-block b {
+  width: 100%;
+  color: #334155;
+  font-size: 13px;
+}
+
+.predict-block span {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.predict-block p {
+  width: 100%;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.predict-loading {
+  margin-top: 14px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+@media (max-width: 900px) {
+  .predict-checks {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

@@ -105,14 +105,17 @@ export function useDashboardPage() {
   async function loadDashboard() {
     loading.value = true
     loadError.value = false
-    const [dashboardResult, growthResult] = await Promise.allSettled([
-      getDashboardOverview(), getGrowthCommandCenter(30)
-    ])
-    if (dashboardResult.status === 'fulfilled') overview.value = dashboardResult.value
-    else { overview.value = getDefaultDashboardOverview(); loadError.value = true }
-    if (growthResult.status === 'fulfilled') growth.value = growthResult.value
-    else loadError.value = true
-    loading.value = false
+    try {
+      const [dashboardResult, growthResult] = await Promise.allSettled([
+        getDashboardOverview(), getGrowthCommandCenter(30)
+      ])
+      if (dashboardResult.status === 'fulfilled') overview.value = dashboardResult.value
+      else { overview.value = getDefaultDashboardOverview(); loadError.value = true }
+      if (growthResult.status === 'fulfilled') growth.value = growthResult.value
+      else loadError.value = true
+    } finally {
+      loading.value = false
+    }
   }
 
   return {

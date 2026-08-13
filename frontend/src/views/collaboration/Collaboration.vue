@@ -48,9 +48,15 @@
               <div class="task-left">
                 <span :class="['task-status', task.status.toLowerCase()]">{{ statusLabel(task.status) }}</span>
                 <div>
-                  <h3>{{ task.title }}</h3>
+                  <h3>
+                    {{ task.title }}
+                    <span v-if="isOverdue(task)" class="overdue-tag">逾期</span>
+                  </h3>
                   <p v-if="task.description">{{ task.description }}</p>
                   <div class="task-meta">
+                    <span class="task-priority" :class="(task.priority || 'MEDIUM').toLowerCase()">
+                      {{ priorityLabel(task.priority) }}
+                    </span>
                     <span>负责人：<b>{{ task.assigneeName || '未分配' }}</b></span>
                     <span>创建人：{{ task.assignerName }}</span>
                     <span v-if="task.dueAt">截止：{{ task.dueAt }}</span>
@@ -166,6 +172,14 @@
             style="width: 100%"
           />
         </div>
+        <div class="form-item">
+          <label>优先级</label>
+          <el-select v-model="taskForm.priority" style="width: 100%">
+            <el-option label="高" value="HIGH" />
+            <el-option label="中" value="MEDIUM" />
+            <el-option label="低" value="LOW" />
+          </el-select>
+        </div>
       </div>
       <template #footer>
         <el-button @click="createDialogVisible = false">取消</el-button>
@@ -197,6 +211,9 @@ const members = ref<CollaborationMember[]>([])
 const tasks = ref<CollaborationTask[]>([])
 const taskStatusFilter = ref('')
 
+// 请求序号：快速切换状态筛选时仅采纳最新一次请求结果
+let taskSeq = 0
+
 // 评论表单
 const commentTargetType = ref('ARTICLE')
 const commentTargetId = ref('')
@@ -208,11 +225,25 @@ const recentComments = ref<NonNullable<CollaborationOverview['recentComments']>>
 // 新建任务
 const createDialogVisible = ref(false)
 const creating = ref(false)
-const taskForm = ref({ title: '', description: '', assigneeId: undefined as number | undefined, dueAt: '' })
+const taskForm = ref({
+  title: '',
+  description: '',
+  assigneeId: undefined as number | undefined,
+  dueAt: '',
+  priority: 'MEDIUM' as 'HIGH' | 'MEDIUM' | 'LOW'
+})
 
 const statusLabel = (s: string) =>
   ({ OPEN: '待处理', IN_PROGRESS: '进行中', DONE: '已完成', CANCELLED: '已取消' })[s] || s
 const targetLabel = (t: string) => ({ ARTICLE: '文章', REPORT: '报告', TASK: '任务' })[t] || t
+const priorityLabel = (p: string) => ({ HIGH: '高', MEDIUM: '中', LOW: '低' })[p] || p
+
+/** 任务是否逾期：有截止时间、未完成、且截止时间已过 */
+function isOverdue(task: CollaborationTask) {
+  if (!task.dueAt) return false
+  if (task.status === 'DONE' || task.status === 'CANCELLED') return false
+  return new Date(task.dueAt.replace(' ', 'T')).getTime() < Date.now()
+}
 
 async function load() {
   loading.value = true
@@ -235,11 +266,22 @@ async function loadMembers() {
 }
 
 async function loadTasks() {
-  tasks.value = await getCollaborationTasks(taskStatusFilter.value || undefined)
+  const seq = ++taskSeq
+  try {
+    const result = await getCollaborationTasks(taskStatusFilter.value || undefined)
+    if (seq === taskSeq) {
+      tasks.value = result
+    }
+  } catch (e: any) {
+    if (seq === taskSeq) {
+      ElMessage.error(e?.message || '任务列表加载失败')
+      tasks.value = []
+    }
+  }
 }
 
 function openCreateTask() {
-  taskForm.value = { title: '', description: '', assigneeId: undefined, dueAt: '' }
+  taskForm.value = { title: '', description: '', assigneeId: undefined, dueAt: '', priority: 'MEDIUM' }
   createDialogVisible.value = true
 }
 
@@ -254,7 +296,8 @@ async function submitTask() {
       title: taskForm.value.title.trim(),
       description: taskForm.value.description || undefined,
       assigneeId: taskForm.value.assigneeId,
-      dueAt: taskForm.value.dueAt || undefined
+      dueAt: taskForm.value.dueAt || undefined,
+      priority: taskForm.value.priority
     })
     ElMessage.success('任务已创建并通知负责人')
     createDialogVisible.value = false
@@ -349,9 +392,14 @@ onMounted(load)
 .task-status.done { background: #e7f7f3; color: #0b806c; }
 .task-status.cancelled { background: #eef0f3; color: #718096; }
 .task-item h3 { margin: 0 0 6px; font-size: 15px; }
+.overdue-tag { margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: #fdeaea; color: #dc2626; font-size: 11px; font-weight: 700; }
 .task-item p { margin: 0 0 8px; color: #637083; font-size: 13px; line-height: 1.6; }
 .task-meta { display: flex; flex-wrap: wrap; gap: 12px; color: #8492a6; font-size: 12px; }
 .task-meta b { color: #176b87; }
+.task-priority { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+.task-priority.high { background: #fdeaea; color: #dc2626; }
+.task-priority.medium { background: #fff3d6; color: #b7791f; }
+.task-priority.low { background: #eef0f3; color: #718096; }
 .done-mark { color: #0b806c; font-size: 13px; font-weight: 700; }
 
 .comment-form { padding: 14px; border-radius: 14px; background: #f6f8fa; margin-bottom: 16px; }

@@ -36,6 +36,9 @@ public class CollaborationTaskEntity {
     /** OPEN / IN_PROGRESS / DONE / CANCELLED */
     private String status;
 
+    /** HIGH / MEDIUM / LOW */
+    private String priority;
+
     @TableField("due_at")
     private Timestamp dueAt;
 
@@ -69,6 +72,8 @@ public class CollaborationTaskEntity {
     public void setAssignerName(String assignerName) { this.assignerName = assignerName; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getPriority() { return priority; }
+    public void setPriority(String priority) { this.priority = priority; }
     public Timestamp getDueAt() { return dueAt; }
     public void setDueAt(Timestamp dueAt) { this.dueAt = dueAt; }
     public Timestamp getCompletedAt() { return completedAt; }

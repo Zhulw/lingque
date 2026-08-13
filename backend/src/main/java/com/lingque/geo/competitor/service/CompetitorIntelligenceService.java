@@ -141,6 +141,37 @@ public class CompetitorIntelligenceService {
             .toList();
     }
 
+    private static final java.util.Set<String> GAP_STATUSES =
+            java.util.Set.of("OPEN", "IN_PROGRESS", "CONTENT_GENERATED", "DONE", "IGNORED");
+
+    /**
+     * 更新内容差距处理状态（OPEN/IN_PROGRESS/CONTENT_GENERATED/DONE/IGNORED），
+     * 支持差距修复闭环：AI 分析发现差距 → 标记处理中 → 生成修补内容 → 完成。
+     */
+    @Transactional
+    public CompetitorContentGapResponse updateGapStatus(Long id, String status) {
+        Long tenantId = tenantGuard.requireTenantId();
+        if (status == null || !GAP_STATUSES.contains(status)) {
+            throw new BizException("不支持的状态值：" + status);
+        }
+        CompetitorContentGapEntity gap = gapMapper.selectOne(
+            new LambdaQueryWrapper<CompetitorContentGapEntity>()
+                .eq(CompetitorContentGapEntity::getId, id)
+                .eq(CompetitorContentGapEntity::getTenantId, tenantId));
+        if (gap == null) {
+            throw new BizException("内容差距不存在");
+        }
+        gap.setStatus(status);
+        gap.setUpdatedAt(LocalDateTime.now());
+        gapMapper.updateById(gap);
+        String competitorName = "";
+        CompetitorProfileEntity competitor = profileMapper.selectById(gap.getCompetitorId());
+        if (competitor != null) {
+            competitorName = competitor.getName();
+        }
+        return CompetitorContentGapResponse.from(gap, competitorName);
+    }
+
     @Transactional
     public List<CompetitorContentGapResponse> analyzeGap(Long competitorId) {
         Long tenantId = tenantGuard.requireTenantId();

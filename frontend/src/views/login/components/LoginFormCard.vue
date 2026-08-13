@@ -26,7 +26,7 @@
       />
     </div>
 
-    <div class="captcha-section">
+    <div v-if="captchaRequired" class="captcha-section">
       <label class="captcha-label">安全人机验证</label>
       <AliyunCaptcha
         ref="captchaRef"
@@ -50,10 +50,10 @@
     <button 
       class="login-btn" 
       type="submit" 
-      :disabled="loading || !captchaVerified"
+      :disabled="loading || (captchaRequired && !captchaVerified)"
     >
       <span v-if="loading">登录中...</span>
-      <span v-else-if="!captchaVerified">请先完成安全验证</span>
+      <span v-else-if="captchaRequired && !captchaVerified">请先完成安全验证</span>
       <span v-else>登录并进入工作台</span>
     </button>
 
@@ -66,8 +66,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import type { LoginRequest } from '@/api/auth'
+import { getCaptchaConfig } from '@/api/auth'
 import AliyunCaptcha from '@/components/captcha/AliyunCaptcha.vue'
 
 const props = defineProps<{
@@ -84,7 +85,20 @@ const emit = defineEmits<{
 }>()
 
 const captchaVerified = ref(false)
+const captchaRequired = ref(true)
 const captchaRef = ref<InstanceType<typeof AliyunCaptcha> | null>(null)
+
+onMounted(async () => {
+  try {
+    const config = await getCaptchaConfig()
+    captchaRequired.value = config.enabled && config.provider === 'aliyun'
+    if (!captchaRequired.value) {
+      captchaVerified.value = true
+    }
+  } catch {
+    // 拉取配置失败时保持默认要求验证码，避免绕过安全校验
+  }
+})
 
 function onCaptchaSuccess(token: string) {
   captchaVerified.value = true

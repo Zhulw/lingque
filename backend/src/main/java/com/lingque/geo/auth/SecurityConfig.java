@@ -77,13 +77,21 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
     if ("*".equals(allowedOrigins)) {
-      configuration.setAllowedOriginPatterns(List.of("*"));
-    } else {
-      List<String> origins = Arrays.stream(allowedOrigins.split(","))
-          .map(String::trim)
-          .toList();
-      configuration.setAllowedOrigins(origins);
+      // SECURITY: when credentials (cookies) are required, a wildcard origin is not allowed
+      // by the CORS spec.  Force the deployer to provide explicit origins.
+      throw new IllegalStateException(
+          "CORS allowed-origins must not be '*' when credentials are enabled. " +
+          "Set CORS_ALLOWED_ORIGINS to a comma-separated list of explicit domains.");
     }
+    List<String> origins = Arrays.stream(allowedOrigins.split(","))
+        .map(String::trim)
+        .filter(o -> !o.isEmpty())
+        .toList();
+    if (origins.isEmpty()) {
+      throw new IllegalStateException(
+          "CORS allowed-origins is empty. Set CORS_ALLOWED_ORIGINS to at least one domain.");
+    }
+    configuration.setAllowedOrigins(origins);
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(List.of("*"));
     configuration.setAllowCredentials(true);

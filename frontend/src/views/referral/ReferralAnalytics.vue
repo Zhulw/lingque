@@ -26,9 +26,9 @@
     <section class="integration-panel">
       <div class="integration-head">
         <div>
-          <span class="integration-kicker">AUTO ATTRIBUTION</span>
-          <h2>三步自动接入企业官网</h2>
-          <p>填写域名、安装一行代码，灵雀会自动识别 AI 来源、页面访问、表单与咨询转化。</p>
+          <span class="integration-kicker">ZERO-CODE TRACKING</span>
+          <h2>零门槛接入，数据自动获取</h2>
+          <p>平台内发布的文章<b class="hl"> 0 代码 </b>自动统计 AI 引用；自有官网只需复制一段代码，粘贴到任意页面即可开始采集。</p>
         </div>
         <span :class="['integration-health', { active: sites.some((item) => item.installed) }]">
           <i></i>{{ sites.some((item) => item.installed) ? '归因链路运行中' : '等待接入官网' }}
@@ -36,15 +36,15 @@
       </div>
 
       <div class="integration-steps">
-        <div><b>01</b><span><strong>添加官网</strong><small>企业之间完全隔离</small></span></div>
+        <div><b>01</b><span><strong>平台文章 0 代码</strong><small>已内置自动埋点，无需任何操作</small></span></div>
         <i>→</i>
-        <div><b>02</b><span><strong>安装一行代码</strong><small>无需修改服务器 CORS</small></span></div>
+        <div><b>02</b><span><strong>官网粘贴一行代码</strong><small>整段复制粘贴即完成</small></span></div>
         <i>→</i>
-        <div><b>03</b><span><strong>自动检测</strong><small>首次访问即自动激活</small></span></div>
+        <div><b>03</b><span><strong>自动检测生效</strong><small>点击「立即验证」确认状态</small></span></div>
       </div>
 
       <form class="site-create" @submit.prevent="handleCreateSite">
-        <el-input v-model="siteDomain" size="large" placeholder="输入企业官网，例如 https://www.example.com" />
+        <el-input v-model="siteDomain" size="large" placeholder="自有官网：输入域名，例如 https://www.example.com" />
         <el-button type="primary" size="large" native-type="submit" :loading="creatingSite">生成接入代码</el-button>
       </form>
 
@@ -64,10 +64,34 @@
           </div>
           <div class="site-card__foot">
             <span v-if="site.lastEventAt">最近事件：{{ formatSiteTime(site.lastEventAt) }} · {{ site.lastEventType === 'conversion' ? '转化' : '页面访问' }}</span>
-            <span v-else>将代码放在网站公共模板的 &lt;head&gt; 中，访问官网后会自动变为“已接入”。</span>
-            <button type="button" @click="handleDeleteSite(site)">移除</button>
+            <span v-else>将上面代码粘贴到官网公共模板的 &lt;head&gt; 中即可完成接入。</span>
+            <div class="site-actions">
+              <button
+                type="button"
+                class="verify-btn"
+                :disabled="verifyingSiteId === site.id"
+                @click="handleVerifySite(site)"
+              >
+                {{ verifyingSiteId === site.id ? '验证中...' : '立即验证' }}
+              </button>
+              <button type="button" @click="handleDeleteSite(site)">移除</button>
+            </div>
           </div>
         </article>
+      </div>
+    </section>
+
+    <!-- ===== 智能摘要解读 ===== -->
+    <section class="smart-summary" :class="`tone-${smartSummary.tone}`">
+      <div class="smart-summary__icon">
+        <svg v-if="smartSummary.tone === 'good'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        <svg v-else-if="smartSummary.tone === 'warn'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      </div>
+      <div class="smart-summary__body">
+        <span class="smart-summary__kicker">SMART INSIGHT</span>
+        <h3>{{ smartSummary.title }}</h3>
+        <p>{{ smartSummary.desc }}</p>
       </div>
     </section>
 
@@ -125,12 +149,77 @@
       </div>
     </section>
 
+    <!-- ===== AI 影响力洞察 ===== -->
+    <section class="panel" v-if="impact">
+      <div class="panel-head">
+        <div>
+          <h3>AI 影响力洞察</h3>
+          <p>对比 AI 引用与全站的转化效率与金额贡献，直接衡量 AI 流量带来的增量价值。</p>
+        </div>
+      </div>
+      <div class="impact-grid">
+        <div class="impact-metric">
+          <span class="impact-label">会话转化率对比</span>
+          <div class="impact-bars">
+            <div class="impact-bar-row">
+              <span class="impact-key">AI 引用</span>
+              <div class="impact-bar-track">
+                <div class="impact-bar" :style="{ width: rateBarWidth(impact.aiConversionRate, impact.allConversionRate) + '%' }"></div>
+              </div>
+              <b :class="{ 'impact-good': Number(impact.aiConversionRate) >= Number(impact.allConversionRate) }">{{ formatRate(impact.aiConversionRate) }}%</b>
+            </div>
+            <div class="impact-bar-row">
+              <span class="impact-key">全站</span>
+              <div class="impact-bar-track">
+                <div class="impact-bar impact-bar--all" :style="{ width: rateBarWidth(impact.allConversionRate, impact.allConversionRate) + '%' }"></div>
+              </div>
+              <b>{{ formatRate(impact.allConversionRate) }}%</b>
+            </div>
+          </div>
+          <span class="impact-hint">AI 会话转化率 {{ Number(impact.aiConversionRate) >= Number(impact.allConversionRate) ? '高于' : '低于' }} 全站平均</span>
+        </div>
+        <div class="impact-metric">
+          <span class="impact-label">归因金额 (CNY)</span>
+          <div class="impact-money">
+            <div>
+              <span class="impact-key">AI 引用</span>
+              <b>{{ formatMoney(impact.aiConversionValue) }}</b>
+            </div>
+            <div>
+              <span class="impact-key">全站</span>
+              <b>{{ formatMoney(impact.allConversionValue) }}</b>
+            </div>
+          </div>
+          <span class="impact-hint">AI 引用贡献的转化金额</span>
+        </div>
+        <div class="impact-metric">
+          <span class="impact-label">单转化均价 (CNY)</span>
+          <div class="impact-money">
+            <div>
+              <span class="impact-key">AI 引用</span>
+              <b :class="{ 'impact-good': Number(impact.aiAvgValuePerConversion) >= Number(impact.allAvgValuePerConversion) }">{{ formatMoney(impact.aiAvgValuePerConversion) }}</b>
+            </div>
+            <div>
+              <span class="impact-key">全站</span>
+              <b>{{ formatMoney(impact.allAvgValuePerConversion) }}</b>
+            </div>
+          </div>
+          <span class="impact-hint">每次转化的平均价值对比</span>
+        </div>
+        <div class="impact-metric">
+          <span class="impact-label">AI 转化占比</span>
+          <b class="impact-big">{{ formatRate(impact.aiConversionShare) }}%</b>
+          <span class="impact-hint">全部转化中由 AI 引用带来的比例</span>
+        </div>
+      </div>
+    </section>
+
     <!-- ===== 趋势图 ===== -->
     <section class="panel">
       <div class="panel-head">
         <div>
           <h3>引流趋势</h3>
-          <p>AI 引用带来的页面浏览、会话与转化的日变化。</p>
+          <p>AI 引用带来的页面浏览、会话、转化与转化金额的日变化。</p>
         </div>
       </div>
       <div v-if="trend.some((t) => t.pageviews > 0 || t.conversions > 0)" class="chart-wrap">
@@ -153,7 +242,7 @@
         <div v-if="platforms.length === 0" class="panel-empty">暂无来源数据，AI 引用落地页访问后即可在此查看。</div>
         <table v-else class="data-table">
           <thead>
-            <tr><th>平台</th><th>会话</th><th>浏览</th><th>转化</th><th>转化率</th><th>占比</th></tr>
+            <tr><th>平台</th><th>会话</th><th>浏览</th><th>转化</th><th>转化率</th><th>转化金额</th><th>占比</th></tr>
           </thead>
           <tbody>
             <tr v-for="item in platforms" :key="item.code">
@@ -168,6 +257,10 @@
               <td>{{ item.pageviews }}</td>
               <td>{{ item.conversions }}</td>
               <td>{{ formatRate(item.conversionRate) }}%</td>
+              <td>
+                <b v-if="Number(item.conversionValue) > 0" class="money-value">{{ formatMoney(item.conversionValue) }}</b>
+                <span v-else class="muted">—</span>
+              </td>
               <td>
                 <div class="share-cell"><span :style="{ width: `${Math.min(item.share, 100)}%` }"></span></div>
                 {{ formatRate(item.share) }}%
@@ -247,6 +340,40 @@
       </div>
     </section>
 
+    <!-- ===== UTM 渠道归因 ===== -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h3>UTM 渠道归因</h3>
+          <p>按 utm_source 分组衡量各投放渠道带来的会话、转化与归因金额，未携带 UTM 的流量归入「direct 直接访问」。</p>
+        </div>
+      </div>
+      <div v-if="channels.length === 0" class="panel-empty">
+        暂无渠道数据。在落地页 URL 中附加 utm_source / utm_medium 等参数（如 ?utm_source=ai_brand&utm_campaign=q2）后即可按渠道归因。
+      </div>
+      <table v-else class="data-table">
+        <thead>
+          <tr><th>渠道</th><th>会话</th><th>转化</th><th>转化率</th><th>归因金额 (CNY)</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in channels" :key="item.channel">
+            <td>
+              <div class="channel-cell">
+                <b :title="item.channel">{{ item.channel }}</b>
+              </div>
+            </td>
+            <td>{{ item.sessions }}</td>
+            <td><span :class="['tag', item.conversions > 0 ? 'tag-green' : 'tag-muted']">{{ item.conversions }}</span></td>
+            <td>{{ channelRate(item) }}%</td>
+            <td>
+              <b v-if="Number(item.conversionValue) > 0" class="money-value">{{ formatMoney(item.conversionValue) }}</b>
+              <span v-else class="muted">—</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
     <div class="grid-2col">
       <!-- ===== 关键词归因 ===== -->
       <section class="panel">
@@ -261,7 +388,7 @@
         </div>
         <table v-else class="data-table">
           <thead>
-            <tr><th>关键词</th><th>AI 会话</th><th>总会话</th><th>浏览</th><th>转化</th><th>转化率</th></tr>
+            <tr><th>关键词</th><th>AI 会话</th><th>总会话</th><th>浏览</th><th>转化</th><th>转化率</th><th>转化金额</th><th>主要来源</th></tr>
           </thead>
           <tbody>
             <tr v-for="item in keywords" :key="item.keyword">
@@ -275,6 +402,17 @@
               <td>{{ item.pageviews }}</td>
               <td><span :class="['tag', item.conversions > 0 ? 'tag-green' : 'tag-muted']">{{ item.conversions }}</span></td>
               <td><b class="rate-num">{{ formatRate(item.conversionRate) }}%</b></td>
+              <td>
+                <b v-if="Number(item.conversionValue) > 0" class="money-value">{{ formatMoney(item.conversionValue) }}</b>
+                <span v-else class="muted">—</span>
+              </td>
+              <td>
+                <span v-if="item.platformCode" class="platform-source">
+                  <span class="source-dot" :class="'sd-' + item.platformCode"></span>
+                  {{ item.platformName }}
+                </span>
+                <span v-else class="muted">—</span>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -319,6 +457,66 @@
         </table>
       </section>
     </div>
+
+    <!-- ===== 数据订阅 ===== -->
+    <section class="panel digest-panel">
+      <div class="panel-head">
+        <div>
+          <h3>数据订阅 · 摘要自动发送</h3>
+          <p>开启后系统会按所选频率，把 AI 流量摘要（会话 / 转化 / 金额 / 平台亮点）发送到收件邮箱，无需每天登录查看。</p>
+        </div>
+      </div>
+      <div v-if="digestLoading" class="panel-empty">正在读取订阅状态...</div>
+      <div v-else class="digest-form">
+        <div class="digest-row">
+          <div class="digest-field">
+            <label>订阅摘要</label>
+            <el-switch
+              v-model="digest.enabled"
+              inline-prompt
+              active-text="开"
+              inactive-text="关"
+              @change="saveDigestSetting"
+            />
+          </div>
+          <div class="digest-field">
+            <label>发送频率</label>
+            <el-radio-group
+              v-model="digest.frequency"
+              :disabled="!digest.enabled"
+              @change="saveDigestSetting"
+            >
+              <el-radio-button value="DAILY">日报</el-radio-button>
+              <el-radio-button value="WEEKLY">周报</el-radio-button>
+            </el-radio-group>
+          </div>
+          <div class="digest-field digest-field--grow">
+            <label>收件邮箱</label>
+            <el-input
+              v-model="digest.email"
+              placeholder="用于接收摘要邮件（留空则使用通知设置中的邮箱）"
+              :disabled="!digest.enabled"
+              @change="saveDigestSetting"
+            />
+          </div>
+          <div class="digest-field digest-field--actions">
+            <label>&nbsp;</label>
+            <el-button
+              type="primary"
+              plain
+              :loading="digestTesting"
+              :disabled="!digest.enabled"
+              @click="handleSendDigestTest"
+            >
+              发送测试
+            </el-button>
+          </div>
+        </div>
+        <p class="digest-tip">
+          摘要通过「系统设置 → 通知设置」中配置的 SMTP 发件账号发送；测试邮件立即发送，正式摘要按频率定时发送。
+        </p>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -333,12 +531,19 @@ import {
   createAttributionSite,
   deleteAttributionSite,
   getReferralAttribution,
+  getReferralDigestSetting,
   getReferralOverview,
   listAttributionSites,
+  sendReferralDigestTest,
+  updateReferralDigestSetting,
+  verifyAttributionSite,
   type AttributionSite,
+  type AttributionChannelItem,
   type AttributionFunnel,
   type AttributionKeywordItem,
   type ConversionEventItem,
+  type ReferralDigestSetting,
+  type ReferralImpact,
   type ReferralOverview
 } from '@/api/referral'
 import { notifyError } from '@/utils/feedback'
@@ -351,14 +556,22 @@ const days = ref<number>(30)
 const overview = ref<ReferralOverview | null>(null)
 const attribution = ref<{
   funnel: AttributionFunnel | null
+  channels: AttributionChannelItem[]
   keywords: AttributionKeywordItem[]
   conversions: ConversionEventItem[]
-}>({ funnel: null, keywords: [], conversions: [] })
+}>({ funnel: null, channels: [], keywords: [], conversions: [] })
 const sites = ref<AttributionSite[]>([])
 const siteDomain = ref('')
 const siteLoading = ref(false)
 const creatingSite = ref(false)
+const verifyingSiteId = ref<number | null>(null)
 let siteCheckTimer: ReturnType<typeof setInterval> | null = null
+
+// ─── 摘要订阅（日报/周报） ─────────────────────────────
+const digest = ref<ReferralDigestSetting>({ enabled: false, frequency: 'WEEKLY', email: null })
+const digestLoading = ref(false)
+const digestSaving = ref(false)
+const digestTesting = ref(false)
 
 const totals = computed(() => overview.value?.totals ?? {
   sessions: 0,
@@ -368,9 +581,45 @@ const totals = computed(() => overview.value?.totals ?? {
   conversionRate: 0,
   conversionValue: 0
 })
+const impact = computed<ReferralImpact | null>(() => overview.value?.impact ?? null)
 const platforms = computed(() => overview.value?.platforms ?? [])
 const trend = computed(() => overview.value?.trend ?? [])
 const topArticles = computed(() => overview.value?.topArticles ?? [])
+
+/** 智能摘要解读：把复杂指标翻译成一句话结论 */
+const smartSummary = computed(() => {
+  const t = totals.value
+  const im = impact.value
+  if (!t.sessions) {
+    return {
+      tone: 'muted' as const,
+      title: '还没有 AI 引用数据',
+      desc: '内容被 AI 引用后，会话、转化与金额会自动出现在这里，无需任何配置。'
+    }
+  }
+  const aiRate = Number(t.aiSessions ? (t.conversions / t.aiSessions) * 100 : 0)
+  const allRate = Number(t.conversionRate || 0)
+  const aiBetter = im ? Number(im.aiConversionRate) >= Number(im.allConversionRate) : aiRate >= allRate
+  const topPlatform = [...platforms.value].sort((a, b) => b.sessions - a.sessions)[0]
+  const money = Number(t.conversionValue || 0)
+  const parts: string[] = []
+  if (aiBetter) {
+    parts.push('AI 引用的转化率高于全站，说明 GEO 内容正在高效带来有效客户')
+  } else {
+    parts.push('AI 引用的转化率低于全站，可优化落地页的 CTA 与内容承接')
+  }
+  if (topPlatform && topPlatform.sessions > 0) {
+    parts.push(`主要流量来自 ${topPlatform.name}（${topPlatform.sessions} 次会话）`)
+  }
+  if (money > 0) {
+    parts.push(`已归因金额 ${formatMoney(money)}`)
+  }
+  return {
+    tone: aiBetter ? 'good' : ('warn' as const),
+    title: aiBetter ? 'AI 流量表现良好' : 'AI 流量还有优化空间',
+    desc: parts.join('，') + '。'
+  }
+})
 
 function formatRate(value?: number) {
   return Number(value || 0).toFixed(2)
@@ -384,6 +633,11 @@ function formatMoney(value?: number) {
   return `¥${formatAmount(value)}`
 }
 
+function rateBarWidth(value: number, base: number) {
+  if (!base || !value) return 0
+  return Math.min(100, Math.round((value / base) * 100))
+}
+
 const chartOption = computed(() => ({
   animationDuration: 520,
   grid: { top: 28, right: 18, bottom: 26, left: 9, containLabel: true },
@@ -393,7 +647,7 @@ const chartOption = computed(() => ({
     borderColor: '#dfe4ee',
     textStyle: { color: '#374151' }
   },
-  legend: { top: 0, data: ['页面浏览', '转化', '会话'] },
+  legend: { top: 0, data: ['页面浏览', '转化', '会话', '转化金额'] },
   xAxis: {
     type: 'category',
     data: trend.value.map((item) => item.date.slice(5)),
@@ -401,12 +655,20 @@ const chartOption = computed(() => ({
     axisTick: { show: false },
     axisLabel: { color: '#8490a4' }
   },
-  yAxis: {
-    type: 'value',
-    minInterval: 1,
-    splitLine: { lineStyle: { color: '#edf0f5' } },
-    axisLabel: { color: '#8490a4' }
-  },
+  yAxis: [
+    {
+      type: 'value',
+      minInterval: 1,
+      splitLine: { lineStyle: { color: '#edf0f5' } },
+      axisLabel: { color: '#8490a4' }
+    },
+    {
+      type: 'value',
+      minInterval: 1,
+      splitLine: { show: false },
+      axisLabel: { color: '#c2410c' }
+    }
+  ],
   series: [
     {
       name: '页面浏览',
@@ -432,6 +694,16 @@ const chartOption = computed(() => ({
       symbolSize: 6,
       itemStyle: { color: '#f59e0b' },
       lineStyle: { width: 2, type: 'dashed' }
+    },
+    {
+      name: '转化金额',
+      type: 'line',
+      yAxisIndex: 1,
+      data: trend.value.map((item) => Number(item.conversionValue || 0)),
+      smooth: true,
+      symbolSize: 5,
+      itemStyle: { color: '#c2410c' },
+      lineStyle: { width: 1.5, type: 'dotted' }
     }
   ]
 }))
@@ -447,6 +719,7 @@ async function loadOverview(range?: number) {
     const data = await getReferralAttribution(days.value)
     attribution.value = {
       funnel: data.funnel,
+      channels: data.channels,
       keywords: data.keywords,
       conversions: data.conversions
     }
@@ -505,6 +778,67 @@ async function handleDeleteSite(site: AttributionSite) {
   }
 }
 
+/** 立即验证：探测官网是否已产生归因事件 */
+async function handleVerifySite(site: AttributionSite) {
+  verifyingSiteId.value = site.id
+  try {
+    const result = await verifyAttributionSite(site.id)
+    const index = sites.value.findIndex((item) => item.id === site.id)
+    if (index >= 0) {
+      sites.value[index] = { ...sites.value[index], installed: result.installed, lastEventAt: result.lastEventAt, lastEventType: result.lastEventType, status: result.status as AttributionSite['status'] }
+    }
+    if (result.installed) {
+      ElMessage.success('检测到归因事件，接入已生效')
+    } else {
+      ElMessage.info('暂未检测到访问事件，请确认代码已发布到官网后稍后再试')
+    }
+  } catch (error) {
+    notifyError(error, '验证失败')
+  } finally {
+    verifyingSiteId.value = null
+  }
+}
+
+// ─── 摘要订阅（日报/周报） ─────────────────────────────
+async function loadDigestSetting() {
+  digestLoading.value = true
+  try {
+    digest.value = await getReferralDigestSetting()
+  } catch (error) {
+    notifyError(error, '读取摘要订阅设置失败')
+  } finally {
+    digestLoading.value = false
+  }
+}
+
+async function saveDigestSetting() {
+  digestSaving.value = true
+  try {
+    digest.value = await updateReferralDigestSetting({
+      enabled: digest.value.enabled,
+      frequency: digest.value.frequency,
+      email: digest.value.email
+    })
+    ElMessage.success(digest.value.enabled ? '已订阅 AI 流量归因摘要' : '已取消摘要订阅')
+  } catch (error) {
+    notifyError(error, '保存订阅设置失败')
+  } finally {
+    digestSaving.value = false
+  }
+}
+
+async function handleSendDigestTest() {
+  digestTesting.value = true
+  try {
+    await sendReferralDigestTest()
+    ElMessage.success('测试摘要邮件已发送，请查收收件箱')
+  } catch (error) {
+    notifyError(error, '发送测试邮件失败')
+  } finally {
+    digestTesting.value = false
+  }
+}
+
 function formatSiteTime(value: string) {
   return value ? value.replace('T', ' ').slice(0, 16) : ''
 }
@@ -512,6 +846,7 @@ function formatSiteTime(value: string) {
 onMounted(() => {
   loadOverview()
   loadSites()
+  loadDigestSetting()
   siteCheckTimer = setInterval(() => {
     if (sites.value.some((item) => !item.installed)) loadSites()
   }, 10000)
@@ -522,6 +857,7 @@ onUnmounted(() => {
 })
 
 const funnel = computed(() => attribution.value.funnel)
+const channels = computed(() => attribution.value.channels)
 const keywords = computed(() => attribution.value.keywords)
 const conversions = computed(() => attribution.value.conversions)
 
@@ -533,6 +869,11 @@ function funnelStepRate(prev: number, curr: number) {
 function funnelWidth(value: number) {
   if (!funnel.value || !funnel.value.aiSessions) return 100
   return Math.max(18, Math.round((value / funnel.value.aiSessions) * 100))
+}
+
+function channelRate(item: AttributionChannelItem) {
+  if (!item.sessions) return '0.00'
+  return Number((item.conversions / item.sessions) * 100).toFixed(2)
 }
 </script>
 
@@ -560,7 +901,39 @@ function funnelWidth(value: number) {
 .site-card__top { display: flex; align-items: center; gap: 10px; }.site-logo { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #073f3a; background: #8cebd5; font-weight: 850; }.site-card__top > span:nth-child(2) { min-width: 0; flex: 1; }.site-card__top strong,.site-card__top small { display: block; }.site-card__top strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; }.site-card__top small { margin-top: 3px; color: rgba(255,255,255,.4); font-size: 8px; }
 .site-status { display: inline-flex; align-items: center; gap: 6px; color: rgba(255,255,255,.5); font-size: 9px; }.site-status.active { color: #8eead3; }
 .snippet-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; margin-top: 11px; }.snippet-row code { padding: 10px 11px; overflow: auto; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; color: #a9ded2; background: rgba(1,17,22,.38); font-size: 9px; white-space: nowrap; }
-.site-card__foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 9px; color: rgba(255,255,255,.44); font-size: 9px; }.site-card__foot button { border: 0; color: rgba(255,176,168,.72); background: none; cursor: pointer; }
+.site-card__foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 9px; color: rgba(255,255,255,.44); font-size: 9px; }
+.site-card__foot button { border: 0; color: rgba(255,176,168,.72); background: none; cursor: pointer; }
+.site-card__foot button:disabled { opacity: .5; cursor: default; }
+.site-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.site-actions .verify-btn { padding: 4px 10px; border: 1px solid rgba(141,235,212,.4); border-radius: 7px; color: #8cebd5; background: rgba(141,235,212,.1); }
+.site-actions .verify-btn:hover:not(:disabled) { background: rgba(141,235,212,.2); }
+.integration-head p .hl { padding: 0 4px; border-radius: 4px; color: #071f29; background: #8cebd5; }
+/* ===== 智能摘要解读 ===== */
+.smart-summary {
+  display: flex; align-items: flex-start; gap: 14px;
+  margin-bottom: 18px; padding: 18px 20px;
+  border: 1px solid #e8edf5; border-radius: 14px; background: #fff;
+}
+.smart-summary__icon { width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center; border-radius: 12px; }
+.smart-summary__body { min-width: 0; }
+.smart-summary__kicker { color: #94a3b8; font-size: 9px; font-weight: 850; letter-spacing: .15em; }
+.smart-summary__body h3 { margin: 4px 0 3px; font-size: 15px; }
+.smart-summary__body p { margin: 0; color: #64748b; font-size: 13px; line-height: 1.7; }
+.smart-summary.tone-good .smart-summary__icon { color: #047857; background: #ecfdf5; }
+.smart-summary.tone-good .smart-summary__body h3 { color: #047857; }
+.smart-summary.tone-warn .smart-summary__icon { color: #c2410c; background: #fff7ed; }
+.smart-summary.tone-warn .smart-summary__body h3 { color: #c2410c; }
+.smart-summary.tone-muted .smart-summary__icon { color: #64748b; background: #f1f5f9; }
+.smart-summary.tone-muted .smart-summary__body h3 { color: #334155; }
+/* ===== 数据订阅 ===== */
+.digest-form { display: flex; flex-direction: column; gap: 10px; }
+.digest-row { display: flex; align-items: flex-end; gap: 22px; flex-wrap: wrap; }
+.digest-field { display: flex; flex-direction: column; gap: 7px; }
+.digest-field label { color: #64748b; font-size: 12px; font-weight: 600; }
+.digest-field--grow { flex: 1 1 240px; }
+.digest-field--grow :deep(.el-input) { max-width: 320px; }
+.digest-field--actions { flex-shrink: 0; }
+.digest-tip { margin: 2px 0 0; color: #94a3b8; font-size: 12px; }
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -631,11 +1004,61 @@ function funnelWidth(value: number) {
 .funnel-rate { color: #94a3b8; font-size: 12px; }
 .funnel-compare { margin-top: 16px; padding: 10px 14px; background: #f8fafc; border-radius: 10px; color: #64748b; font-size: 12px; }
 .keyword-cell b { display: block; max-width: 220px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-cell { display: flex; align-items: center; gap: 8px; }
+.channel-cell b { display: block; max-width: 220px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rate-num { color: #059669; font-size: 13px; }
 .nowrap { white-space: nowrap; }
 .muted { color: #94a3b8; }
 .path-cell { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-size: 12px; }
 .money-value { color: #c2410c; font-size: 12px; }
+
+/* ===== AI 影响力洞察 ===== */
+.impact-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.impact-metric {
+  padding: 16px;
+  border: 1px solid #eef2f7;
+  border-radius: 14px;
+  background: #fafbfc;
+}
+.impact-label { display: block; font-size: 12px; color: #64748b; font-weight: 700; margin-bottom: 10px; }
+.impact-bars { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.impact-bar-row { display: flex; align-items: center; gap: 8px; }
+.impact-key { flex: 0 0 52px; font-size: 11px; color: #94a3b8; }
+.impact-bar-track { flex: 1; height: 8px; border-radius: 6px; background: #e8edf5; overflow: hidden; }
+.impact-bar { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #4f7cff, #8b5cf6); transition: width 0.4s ease; }
+.impact-bar--all { background: linear-gradient(90deg, #94a3b8, #cbd5e1); }
+.impact-bar-row b { font-size: 12px; min-width: 48px; text-align: right; color: #1e293b; }
+.impact-bar-row b.impact-good { color: #059669; }
+.impact-money { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.impact-money > div { display: flex; justify-content: space-between; align-items: baseline; }
+.impact-money .impact-key { flex: 0 0 52px; }
+.impact-money b { font-size: 15px; color: #c2410c; }
+.impact-money b.impact-good { color: #059669; }
+.impact-big { display: block; font-size: 34px; line-height: 1.1; color: #4338ca; margin-bottom: 6px; }
+.impact-hint { display: block; font-size: 11px; color: #94a3b8; }
+.platform-source { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #475569; white-space: nowrap; }
+.source-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+.sd-deepseek { background: #0d9488; }
+.sd-doubao { background: #f43f5e; }
+.sd-qwen { background: #6366f1; }
+.sd-kimi { background: #0891b2; }
+.sd-baidu { background: #2563eb; }
+.sd-hunyuan { background: #7c3aed; }
+.sd-chatgpt { background: #10a37f; }
+.sd-gemini { background: #8b5cf6; }
+.sd-perplexity { background: #475569; }
+.sd-claude { background: #d97706; }
+.sd-copilot { background: #334155; }
+.sd-meta_ai { background: #0ea5e9; }
+.sd-grok { background: #1f2937; }
+.sd-zhipu { background: #14b8a6; }
+@media (max-width: 1100px) {
+  .impact-grid { grid-template-columns: repeat(2, 1fr); }
+}
 
 @media (max-width: 1100px) {
   .stats-row { grid-template-columns: repeat(2, 1fr); }

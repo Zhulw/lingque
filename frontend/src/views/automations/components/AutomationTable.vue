@@ -22,8 +22,9 @@
             <th>动作</th>
             <th>状态</th>
             <th>运行次数</th>
-            <th>成功/失败</th>
+            <th>成功率</th>
             <th>上次运行</th>
+            <th>下次运行</th>
             <th>操作</th>
           </tr>
         </thead>
@@ -35,11 +36,19 @@
             <td><span :class="['badge', automation.status === 'ACTIVE' ? 'success' : 'neutral']">{{ automation.status === 'ACTIVE' ? '启用' : '停用' }}</span></td>
             <td>{{ automation.runCount || 0 }}</td>
             <td>
-              <span style="color:#29a78f">{{ automation.successCount || 0 }}</span> /
-              <span style="color:#dc2626">{{ automation.failCount || 0 }}</span>
+              <span v-if="(automation.runCount || 0) > 0" class="rate-badge" :class="successRateClass(automation)">
+                {{ successRate(automation) }}%
+              </span>
+              <span v-else class="muted">-</span>
             </td>
             <td>{{ formatDate(automation.lastRunAt) }}</td>
+            <td>{{ formatDate(automation.nextRunAt) }}</td>
             <td class="row-actions">
+              <button @click="$emit('history', automation)" title="执行历史">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+              </button>
               <button @click="$emit('execute', automation)" title="立即执行">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M6 3v18"></path><path d="M19 3v18"></path>
@@ -70,12 +79,23 @@
         </tbody>
       </table>
     </div>
-    <div v-if="loading" class="loading">加载中...</div>
-    <div v-if="!loading && automations.length === 0" class="empty">暂无自动化任务</div>
+    <div v-if="loading" class="loading" aria-busy="true">
+      <AppSkeleton v-for="i in 6" :key="i" type="table-row" :columns="9" :col-widths="['20%','14%','14%','8%','8%','8%','12%','12%','4%']" style="height:52px" />
+    </div>
+    <EmptyState
+      v-else-if="automations.length === 0"
+      variant="empty"
+      title="暂无自动化任务"
+      description="创建第一个自动化任务，让内容发布更高效省心"
+      action-text="创建自动化"
+      @action="$emit('create')"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import type { Automation } from '@/api/automation'
 import { formatDate } from '../utils'
 
@@ -88,6 +108,7 @@ defineProps<{
 const emit = defineEmits<{
   (event: 'update:status', value: string): void
   (event: 'filter'): void
+  (event: 'history', automation: Automation): void
   (event: 'execute', automation: Automation): void
   (event: 'enable', automation: Automation): void
   (event: 'disable', automation: Automation): void
@@ -121,9 +142,33 @@ function updateStatus(event: Event) {
   emit('update:status', (event.target as HTMLSelectElement).value)
   emit('filter')
 }
+
+function successRate(automation: Automation) {
+  const runs = automation.runCount || 0
+  if (runs === 0) return 0
+  return Math.round(((automation.successCount || 0) / runs) * 100)
+}
+
+function successRateClass(automation: Automation) {
+  const rate = successRate(automation)
+  return rate >= 80 ? 'rate-high' : rate >= 50 ? 'rate-mid' : 'rate-low'
+}
 </script>
 
 <style scoped>
 .filter-select { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; }
 .loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
+.rate-badge {
+  display: inline-block;
+  min-width: 44px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+.rate-high { background: #ecfdf5; color: #047857; }
+.rate-mid { background: #fef9c3; color: #a16207; }
+.rate-low { background: #fef2f2; color: #dc2626; }
+.muted { color: #94a3b8; }
 </style>
