@@ -6,7 +6,6 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 
 import java.util.concurrent.TimeUnit;
 
@@ -26,7 +25,6 @@ public class CaffeineCacheConfig {
     public static final String CACHE_AI_PROVIDER_STATUS = "l1Cache:ai-provider-status";
 
     @Bean
-    @Primary
     public CacheManager caffeineCacheManager() {
         CaffeineCacheManager mgr = new CaffeineCacheManager(
                 CACHE_BRAND_PROFILE, CACHE_TENANT_INFO,
