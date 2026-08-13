@@ -38,17 +38,19 @@ public class AcquisitionPlatformOAuthService {
     private final TenantGuard tenantGuard;
     private final SecretEncryptionService encryption;
     private final ObjectMapper objectMapper;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
 
     @Value("${lingque.backend-base-url:http://localhost:4000}")
     private String backendBaseUrl;
 
     public AcquisitionPlatformOAuthService(JdbcTemplate jdbc, TenantGuard tenantGuard,
-                                           SecretEncryptionService encryption, ObjectMapper objectMapper) {
+                                           SecretEncryptionService encryption, ObjectMapper objectMapper,
+                                           RestTemplate restTemplate) {
         this.jdbc = jdbc;
         this.tenantGuard = tenantGuard;
         this.encryption = encryption;
         this.objectMapper = objectMapper;
+        this.restTemplate = restTemplate;
     }
 
     public record TemplateRequest(Boolean enabled, @Size(max = 1000) String authorizationUrl,

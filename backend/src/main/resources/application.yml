@@ -79,8 +79,14 @@ management:
         include: health,prometheus
   endpoint:
     health:
+      show-details: when-authorized
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db,diskSpace,uploadStorage
+        liveness:
+          include: livenessState,ping
     prometheus:
       enabled: true
 
@@ -92,6 +98,11 @@ logging:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-system}] %logger{36} - %msg%n"
 
 lingque:
+  database:
+    slow-query-threshold: ${LINGQUE_SLOW_QUERY_THRESHOLD:100ms}
+  http:
+    connect-timeout: ${LINGQUE_HTTP_CONNECT_TIMEOUT:10s}
+    read-timeout: ${LINGQUE_HTTP_READ_TIMEOUT:10s}
   backend-base-url: ${LINGQUE_BACKEND_BASE_URL:http://localhost:4000}
   features:
     simulated-ai-fallback-enabled: ${LINGQUE_SIMULATED_AI_FALLBACK_ENABLED:false}
@@ -126,6 +137,11 @@ lingque:
     api-secret: ${MEIJIEHEZI_API_SECRET:}
     sign-type: ${MEIJIEHEZI_SIGN_TYPE:md5}
   ai:
+    circuit-breaker:
+      window: ${LINGQUE_AI_CB_WINDOW:30s}
+      open-duration: ${LINGQUE_AI_CB_OPEN_DURATION:30s}
+      minimum-calls: ${LINGQUE_AI_CB_MINIMUM_CALLS:5}
+      failure-rate-threshold: ${LINGQUE_AI_CB_FAILURE_RATE:0.5}
     providers:
       deepseek:
         base-url: https://api.deepseek.com

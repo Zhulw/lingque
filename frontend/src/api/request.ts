@@ -23,6 +23,32 @@ export interface ApiResponse<T = unknown> {
   code: number
   message: string
   data: T
+  version?: string
+  requestId?: string
+  timestamp?: string
+}
+
+export class ApiRequestError extends Error {
+  readonly status?: number
+  readonly requestId?: string
+  readonly retryable: boolean
+
+  constructor(
+    message: string,
+    status?: number,
+    requestId?: string,
+    retryable = false
+  ) {
+    super(message)
+    this.name = 'ApiRequestError'
+    this.status = status
+    this.requestId = requestId
+    this.retryable = retryable
+  }
+}
+
+function emitRequestActivity(type: 'start' | 'end') {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(`lingque:request:${type}`))
 }
 
 // 分页响应结构
@@ -58,6 +84,10 @@ const request: AxiosInstance = axios.create({
 // 请求拦截器 - 自动携带 Token
 request.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    emitRequestActivity('start')
+    if (!config.headers['X-Request-ID'] && typeof crypto !== 'undefined' && crypto.randomUUID) {
+      config.headers['X-Request-ID'] = crypto.randomUUID()
+    }
     return config
   },
   (error) => {
@@ -79,6 +109,7 @@ function redirectToLogin() {
 // 响应拦截器 - 处理错误和 Token 失效
 request.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => {
+    emitRequestActivity('end')
     if (response.config.responseType === 'blob') {
       return response
     }
@@ -90,8 +121,9 @@ request.interceptors.response.use(
     return response
   },
   (error) => {
+    emitRequestActivity('end')
     if (error?.code === 'ECONNABORTED') {
-      return Promise.reject(new Error('请求超时，请检查网络后重试'))
+      return Promise.reject(new ApiRequestError('请求超时，请检查网络后重试', undefined, undefined, true))
     }
     if (error.response) {
       const status = error.response.status
@@ -105,24 +137,24 @@ request.interceptors.response.use(
       }
 
       if (status === 403 && requestUrl?.includes('/auth/login')) {
-        return Promise.reject(new Error('登录请求被安全策略拦截，请重新完成安全验证后再试'))
+        return Promise.reject(new ApiRequestError('登录请求被安全策略拦截，请重新完成安全验证后再试', status, requestId))
       }
       if (status === 403) {
-        return Promise.reject(new Error('当前账号无权执行该操作'))
+        return Promise.reject(new ApiRequestError('当前账号无权执行该操作，请联系企业管理员', status, requestId))
       }
       if (status === 429) {
-        return Promise.reject(new Error('请求过于频繁，请稍后再试'))
+        return Promise.reject(new ApiRequestError('请求过于频繁，请稍后再试', status, requestId, true))
       }
       if (status >= 500) {
         const reference = requestId ? `（请求编号：${requestId}）` : ''
-        return Promise.reject(new Error(`服务暂时不可用，请稍后重试${reference}`))
+        return Promise.reject(new ApiRequestError(`服务暂时不可用，请稍后重试${reference}`, status, requestId, true))
       }
       if (data && data.message) {
-        return Promise.reject(new Error(data.message))
+        return Promise.reject(new ApiRequestError(data.message, status, requestId))
       }
     }
     if (!error.response) {
-      return Promise.reject(new Error('网络连接异常，请检查网络或稍后重试'))
+      return Promise.reject(new ApiRequestError('网络连接异常，请检查网络或稍后重试', undefined, undefined, true))
     }
     return Promise.reject(error instanceof Error ? error : new Error('请求失败，请稍后重试'))
   }

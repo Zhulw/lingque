@@ -43,8 +43,20 @@ public class CrawlerService {
 
     private static final Logger log = LoggerFactory.getLogger(CrawlerService.class);
 
-    // 爬虫专用线程池，使用 CachedThreadPool 防止父子任务同池阻塞导致的线程池饥饿死锁
-    private final java.util.concurrent.ExecutorService crawlerExecutor = java.util.concurrent.Executors.newCachedThreadPool();
+    // Orchestration and provider calls use separate bounded pools. This avoids
+    // parent/child starvation without allowing an external outage to create an
+    // unbounded number of application threads.
+    private final java.util.concurrent.ExecutorService crawlerTaskExecutor =
+            new java.util.concurrent.ThreadPoolExecutor(
+                    3, 6, 60L, TimeUnit.SECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(100),
+                    new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+    private final java.util.concurrent.ExecutorService crawlerQueryExecutor =
+            new java.util.concurrent.ThreadPoolExecutor(
+                    8, 12, 60L, TimeUnit.SECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(200),
+                    new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+    private final Map<Long, Semaphore> tenantTaskLimits = new java.util.concurrent.ConcurrentHashMap<>();
 
     // 同时最多向 5 个 provider 并发提问，与 AiGateway concurrencyLimit 保持一致
     private static final int CONCURRENT_PROVIDER_LIMIT = 5;
@@ -158,11 +170,11 @@ public class CrawlerService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerExecutor);
+                    CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerTaskExecutor);
                 }
             });
         } else {
-            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerExecutor);
+            CompletableFuture.runAsync(() -> runCrawl(task.id, ctx), crawlerTaskExecutor);
         }
 
         return toResponse(task);
@@ -171,7 +183,12 @@ public class CrawlerService {
     private void runCrawl(Long taskId, AsyncContext ctx) {
         ctx.apply();
         String taskKey = "crawler:" + taskId;
+        Semaphore tenantLimit = tenantTaskLimits.computeIfAbsent(
+                ctx.tenantId() == null ? 0L : ctx.tenantId(), ignored -> new Semaphore(3));
+        boolean tenantAcquired = false;
         try {
+            tenantLimit.acquire();
+            tenantAcquired = true;
             CrawlerTaskEntity task = taskMapper.selectById(taskId);
             if (task == null) {
                 log.warn("异步抓取任务不存在, taskId={}", taskId);
@@ -197,18 +214,20 @@ public class CrawlerService {
                 for (String question : questions) {
                     CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
                         ctx.apply();
+                        boolean providerAcquired = false;
                         try {
                             semaphore.acquire();
+                            providerAcquired = true;
                             CrawlerResultEntity result = crawlSingleQuestionWithRetry(task, providerCode, question);
                             resultMapper.insert(result);
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
                             log.warn("抓取并发控制被中断");
                         } finally {
-                            semaphore.release();
+                            if (providerAcquired) semaphore.release();
                             UserContext.clear();
                         }
-                    }, crawlerExecutor);
+                    }, crawlerQueryExecutor);
                     futures.add(future);
                 }
             }
@@ -334,8 +353,15 @@ public class CrawlerService {
             }
             taskProgressService.fail(taskKey, e.getMessage());
         } finally {
+            if (tenantAcquired) tenantLimit.release();
             UserContext.clear();
         }
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void shutdownExecutors() {
+        crawlerTaskExecutor.shutdownNow();
+        crawlerQueryExecutor.shutdownNow();
     }
 
     private CrawlerResultEntity crawlSingleQuestionWithRetry(

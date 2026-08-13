@@ -18,22 +18,23 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 FROM eclipse-temurin:21-jre
 
-# 安装健康检查工具与 PDF 中文渲染字体。
+# 安装 PDF 中文渲染字体。健康检查直接使用镜像自带的 Java 运行时。
 # 放在 COPY jar 之前：jar 层每次构建都会变化，若字体安装在其后会导致字体层缓存失效并重复下载。
 RUN apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 \
         -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update \
     && apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 \
         -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
-        install -y --no-install-recommends curl fonts-noto-cjk \
+        install -y --no-install-recommends fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
 COPY --from=build /build/target/*.jar /app/app.jar
+COPY docker/HealthCheck.java /app/HealthCheck.java
 
 EXPOSE 4000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f http://localhost:4000/api/v1/actuator/health || exit 1
+    CMD java /app/HealthCheck.java
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

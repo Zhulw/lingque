@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="lingque-geo-java-api"/>
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder"/>
+  </appender>
+  <root level="${LOG_LEVEL_ROOT:-WARN}">
+    <appender-ref ref="JSON"/>
+  </root>
+  <logger name="com.lingque.geo" level="${LOG_LEVEL_LINGQUE:-INFO}"/>
+</configuration>

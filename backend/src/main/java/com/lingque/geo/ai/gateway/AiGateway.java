@@ -48,6 +48,7 @@ public class AiGateway {
     private final AiFallbackRegistry fallbackRegistry;
     private final AiMetrics metrics;
     private final SubscriptionService subscriptionService;
+    private final AiProviderCircuitBreaker circuitBreaker;
 
     /**
      * 本地并发限流器：key = provider:scenario，value = Semaphore。
@@ -78,13 +79,15 @@ public class AiGateway {
                      AiApiUsageService usageService,
                      AiFallbackRegistry fallbackRegistry,
                      AiMetrics metrics,
-                     SubscriptionService subscriptionService) {
+                     SubscriptionService subscriptionService,
+                     AiProviderCircuitBreaker circuitBreaker) {
         this.configService = configService;
         this.providerRegistry = providerRegistry;
         this.usageService = usageService;
         this.fallbackRegistry = fallbackRegistry;
         this.metrics = metrics;
         this.subscriptionService = subscriptionService;
+        this.circuitBreaker = circuitBreaker;
     }
 
     /**
@@ -178,10 +181,22 @@ public class AiGateway {
                 continue;
             }
 
+            if (!circuitBreaker.tryAcquire(config.provider())) {
+                AiException open = new AiException(
+                        config.provider() + " 服务熔断中，请稍后重试",
+                        config.provider(), scenario, 503, true, 0L);
+                failures.add(open);
+                metrics.recordCall(config.provider(), config.model(), scenario, "CIRCUIT_OPEN", 0L);
+                logger.warn("AI provider circuit is open: provider={}, scenario={}", config.provider(), scenario);
+                continue;
+            }
+
             AiChatResponse response = tryProviderWithRetries(tenantId, scenario, traceId, config, provider, actualRequest, failures);
             if (response != null) {
+                circuitBreaker.recordSuccess(config.provider());
                 return response;
             }
+            circuitBreaker.recordFailure(config.provider());
         }
 
         // 全部 Provider 失败，尝试业务降级

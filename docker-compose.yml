@@ -12,7 +12,7 @@ services:
     volumes:
       - ./uploads:/opt/lingque/uploads
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/api/v1/actuator/health"]
+      test: ["CMD", "java", "/app/HealthCheck.java"]
       interval: 30s
       timeout: 10s
       retries: 3
