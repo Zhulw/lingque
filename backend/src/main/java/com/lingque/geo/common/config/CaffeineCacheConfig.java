@@ -33,45 +33,39 @@ public class CaffeineCacheConfig {
                 CACHE_MEDIA_LIST, CACHE_PLATFORM_LIST,
                 CACHE_AI_PROVIDER_STATUS
         );
-        mgr.setCaffeine(caffeineBuilder());
+        mgr.setCaffeine(cacheBuilder(1000, 5));
         return mgr;
     }
 
     @Bean(CACHE_BRAND_PROFILE)
     public Cache<String, Object> brandProfileCache() {
-        return caffeineBuilder().build();
+        return cacheBuilder(1000, 5).build();
     }
 
     @Bean(CACHE_TENANT_INFO)
     public Cache<String, Object> tenantInfoCache() {
-        return caffeineBuilder().build();
+        return cacheBuilder(1000, 5).build();
     }
 
     @Bean(CACHE_MEDIA_LIST)
     public Cache<String, Object> mediaListCache() {
-        return caffeineBuilder().build();
+        return cacheBuilder(1000, 5).build();
     }
 
     @Bean(CACHE_PLATFORM_LIST)
     public Cache<String, Object> platformListCache() {
-        return caffeineBuilder()
-                .maximumSize(200)
-                .expireAfterWrite(30, TimeUnit.MINUTES)
-                .build();
+        return cacheBuilder(200, 30).build();
     }
 
     @Bean(CACHE_AI_PROVIDER_STATUS)
     public Cache<String, Object> aiProviderStatusCache() {
-        return caffeineBuilder()
-                .maximumSize(50)
-                .expireAfterWrite(5, TimeUnit.MINUTES)
-                .build();
+        return cacheBuilder(50, 5).build();
     }
 
-    private Caffeine<Object, Object> caffeineBuilder() {
+    private Caffeine<Object, Object> cacheBuilder(long maximumSize, long ttlMinutes) {
         return Caffeine.newBuilder()
-                .maximumSize(1000)
-                .expireAfterWrite(5, TimeUnit.MINUTES)
+                .maximumSize(maximumSize)
+                .expireAfterWrite(ttlMinutes, TimeUnit.MINUTES)
                 .recordStats();
     }
 }
