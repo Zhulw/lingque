@@ -11,7 +11,7 @@
         <div class="workspace-product__mark" aria-hidden="true">
           <img :src="OFFICIAL_LOGO_SRC" alt="" />
         </div>
-        <span class="workspace-product__name">灵雀 AI 答案增长</span>
+        <span class="workspace-product__name">灵雀 GEO</span>
       </router-link>
 
       <button
@@ -47,8 +47,8 @@
     </div>
 
     <div class="workspace-navigation__caption">
-      <span>品牌增长中枢</span>
-      <i>GROWTH OS</i>
+      <span>AI 可见度中枢</span>
+      <i>GEO OS</i>
     </div>
 
     <nav class="workspace-navigation" aria-label="AI 答案增长主导航">
@@ -140,8 +140,8 @@
     <div class="workspace-engine-state" aria-label="系统运行状态">
       <span class="workspace-engine-state__orb">✦</span>
       <span>
-        <strong>AI 增长引擎运行中</strong>
-        <small><i></i> 数据持续校准</small>
+        <strong>AI 引擎监测中</strong>
+        <small><i></i> 数据每 24 小时校准</small>
       </span>
     </div>
 
@@ -187,7 +187,7 @@
           </svg>
         </span>
         <span class="workspace-settings-trigger__copy">
-          <strong>品牌空间设置</strong>
+          <strong>工作区设置</strong>
           <small>成员、额度、授权与系统配置</small>
         </span>
       </button>

@@ -15,20 +15,11 @@ export function useDashboardPage() {
   const growth = ref<GrowthCommandCenter | null>(null)
   const currentDate = computed(getCurrentMonthDay)
 
-  const recommendationPower = computed(() => growth.value?.recommendationPower || null)
-
   const metricCards = computed(() => {
     const metrics = overview.value.metrics
-    const power = recommendationPower.value
+    const growthData = growth.value
+
     return [
-      {
-        label: '灵雀推荐力',
-        value: power?.available ? Number(power.score).toFixed(1) : '--',
-        meta: power?.available ? `${power.sampleSize} 条真实回答 · ${power.formulaVersion}` : '完成首次检测后生成',
-        metaTone: power?.available ? 'success' : 'neutral',
-        icon: 'power',
-        route: '/workspace/recommendation'
-      },
       {
         label: 'AI 推荐率',
         value: formatPercent(metrics.recommendRate),
@@ -38,48 +29,35 @@ export function useDashboardPage() {
         route: '/workspace/monitoring'
       },
       {
-        label: '高价值答案机会',
-        value: `${growth.value?.promptOpportunities?.filter(item => item.opportunityScore >= 65).length || 0} 个`,
-        meta: growth.value?.promptOpportunities?.length ? '已按商业价值排序' : '等待Prompt监测数据',
+        label: '品牌提及率',
+        value: formatPercent(metrics.mentionRate),
+        meta: overview.value.hasMonitoringData ? 'AI 答案中出现品牌名的频率' : '等待首次检测',
+        metaTone: 'success',
+        icon: 'mention',
+        route: '/workspace/monitoring'
+      },
+      {
+        label: '关键词覆盖',
+        value: `${growthData?.promptOpportunities?.length || 0} 个`,
+        meta: growthData?.promptOpportunities?.length
+          ? '客户在 AI 中实际搜索的问题'
+          : '运行关键词监测后生成',
         metaTone: 'warning',
-        icon: 'opportunity',
-        route: '/workspace/opportunities'
+        icon: 'keywords',
+        route: '/workspace/keywords'
       },
       {
         label: 'AI 带来转化',
-        value: `${growth.value?.attribution.conversions || 0} 次`,
-        meta: growth.value?.attribution.referralTrackingReady
-          ? `${growth.value?.attribution.aiSessions || 0} 个AI来源会话`
+        value: `${growthData?.attribution.conversions || 0} 次`,
+        meta: growthData?.attribution.referralTrackingReady
+          ? `${growthData?.attribution.aiSessions || 0} 个 AI 来源会话`
           : '接入归因后开始统计',
-        metaTone: growth.value?.attribution.referralTrackingReady ? 'success' : 'neutral',
+        metaTone: growthData?.attribution.referralTrackingReady ? 'success' : 'neutral',
         icon: 'conversion',
-        route: '/workspace/results'
+        route: '/workspace/referral-analytics'
       }
     ]
   })
-
-  const workflowSteps = computed(() => [
-    {
-      phase: '看见', title: 'AI 推荐力',
-      value: recommendationPower.value?.available ? `${Number(recommendationPower.value.score).toFixed(1)} 分` : '等待真实基线',
-      note: '确认AI是否看见、引用和推荐品牌', icon: 'sources', route: '/workspace/recommendation'
-    },
-    {
-      phase: '发现', title: '答案机会',
-      value: `${growth.value?.promptOpportunities.length || 0} 个机会`,
-      note: '找到客户正在问、竞品正在赢的问题', icon: 'assets', route: '/workspace/opportunities'
-    },
-    {
-      phase: '行动', title: '增长任务',
-      value: `${growth.value?.actions.length || 0} 项建议`,
-      note: '把诊断转成可执行、可验收的任务', icon: 'publish', route: '/workspace/action-center'
-    },
-    {
-      phase: '证明', title: '结果中心',
-      value: `${growth.value?.attribution.aiSessions || 0} 个AI会话`,
-      note: '连接引用、访问、咨询和成交', icon: 'monitor', route: '/workspace/results'
-    }
-  ])
 
   const nextActions = computed(() => {
     if (growth.value?.actions.length) {
@@ -91,8 +69,8 @@ export function useDashboardPage() {
       }))
     }
     return [{
-      title: '建立第一次AI推荐基线',
-      desc: '用真实客户问题运行多模型检测，生成灵雀推荐力和机会雷达。',
+      title: '运行首次 AI 引擎监测',
+      desc: '用真实客户问题在多模型（DeepSeek、Kimi、ChatGPT、通义千问）上跑一遍，生成可见度基线。',
       level: 'primary',
       route: '/workspace/monitoring/runs'
     }]
@@ -119,10 +97,15 @@ export function useDashboardPage() {
   }
 
   return {
-    loading, loadError, currentDate, metricCards, workflowSteps, nextActions,
-    recommendationPower,
-    platforms: computed(() => overview.value.platforms),
+    loading,
+    loadError,
+    currentDate,
+    metricCards,
+    nextActions,
     latestPublications: computed(() => overview.value.latestPublications),
-    trendDates, mentionRates, recommendRates, loadDashboard
+    trendDates,
+    mentionRates,
+    recommendRates,
+    loadDashboard
   }
 }

@@ -6,26 +6,27 @@
     </div>
 
     <h1>
-      让 AI 先推荐你，<br />
-      再把推荐变成<span>真实客户</span>
+      让 AI 先引用你，<br />
+      再把引用变成<span>真实客户</span>
     </h1>
 
     <p>
-      灵雀从真实客户问题中发现品牌缺口，追溯 AI 引用证据，生成增长任务，
-      并把内容发布、再检测、访问和成交连成一条可证明的 AI 答案增长闭环。
+      灵雀 GEO 是国内首个把「AI 引擎监测 → 优化建议 → 内容生成 → 发布 → 引用归因」做成闭环的平台。
+      在 ChatGPT、DeepSeek、Kimi、通义千问、Perplexity 等真实 AI 引擎中跑一遍，
+      看清品牌被引用、被推荐的位置，并把每一次改进连到可证明的访问与成交。
     </p>
 
     <div class="hero-actions">
-      <RouterLink class="btn btn-primary" to="/login?redirect=/workspace/quick-start">
-        免费检测推荐力
+      <RouterLink class="btn btn-primary" to="/login?redirect=/workspace/monitoring/runs">
+        免费跑一次 AI 监测
         <span>→</span>
       </RouterLink>
-      <button class="btn btn-ghost" type="button" @click="scrollToWorkflow">查看答案增长闭环</button>
+      <button class="btn btn-ghost" type="button" @click="scrollToWorkflow">查看 GEO 闭环流程</button>
     </div>
 
     <div class="trust-row">
-      <span>灵雀推荐力</span>
-      <span>答案机会雷达</span>
+      <span>AI 引用监测</span>
+      <span>关键词与 Prompt 库</span>
       <span>引用证据图谱</span>
       <span>访问与成交归因</span>
     </div>

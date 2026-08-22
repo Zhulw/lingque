@@ -347,6 +347,16 @@
   white-space: nowrap;
 }
 
+.workspace-page-context > small {
+  overflow: hidden;
+  color: #5d736f;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .workspace-ai-entry {
   border-color: rgba(43, 172, 146, 0.18);
   background: linear-gradient(135deg, #eaf9f5, rgba(255, 255, 255, 0.9));
@@ -486,6 +496,10 @@
   .workspace-page-context > strong {
     max-width: 42vw;
     font-size: 14px;
+  }
+
+  .workspace-page-context > small {
+    display: none;
   }
 
   .workspace-page,

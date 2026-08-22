@@ -1,27 +1,14 @@
 <template>
   <div class="geo-dashboard">
-    <DashboardHero
-      :current-date="currentDate"
-      :recommendation-power="recommendationPower"
-      @navigate="openRoute"
-    />
+    <DashboardHero :current-date="currentDate" @navigate="openRoute" />
 
-    <OnboardingCard />
+    <OnboardingCard v-if="showOnboarding" />
 
     <div v-if="loading" class="dashboard-skeleton" aria-label="首页数据加载中">
       <div class="skeleton-metrics">
-        <AppSkeleton
-          v-for="index in 4"
-          :key="index"
-          variant="rect"
-          height="116px"
-          radius="16px"
-        />
+        <AppSkeleton v-for="index in 4" :key="index" variant="rect" height="116px" radius="16px" />
       </div>
-      <div class="skeleton-grid">
-        <AppSkeleton variant="rect" height="320px" radius="16px" />
-        <AppSkeleton variant="rect" height="320px" radius="16px" />
-      </div>
+      <AppSkeleton variant="rect" height="320px" radius="16px" />
     </div>
 
     <template v-else>
@@ -30,18 +17,7 @@
         <button type="button" @click="loadDashboard">重新加载</button>
       </div>
 
-      <DashboardMetricCards
-        :metrics="metricCards"
-        @navigate="openRoute"
-      />
-
-      <div class="dashboard-grid dashboard-grid--primary">
-        <NextActionsPanel
-          :actions="nextActions"
-          @navigate="openRoute"
-        />
-        <HealthScorePanel />
-      </div>
+      <DashboardMetricCards :metrics="metricCards" @navigate="openRoute" />
 
       <VisibilityTrendPanel
         :mention-rates="mentionRates"
@@ -49,37 +25,23 @@
         :trend-dates="trendDates"
       />
 
-      <DashboardWorkflowCard
-        :steps="workflowSteps"
-        @navigate="openRoute"
-      />
+      <NextActionsPanel :actions="nextActions" @navigate="openRoute" />
 
-      <AiReferralPanel />
-
-      <div class="dashboard-grid dashboard-grid--bottom">
-        <RecentActivityPanel
-          :items="latestPublications"
-          @navigate="openRoute"
-        />
-      </div>
+      <RecentActivityPanel :items="latestPublications" @navigate="openRoute" />
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
 import DashboardHero from './components/DashboardHero.vue'
 import OnboardingCard from './components/OnboardingCard.vue'
 import DashboardMetricCards from './components/DashboardMetricCards.vue'
-import DashboardWorkflowCard from './components/DashboardWorkflowCard.vue'
 import NextActionsPanel from './components/NextActionsPanel.vue'
 import RecentActivityPanel from './components/RecentActivityPanel.vue'
 import VisibilityTrendPanel from './components/VisibilityTrendPanel.vue'
-import HealthScorePanel from './components/HealthScorePanel.vue'
-import AiReferralPanel from './components/AiReferralPanel.vue'
-import TermGlossaryPanel from './components/TermGlossaryPanel.vue'
 import AppSkeleton from '@/components/common/AppSkeleton.vue'
 
 import { useDashboardPage } from './composables/useDashboardPage'
@@ -89,9 +51,7 @@ const {
   loading,
   loadError,
   currentDate,
-  recommendationPower,
   metricCards,
-  workflowSteps,
   nextActions,
   latestPublications,
   trendDates,
@@ -99,6 +59,8 @@ const {
   recommendRates,
   loadDashboard
 } = useDashboardPage()
+
+const showOnboarding = computed(() => metricCards.length > 0)
 
 onMounted(loadDashboard)
 
@@ -116,20 +78,6 @@ function openRoute(path: string) {
   gap: 16px;
 }
 
-.dashboard-grid {
-  display: grid;
-  gap: 16px;
-  align-items: stretch;
-}
-
-.dashboard-grid--primary {
-  grid-template-columns: minmax(0, 1.12fr) minmax(320px, 0.88fr);
-}
-
-.dashboard-grid--bottom {
-  grid-template-columns: 1fr;
-}
-
 .dashboard-skeleton {
   display: flex;
   flex-direction: column;
@@ -139,12 +87,6 @@ function openRoute(path: string) {
 .skeleton-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.skeleton-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.72fr) minmax(310px, 0.86fr);
   gap: 16px;
 }
 
@@ -169,14 +111,6 @@ function openRoute(path: string) {
   color: #8a5b11;
   font-weight: 700;
   cursor: pointer;
-}
-
-@media (max-width: 1220px) {
-  .dashboard-grid--primary,
-  .dashboard-grid--bottom,
-  .skeleton-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 760px) {

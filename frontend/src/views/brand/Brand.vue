@@ -41,6 +41,12 @@
       />
 
       <BrandAssetLibrary :brand-profile-id="currentProfile?.id" />
+
+      <BrandEeatEntry
+        :eeat-summary="eeatSummary"
+        :loading="eeatLoading"
+        @open="openEeat"
+      />
     </template>
 
     <AssetComingSoon
@@ -87,11 +93,13 @@
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { workspaceIconPaths, type WorkspaceIconKey } from '@/config/workspace-navigation'
+import { getEeatAssessments } from '@/api/eeat'
 import AssetComingSoon from './components/AssetComingSoon.vue'
 import BrandHero from './components/BrandHero.vue'
 import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
 import BrandOverviewGrid from './components/BrandOverviewGrid.vue'
 import BrandProfileCard from './components/BrandProfileCard.vue'
+import BrandEeatEntry, { type BrandEeatSummary } from './components/BrandEeatEntry.vue'
 import { useBrandPage } from './composables/useBrandPage'
 
 const BrandAssetLibrary = defineAsyncComponent(() => import('@/components/brand/BrandAssetLibrary.vue'))
@@ -146,6 +154,54 @@ const {
 const route = useRoute()
 const router = useRouter()
 const hasLoadedKnowledge = ref(false)
+
+const eeatLoading = ref(false)
+const eeatSummary = ref<BrandEeatSummary>({
+  total: 0,
+  avgScore: null,
+  suggestions: 0,
+  topDimension: null
+})
+
+async function loadEeatSummary() {
+  eeatLoading.value = true
+  try {
+    const page = await getEeatAssessments(1, 50)
+    const items = page?.records || []
+    if (!items.length) return
+    const total = items.length
+    const scores = items.map(item => Number(item.overallScore) || 0)
+    const avgScore = scores.reduce((sum, score) => sum + score, 0) / scores.length
+    const suggestions = items.reduce((sum, item) => sum + (item.suggestionCount || 0), 0)
+    const dimensions = ['experience', 'expertise', 'authority', 'trust'] as const
+    const dimensionLabels: Record<typeof dimensions[number], string> = {
+      experience: '经验',
+      expertise: '专业',
+      authority: '权威',
+      trust: '可信'
+    }
+    const dimensionMax = dimensions
+      .map(dim => ({
+        dim,
+        value: Math.max(...items.map(item => Number(item[`${dim}Score` as const]) || 0))
+      }))
+      .sort((a, b) => b.value - a.value)[0]
+    eeatSummary.value = {
+      total,
+      avgScore,
+      suggestions,
+      topDimension: dimensionMax?.value ? dimensionLabels[dimensionMax.dim] : null
+    }
+  } catch (error) {
+    console.warn('加载 E-E-A-T 概览失败：', error)
+  } finally {
+    eeatLoading.value = false
+  }
+}
+
+function openEeat() {
+  router.push('/workspace/eeat')
+}
 
 const assetSections = [
   'knowledge',
@@ -231,6 +287,7 @@ onMounted(() => {
 
   if (currentSection.value === 'knowledge') {
     void ensureKnowledgeLoaded()
+    void loadEeatSummary()
   }
 
   if (currentSection.value === 'knowledge' && route.query.action === 'create_knowledge') {

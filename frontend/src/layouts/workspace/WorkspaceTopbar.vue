@@ -18,9 +18,10 @@
         <router-link to="/workspace/dashboard">
           <i></i>
           <span>{{ breadcrumbSection }}</span>
-          <em>LINGQUE OS</em>
+          <em>LINGQUE GEO</em>
         </router-link>
         <strong>{{ showPageTitle ? pageTitle : breadcrumbSection }}</strong>
+        <small v-if="pageDescription">{{ pageDescription }}</small>
       </div>
     </div>
 
@@ -28,12 +29,12 @@
       <button
         class="workspace-ai-entry"
         type="button"
-        title="打开灵雀 AI 增长顾问"
+        title="打开灵雀 GEO 智能助手"
         @click="openAiAdvisor"
       >
         <span class="workspace-ai-entry__spark">✦</span>
         <span>
-          <strong>灵雀 AI 增长顾问</strong>
+          <strong>灵雀 GEO 助手</strong>
           <small>读懂真实数据并推进下一步</small>
         </span>
       </button>
@@ -223,10 +224,28 @@ const authStore = useAuthStore()
 const activeSection = computed(() => getActiveWorkspaceSection(route.path, route.query))
 const currentRole = computed(() => normalizeWorkspaceRole(authStore.userRole))
 const breadcrumbSection = computed(() => {
-  return route.meta.workspaceSection === 'settings' ? '企业设置' : activeSection.value.label
+  return route.meta.workspaceSection === 'settings' ? '工作区设置' : activeSection.value.label
 })
 const pageTitle = computed(() => String(route.meta.title || breadcrumbSection.value))
 const showPageTitle = computed(() => pageTitle.value !== breadcrumbSection.value)
+
+const activeChild = computed(() => {
+  const section = activeSection.value
+  return section.children.find(child => {
+    const [path] = child.path.split('?')
+    if (route.path !== path) return route.path.startsWith(`${path}/`)
+    if (!child.description) return true
+    return true
+  }) || null
+})
+
+const pageDescription = computed(() => {
+  if (route.meta.workspaceSection === 'settings') {
+    return '成员、套餐、AI 引擎与企业集成'
+  }
+  if (activeChild.value?.description) return activeChild.value.description
+  return activeSection.value.description
+})
 
 const displayName = computed(() => authStore.displayName || '灵雀用户')
 const userAvatar = computed(() => displayName.value.slice(0, 2).toUpperCase())
