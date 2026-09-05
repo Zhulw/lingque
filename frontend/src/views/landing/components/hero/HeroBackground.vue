@@ -22,7 +22,7 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 18% 74%, rgba(79, 70, 229, 0.15), transparent 34%),
+    radial-gradient(circle at 18% 74%, rgba(190, 18, 60, 0.15), transparent 34%),
     radial-gradient(circle at 78% 76%, rgba(94, 234, 212, 0.26), transparent 32%),
     radial-gradient(circle at 78% 18%, rgba(216, 168, 67, 0.22), transparent 30%),
     linear-gradient(180deg, #fbfaf6 0%, #f7f8f4 100%);
@@ -52,7 +52,7 @@
   height: 360px;
   left: 10%;
   bottom: 10%;
-  background: rgba(79, 70, 229, 0.22);
+  background: rgba(190, 18, 60, 0.22);
 }
 
 .glow-teal {
@@ -92,7 +92,7 @@
   right: 22%;
   top: 42%;
   background: var(--landing-purple);
-  box-shadow: 0 0 0 8px rgba(79, 70, 229, 0.1);
+  box-shadow: 0 0 0 8px rgba(190, 18, 60, 0.1);
   animation-delay: 0.8s;
 }
 </style>

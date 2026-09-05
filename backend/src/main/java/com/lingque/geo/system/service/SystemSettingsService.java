@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Stores advanced preferences per authenticated user, scoped by tenant as defense in depth. */
+/** Stores advanced preferences per tenant (company-shared), scoped by tenant as defense in depth. */
 @Service
 public class SystemSettingsService {
   private final TenantGuard tenantGuard;
@@ -29,14 +29,15 @@ public class SystemSettingsService {
 
   @Transactional
   public SystemSettingsResponse update(SystemSettingsUpdateRequest request) {
+    // 高级参数属于公司级共享设置，仅企业管理员可修改，避免成员互相覆盖
+    tenantGuard.requireTenantAdmin();
     Long tenantId = effectiveTenantId();
-    Long userId = tenantGuard.requireUserId();
     UserSystemSettingEntity entity = findCurrent();
     LocalDateTime now = LocalDateTime.now();
     if (entity == null) {
       entity = new UserSystemSettingEntity();
       entity.tenantId = tenantId;
-      entity.userId = userId;
+      entity.userId = 0L; // 公司级共享记录：同企业所有账号共用
       entity.concurrencyLimit = 5;
       entity.visibilityThreshold = 30;
       entity.competitorSensitivity = "medium";
@@ -56,7 +57,7 @@ public class SystemSettingsService {
   private UserSystemSettingEntity findCurrent() {
     return mapper.selectOne(new LambdaQueryWrapper<UserSystemSettingEntity>()
         .eq(UserSystemSettingEntity::getTenantId, effectiveTenantId())
-        .eq(UserSystemSettingEntity::getUserId, tenantGuard.requireUserId())
+        .eq(UserSystemSettingEntity::getUserId, 0L)
         .eq(UserSystemSettingEntity::getDeleted, 0)
         .last("LIMIT 1"));
   }

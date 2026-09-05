@@ -65,6 +65,12 @@
                 @click="$emit('adopt', suggestion)"
               >采纳</button>
               <button
+                v-if="suggestion.status === 'OPEN'"
+                class="btn-sm btn-task"
+                type="button"
+                @click="$emit('to-task', suggestion)"
+              >转为任务</button>
+              <button
                 v-if="suggestion.status !== 'IGNORED'"
                 class="btn-sm btn-ghost"
                 type="button"
@@ -102,6 +108,7 @@ defineEmits<{
   (event: 'close'): void
   (event: 'adopt', suggestion: OptimizerSuggestion): void
   (event: 'ignore', suggestion: OptimizerSuggestion): void
+  (event: 'to-task', suggestion: OptimizerSuggestion): void
 }>()
 </script>
 
@@ -142,7 +149,7 @@ defineEmits<{
 .drawer-head p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .btn-close {
@@ -150,7 +157,7 @@ defineEmits<{
   background: transparent;
   font-size: 24px;
   cursor: pointer;
-  color: #6d7f7b;
+  color: #6b5c4a;
   line-height: 1;
 }
 
@@ -166,13 +173,13 @@ defineEmits<{
 .drawer-metrics small {
   display: block;
   font-size: 11px;
-  color: #6d7f7b;
+  color: #6b5c4a;
   margin-bottom: 4px;
 }
 
 .drawer-metrics b {
   font-size: 16px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .status-tag {
@@ -184,12 +191,12 @@ defineEmits<{
 }
 
 .status-tag.pending { background: #fef9e6; color: #b7791f; }
-.status-tag.running { background: #e6f0fe; color: #2563eb; }
-.status-tag.completed { background: #e6f8f1; color: #1d8a75; }
+.status-tag.running { background: #e6f0fe; color: #be123c; }
+.status-tag.completed { background: #e9f7ee; color: #1d8a75; }
 .status-tag.failed { background: #fef2f2; color: #dc2626; }
 .status-tag.open { background: #fef9e6; color: #b7791f; }
-.status-tag.adopted { background: #e6f8f1; color: #1d8a75; }
-.status-tag.ignored { background: #f0f2f0; color: #6d7f7b; }
+.status-tag.adopted { background: #e9f7ee; color: #1d8a75; }
+.status-tag.ignored { background: #f0f2f0; color: #6b5c4a; }
 
 .score-pill-sm {
   display: inline-flex;
@@ -202,7 +209,7 @@ defineEmits<{
   font-size: 13px;
 }
 
-.score-pill-sm.high { background: #e6f8f1; color: #1d8a75; }
+.score-pill-sm.high { background: #e9f7ee; color: #1d8a75; }
 .score-pill-sm.middle { background: #fef9e6; color: #b7791f; }
 .score-pill-sm.low { background: #fef2f2; color: #dc2626; }
 
@@ -250,30 +257,30 @@ defineEmits<{
 
 .priority-tag.high { background: #fef2f2; color: #dc2626; }
 .priority-tag.medium { background: #fef9e6; color: #b7791f; }
-.priority-tag.low { background: #f0f2f0; color: #6d7f7b; }
+.priority-tag.low { background: #f0f2f0; color: #6b5c4a; }
 
 .impact-score {
   margin-left: auto;
   font-size: 12px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .suggestion-card h4 {
   margin: 0 0 8px;
   font-size: 15px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .suggestion-desc {
   margin: 0 0 10px;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
   line-height: 1.7;
 }
 
 .suggestion-action {
   font-size: 13px;
-  color: #073b36;
+  color: #2a1a12;
   background: #f7f8f4;
   border-radius: 8px;
   padding: 10px 12px;
@@ -306,13 +313,18 @@ defineEmits<{
 }
 
 .btn-soft {
-  background: #e6f8f1;
+  background: #e9f7ee;
   color: #1d8a75;
+}
+
+.btn-task {
+  background: #e6f0fe;
+  color: #be123c;
 }
 
 .btn-ghost {
   background: transparent;
-  color: #6d7f7b;
+  color: #6b5c4a;
   border-color: #e7ebe7;
 }
 

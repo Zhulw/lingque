@@ -32,6 +32,24 @@
           查看公开页
         </a>
         <button
+          v-else
+          class="secondary-btn"
+          type="button"
+          :disabled="publishingId === item.id"
+          @click="$emit('predict', item)"
+        >
+          发布前预测
+        </button>
+        <button
+          v-if="item.publishStatus !== 'published'"
+          class="matrix-btn"
+          type="button"
+          :disabled="publishingId === item.id"
+          @click="$emit('matrixPublish', item)"
+        >
+          矩阵发布
+        </button>
+        <button
           class="primary-btn"
           type="button"
           :disabled="publishingId === item.id || item.publishStatus === 'published'"
@@ -56,6 +74,8 @@ defineProps<{
 
 defineEmits<{
   (event: 'publish', item: ArticleListItem): void
+  (event: 'matrixPublish', item: ArticleListItem): void
+  (event: 'predict', item: ArticleListItem): void
   (event: 'toggleSelect', id: string): void
 }>()
 </script>
@@ -91,7 +111,7 @@ defineEmits<{
   width: 18px;
   height: 18px;
   cursor: pointer;
-  accent-color: #111827;
+  accent-color: #2a1a12;
 }
 
 .checkbox-wrap input[type="checkbox"]:disabled {
@@ -139,7 +159,8 @@ defineEmits<{
 }
 
 .primary-btn,
-.secondary-btn {
+.secondary-btn,
+.matrix-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -152,7 +173,7 @@ defineEmits<{
 
 .primary-btn {
   padding: 12px 18px;
-  background: #111827;
+  background: #2a1a12;
   color: #ffffff;
 }
 
@@ -163,8 +184,15 @@ defineEmits<{
 
 .secondary-btn {
   padding: 12px 18px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #1f2937;
+}
+
+.matrix-btn {
+  padding: 12px 15px;
+  border: 1px solid #d9dcfb;
+  background: #f5f5ff;
+  color: #5148c9;
 }
 
 h3 {

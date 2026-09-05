@@ -283,7 +283,7 @@ async function upgradePlan() {
 }
 
 .current-tag {
-  background: #29a78f;
+  background: #be123c;
   color: #fff;
   padding: 2px 8px;
   border-radius: 12px;
@@ -304,7 +304,7 @@ async function upgradePlan() {
 .option-desc {
   margin: 0;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .dialog-actions {

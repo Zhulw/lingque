@@ -53,6 +53,13 @@ public class OptimizerController {
     return ApiResponse.ok();
   }
 
+  /** 优化建议一键接受（标记为已采纳，不再派发协作任务） */
+  @PostMapping("/suggestions/{id}/accept")
+  public ApiResponse<Map<String, Long>> acceptSuggestion(@PathVariable Long id) {
+    Long suggestionId = optimizerService.acceptSuggestion(id);
+    return ApiResponse.ok(Map.of("suggestionId", suggestionId));
+  }
+
   @DeleteMapping("/tasks/{id}")
   public ApiResponse<Void> deleteTask(@PathVariable Long id) {
     optimizerService.deleteTask(id);

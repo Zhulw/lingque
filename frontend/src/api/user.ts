@@ -2,7 +2,7 @@ import request, { type ApiResponse, type PageResponse } from './request'
 
 export interface User {
   id: number | string
-  tenantId: number | string
+  tenantId: number | string | null
   username: string
   email: string | null
   phone: string | null
@@ -24,6 +24,7 @@ export interface UserCreateRequest {
 }
 
 export interface UserUpdateRequest {
+  tenantId?: number | string
   email?: string
   phone?: string
   realName?: string

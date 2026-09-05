@@ -33,7 +33,7 @@
             @before-enter="resetWorkspacePageScroll"
           >
             <div
-              :key="viewRoute.fullPath"
+              :key="`${viewRoute.fullPath}-${brandReloadKey}`"
               class="workspace-route-view"
             >
               <component :is="Component" />
@@ -65,6 +65,13 @@ const workspacePageRef = ref<HTMLElement | null>(null)
 
 const SIDEBAR_COLLAPSED_KEY = 'lingque_sidebar_collapsed'
 const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
+
+// 品牌切换后递增，强制当前路由页面重新挂载以加载新品牌数据
+const brandReloadKey = ref(0)
+
+function handleBrandChanged() {
+  brandReloadKey.value += 1
+}
 
 const workspaceName = computed(() => {
   return currentBrand.value?.brandName
@@ -123,6 +130,12 @@ watch(
   }
 )
 
-onMounted(loadWorkspaceContext)
-onUnmounted(clearWorkspaceLogo)
+onMounted(() => {
+  loadWorkspaceContext()
+  window.addEventListener('lingque:brand-changed', handleBrandChanged)
+})
+onUnmounted(() => {
+  window.removeEventListener('lingque:brand-changed', handleBrandChanged)
+  clearWorkspaceLogo()
+})
 </script>

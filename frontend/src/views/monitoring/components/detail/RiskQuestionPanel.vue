@@ -66,8 +66,8 @@ function goToBrief(risk: VisibilityRunReport['riskQuestions'][number]) {
   margin-left: 44px;
   border: none;
   border-radius: 999px;
-  background: var(--teal, #0f766e);
-  color: #fff;
+  background: var(--lq-color-primary, #be123c);
+  color: var(--lq-color-surface, #fff);
   padding: 6px 14px;
   font-size: 12px;
   font-weight: 600;

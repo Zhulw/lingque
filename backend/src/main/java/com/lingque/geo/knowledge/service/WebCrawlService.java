@@ -2,6 +2,8 @@ package com.lingque.geo.knowledge.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.lingque.geo.ai.gateway.AiGateway;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
@@ -75,14 +77,11 @@ public class WebCrawlService {
     private final Map<Long, java.util.concurrent.Semaphore> tenantTaskLimits =
             new java.util.concurrent.ConcurrentHashMap<>();
 
-    // 简单内存缓存：URL -> (timestamp, bodyText, pageTitle)
-    private final Map<String, CacheEntry> contentCache = Collections.synchronizedMap(
-        new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, CacheEntry> eldest) {
-            return size() > 100 || eldest.getValue().isExpired();
-        }
-        });
+    // Thread-safe bounded cache (replaces the unsynchronized LinkedHashMap LRU).
+    private final Cache<String, CacheEntry> contentCache = Caffeine.newBuilder()
+            .maximumSize(100)
+            .expireAfterWrite(java.time.Duration.ofMinutes(5))
+            .build();
 
     public WebCrawlService(
             AiGateway aiGateway,
@@ -233,7 +232,8 @@ public class WebCrawlService {
         ctx.apply();
         String taskKey = "webcrawl:" + taskId;
         java.util.concurrent.Semaphore tenantLimit = tenantTaskLimits.computeIfAbsent(
-                ctx.tenantId() == null ? 0L : ctx.tenantId(), ignored -> new java.util.concurrent.Semaphore(3));
+                ctx.tenantId() == null ? 0L : ctx.tenantId(),
+                ignored -> new java.util.concurrent.Semaphore(3));
         boolean tenantAcquired = false;
         try {
             tenantLimit.acquire();
@@ -325,18 +325,25 @@ public class WebCrawlService {
     }
 
     private WebCrawlResult crawlAndExtract(String url, Long tenantId) throws Exception {
-        // 缓存命中则复用
-        CacheEntry cached = contentCache.get(url);
+        // Cache lookup — Caffeine guarantees thread-safety.
+        CacheEntry cached = contentCache.getIfPresent(url);
         String bodyText;
         String pageTitle;
-        if (cached != null && !cached.isExpired()) {
-            bodyText = cached.bodyText;
-            pageTitle = cached.pageTitle;
+        if (cached != null) {
+            bodyText = cached.bodyText();
+            pageTitle = cached.pageTitle();
         } else {
             HttpResponse<String> response = fetchHtml(url);
 
+            // Treat 4xx/5xx as errors immediately — do not silently consume error pages as valid content.
             if (response.statusCode() >= 400) {
                 throw new BizException("HTTP " + response.statusCode());
+            }
+
+            // For 3xx that somehow bypassed the redirect loop (should not happen with NEVER redirect),
+            // treat as error rather than silently returning the error body.
+            if (isRedirect(response.statusCode())) {
+                throw new BizException("Unexpected redirect response: HTTP " + response.statusCode());
             }
 
             String html = response.body();
@@ -646,13 +653,7 @@ public class WebCrawlService {
         }
     }
 
-    private record CacheEntry(String bodyText, String pageTitle, long timestamp) {
-        private static final long TTL_MS = 5 * 60 * 1000L;
-
-        boolean isExpired() {
-            return System.currentTimeMillis() - timestamp > TTL_MS;
-        }
-    }
+    private record CacheEntry(String bodyText, String pageTitle, long timestamp) {}
 
     public record ImportItemRequest(
             String category,

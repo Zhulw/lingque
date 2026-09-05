@@ -137,7 +137,7 @@ function resetForm() {
   background: transparent;
   font-size: 24px;
   cursor: pointer;
-  color: #6d7f7b;
+  color: #6b5c4a;
   line-height: 1;
 }
 
@@ -157,7 +157,7 @@ function resetForm() {
 .dialog-body label span {
   font-size: 13px;
   font-weight: 700;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .dialog-body input,
@@ -168,14 +168,14 @@ function resetForm() {
   padding: 10px 12px;
   font: inherit;
   font-size: 14px;
-  color: #073b36;
+  color: #2a1a12;
   background: #fff;
   outline: none;
 }
 
 .dialog-body input:focus,
 .dialog-body textarea:focus {
-  border-color: #29a78f;
+  border-color: #be123c;
 }
 
 .dialog-body textarea {

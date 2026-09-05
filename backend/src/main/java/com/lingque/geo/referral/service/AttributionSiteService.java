@@ -7,6 +7,7 @@ import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.referral.dto.AttributionSiteDtos.SiteBeaconRequest;
 import com.lingque.geo.referral.dto.AttributionSiteDtos.SiteCreateRequest;
 import com.lingque.geo.referral.dto.AttributionSiteDtos.SiteItem;
+import com.lingque.geo.referral.dto.ReferralDtos.SiteVerifyResponse;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.sql.Timestamp;
@@ -91,6 +92,28 @@ public class AttributionSiteService {
         if (changed == 0) throw new BizException("归因站点不存在或无权访问");
     }
 
+    /** 立即验证站点是否已生效：返回最新接入事件时间，供前端即时反馈 */
+    public SiteVerifyResponse verify(Long id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT id, domain, site_key, status, last_event_at, last_event_type
+                FROM ai_attribution_site
+                WHERE id = ? AND tenant_id = ? AND deleted = 0
+                LIMIT 1
+                """, id, tenantId);
+        if (rows.isEmpty()) throw new BizException("归因站点不存在或无权访问");
+        Map<String, Object> row = rows.getFirst();
+        OffsetDateTime lastEventAt = offsetDateTime(row.get("last_event_at"));
+        String status = String.valueOf(row.get("status"));
+        return new SiteVerifyResponse(
+                number(row.get("id")),
+                String.valueOf(row.get("domain")),
+                status,
+                lastEventAt != null,
+                lastEventAt,
+                row.get("last_event_type") == null ? null : String.valueOf(row.get("last_event_type")));
+    }
+
     public SiteBeaconRequest parseBeacon(String body) {
         try {
             return objectMapper.readValue(body, SiteBeaconRequest.class);
@@ -120,34 +143,46 @@ public class AttributionSiteService {
         String eventType = "conversion".equals(request.eventType()) ? "conversion" : "pageview";
         String sessionId = trim(request.sessionId(), 80);
         AiReferralService.PlatformInfo platform = referralService.classify(request.referer(), request.source());
+        AiReferralService.UtmParams utm = AiReferralService.UtmParams.merge(
+                new AiReferralService.UtmParams(request.utmSource(), request.utmMedium(),
+                        request.utmCampaign(), request.utmContent()),
+                AiReferralService.parseUtm(request.pageUrl()));
         boolean conversion = "conversion".equals(eventType);
         OffsetDateTime now = OffsetDateTime.now();
 
         jdbcTemplate.update("""
                 INSERT INTO ai_referral_session
                     (id, tenant_id, session_id, site_id, article_id, platform_code, is_ai,
-                     referer_domain, entry_path, pageviews, converted, first_seen_at, last_seen_at, created_at)
-                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     referer_domain, entry_path, pageviews, converted, first_seen_at, last_seen_at, created_at,
+                     utm_source, utm_medium, utm_campaign, utm_content)
+                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (tenant_id, session_id) DO UPDATE SET
                     site_id = EXCLUDED.site_id,
                     last_seen_at = EXCLUDED.last_seen_at,
                     pageviews = ai_referral_session.pageviews + EXCLUDED.pageviews,
-                    converted = ai_referral_session.converted OR EXCLUDED.converted
+                    converted = ai_referral_session.converted OR EXCLUDED.converted,
+                    utm_source = COALESCE(ai_referral_session.utm_source, EXCLUDED.utm_source),
+                    utm_medium = COALESCE(ai_referral_session.utm_medium, EXCLUDED.utm_medium),
+                    utm_campaign = COALESCE(ai_referral_session.utm_campaign, EXCLUDED.utm_campaign),
+                    utm_content = COALESCE(ai_referral_session.utm_content, EXCLUDED.utm_content)
                 """, IdWorker.getId(), tenantId, sessionId, siteId, platform.code(), platform.ai(),
                 domainOf(request.referer()), trim(request.pagePath(), 300), conversion ? 0 : 1,
-                conversion, now, now, now);
+                conversion, now, now, now,
+                utm.utmSource(), utm.utmMedium(), utm.utmCampaign(), utm.utmContent());
 
         try {
             jdbcTemplate.update("""
                     INSERT INTO ai_referral_event
                         (id, tenant_id, site_id, article_id, session_id, platform_code, is_ai,
                          event_type, event_name, event_value, event_id, currency, order_id,
-                         referer_domain, entry_path, user_agent, created_at)
-                    VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         referer_domain, entry_path, user_agent, created_at,
+                         utm_source, utm_medium, utm_campaign, utm_content)
+                    VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, IdWorker.getId(), tenantId, siteId, sessionId, platform.code(), platform.ai(),
                     eventType, trim(request.eventName(), 64), eventValue(request.eventValue(), conversion),
                     trim(request.eventId(), 96), currency(request.currency()), trim(request.orderId(), 96),
-                    domainOf(request.referer()), trim(request.pagePath(), 300), trim(userAgent, 500), now);
+                    domainOf(request.referer()), trim(request.pagePath(), 300), trim(userAgent, 500), now,
+                    utm.utmSource(), utm.utmMedium(), utm.utmCampaign(), utm.utmContent());
         } catch (DuplicateKeyException ignored) {
             return;
         }
@@ -167,7 +202,8 @@ public class AttributionSiteService {
                   function uuid(){return w.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2)}
                   function session(){try{var x=sessionStorage.getItem(sk);if(!x){x=uuid();sessionStorage.setItem(sk,x)}return x}catch(e){return uuid()}}
                   function source(){return new URLSearchParams(location.search).get('lq_source')||''}
-                  function send(type,name,value,order){var p={siteKey:k,sessionId:session(),pageUrl:location.href,pagePath:location.pathname+location.search,referer:d.referrer||'',source:source(),eventType:type,eventName:name||'',eventId:uuid(),eventValue:Number(value||0),currency:'CNY',orderId:order||''};try{fetch(endpoint,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(p)})}catch(e){}}
+                  function utm(name,max){var v=new URLSearchParams(location.search).get(name);return v?String(v).slice(0,max||64):''}
+                  function send(type,name,value,order){var p={siteKey:k,sessionId:session(),pageUrl:location.href,pagePath:location.pathname+location.search,referer:d.referrer||'',source:source(),utmSource:utm('utm_source'),utmMedium:utm('utm_medium'),utmCampaign:utm('utm_campaign'),utmContent:utm('utm_content',128),eventType:type,eventName:name||'',eventId:uuid(),eventValue:Number(value||0),currency:'CNY',orderId:order||''};try{fetch(endpoint,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(p)})}catch(e){}}
                   function convert(name,value,order){send('conversion',name||'custom_conversion',value,order)}
                   w.LingqueAttribution={trackConversion:convert};send('pageview','page_view');
                   d.addEventListener('submit',function(e){var f=e.target;if(f&&f.matches&&f.matches('form'))convert(f.getAttribute('data-lq-conversion')||'form_submit')},true);

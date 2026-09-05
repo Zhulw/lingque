@@ -1,5 +1,6 @@
 package com.lingque.geo.brand.controller;
 
+import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.brand.dto.*;
 import com.lingque.geo.brand.service.BrandProfileService;
 import com.lingque.geo.common.api.ApiResponse;
@@ -12,9 +13,11 @@ import org.springframework.web.bind.annotation.*;
 public class BrandProfileController {
 
   private final BrandProfileService brandProfileService;
+  private final TenantGuard tenantGuard;
 
-  public BrandProfileController(BrandProfileService brandProfileService) {
+  public BrandProfileController(BrandProfileService brandProfileService, TenantGuard tenantGuard) {
     this.brandProfileService = brandProfileService;
+    this.tenantGuard = tenantGuard;
   }
 
   @PostMapping
@@ -24,7 +27,8 @@ public class BrandProfileController {
 
   @GetMapping("/current")
   public ApiResponse<BrandProfileResponse> getCurrentTenantBrand() {
-    return ApiResponse.ok(brandProfileService.getCurrentTenantBrand());
+    Long tenantId = tenantGuard.requireTenantId();
+    return ApiResponse.ok(brandProfileService.getCurrentTenantBrand(tenantId));
   }
 
   @GetMapping("/{id}")

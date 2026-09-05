@@ -35,6 +35,8 @@
             <th>分类</th>
             <th>地区</th>
             <th>价格</th>
+            <th>交付时间</th>
+            <th>投放能力</th>
             <th>可用</th>
             <th>标签</th>
             <th>操作</th>
@@ -47,6 +49,13 @@
             <td><span class="badge neutral">{{ mediaCategoryLabels[media.category] || media.category }}</span></td>
             <td>{{ media.region || '-' }}</td>
             <td>{{ media.price != null ? '¥' + media.price : '-' }}</td>
+            <td>{{ media.deliveryTime || '-' }}</td>
+            <td class="capability-cell">
+              <span v-if="media.supportsUrl" class="capability-tag" title="支持 URL 投放">🔗 链接</span>
+              <span v-if="media.supportsContact" class="capability-tag" title="支持联系方式">📞 联系</span>
+              <span v-if="media.supportsImage" class="capability-tag" title="支持图片">🖼 图片</span>
+              <span v-if="!media.supportsUrl && !media.supportsContact && !media.supportsImage" class="muted">-</span>
+            </td>
             <td><span :class="['badge', media.isAvailable ? 'success' : 'neutral']">{{ media.isAvailable ? '可用' : '停用' }}</span></td>
             <td>
               <span v-for="tag in (media.tags || []).slice(0, 3)" :key="tag" class="badge neutral">{{ tag }}</span>
@@ -67,12 +76,23 @@
         </tbody>
       </table>
     </div>
-    <div v-if="loading" class="loading">加载中...</div>
-    <div v-if="!loading && mediaList.length === 0" class="empty">暂无发布渠道</div>
+    <div v-if="loading" class="loading" aria-busy="true">
+      <AppSkeleton v-for="i in 8" :key="i" type="table-row" :columns="10" :col-widths="['12%','16%','12%','10%','8%','10%','10%','8%','8%','6%']" style="height:52px" />
+    </div>
+    <EmptyState
+      v-else-if="mediaList.length === 0"
+      variant="empty"
+      title="暂无发布渠道"
+      description="添加第一个媒体渠道，开始构建内容分发网络"
+      action-text="添加渠道"
+      @action="$emit('create')"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { mediaCategoryLabels, type MediaOutlet } from '@/api/media'
 
 defineProps<{
@@ -88,6 +108,7 @@ const emit = defineEmits<{
   (event: 'search'): void
   (event: 'edit', media: MediaOutlet): void
   (event: 'delete', media: MediaOutlet): void
+  (event: 'create'): void
 }>()
 
 function updateCategory(event: Event) {
@@ -105,5 +126,17 @@ function updateKeyword(event: Event) {
 <style scoped>
 .filter-select { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; }
 .search-input { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; width: 180px; }
-.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
+.loading, .empty { padding: 24px; text-align: center; color: #6b5c4a; }
+.capability-cell { white-space: nowrap; }
+.capability-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fde9ec;
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 700;
+}
+.muted { color: #94a3b8; }
 </style>

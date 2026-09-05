@@ -46,7 +46,7 @@ public class DeepSeekAssistantService {
         "/workspace/flywheel", "/workspace/acquisition", "/workspace/competitor", "/workspace/alert",
         "/workspace/content-health", "/workspace/articles", "/workspace/keywords",
         "/workspace/brand", "/workspace/optimizer", "/workspace/schema",
-        "/workspace/cross-border", "/workspace/settings", "/workspace/private-domain",
+        "/workspace/settings", "/workspace/private-domain",
         "/workspace/recommendation", "/workspace/brand-truth", "/workspace/opportunities", "/workspace/action-center", "/workspace/results", "/workspace/tutorial",
         "/workspace/collaboration", "/workspace/media", "/workspace/publish",
         "/workspace/automations", "/workspace/records", "/workspace/wallet",
@@ -349,7 +349,7 @@ public class DeepSeekAssistantService {
             }
             说明：
             - "suggestions" 必须是 3 个与当前对话上下文紧密相关、有引导性、用户最可能接着问的问题（每个不超过20字）。
-            - "actionUrl" 为可选字段：仅当你强烈建议用户立刻去某个具体页面处理时才输出，必须是系统内真实存在的页面路径；如果当前不需要跳转，则省略该字段或输出 null。可用路径包括：/workspace/dashboard、/workspace/recommendation、/workspace/opportunities、/workspace/action-center、/workspace/results、/workspace/quick-start、/workspace/flywheel、/workspace/collaboration、/workspace/tutorial、/workspace/monitoring、/workspace/monitoring/runs、/workspace/crawler、/workspace/private-domain、/workspace/acquisition、/workspace/competitor、/workspace/alert、/workspace/content-health、/workspace/articles、/workspace/media、/workspace/publish、/workspace/automations、/workspace/records、/workspace/site、/workspace/keywords、/workspace/brand、/workspace/optimizer、/workspace/schema、/workspace/cross-border、/workspace/settings。不要输出这些路径之外的地址。
+            - "actionUrl" 为可选字段：仅当你强烈建议用户立刻去某个具体页面处理时才输出，必须是系统内真实存在的页面路径；如果当前不需要跳转，则省略该字段或输出 null。可用路径包括：/workspace/dashboard、/workspace/recommendation、/workspace/opportunities、/workspace/action-center、/workspace/results、/workspace/quick-start、/workspace/flywheel、/workspace/collaboration、/workspace/tutorial、/workspace/monitoring、/workspace/monitoring/runs、/workspace/crawler、/workspace/private-domain、/workspace/acquisition、/workspace/competitor、/workspace/alert、/workspace/content-health、/workspace/articles、/workspace/media、/workspace/publish、/workspace/automations、/workspace/records、/workspace/site、/workspace/keywords、/workspace/brand、/workspace/optimizer、/workspace/schema、/workspace/settings。不要输出这些路径之外的地址。
             - "actionDraft" 为可选字段：当回答中存在一个明确、值得执行的下一步时生成任务草案；仅生成一项最高优先级任务。title 不超过 30 字，description 必须包含原因、动作和完成标准，priority 只能是 HIGH/MEDIUM/LOW，dueDays 为 1-30。不要声称任务已经创建，必须等待用户确认。
             - 可执行 actionType 仅允许：CREATE_TASK、CREATE_FOLLOWUP、START_VISIBILITY_RUN、CREATE_ACQUISITION_CAMPAIGN。
             - CREATE_TASK 参数：title、description、dueDays，可选 assigneeId。

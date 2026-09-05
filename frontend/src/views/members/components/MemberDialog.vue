@@ -202,7 +202,7 @@ function submitForm() {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .close-btn {
@@ -218,7 +218,7 @@ function submitForm() {
 }
 .close-btn:hover {
   background: #f0f4f3;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .dialog-body {
@@ -245,7 +245,7 @@ function submitForm() {
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 6px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .label-row {
@@ -317,7 +317,7 @@ function submitForm() {
 
 .dialog-field input:focus,
 .select-full:focus {
-  border-color: #29a78f;
+  border-color: #be123c;
   box-shadow: 0 0 0 3px rgba(41, 167, 143, 0.15);
   background: #ffffff;
 }

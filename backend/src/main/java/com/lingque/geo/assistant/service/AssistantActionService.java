@@ -2,14 +2,9 @@ package com.lingque.geo.assistant.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lingque.geo.acquisition.service.AcquisitionService;
 import com.lingque.geo.assistant.dto.ChatReply.ActionDraft;
 import com.lingque.geo.auth.TenantGuard;
-import com.lingque.geo.auth.UserContext;
-import com.lingque.geo.collaboration.dto.CollaborationDtos.TaskCreateRequest;
-import com.lingque.geo.collaboration.service.CollaborationService;
 import com.lingque.geo.common.exception.BizException;
-import com.lingque.geo.privateops.PrivateDomainService;
 import com.lingque.geo.visibility.service.VisibilityRunService;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
@@ -26,26 +21,19 @@ import org.springframework.util.StringUtils;
 @Service
 public class AssistantActionService {
   private static final Set<String> ALLOWED = Set.of(
-      "CREATE_TASK", "CREATE_FOLLOWUP", "START_VISIBILITY_RUN", "CREATE_ACQUISITION_CAMPAIGN");
+      "START_VISIBILITY_RUN");
 
   private final JdbcTemplate jdbc;
   private final ObjectMapper objectMapper;
   private final TenantGuard guard;
-  private final CollaborationService collaborationService;
-  private final PrivateDomainService privateDomainService;
   private final VisibilityRunService visibilityRunService;
-  private final AcquisitionService acquisitionService;
 
   public AssistantActionService(JdbcTemplate jdbc, ObjectMapper objectMapper, TenantGuard guard,
-      CollaborationService collaborationService, PrivateDomainService privateDomainService,
-      VisibilityRunService visibilityRunService, AcquisitionService acquisitionService) {
+      VisibilityRunService visibilityRunService) {
     this.jdbc = jdbc;
     this.objectMapper = objectMapper;
     this.guard = guard;
-    this.collaborationService = collaborationService;
-    this.privateDomainService = privateDomainService;
     this.visibilityRunService = visibilityRunService;
-    this.acquisitionService = acquisitionService;
   }
 
   @Transactional
@@ -117,16 +105,7 @@ public class AssistantActionService {
 
   private Object executeAction(String type, Map<String, Object> p) {
     return switch (type) {
-      case "CREATE_TASK" -> collaborationService.createTask(new TaskCreateRequest(
-          text(p, "title"), optional(p, "description"), longOrNull(p.get("assigneeId")), dueAt(p)));
-      case "CREATE_FOLLOWUP" -> privateDomainService.createFollowup(new PrivateDomainService.FollowupRequest(
-          requiredLong(p, "customerId"), longOrNull(p.get("conversationId")), text(p, "title"),
-          OffsetDateTime.parse(dueAt(p)), optional(p, "priority"), optional(p, "reason")));
       case "START_VISIBILITY_RUN" -> visibilityRunService.startRun(requiredLong(p, "runId"));
-      case "CREATE_ACQUISITION_CAMPAIGN" -> acquisitionService.createCampaign(new AcquisitionService.CampaignRequest(
-          text(p, "name"), text(p, "type"), text(p, "platform"), optional(p, "keywords"),
-          optional(p, "city"), intOrNull(p.get("radiusKm")), optional(p, "targetIndustry"),
-          optional(p, "watchAccounts"), optional(p, "messageTemplate"), false));
       default -> throw new BizException("不支持的 AI 顾问操作");
     };
   }
@@ -134,12 +113,7 @@ public class AssistantActionService {
   private void validateParameters(String type, Map<String, Object> p) {
     Map<String, Object> values = p == null ? Map.of() : p;
     switch (type) {
-      case "CREATE_TASK" -> require(values, "title");
-      case "CREATE_FOLLOWUP" -> { require(values, "customerId"); require(values, "title"); }
       case "START_VISIBILITY_RUN" -> require(values, "runId");
-      case "CREATE_ACQUISITION_CAMPAIGN" -> {
-        require(values, "name"); require(values, "type"); require(values, "platform");
-      }
       default -> throw new BizException("不支持的 AI 顾问操作");
     }
   }
@@ -151,25 +125,19 @@ public class AssistantActionService {
   }
 
   private String requiredRole(String type) {
-    return "CREATE_ACQUISITION_CAMPAIGN".equals(type) ? "TENANT_ADMIN" : "TENANT_MEMBER";
+    return "TENANT_MEMBER";
   }
 
   private String successMessage(String type) {
     return switch (type) {
-      case "CREATE_TASK" -> "协作任务已创建";
-      case "CREATE_FOLLOWUP" -> "客户跟进已安排";
       case "START_VISIBILITY_RUN" -> "AI 可见度检测已启动";
-      case "CREATE_ACQUISITION_CAMPAIGN" -> "获客任务草稿已创建，启动前仍需检查官方授权";
       default -> "操作已完成";
     };
   }
 
   private String actionUrl(String type, Object ignored) {
     return switch (type) {
-      case "CREATE_TASK" -> "/workspace/collaboration";
-      case "CREATE_FOLLOWUP" -> "/workspace/private-domain";
       case "START_VISIBILITY_RUN" -> "/workspace/monitoring/runs";
-      case "CREATE_ACQUISITION_CAMPAIGN" -> "/workspace/acquisition";
       default -> "/workspace/dashboard";
     };
   }

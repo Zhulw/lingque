@@ -259,6 +259,7 @@ export interface UrlCitationItem {
   conversions: number
   revenue: number
   questions: string[]
+  providers: string[]
   status: 'growing' | 'declining' | 'lost' | 'stable'
   recommendedAction: string
 }
@@ -285,9 +286,9 @@ export interface CitationPrediction {
 
 export interface CitationPredictionPayload {
   articleId?: number
-  title: string
+  title?: string
   summary?: string
-  content: string
+  content?: string
   hasSchema?: boolean
   keywords?: string[]
 }
@@ -385,6 +386,15 @@ export async function getPromptTrends(days = 30, limit = 30) {
 export async function getUrlCitations(days = 30, limit = 50) {
   const response = await request.get<ApiResponse<UrlCitationItem[]>>('/growth/url-citations', { params: { days, limit } })
   return response.data.data
+}
+
+/** 下载客户成功中心周报/月报 PDF（blob） */
+export async function downloadCustomerSuccessReport(period: 'weekly' | 'monthly') {
+  const response = await request.get<Blob>('/report/customer-success', {
+    params: { period },
+    responseType: 'blob'
+  })
+  return response.data
 }
 
 export async function predictCitation(payload: CitationPredictionPayload) {

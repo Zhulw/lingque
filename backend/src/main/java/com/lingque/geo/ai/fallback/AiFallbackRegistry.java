@@ -19,7 +19,11 @@ public class AiFallbackRegistry {
             AiScenario.VISIBILITY,
             AiScenario.CRAWLER,
             AiScenario.RECHECK,
-            AiScenario.WEB_CRAWL
+            AiScenario.WEB_CRAWL,
+            // 内容工坊的文章、GEO 诊断与结构增强会影响客户发布决策，
+            // 没有真实模型结果时不能用示例分数或模板冒充真实结果。
+            AiScenario.CONTENT_GENERATION,
+            AiScenario.GEO_WORKBENCH
     );
 
     private final Map<AiScenario, AiFallbackStrategy> strategies = new ConcurrentHashMap<>();

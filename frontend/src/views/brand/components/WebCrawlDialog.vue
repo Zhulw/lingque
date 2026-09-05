@@ -465,7 +465,7 @@ textarea {
 
 .progress-card {
   padding: 16px 18px;
-  border: 1px solid #dbeafe;
+  border: 1px solid #fbe3e7;
   border-radius: 16px;
   background: #f8fbff;
 }
@@ -484,21 +484,21 @@ textarea {
 
 .progress-percent {
   font-size: 14px;
-  color: #3b82f6;
+  color: #1d4ed8;
   font-weight: 800;
 }
 
 .progress-track {
   height: 10px;
   border-radius: 999px;
-  background: #dbeafe;
+  background: #fbe3e7;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #3b82f6, #2563eb);
+  background: linear-gradient(90deg, #1d4ed8, #be123c);
   transition: width 0.4s ease;
 }
 

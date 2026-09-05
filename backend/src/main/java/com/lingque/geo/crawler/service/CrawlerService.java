@@ -307,7 +307,7 @@ public class CrawlerService {
                                 .orderByDesc(CrawlerTaskEntity::getCreatedAt)
                                 .last("LIMIT 1")
                 );
-                
+
                 if (previousTask != null && previousTask.coverageRate != null && task.coverageRate != null) {
                     if (task.coverageRate.compareTo(previousTask.coverageRate) < 0) {
                         notificationService.pushNotification(

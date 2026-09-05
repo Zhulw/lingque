@@ -83,27 +83,27 @@ function formatRate(value?: number) {
 .citation-panel { margin: 18px 0; }
 .citation-head { gap: 20px; align-items: flex-start; }
 .citation-kpis { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.citation-kpis span { padding: 8px 10px; border-radius: 9px; background: #f5f7fb; color: #657087; font-size: 12px; }
-.citation-kpis strong { color: #1e293b; font-size: 15px; margin-right: 3px; }
+.citation-kpis span { padding: 8px 10px; border-radius: 9px; background: var(--lq-color-surface-soft, #f5f7fb); color: var(--lq-color-text-muted, #657087); font-size: 12px; }
+.citation-kpis strong { color: var(--lq-color-text, #1e293b); font-size: 15px; margin-right: 3px; }
 .citation-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
-.citation-tabs button { border: 1px solid #e4e9f2; background: #fff; color: #657087; border-radius: 8px; padding: 7px 13px; cursor: pointer; }
-.citation-tabs button.active { color: #2563eb; border-color: #bfdbfe; background: #eff6ff; }
+.citation-tabs button { border: 1px solid var(--lq-color-border, #e4e9f2); background: var(--lq-color-surface, #fff); color: var(--lq-color-text-muted, #657087); border-radius: 8px; padding: 7px 13px; cursor: pointer; }
+.citation-tabs button.active { color: var(--lq-color-primary, #be123c); border-color: var(--lq-color-primary-soft, #bfdbfe); background: var(--lq-color-primary-soft, #fde9ec); }
 .citation-table-wrap { overflow-x: auto; }
 .citation-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.citation-table th, .citation-table td { padding: 11px 12px; border-bottom: 1px solid #edf0f5; text-align: left; }
-.citation-table th { color: #8490a4; font-weight: 500; background: #fafbfc; }
-.source-name { color: #1e293b; font-weight: 600; }
-.source-type { display: inline-block; padding: 3px 8px; border-radius: 999px; color: #64748b; background: #f1f5f9; font-size: 11px; }
-.source-type.owned { color: #047857; background: #ecfdf5; }
-.source-url { display: block; max-width: 520px; color: #2563eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.share-cell { display: inline-block; width: 70px; height: 5px; margin-right: 8px; border-radius: 5px; background: #e8edf5; vertical-align: middle; overflow: hidden; }
-.share-cell span { display: block; height: 100%; background: #4f7cff; }
+.citation-table th, .citation-table td { padding: 11px 12px; border-bottom: 1px solid var(--lq-color-border-subtle, #f0e9dd); text-align: left; }
+.citation-table th { color: var(--lq-color-text-muted, #8490a4); font-weight: 500; background: var(--lq-color-surface-soft, #fafbfc); }
+.source-name { color: var(--lq-color-text, #1e293b); font-weight: 600; }
+.source-type { display: inline-block; padding: 3px 8px; border-radius: 999px; color: var(--lq-color-text-muted, #64748b); background: var(--lq-color-surface-soft, #f1f5f9); font-size: 11px; }
+.source-type.owned { color: var(--lq-color-success, #047857); background: var(--lq-color-success-soft, #f0fdf4); }
+.source-url { display: block; max-width: 520px; color: var(--lq-color-primary, #be123c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-cell { display: inline-block; width: 70px; height: 5px; margin-right: 8px; border-radius: 5px; background: var(--lq-color-border-subtle, #e8edf5); vertical-align: middle; overflow: hidden; }
+.share-cell span { display: block; height: 100%; background: var(--lq-chart-sky, #4f7cff); }
 .platform-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
-.platform-card { padding: 14px; border: 1px solid #e8edf5; border-radius: 10px; }
-.platform-card div { display: flex; justify-content: space-between; color: #8490a4; }
-.platform-card div strong { color: #1e293b; }
-.platform-card b { display: block; margin: 12px 0 4px; font-size: 24px; color: #2563eb; }
-.platform-card small { color: #8490a4; }
-.citation-empty { padding: 18px; text-align: center; color: #8490a4; background: #fafbfc; border-radius: 8px; }
+.platform-card { padding: 14px; border: 1px solid var(--lq-color-border-subtle, #e8edf5); border-radius: 10px; }
+.platform-card div { display: flex; justify-content: space-between; color: var(--lq-color-text-muted, #8490a4); }
+.platform-card div strong { color: var(--lq-color-text, #1e293b); }
+.platform-card b { display: block; margin: 12px 0 4px; font-size: 24px; color: var(--lq-color-primary, #be123c); }
+.platform-card small { color: var(--lq-color-text-muted, #8490a4); }
+.citation-empty { padding: 18px; text-align: center; color: var(--lq-color-text-muted, #8490a4); background: var(--lq-color-surface-soft, #fafbfc); border-radius: 8px; }
 @media (max-width: 760px) { .citation-head { display: block; } .citation-kpis { justify-content: flex-start; margin-top: 12px; } }
 </style>

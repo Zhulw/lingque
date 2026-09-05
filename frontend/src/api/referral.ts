@@ -9,6 +9,16 @@ export interface ReferralTotals {
   conversionValue: number
 }
 
+export interface ReferralImpact {
+  aiConversionRate: number
+  allConversionRate: number
+  aiConversionValue: number
+  allConversionValue: number
+  aiAvgValuePerConversion: number
+  allAvgValuePerConversion: number
+  aiConversionShare: number
+}
+
 export interface ReferralPlatformItem {
   code: string
   name: string
@@ -16,6 +26,7 @@ export interface ReferralPlatformItem {
   sessions: number
   pageviews: number
   conversions: number
+  conversionValue: number
   conversionRate: number
   share: number
 }
@@ -25,6 +36,7 @@ export interface ReferralTrendPoint {
   pageviews: number
   conversions: number
   sessions: number
+  conversionValue: number
 }
 
 export interface ReferralArticleItem {
@@ -37,6 +49,7 @@ export interface ReferralArticleItem {
 
 export interface ReferralOverview {
   totals: ReferralTotals
+  impact: ReferralImpact | null
   platforms: ReferralPlatformItem[]
   trend: ReferralTrendPoint[]
   topArticles: ReferralArticleItem[]
@@ -93,7 +106,17 @@ export interface AttributionKeywordItem {
   sessions: number
   pageviews: number
   conversions: number
+  conversionValue: number
+  platformCode: string
+  platformName: string
   conversionRate: number
+}
+
+export interface AttributionChannelItem {
+  channel: string
+  sessions: number
+  conversions: number
+  conversionValue: number
 }
 
 export interface ConversionEventItem {
@@ -113,6 +136,7 @@ export interface ConversionEventItem {
 
 export interface ReferralAttribution {
   funnel: AttributionFunnel
+  channels: AttributionChannelItem[]
   keywords: AttributionKeywordItem[]
   conversions: ConversionEventItem[]
 }
@@ -148,4 +172,51 @@ export async function createAttributionSite(domain: string): Promise<Attribution
 
 export async function deleteAttributionSite(id: number): Promise<void> {
   await request.delete(`/referral/sites/${id}`)
+}
+
+/** 站点验证结果：lastEventAt 非空表示已检测到接入事件 */
+export interface SiteVerifyResponse {
+  id: number
+  domain: string
+  status: string
+  installed: boolean
+  lastEventAt: string | null
+  lastEventType: string | null
+}
+
+/** 立即验证：探测官网是否已产生归因事件，返回最新状态 */
+export async function verifyAttributionSite(id: number): Promise<SiteVerifyResponse> {
+  const response = await request.post<ApiResponse<SiteVerifyResponse>>(`/referral/sites/${id}/verify`)
+  return response.data.data
+}
+
+// ─── 摘要订阅（日报/周报） ─────────────────────────────
+
+export interface ReferralDigestSetting {
+  enabled: boolean
+  frequency: 'DAILY' | 'WEEKLY'
+  email: string | null
+}
+
+export interface ReferralDigestUpdateRequest {
+  enabled: boolean
+  frequency: 'DAILY' | 'WEEKLY'
+  email: string | null
+}
+
+/** 读取 AI 流量归因摘要订阅设置 */
+export async function getReferralDigestSetting(): Promise<ReferralDigestSetting> {
+  const response = await request.get<ApiResponse<ReferralDigestSetting>>('/referral/digest-setting')
+  return response.data.data
+}
+
+/** 更新 AI 流量归因摘要订阅设置 */
+export async function updateReferralDigestSetting(payload: ReferralDigestUpdateRequest): Promise<ReferralDigestSetting> {
+  const response = await request.put<ApiResponse<ReferralDigestSetting>>('/referral/digest-setting', payload)
+  return response.data.data
+}
+
+/** 发送测试摘要邮件 */
+export async function sendReferralDigestTest(): Promise<void> {
+  await request.post<ApiResponse<void>>('/referral/digest/send-test')
 }

@@ -7,33 +7,16 @@ export type WorkspaceRole =
   | 'UNKNOWN'
 
 export type WorkspaceSectionId =
-  | 'recommendation'
-  | 'opportunities'
-  | 'actions'
-  | 'results'
-  | 'home'
-  | 'acquisition'
-  | 'assets'
+  | 'flywheel'
   | 'visibility'
-  | 'content'
-  | 'monitoring'
+  | 'insights'
+  | 'studio'
+  | 'attribution'
+  | 'assets'
+  | 'settings'
 
 export type WorkspaceIconKey =
   | 'home'
-  | 'identity'
-  | 'assets'
-  | 'sources'
-  | 'distribution'
-  | 'analytics'
-  | 'profile'
-  | 'knowledge'
-  | 'positioning'
-  | 'conversion'
-  | 'imageAssets'
-  | 'videoScript'
-  | 'videoAssets'
-  | 'evidence'
-  | 'media'
   | 'visibility'
   | 'keywords'
   | 'competitor'
@@ -42,21 +25,26 @@ export type WorkspaceIconKey =
   | 'article'
   | 'publish'
   | 'automation'
-  | 'site'
-  | 'schema'
-  | 'records'
   | 'crawler'
+  | 'records'
   | 'alert'
-  | 'health'
-  | 'shopping'
+  | 'evidence'
+  | 'knowledge'
+  | 'identity'
   | 'members'
   | 'wallet'
   | 'settings'
+  | 'imageAssets'
+  | 'positioning'
+  | 'conversion'
+  | 'videoScript'
+  | 'videoAssets'
 
 export interface WorkspaceNavigationChild {
   label: string
   path: string
   icon: WorkspaceIconKey
+  description?: string
   badgeKey?: 'pendingPublish'
   roles?: WorkspaceRole[]
 }
@@ -72,332 +60,219 @@ export interface WorkspaceNavigationSection {
   pathPrefixes?: string[]
 }
 
-export const legacyWorkspaceNavigation: WorkspaceNavigationSection[] = [
+/**
+ * 灵雀 GEO 工作台导航（4 大核心业务增长闭环 + 品牌资产 + 企业设置）
+ *
+ * 1. AI 引擎全景监测：驾驶舱、多模型横向诊断、收录与信源溯源、实时掉位预警
+ * 2. Prompt 词库与竞品：客户真实提问词库、意图聚类、竞品差距与夺词分析
+ * 3. GEO 内容工坊：智能优化建议、结构化 GEO 创作、全渠道一键分发、自动流水线
+ * 4. 效果回测与归因：发布前后排名跃升时序曲线、AI 引用成果与转化 ROI
+ * 5. 品牌知识与权威资产：品牌事实库、E-E-A-T 证据库、多媒体资产
+ */
+export const workspaceNavigation: WorkspaceNavigationSection[] = [
   {
-    id: 'home',
-    label: '工作台',
-    description: '任务、指标与异常总览',
+    id: 'flywheel',
+    label: '7 步飞轮引擎',
+    description: '全链路自动化飞轮控制台与 Autopilot 自动巡检',
+    path: '/workspace/flywheel',
+    icon: 'automation',
+    children: [],
+    exactPaths: ['/workspace/flywheel', '/flywheel']
+  },
+  {
+    id: 'visibility',
+    label: 'AI 引擎全景监测',
+    description: '多模型横向诊断、AI 可见度大盘与信源溯源',
     path: '/workspace/dashboard',
-    icon: 'home',
+    icon: 'visibility',
     children: [
       {
-        label: '概览仪表盘',
+        label: '可见度驾驶舱',
         path: '/workspace/dashboard',
-        icon: 'home'
+        icon: 'home',
+        description: 'GEO 综合得分(GVS)、7大主流 AI 引擎总览'
       },
       {
-        label: '客户成果中心',
-        path: '/workspace/customer-success',
-        icon: 'conversion'
+        label: '多引擎全景诊断',
+        path: '/workspace/monitoring',
+        icon: 'visibility',
+        description: 'DeepSeek、Kimi、豆包、通义千问等横向诊断'
       },
       {
-        label: '自动增长飞轮',
-        path: '/workspace/flywheel',
-        icon: 'optimizer'
+        label: 'AI 收录与信源溯源',
+        path: '/workspace/crawler',
+        icon: 'crawler',
+        description: 'AI 答案抓取、信源引用与情感偏向'
       },
       {
-        label: '团队协作',
-        path: '/workspace/collaboration',
-        icon: 'members'
-      },
-      {
-        label: '新手学院',
-        path: '/workspace/tutorial',
-        icon: 'knowledge'
+        label: '实时预警与任务',
+        path: '/workspace/alert',
+        icon: 'alert',
+        description: '掉位告警、负面提及与自动检测流水线'
       }
     ],
     exactPaths: [
       '/workspace/dashboard',
+      '/workspace',
+      '/',
       '/dashboard',
-      '/workspace/quick-start',
-      '/quick-start',
-      '/workspace/customer-success',
-      '/customer-success',
-      '/workspace/growth-center',
-      '/growth-center',
-      '/workspace/flywheel',
-      '/flywheel',
-      '/workspace/collaboration',
-      '/collaboration',
-      '/workspace/tutorial',
-      '/tutorial'
+      '/workspace/monitoring',
+      '/monitoring',
+      '/workspace/crawler',
+      '/crawler',
+      '/workspace/alert',
+      '/alert',
+      '/workspace/monitoring/runs',
+      '/monitoring/runs'
+    ],
+    pathPrefixes: ['/workspace/monitoring/runs/', '/monitoring/runs/']
+  },
+  {
+    id: 'insights',
+    label: 'Prompt 词库与竞品',
+    description: '客户真实提问挖掘、意图聚类与竞品差距分析',
+    path: '/workspace/keywords',
+    icon: 'keywords',
+    children: [
+      {
+        label: '关键词与 Prompt 库',
+        path: '/workspace/keywords',
+        icon: 'keywords',
+        description: '管理客户在 AI 搜索中真实提问，标记优势词与机会词'
+      },
+      {
+        label: '竞品差距与夺词',
+        path: '/workspace/competitor',
+        icon: 'competitor',
+        description: '竞品被推荐、我方未被推荐的盲区深度分析'
+      }
+    ],
+    exactPaths: [
+      '/workspace/keywords',
+      '/keywords',
+      '/workspace/competitor',
+      '/competitor'
     ]
   },
   {
-    id: 'acquisition',
-    label: '智能获客',
-    description: '发现、触达与客户接待',
-    path: '/workspace/acquisition',
+    id: 'studio',
+    label: 'GEO 内容工坊',
+    description: 'GEO 优化方案、结构化文章创作与全渠道发布',
+    path: '/workspace/optimizer',
+    icon: 'optimizer',
+    children: [
+      {
+        label: '智能优化建议',
+        path: '/workspace/optimizer',
+        icon: 'optimizer',
+        description: '基于诊断结果与竞品信源的 GEO 优化方案'
+      },
+      {
+        label: 'GEO 结构化创作',
+        path: '/workspace/articles',
+        icon: 'article',
+        description: '生成符合 RAG 向量切片与 AI 引擎偏好的高质量文章'
+      },
+      {
+        label: '全渠道发布中心',
+        path: '/workspace/publish',
+        icon: 'publish',
+        description: '一键发布至站内、主流自媒体与高权重媒体'
+      },
+      {
+        label: '图文发布平台',
+        path: '/workspace/publish/platforms',
+        icon: 'publish',
+        description: '绑定你的抖音、小红书、快手个人号并管理发布方式'
+      },
+      {
+        label: '自动发布流水线',
+        path: '/workspace/automations',
+        icon: 'automation',
+        description: '定期诊断、自动生成与自动发布的托管工作流'
+      }
+    ],
+    exactPaths: [
+      '/workspace/optimizer',
+      '/optimizer',
+      '/workspace/articles',
+      '/articles',
+      '/workspace/publish',
+      '/publish',
+      '/workspace/publish/platforms',
+      '/publish/platforms',
+      '/workspace/automations',
+      '/automations'
+    ]
+  },
+  {
+    id: 'attribution',
+    label: '效果回测与归因',
+    description: '文章回测、AI 引用与真实转化归因',
+    path: '/workspace/records',
     icon: 'conversion',
     children: [
-      { label: 'AI 员工与私域', path: '/workspace/private-domain', icon: 'members' },
-      { label: '关键词获客', path: '/workspace/acquisition?type=keyword', icon: 'keywords' },
-      { label: '同城获客', path: '/workspace/acquisition?type=local', icon: 'positioning' },
-      { label: '行业获客', path: '/workspace/acquisition?type=industry', icon: 'conversion' },
-      { label: '白名单监控', path: '/workspace/acquisition?type=watchlist', icon: 'visibility' },
-      { label: '互动执行', path: '/workspace/acquisition?type=interaction', icon: 'members' }
+      {
+        label: '文章发布与效果回测',
+        path: '/workspace/records',
+        icon: 'records',
+        description: '查看发布记录并发起真实多模型文章回测',
+        badgeKey: 'pendingPublish'
+      },
+      {
+        label: 'AI 引用成果归因',
+        path: '/workspace/referral-analytics',
+        icon: 'conversion',
+        description: 'AI 答案引流、信源穿透与转化 ROI 证明报告'
+      },
     ],
-    exactPaths: ['/workspace/acquisition', '/acquisition', '/workspace/private-domain', '/private-domain']
+    exactPaths: [
+      '/workspace/records',
+      '/records',
+      '/workspace/recheck',
+      '/recheck',
+      '/workspace/referral-analytics',
+      '/referral-analytics',
+      '/workspace/outcome-report',
+      '/outcome-report',
+      '/workspace/crawler/report'
+    ],
+    pathPrefixes: ['/workspace/recheck/']
   },
   {
     id: 'assets',
-    label: '企业资产',
-    description: '沉淀企业知识与业务输入',
-    path: '/workspace/brand?section=knowledge',
-    icon: 'assets',
+    label: '品牌知识与权威资产',
+    description: '品牌事实库与 E-E-A-T 权威资质背书',
+    path: '/workspace/brand',
+    icon: 'knowledge',
     children: [
       {
-        label: '企业知识库',
-        path: '/workspace/brand?section=knowledge',
-        icon: 'knowledge'
+        label: '品牌事实库',
+        path: '/workspace/brand',
+        icon: 'knowledge',
+        description: '企业介绍、产品参数、标杆案例与标准 FAQ'
       },
       {
-        label: '关键词与问题库',
-        path: '/workspace/keywords',
-        icon: 'keywords'
-      },
-      {
-        label: '可信证据库',
+        label: 'E-E-A-T 证据库',
         path: '/workspace/eeat',
-        icon: 'evidence'
+        icon: 'evidence',
+        description: '企业资质认证、行业奖项、专利与权威媒体报道'
+      },
+      {
+        label: '媒体与素材库',
+        path: '/workspace/media',
+        icon: 'imageAssets',
+        description: '图文素材、图表、白皮书与多媒体资产管理'
       }
     ],
     exactPaths: [
       '/workspace/brand',
       '/brand',
-      '/workspace/keywords',
-      '/keywords',
       '/workspace/eeat',
-      '/eeat'
-    ]
-  },
-  {
-    id: 'visibility',
-    label: 'AI 可见度',
-    description: '诊断、竞品与优化建议',
-    path: '/workspace/monitoring',
-    icon: 'sources',
-    children: [
-      {
-        label: '诊断总览',
-        path: '/workspace/monitoring',
-        icon: 'visibility'
-      },
-      {
-        label: '检测任务',
-        path: '/workspace/monitoring/runs',
-        icon: 'analytics'
-      },
-      {
-        label: '竞品分析',
-        path: '/workspace/competitor',
-        icon: 'competitor'
-      },
-      {
-        label: '优化建议',
-        path: '/workspace/optimizer',
-        icon: 'optimizer'
-      }
-    ],
-    exactPaths: [
-      '/workspace/monitoring',
-      '/monitoring',
-      '/workspace/competitor',
-      '/competitor',
-      '/workspace/optimizer',
-      '/optimizer',
-      '/workspace/cross-border',
-      '/cross-border'
-    ],
-    pathPrefixes: ['/workspace/monitoring/runs', '/monitoring/runs']
-  },
-  {
-    id: 'content',
-    label: '内容运营',
-    description: '创作、发布与渠道管理',
-    path: '/workspace/articles',
-    icon: 'distribution',
-    children: [
-      {
-        label: '内容创作',
-        path: '/workspace/articles',
-        icon: 'article'
-      },
-      {
-        label: '发布中心',
-        path: '/workspace/publish',
-        icon: 'publish'
-      },
-      {
-        label: '渠道管理',
-        path: '/workspace/media',
-        icon: 'media'
-      },
-      {
-        label: '自动发布',
-        path: '/workspace/automations',
-        icon: 'automation'
-      }
-    ],
-    exactPaths: [
-      '/workspace/articles',
-      '/articles',
-      '/workspace/publish',
-      '/publish',
-      '/workspace/automations',
-      '/automations',
-      '/workspace/site',
-      '/site',
-      '/workspace/schema',
-      '/schema',
+      '/eeat',
       '/workspace/media',
       '/media'
     ]
-  },
-  {
-    id: 'monitoring',
-    label: '效果监测',
-    description: '收录、回测与异常预警',
-    path: '/workspace/crawler',
-    icon: 'analytics',
-    children: [
-      {
-        label: 'AI 收录检测',
-        path: '/workspace/crawler',
-        icon: 'crawler'
-      },
-      {
-        label: '内容回测',
-        path: '/workspace/records',
-        icon: 'records',
-        badgeKey: 'pendingPublish'
-      },
-      {
-        label: '实时预警',
-        path: '/workspace/alert',
-        icon: 'alert'
-      },
-      {
-        label: '内容健康',
-        path: '/workspace/content-health',
-        icon: 'health'
-      },
-      {
-        label: 'AI 流量归因',
-        path: '/workspace/referral-analytics',
-        icon: 'conversion'
-      }
-    ],
-    exactPaths: [
-      '/workspace/crawler',
-      '/crawler',
-      '/workspace/records',
-      '/records',
-      '/workspace/alert',
-      '/alert',
-      '/workspace/content-health',
-      '/content-health',
-      '/workspace/shopping',
-      '/shopping',
-      '/workspace/bot-traffic',
-      '/bot-traffic',
-      '/workspace/referral-analytics',
-      '/referral-analytics'
-    ],
-    pathPrefixes: ['/workspace/recheck']
-  }
-]
-
-export const workspaceNavigation: WorkspaceNavigationSection[] = [
-  {
-    id: 'recommendation',
-    label: 'AI 推荐力',
-    description: '看见品牌在 AI 答案中的真实位置',
-    path: '/workspace/recommendation',
-    icon: 'visibility',
-    children: [
-      { label: '推荐力总览', path: '/workspace/recommendation', icon: 'visibility' },
-      { label: '品牌真相协议', path: '/workspace/brand-truth', icon: 'evidence' },
-      { label: '多模型诊断', path: '/workspace/monitoring', icon: 'analytics' },
-      { label: '企业事实库', path: '/workspace/brand?section=knowledge', icon: 'knowledge' },
-      { label: '可信证据库', path: '/workspace/eeat', icon: 'evidence' },
-      { label: '新手学院', path: '/workspace/tutorial', icon: 'knowledge' }
-    ],
-    exactPaths: [
-      '/workspace/dashboard', '/dashboard', '/workspace/recommendation', '/recommendation',
-      '/workspace/brand-truth', '/brand-truth',
-      '/workspace/monitoring', '/monitoring', '/workspace/brand', '/brand',
-      '/workspace/eeat', '/eeat', '/workspace/quick-start', '/quick-start',
-      '/workspace/tutorial', '/tutorial'
-    ],
-    pathPrefixes: ['/workspace/monitoring/runs', '/monitoring/runs']
-  },
-  {
-    id: 'opportunities',
-    label: '答案机会',
-    description: '找到客户正在问、竞品正在赢的问题',
-    path: '/workspace/opportunities',
-    icon: 'keywords',
-    children: [
-      { label: '答案机会雷达', path: '/workspace/opportunities', icon: 'keywords' },
-      { label: '问题与 Prompt 库', path: '/workspace/keywords', icon: 'positioning' },
-      { label: '竞品推荐差距', path: '/workspace/competitor', icon: 'competitor' },
-      { label: '优化建议', path: '/workspace/optimizer', icon: 'optimizer' },
-      { label: '跨境 AI 机会', path: '/workspace/cross-border', icon: 'globe' }
-    ],
-    exactPaths: [
-      '/workspace/opportunities', '/opportunities', '/workspace/keywords', '/keywords',
-      '/workspace/competitor', '/competitor', '/workspace/optimizer', '/optimizer',
-      '/workspace/cross-border', '/cross-border'
-    ]
-  },
-  {
-    id: 'actions',
-    label: '增长任务',
-    description: '把诊断转成可执行、可验收的工作',
-    path: '/workspace/action-center',
-    icon: 'optimizer',
-    children: [
-      { label: '任务指挥中心', path: '/workspace/action-center', icon: 'optimizer' },
-      { label: '自动增长飞轮', path: '/workspace/flywheel', icon: 'automation' },
-      { label: '内容创作', path: '/workspace/articles', icon: 'article' },
-      { label: '发布与 Agent 交付', path: '/workspace/publish', icon: 'publish' },
-      { label: '渠道与自动化', path: '/workspace/automations', icon: 'distribution' },
-      { label: '线索承接', path: '/workspace/acquisition', icon: 'conversion' },
-      { label: 'AI 员工与私域', path: '/workspace/private-domain', icon: 'members' },
-      { label: '团队协作', path: '/workspace/collaboration', icon: 'members' }
-    ],
-    exactPaths: [
-      '/workspace/action-center', '/action-center', '/workspace/growth-center', '/growth-center',
-      '/workspace/flywheel', '/flywheel', '/workspace/articles', '/articles',
-      '/workspace/publish', '/publish', '/workspace/media', '/media',
-      '/workspace/automations', '/automations', '/workspace/site', '/site',
-      '/workspace/schema', '/schema', '/workspace/acquisition', '/acquisition',
-      '/workspace/private-domain', '/private-domain', '/workspace/collaboration', '/collaboration'
-    ]
-  },
-  {
-    id: 'results',
-    label: '结果中心',
-    description: '证明引用、访问、线索与成交价值',
-    path: '/workspace/results',
-    icon: 'analytics',
-    children: [
-      { label: '增长结果总览', path: '/workspace/results', icon: 'analytics' },
-      { label: 'AI 流量归因', path: '/workspace/referral-analytics', icon: 'conversion' },
-      { label: '内容回测', path: '/workspace/records', icon: 'records', badgeKey: 'pendingPublish' },
-      { label: 'AI 收录检测', path: '/workspace/crawler', icon: 'crawler' },
-      { label: '实时预警', path: '/workspace/alert', icon: 'alert' },
-      { label: '客户成功服务', path: '/workspace/results#support', icon: 'members' }
-    ],
-    exactPaths: [
-      '/workspace/results', '/results', '/workspace/customer-success', '/customer-success',
-      '/workspace/referral-analytics', '/referral-analytics', '/workspace/records', '/records',
-      '/workspace/crawler', '/crawler', '/workspace/alert', '/alert',
-      '/workspace/content-health', '/content-health', '/workspace/bot-traffic', '/bot-traffic',
-      '/workspace/shopping', '/shopping'
-    ],
-    pathPrefixes: ['/workspace/recheck', '/workspace/crawler/report']
   }
 ]
 
@@ -405,43 +280,57 @@ export const workspaceSettingsNavigation: WorkspaceNavigationChild[] = [
   {
     label: '企业认证',
     path: '/workspace/identity',
-    icon: 'identity'
+    icon: 'identity',
+    description: '企业资质认证，提升 AI 引擎信任度'
   },
   {
     label: '成员权限',
     path: '/workspace/members',
     icon: 'members',
-    roles: ['TENANT_ADMIN']
+    roles: ['TENANT_ADMIN'],
+    description: '成员、角色与权限'
   },
   {
     label: '套餐与额度',
     path: '/workspace/wallet',
     icon: 'wallet',
-    roles: ['TENANT_ADMIN']
+    roles: ['TENANT_ADMIN'],
+    description: '当前套餐、剩余额度与充值'
   },
   {
     label: '个人设置',
     path: '/workspace/settings',
     icon: 'settings',
-    roles: ['TENANT_ADMIN', 'TENANT_MEMBER']
+    roles: ['TENANT_ADMIN', 'TENANT_MEMBER'],
+    description: 'AI 引擎、通知、密码与偏好'
   },
   {
     label: '审计日志',
     path: '/workspace/audit-logs',
     icon: 'records',
-    roles: ['TENANT_ADMIN']
+    roles: ['TENANT_ADMIN'],
+    description: '关键操作的可审计记录'
   },
   {
     label: '企业登录 SSO',
     path: '/workspace/sso',
     icon: 'identity',
-    roles: ['TENANT_ADMIN']
+    roles: ['TENANT_ADMIN'],
+    description: '对接企业 SSO 登录'
   },
   {
     label: '集成中心',
     path: '/workspace/integrations',
     icon: 'automation',
-    roles: ['TENANT_ADMIN']
+    roles: ['TENANT_ADMIN'],
+    description: '对接第三方系统（CMS、CRM 等）'
+  },
+  {
+    label: '系统健康',
+    path: '/workspace/health-center',
+    icon: 'records',
+    roles: ['TENANT_ADMIN', 'TENANT_MEMBER'],
+    description: 'API、AI 引擎与数据库状态'
   }
 ]
 
@@ -451,56 +340,89 @@ export const workspaceIconPaths: Record<WorkspaceIconKey, string[]> = {
     'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
     'M4.5 21a7.5 7.5 0 0 1 15 0'
   ],
-  assets: [
-    'M6 3h9l4 4v14H6V3Z',
-    'M15 3v5h4',
-    'M9 13h7',
-    'M9 17h5'
-  ],
-  sources: [
-    'M12 3v5',
-    'M12 16v5',
-    'M3 12h5',
-    'M16 12h5',
-    'M6.2 6.2l3.5 3.5',
-    'm14.3 14.3 3.5 3.5',
-    'm17.8 6.2-3.5 3.5',
-    'm9.7 14.3-3.5 3.5'
-  ],
-  distribution: ['M3 11.5 21 4l-7.5 16-2.4-6.6L3 11.5Z', 'M11.1 13.4 21 4'],
-  analytics: [
-    'M4 20V10',
-    'M10 20V4',
-    'M16 20v-7',
-    'M22 20H2'
-  ],
-  profile: ['M4 5h16v14H4V5Z', 'M8 9h4', 'M8 13h8', 'M8 16h6'],
   knowledge: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z', 'M8 4v16'],
-  positioning: ['M12 3v18', 'M5 7h14', 'M7 12h10', 'M9 17h6'],
-  conversion: ['M4 5h16v14H4V5Z', 'M8 9h8', 'm9 14 2 2 4-5'],
-  imageAssets: ['M4 5h16v14H4V5Z', 'm7 15 3-3 2 2 3-4 3 5', 'M8 9h.01'],
-  videoScript: ['M6 3h9l4 4v14H6V3Z', 'M15 3v5h4', 'M9 12h6', 'M9 16h4'],
-  videoAssets: ['M4 6h12v12H4V6Z', 'm16 5 4-2v12l-4-2', 'm9 10 3 2-3 2v-4Z'],
-  evidence: ['M12 3 4 7v5c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V7l-8-4Z', 'm9 12 2 2 4-5'],
-  media: ['M4 5h16v14H4V5Z', 'm7 15 3-3 2 2 3-4 3 5', 'M8 9h.01'],
-  visibility: ['M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'],
-  keywords: ['M20 10 14 4H6a2 2 0 0 0-2 2v8l6 6 10-10Z', 'M8.5 8.5h.01'],
+  evidence: [
+    'M12 3 4 7v5c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V7l-8-4Z',
+    'm9 12 2 2 4-5'
+  ],
+  optimizer: [
+    'M12 3v3',
+    'M12 18v3',
+    'M3 12h3',
+    'M18 12h3',
+    'M7 7l2 2',
+    'm15 15 2 2',
+    'm17 7-2 2',
+    'm9 15-2 2',
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'
+  ],
+  visibility: [
+    'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z',
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'
+  ],
+  keywords: [
+    'M20 10 14 4H6a2 2 0 0 0-2 2v8l6 6 10-10Z',
+    'M8.5 8.5h.01'
+  ],
   competitor: ['M8 18 4 20l2-4', 'm16 18 4 2-2-4', 'M6 4l12 12', 'M18 4 6 16'],
-  optimizer: ['M12 3v3', 'M12 18v3', 'M3 12h3', 'M18 12h3', 'M7 7l2 2', 'm15 15 2 2', 'm17 7-2 2', 'm9 15-2 2', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
-  globe: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M2 12h20', 'M12 2c2.5 2.7 3.8 6 3.8 10S14.5 19.3 12 22c-2.5-2.7-3.8-6-3.8-10S9.5 4.7 12 2Z'],
+  globe: [
+    'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z',
+    'M2 12h20',
+    'M12 2c2.5 2.7 3.8 6 3.8 10S14.5 19.3 12 22c-2.5-2.7-3.8-6-3.8-10S9.5 4.7 12 2Z'
+  ],
   article: ['M6 3h9l4 4v14H6V3Z', 'M15 3v5h4', 'M9 13h7', 'M9 17h5'],
-  publish: ['M3 11.5 21 4l-7.5 16-2.4-6.6L3 11.5Z', 'M11.1 13.4 21 4'],
-  automation: ['M12 3v3', 'M12 18v3', 'M3 12h3', 'M18 12h3', 'M7 7l2 2', 'm10 10 2 2', 'm0-10-2 2', 'm-8 8-2 2', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
-  site: ['M3 6h18v14H3V6Z', 'M3 10h18', 'M7 3v3', 'M17 3v3'],
-  schema: ['m8 6-6 6 6 6', 'm8-12 6 6-6 6'],
-  records: ['M5 5h14', 'M5 12h14', 'M5 19h14', 'M3 5h.01', 'M3 12h.01', 'M3 19h.01'],
+  publish: [
+    'M3 11.5 21 4l-7.5 16-2.4-6.6L3 11.5Z',
+    'M11.1 13.4 21 4'
+  ],
+  automation: [
+    'M12 3v3',
+    'M12 18v3',
+    'M3 12h3',
+    'M18 12h3',
+    'M7 7l2 2',
+    'm10 10 2 2',
+    'm0-10-2 2',
+    'm-8 8-2 2',
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'
+  ],
   crawler: ['M4 4h16v16H4V4Z', 'M8 8h8', 'M8 12h5', 'M8 16h7'],
-  alert: ['M10.3 21a2 2 0 0 0 3.4 0', 'M4 17h16c-1.4-1.5-2-3.2-2-8a6 6 0 0 0-12 0c0 4.8-.7 6.5-2 8Z'],
-  health: ['M3 12h4l2-5 4 10 2-5h6'],
-  shopping: ['M4 7h16l-2 13H6L4 7Z', 'M8 7a4 4 0 0 1 8 0'],
-  members: ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M2 21a7 7 0 0 1 14 0', 'M17 11a3 3 0 1 0 0-6', 'M18 15a5 5 0 0 1 4 5'],
+  alert: [
+    'M10.3 21a2 2 0 0 0 3.4 0',
+    'M4 17h16c-1.4-1.5-2-3.2-2-8a6 6 0 0 0-12 0c0 4.8-.7 6.5-2 8Z'
+  ],
+  records: ['M5 5h14', 'M5 12h14', 'M5 19h14', 'M3 5h.01', 'M3 12h.01', 'M3 19h.01'],
+  members: [
+    'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    'M2 21a7 7 0 0 1 14 0',
+    'M17 11a3 3 0 1 0 0-6',
+    'M18 15a5 5 0 0 1 4 5'
+  ],
   wallet: ['M4 7h16v12H4V7Z', 'M4 10h16', 'M15 15h3'],
-  settings: ['M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.2 3.8-.1-.1a1.7 1.7 0 0 0-1.8-.7 1.7 1.7 0 0 0-1.2 1.4v.1h-5v-.1A1.7 1.7 0 0 0 8.3 20a1.7 1.7 0 0 0-1.8.7l-.1.1L4.2 17l.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-.7H3v-4.6h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9L4.2 7l2.2-3.8.1.1A1.7 1.7 0 0 0 8.3 4a1.7 1.7 0 0 0 1.2-1.4v-.1h5v.1A1.7 1.7 0 0 0 15.7 4a1.7 1.7 0 0 0 1.8-.7l.1-.1L19.8 7l-.1.1A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.5.7h.1v4.6h-.1a1.7 1.7 0 0 0-1.5.7Z']
+  settings: [
+    'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
+    'M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.2 3.8-.1-.1a1.7 1.7 0 0 0-1.8-.7 1.7 1.7 0 0 0-1.2 1.4v.1h-5v-.1A1.7 1.7 0 0 0 8.3 20a1.7 1.7 0 0 0-1.8.7l-.1.1L4.2 17l.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-.7H3v-4.6h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9L4.2 7l2.2-3.8.1.1A1.7 1.7 0 0 0 8.3 4a1.7 1.7 0 0 0 1.2-1.4v-.1h5v.1A1.7 1.7 0 0 0 15.7 4a1.7 1.7 0 0 0 1.8-.7l.1-.1L19.8 7l-.1.1A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.5.7h.1v4.6h-.1a1.7 1.7 0 0 0-1.5.7Z'
+  ],
+  imageAssets: [
+    'M4 5h16v14H4z',
+    'M4 16l5-5 4 4 3-3 4 4'
+  ],
+  positioning: [
+    'M12 2 4 7v5c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V7l-8-5Z'
+  ],
+  conversion: [
+    'M3 12h6l3-9 4 18 3-9h2'
+  ],
+  videoScript: [
+    'M4 4h16v12H4z',
+    'M4 16l8 4 8-4',
+    'M10 9l5 3-5 3z'
+  ],
+  videoAssets: [
+    'M3 5h2v14H3z',
+    'M7 5h10v14H7z',
+    'M17 5l4 2v10l-4 2z'
+  ]
 }
 
 export function normalizeWorkspaceRole(role?: string): WorkspaceRole {
@@ -520,19 +442,10 @@ export function canAccessNavigationItem(
   return !roles?.length || roles.includes(currentRole)
 }
 
-function isAssetBrandView(path: string, _query: LocationQuery) {
-  if (path !== '/workspace/brand' && path !== '/brand') return false
-  return true
-}
-
 export function getActiveWorkspaceSection(
   path: string,
-  query: LocationQuery = {}
+  _query: LocationQuery = {}
 ): WorkspaceNavigationSection {
-  if (isAssetBrandView(path, query)) {
-    return workspaceNavigation.find((item) => item.id === 'recommendation')!
-  }
-
   for (const section of workspaceNavigation) {
     if (section.exactPaths?.includes(path)) return section
     if (section.pathPrefixes?.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {

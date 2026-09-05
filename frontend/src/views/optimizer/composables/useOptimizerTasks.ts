@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import {
+  acceptSuggestion,
   createOptimizerTask,
   getOptimizerTasks,
   updateSuggestionStatus,
@@ -37,12 +38,14 @@ export function useOptimizerTasks() {
 
   async function loadTasks() {
     loading.value = true
+    errorMessage.value = ''
 
     try {
       const result = await getOptimizerTasks(1, 50)
       tasks.value = result.records
-    } catch {
+    } catch (error) {
       tasks.value = []
+      errorMessage.value = error instanceof Error ? error.message : '优化任务加载失败'
     } finally {
       loading.value = false
     }
@@ -94,6 +97,11 @@ export function useOptimizerTasks() {
     }
   }
 
+  /** 采纳优化建议（协作任务模块已下线） */
+  async function convertToTask(suggestion: OptimizerSuggestion): Promise<void> {
+    await acceptSuggestion(suggestion.id)
+  }
+
   function viewTask(task: OptimizerTask) {
     selectedTask.value = task
   }
@@ -116,6 +124,7 @@ export function useOptimizerTasks() {
     createTask,
     adoptSuggestion,
     ignoreSuggestion,
+    convertToTask,
     viewTask,
     closeTask
   }

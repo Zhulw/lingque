@@ -118,7 +118,7 @@ const systemNote = computed(() => {
   padding: 0 9px;
   border-radius: 999px;
   background: rgba(204, 251, 241, 0.42);
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-weight: 900;
 }
@@ -131,7 +131,7 @@ const systemNote = computed(() => {
   border: 1px solid rgba(15, 118, 110, 0.1);
   border-radius: 999px;
   background: rgba(204, 251, 241, 0.5);
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-weight: 900;
   white-space: nowrap;
@@ -177,7 +177,7 @@ const systemNote = computed(() => {
 }
 
 .progress-head strong {
-  color: #0f766e;
+  color: #be123c;
   font-size: 12px;
   font-weight: 950;
 }
@@ -193,7 +193,7 @@ const systemNote = computed(() => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #14b8a6, rgba(94, 234, 212, 0.64));
+  background: linear-gradient(90deg, #c28e20, rgba(94, 234, 212, 0.64));
 }
 
 .detail-actions {
@@ -236,7 +236,7 @@ const systemNote = computed(() => {
   height: 17px;
   border-radius: 999px;
   background: rgba(20, 184, 166, 0.12);
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-style: normal;
   font-weight: 950;

@@ -1,73 +1,116 @@
+/* ==========================================================================
+   灵雀 GEO 4.0 - 官方品牌主题 (AI Answer Growth OS Theme)
+   以官网 Hero 视觉体系为准绳：温润微晶奶白底色、微工程网格、皇家蓝与高阶翡翠绿
+   ========================================================================== */
+
 :root {
-  --lq-font-sans:
-    "Inter", "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC",
-    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* 现代顶级无衬线排版 */
+  --lq-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --lq-font-serif: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+  --lq-font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
 
-  /* Brand palette: calm jade first, indigo only as a supporting signal. */
-  --lq-color-primary: #087f73;
-  --lq-color-primary-hover: #06685f;
-  --lq-color-primary-soft: #eaf7f3;
-  --lq-color-violet: #5366c9;
-  --lq-color-violet-soft: #f0f2ff;
-  --lq-color-cyan: #0f91a3;
-  --lq-color-cyan-soft: #eaf9fb;
-  --lq-color-emerald: #059669;
-  --lq-color-emerald-soft: #ecfdf5;
-  --lq-color-amber: #d97706;
-  --lq-color-amber-soft: #fffbeb;
-  --lq-color-rose: #e11d48;
-  --lq-color-rose-soft: #fff1f2;
+  /* 全局底色：极净温润微晶奶白 */
+  --lq-color-page: #FAFAF7;
+  --lq-color-page-alt: #F5F4EE;
 
-  /* Premium Gradients */
-  --lq-gradient-primary: linear-gradient(135deg, #087f73 0%, #0d9685 58%, #2c9aa4 100%);
-  --lq-gradient-hero: linear-gradient(135deg, #063e39 0%, #087f73 54%, #299b91 100%);
-  --lq-gradient-card: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 250, 252, 0.95) 100%);
-  --lq-gradient-glass: linear-gradient(135deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.65) 100%);
-  --lq-gradient-glow: radial-gradient(circle at 50% 0%, rgba(8, 127, 115, 0.14) 0%, rgba(8, 127, 115, 0) 70%);
+  /* 面板表面：纯白高透与毛玻璃 */
+  --lq-color-surface: #FFFFFF;
+  --lq-color-surface-soft: rgba(255, 255, 255, 0.88);
+  --lq-color-surface-muted: #F8FAFC;
+  --lq-color-surface-parchment: #FFFFFF;
 
-  /* Neutrals & Surfaces */
-  --lq-color-text: #102b29;
-  --lq-color-text-secondary: #4b6260;
-  --lq-color-text-muted: #849592;
-  --lq-color-border: #dfe9e6;
-  --lq-color-border-strong: #c7d8d4;
-  --lq-color-border-glow: rgba(8, 127, 115, 0.28);
-  --lq-color-surface: #ffffff;
-  --lq-color-surface-soft: #f5f9f8;
-  --lq-color-page: #f3f7f6;
+  /* 品牌双主色：权威翡翠绿 (Emerald Teal) + 皇家科技蓝 (Royal Indigo) */
+  --lq-color-primary: #0F766E;
+  --lq-color-primary-hover: #115E59;
+  --lq-color-primary-soft: rgba(15, 118, 110, 0.08);
+  --lq-color-primary-subtle: #F0FDFA;
 
-  /* Status Colors */
+  --lq-color-indigo: #4338CA;
+  --lq-color-indigo-hover: #3730A3;
+  --lq-color-indigo-soft: rgba(67, 56, 202, 0.08);
+  --lq-color-indigo-subtle: #EEF2FF;
+
+  --lq-color-emerald: #0F766E;
+  --lq-color-emerald-light: #10B981;
+  --lq-color-emerald-soft: rgba(15, 118, 110, 0.08);
+  --lq-color-teal: #0D9488;
+  --lq-color-sky: #0284C7;
+  --lq-color-sky-soft: rgba(2, 132, 199, 0.08);
+  --lq-color-amber: #D97706;
+  --lq-color-amber-soft: rgba(217, 119, 6, 0.08);
+  --lq-color-rose: #E11D48;
+  --lq-color-rose-soft: rgba(225, 29, 72, 0.08);
+  --lq-color-violet: #7C3AED;
+
+  --lq-color-jade: #0F766E;
+  --lq-color-gold: #D97706;
+  --lq-color-gold-light: #F59E0B;
+  --lq-color-cinnabar: #E11D48;
+
+  /* 状态功能色 */
   --lq-color-success: #059669;
-  --lq-color-success-soft: #ecfdf5;
-  --lq-color-warning: #d97706;
-  --lq-color-warning-soft: #fffbeb;
-  --lq-color-danger: #e11d48;
-  --lq-color-danger-soft: #fff1f2;
-  --lq-color-info: #2563eb;
-  --lq-color-info-soft: #eff6ff;
+  --lq-color-success-soft: #ECFDF5;
+  --lq-color-warning: #D97706;
+  --lq-color-warning-soft: #FFFBEB;
+  --lq-color-danger: #DC2626;
+  --lq-color-danger-soft: #FEF2F2;
+  --lq-color-info: #0284C7;
+  --lq-color-info-soft: #F0F9FF;
 
-  /* Layout Measurements */
-  --lq-sidebar-width: 264px;
+  /* 渐变系列 */
+  --lq-gradient-primary: linear-gradient(135deg, #0F766E 0%, #0D9488 100%);
+  --lq-gradient-primary-hover: linear-gradient(135deg, #115E59 0%, #0F766E 100%);
+  --lq-gradient-indigo: linear-gradient(135deg, #4338CA 0%, #3730A3 100%);
+  --lq-gradient-emerald: linear-gradient(135deg, #059669 0%, #047857 100%);
+  --lq-gradient-surface: linear-gradient(180deg, #FFFFFF 0%, #FAFAF7 100%);
+
+  /* 文字层级（深邃石板灰） */
+  --lq-color-text: #0F172A;
+  --lq-color-text-secondary: #475569;
+  --lq-color-text-muted: #64748B;
+  --lq-color-text-light: #94A3B8;
+
+  /* 边框规范 */
+  --lq-color-border: rgba(226, 232, 240, 0.85);
+  --lq-color-border-subtle: rgba(241, 245, 249, 0.9);
+  --lq-color-border-strong: #CBD5E1;
+  --lq-color-border-teal: rgba(15, 118, 110, 0.18);
+  --lq-color-border-focus: rgba(15, 118, 110, 0.35);
+
+  /* 尺寸 */
+  --lq-sidebar-width: 256px;
   --lq-sidebar-collapsed-width: 76px;
-  --lq-topbar-height: 72px;
+  --lq-topbar-height: 64px;
 
-  /* Border Radii */
+  /* 圆角 */
   --lq-radius-xs: 6px;
   --lq-radius-sm: 10px;
-  --lq-radius-md: 13px;
-  --lq-radius-lg: 17px;
-  --lq-radius-xl: 22px;
+  --lq-radius-md: 14px;
+  --lq-radius-lg: 18px;
+  --lq-radius-xl: 24px;
   --lq-radius-full: 9999px;
 
-  /* Elevation & Glow Shadows */
-  --lq-shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
-  --lq-shadow-sm: 0 5px 16px -7px rgba(16, 43, 41, 0.16), 0 1px 3px rgba(16, 43, 41, 0.04);
-  --lq-shadow-md: 0 16px 34px -14px rgba(16, 43, 41, 0.22), 0 4px 10px -6px rgba(16, 43, 41, 0.08);
-  --lq-shadow-lg: 0 24px 48px -18px rgba(16, 43, 41, 0.28), 0 10px 20px -12px rgba(16, 43, 41, 0.12);
-  --lq-shadow-glow: 0 12px 32px -14px rgba(8, 127, 115, 0.4);
+  /* 软阴影 */
+  --lq-shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+  --lq-shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.03), 0 1px 2px rgba(15, 23, 42, 0.02);
+  --lq-shadow-md: 0 10px 25px -4px rgba(15, 23, 42, 0.05), 0 4px 6px -2px rgba(15, 23, 42, 0.02);
+  --lq-shadow-lg: 0 20px 40px -15px rgba(15, 23, 42, 0.08);
+  --lq-shadow-xl: 0 24px 60px -12px rgba(15, 23, 42, 0.12);
 
-  /* Transitions & Animation Timings */
-  --lq-transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --lq-transition-base: 250ms cubic-bezier(0.4, 0, 0.2, 1);
-  --lq-transition-bounce: 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  --lq-transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --lq-transition-base: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* 兼容别名 */
+  --muted: var(--lq-color-text-muted);
+  --line: var(--lq-color-border-subtle);
+  --border: var(--lq-color-border);
+  --surface: var(--lq-color-surface);
+  --text: var(--lq-color-text);
+  --text-primary: var(--lq-color-text);
+  --text-secondary: var(--lq-color-text-secondary);
+  --text-muted: var(--lq-color-text-muted);
+  --brand: var(--lq-color-primary);
+  --teal: var(--lq-color-primary);
+  --panel-bg: var(--lq-color-surface);
+  --card-bg: var(--lq-color-surface);
 }

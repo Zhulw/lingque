@@ -173,8 +173,9 @@ export function useKeywordsPage() {
         keywordType: filters.keywordType || undefined,
         status: filters.status || undefined
       })
-    } catch {
+    } catch (error: unknown) {
       items.value = []
+      notifyError(error, '关键词问题列表加载失败')
     } finally {
       loading.value = false
     }

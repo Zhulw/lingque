@@ -150,16 +150,16 @@
 
       <router-link
         class="platform-navigation__item"
-        to="/platform/acquisition-platforms"
-        :class="{ 'is-active': route.path.startsWith('/platform/acquisition-platforms') }"
-        :title="collapsed ? '获客平台设置' : undefined"
+        to="/platform/omnichannel"
+        :class="{ 'is-active': route.path.startsWith('/platform/omnichannel') }"
+        :title="collapsed ? '多平台发布设置' : undefined"
         @click="emit('close-mobile')"
       >
         <span class="platform-navigation__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"></path><circle cx="12" cy="12" r="9"></circle></svg>
         </span>
         <span class="platform-navigation__copy">
-          <strong>获客平台设置</strong>
+          <strong>多平台发布设置</strong>
           <small>OAuth 模板与平台开关</small>
         </span>
       </router-link>

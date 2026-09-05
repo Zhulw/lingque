@@ -89,6 +89,8 @@ export interface ContentGenerationTaskResponse {
   status: string
   message: string
   result: ContentGenerationResponse | null
+  progress?: number | null
+  progressStage?: string | null
 }
 
 export interface GenerationProgressEvent {

@@ -748,8 +748,8 @@ function formatSize(size?: number) {
 }
 
 .btn.primary {
-  background: #4f5bff;
-  border-color: #4f5bff;
+  background: #be123c;
+  border-color: #be123c;
   color: #ffffff;
   box-shadow: 0 8px 18px rgba(79, 91, 255, 0.17);
 }
@@ -802,8 +802,8 @@ function formatSize(size?: number) {
 
 .tabs button.active,
 .view-btn.active {
-  background: #4f5bff;
-  border-color: #4f5bff;
+  background: #be123c;
+  border-color: #be123c;
   color: #ffffff;
 }
 
@@ -932,7 +932,7 @@ function formatSize(size?: number) {
 
 .asset-thumb button {
   border: 0;
-  background: #e0f2fe;
+  background: #fce8ec;
   color: #0369a1;
   border-radius: 999px;
   padding: 8px 12px;
@@ -1081,7 +1081,7 @@ function formatSize(size?: number) {
 .detail-info div {
   padding: 12px;
   background: #ffffff;
-  border: 1px solid #eef2f7;
+  border: 1px solid #f0e9dd;
   border-radius: 14px;
   display: grid;
   gap: 5px;

@@ -463,7 +463,7 @@ onMounted(loadAll)
 .type-tag {
   padding: 2px 8px;
   border-radius: 999px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #4338ca;
   font-size: 11px;
   font-weight: 700;
@@ -522,7 +522,7 @@ onMounted(loadAll)
 
 .kv code {
   word-break: break-all;
-  color: #374151;
+  color: #3b342b;
 }
 
 .item-actions {
@@ -542,7 +542,7 @@ onMounted(loadAll)
 
 .primary-btn {
   padding: 12px 18px;
-  background: #073b36;
+  background: #2a1a12;
   color: #fff;
 }
 
@@ -554,7 +554,7 @@ onMounted(loadAll)
 .ghost-btn {
   padding: 8px 14px;
   background: #f3f4f6;
-  color: #374151;
+  color: #3b342b;
   font-size: 13px;
 }
 
@@ -566,7 +566,7 @@ onMounted(loadAll)
 .link-btn {
   padding: 8px 12px;
   background: transparent;
-  color: #2563eb;
+  color: #be123c;
   font-size: 13px;
 }
 
@@ -637,7 +637,7 @@ label {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: #374151;
+  color: #3b342b;
 }
 
 input,
@@ -650,7 +650,7 @@ select {
   font: inherit;
   font-weight: 400;
   background: #fff;
-  color: #111827;
+  color: #2a1a12;
 }
 
 .option-row {

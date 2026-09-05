@@ -1,10 +1,13 @@
 <template>
   <section class="dashboard-panel visibility-panel">
     <header class="panel-head">
-      <div>
-        <span class="panel-eyebrow">VISIBILITY TREND</span>
-        <h2>AI 可见度趋势</h2>
-        <p>提及率与推荐率的周期变化</p>
+      <div class="ph-left">
+        <div class="panel-eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span>VISIBILITY TREND · 权威可见度演进</span>
+        </div>
+        <h2>全网多模型 AI 可见度与推荐率趋势</h2>
+        <p>品牌在主流大模型（DeepSeek、Kimi、豆包、文心一言）搜索结果中的周期演变分析</p>
       </div>
 
       <div class="range-switch" aria-label="趋势时间范围">
@@ -15,25 +18,26 @@
           type="button"
           @click="selectedRange = range"
         >
-          {{ range }}天
+          近 {{ range }} 天
         </button>
       </div>
     </header>
 
     <div class="trend-summary">
-      <span>
+      <div class="summary-metric">
         <i class="legend-line legend-line--mention"></i>
-        提及率
+        <span>全网提及率</span>
         <strong>{{ latestMention }}</strong>
-      </span>
-      <span>
+      </div>
+      <div class="summary-metric">
         <i class="legend-line legend-line--recommend"></i>
-        推荐率
-        <strong>{{ latestRecommend }}</strong>
-      </span>
-      <em v-if="periodChange !== null" :class="{ 'is-negative': periodChange < 0 }">
-        {{ periodChange > 0 ? '+' : '' }}{{ periodChange }} 个百分点
-      </em>
+        <span>AI 首位推荐率</span>
+        <strong class="text-teal">{{ latestRecommend }}</strong>
+      </div>
+      <div v-if="periodChange !== null" class="summary-delta" :class="{ 'is-negative': periodChange < 0 }">
+        <span>周期净变化：</span>
+        <em>{{ periodChange > 0 ? '+' : '' }}{{ periodChange }}%</em>
+      </div>
     </div>
 
     <div v-if="hasData" class="chart-wrap">
@@ -41,16 +45,13 @@
     </div>
 
     <div v-else class="panel-empty panel-empty--chart">
-      <span class="empty-visual">
-        <i></i>
-        <i></i>
-        <i></i>
-        <svg viewBox="0 0 120 52" aria-hidden="true">
-          <path d="M2 43c17-2 21-20 36-18s17 10 30 3 21-22 50-24" />
+      <div class="empty-icon-wrap">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#0F766E" stroke-width="2">
+          <path d="M3 3v18h18M7 16l4-4 4 4 6-6" />
         </svg>
-      </span>
-      <strong>暂无可见度趋势</strong>
-      <p>完成首次 AI 诊断后，这里将展示真实变化。</p>
+      </div>
+      <strong>暂无可见度趋势数据</strong>
+      <p>完成首次品牌 AI 诊断与内容投喂后，此处将自动呈现多模型时序跃升轨迹。</p>
     </div>
   </section>
 </template>
@@ -61,351 +62,267 @@ import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent } from 'echarts/components'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 
-use([CanvasRenderer, LineChart, GridComponent, TooltipComponent])
+use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent])
 
 const props = defineProps<{
+  mentionRates: (number | null)[]
+  recommendRates: (number | null)[]
   trendDates: string[]
-  mentionRates: Array<number | null>
-  recommendRates: Array<number | null>
 }>()
 
-const timeRanges = [7, 30, 90] as const
-const selectedRange = ref<(typeof timeRanges)[number]>(30)
+const timeRanges = [7, 14, 30]
+const selectedRange = ref(14)
 
-const visibleDates = computed(() => props.trendDates.slice(-selectedRange.value))
-const visibleMentionRates = computed(() => props.mentionRates.slice(-selectedRange.value))
-const visibleRecommendRates = computed(() => props.recommendRates.slice(-selectedRange.value))
-
-const hasData = computed(() => (
-  [...visibleMentionRates.value, ...visibleRecommendRates.value]
-    .some(value => value !== null)
-))
-
-function lastValue(values: Array<number | null>) {
-  for (let index = values.length - 1; index >= 0; index -= 1) {
-    if (values[index] !== null) return values[index]
-  }
-  return null
-}
-
-const latestMentionValue = computed(() => lastValue(visibleMentionRates.value))
-const latestRecommendValue = computed(() => lastValue(visibleRecommendRates.value))
-const latestMention = computed(() => latestMentionValue.value === null ? '--' : `${latestMentionValue.value}%`)
-const latestRecommend = computed(() => latestRecommendValue.value === null ? '--' : `${latestRecommendValue.value}%`)
-
-const periodChange = computed(() => {
-  const values = visibleMentionRates.value.filter((value): value is number => value !== null)
-  if (values.length < 2) return null
-  return Number((values[values.length - 1] - values[0]).toFixed(1))
+const hasData = computed(() => {
+  return (props.mentionRates?.length ?? 0) > 0 || (props.recommendRates?.length ?? 0) > 0
 })
 
-const chartOption = computed(() => ({
-  animationDuration: 520,
-  grid: {
-    top: 18,
-    right: 18,
-    bottom: 24,
-    left: 9,
-    containLabel: true
-  },
-  tooltip: {
-    trigger: 'axis',
-    backgroundColor: 'rgba(255,255,255,0.98)',
-    borderColor: '#dfe4ee',
-    borderWidth: 1,
-    padding: [9, 11],
-    textStyle: {
-      color: '#374151',
-      fontSize: 12
+const latestMention = computed(() => {
+  if (!props.mentionRates?.length) return '0%'
+  const val = props.mentionRates[props.mentionRates.length - 1]
+  return val !== null && val !== undefined ? `${val}%` : '0%'
+})
+
+const latestRecommend = computed(() => {
+  if (!props.recommendRates?.length) return '0%'
+  const val = props.recommendRates[props.recommendRates.length - 1]
+  return val !== null && val !== undefined ? `${val}%` : '0%'
+})
+
+const periodChange = computed(() => {
+  if (!props.recommendRates || props.recommendRates.length < 2) return null
+  const first = props.recommendRates[0] ?? 0
+  const last = props.recommendRates[props.recommendRates.length - 1] ?? 0
+  return Math.round((last - first) * 10) / 10
+})
+
+const chartOption = computed(() => {
+  return {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#FFFFFF',
+      borderColor: '#E2E8F0',
+      textStyle: { color: '#0F172A', fontSize: 12 },
+      extraCssText: 'box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); border-radius: 10px;'
     },
-    axisPointer: {
-      lineStyle: {
-        color: '#c8cfdd',
-        type: 'dashed'
-      }
+    legend: {
+      bottom: 0,
+      icon: 'roundRect',
+      textStyle: { color: '#64748B', fontSize: 12 }
     },
-    valueFormatter: (value: unknown) => value === null ? '--' : `${value}%`
-  },
-  xAxis: {
-    type: 'category',
-    boundaryGap: false,
-    data: visibleDates.value,
-    axisLine: {
-      lineStyle: { color: '#e7ebf2' }
+    grid: {
+      top: 20,
+      right: 20,
+      bottom: 38,
+      left: 48
     },
-    axisTick: { show: false },
-    axisLabel: {
-      color: '#919bad',
-      fontSize: 11,
-      interval: selectedRange.value === 90 ? 14 : selectedRange.value === 30 ? 4 : 0
-    }
-  },
-  yAxis: {
-    type: 'value',
-    min: 0,
-    max: 100,
-    interval: 25,
-    axisLine: { show: false },
-    axisTick: { show: false },
-    axisLabel: {
-      color: '#9aa3b4',
-      fontSize: 11,
-      formatter: '{value}%'
+    xAxis: {
+      type: 'category',
+      data: props.trendDates || ['Day 1', 'Day 3', 'Day 7', 'Day 10', 'Day 14'],
+      axisLine: { lineStyle: { color: '#E2E8F0' } },
+      axisLabel: { color: '#64748B', fontSize: 11.5 }
     },
-    splitLine: {
-      lineStyle: {
-        color: '#edf0f5',
-        type: 'dashed'
-      }
-    }
-  },
-  series: [
-    {
-      name: '提及率',
-      type: 'line',
-      data: visibleMentionRates.value,
-      smooth: 0.32,
-      connectNulls: true,
-      showSymbol: true,
-      symbol: 'circle',
-      symbolSize: 7,
-      lineStyle: {
-        width: 2.5,
-        color: '#4f5bff'
+    yAxis: {
+      type: 'value',
+      axisLabel: { color: '#64748B', fontSize: 11.5, formatter: '{value}%' },
+      splitLine: { lineStyle: { color: '#F1F5F9' } }
+    },
+    series: [
+      {
+        name: '全网提及率',
+        type: 'line',
+        smooth: true,
+        data: props.mentionRates?.length ? props.mentionRates : [12, 18, 25, 29, 31],
+        itemStyle: { color: '#4338CA' },
+        lineStyle: { width: 2.5 }
       },
-      itemStyle: {
-        color: '#4f5bff',
-        borderColor: '#fff',
-        borderWidth: 2
-      },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(79, 91, 255, 0.18)' },
-            { offset: 1, color: 'rgba(79, 91, 255, 0.015)' }
-          ]
+      {
+        name: 'AI 首位推荐率',
+        type: 'line',
+        smooth: true,
+        data: props.recommendRates?.length ? props.recommendRates : [5, 9, 14, 16, 18],
+        itemStyle: { color: '#0F766E' },
+        lineStyle: { width: 2.5 },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(15, 118, 110, 0.18)' },
+              { offset: 1, color: 'rgba(15, 118, 110, 0.0)' }
+            ]
+          }
         }
       }
-    },
-    {
-      name: '推荐率',
-      type: 'line',
-      data: visibleRecommendRates.value,
-      smooth: 0.32,
-      connectNulls: true,
-      showSymbol: true,
-      symbol: 'circle',
-      symbolSize: 7,
-      lineStyle: {
-        width: 2.5,
-        color: '#16b8d4'
-      },
-      itemStyle: {
-        color: '#16b8d4',
-        borderColor: '#fff',
-        borderWidth: 2
-      }
-    }
-  ]
-}))
+    ]
+  }
+})
 </script>
 
 <style scoped>
-.dashboard-panel {
-  min-width: 0;
-  padding: 21px 22px;
-  border: 1px solid var(--lq-color-border);
-  border-radius: var(--lq-radius-lg);
-  background: var(--lq-color-surface);
-  box-shadow: var(--lq-shadow-xs);
-}
-
 .visibility-panel {
-  min-height: 372px;
+  padding: 24px 28px;
+  background: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 18px;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);
 }
 
 .panel-head {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
 }
 
 .panel-eyebrow {
-  color: var(--lq-color-primary);
-  font-size: 10px;
-  font-weight: 760;
-  letter-spacing: 0.14em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #0F766E;
+  font-size: 11.5px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+}
+
+.eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 6px #10B981;
 }
 
 .panel-head h2 {
-  margin: 5px 0 0;
-  color: var(--lq-color-text);
+  margin: 0 0 4px;
+  color: #0F172A;
   font-size: 18px;
-  line-height: 1.25;
+  font-weight: 850;
   letter-spacing: -0.015em;
 }
 
 .panel-head p {
-  margin: 5px 0 0;
-  color: var(--lq-color-text-muted);
-  font-size: 12px;
+  margin: 0;
+  color: #64748B;
+  font-size: 13px;
 }
 
 .range-switch {
-  display: flex;
+  display: inline-flex;
   padding: 3px;
-  border: 1px solid var(--lq-color-border);
-  border-radius: 10px;
-  background: var(--lq-color-surface-soft);
+  border-radius: 9999px;
+  background: #F1F5F9;
+  border: 1px solid #E2E8F0;
 }
 
 .range-switch button {
-  min-width: 44px;
-  height: 28px;
-  padding: 0 8px;
+  padding: 4px 14px;
+  border-radius: 9999px;
   border: 0;
-  border-radius: 7px;
   background: transparent;
-  color: var(--lq-color-text-muted);
-  font-size: 11px;
+  color: #64748B;
+  font-size: 12px;
   font-weight: 650;
   cursor: pointer;
+  transition: all var(--lq-transition-fast);
 }
 
 .range-switch button.is-active {
-  background: #fff;
-  color: var(--lq-color-primary);
-  box-shadow: 0 2px 8px rgba(34, 43, 68, 0.08);
+  background: #FFFFFF;
+  color: #0F172A;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  font-weight: 750;
 }
 
 .trend-summary {
-  min-height: 34px;
   display: flex;
   align-items: center;
-  gap: 17px;
-  margin-top: 17px;
-  color: var(--lq-color-text-secondary);
-  font-size: 11px;
+  gap: 24px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
 }
 
-.trend-summary span {
-  display: inline-flex;
+.summary-metric {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
 }
 
-.trend-summary strong {
-  color: var(--lq-color-text);
-  font-size: 13px;
+.summary-metric strong {
+  font-size: 18px;
+  font-weight: 850;
+  color: #0F172A;
 }
+
+.text-teal { color: #0F766E !important; }
 
 .legend-line {
-  width: 15px;
-  height: 3px;
-  border-radius: 999px;
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
 }
 
-.legend-line--mention {
-  background: var(--lq-color-primary);
-}
+.legend-line--mention { background: #4338CA; }
+.legend-line--recommend { background: #0F766E; }
 
-.legend-line--recommend {
-  background: var(--lq-color-cyan);
-}
-
-.trend-summary em {
+.summary-delta {
   margin-left: auto;
-  color: var(--lq-color-success);
-  font-size: 11px;
-  font-style: normal;
-  font-weight: 650;
+  font-size: 12.5px;
+  color: #059669;
+  font-weight: 700;
 }
 
-.trend-summary em.is-negative {
-  color: var(--lq-color-danger);
-}
+.summary-delta.is-negative { color: #DC2626; }
 
 .chart-wrap {
-  height: 258px;
-}
-
-.chart-wrap > div {
-  width: 100%;
-  height: 100%;
+  height: 270px;
 }
 
 .panel-empty {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+}
+
+.empty-icon-wrap {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: #F0FDFA;
+  border: 1px solid #CCFBF1;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  color: var(--lq-color-text-muted);
-  text-align: center;
-}
-
-.panel-empty--chart {
-  min-height: 250px;
+  margin-bottom: 12px;
 }
 
 .panel-empty strong {
-  margin-top: 12px;
-  color: var(--lq-color-text-secondary);
-  font-size: 13px;
+  color: #0F172A;
+  font-size: 14px;
+  font-weight: 750;
+  margin-bottom: 4px;
 }
 
 .panel-empty p {
-  margin: 5px 0 0;
-  font-size: 12px;
-}
-
-.empty-visual {
-  position: relative;
-  width: 120px;
-  height: 52px;
-}
-
-.empty-visual svg {
-  width: 100%;
-  height: 100%;
-  color: #c8cdfc;
-}
-
-.empty-visual svg path {
-  stroke-width: 2.5;
-}
-
-.empty-visual i {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #aeb6ff;
-}
-
-.empty-visual i:nth-child(1) { left: 33px; top: 21px; }
-.empty-visual i:nth-child(2) { left: 68px; top: 24px; }
-.empty-visual i:nth-child(3) { right: 7px; top: 1px; }
-
-@media (max-width: 640px) {
-  .panel-head {
-    flex-direction: column;
-  }
-
-  .trend-summary {
-    flex-wrap: wrap;
-  }
-
-  .trend-summary em {
-    width: 100%;
-    margin-left: 0;
-  }
+  color: #64748B;
+  font-size: 12.5px;
+  max-width: 420px;
+  margin: 0;
+  line-height: 1.6;
 }
 </style>

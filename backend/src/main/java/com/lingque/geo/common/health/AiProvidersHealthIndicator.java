@@ -1,27 +1,37 @@
 package com.lingque.geo.common.health;
 
-import com.lingque.geo.ai.gateway.AiProviderCircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.stereotype.Component;
 
-/** Reports provider circuit state without making health checks call external APIs. */
+/** Reports provider circuit state without calling an external AI API. */
 @Component("aiProviders")
 public class AiProvidersHealthIndicator implements HealthIndicator {
-  private final AiProviderCircuitBreaker circuitBreaker;
+  private final CircuitBreakerRegistry registry;
 
-  public AiProvidersHealthIndicator(AiProviderCircuitBreaker circuitBreaker) {
-    this.circuitBreaker = circuitBreaker;
+  public AiProvidersHealthIndicator(CircuitBreakerRegistry registry) {
+    this.registry = registry;
   }
 
   @Override
   public Health health() {
-    Map<String, String> states = circuitBreaker.states();
-    long open = states.values().stream().filter("OPEN"::equals).count();
+    Map<String, String> states = new LinkedHashMap<>();
+    long openProviders = 0;
+    for (CircuitBreaker circuit : registry.getAllCircuitBreakers()) {
+      String state = circuit.getState().name();
+      states.put(circuit.getName(), state);
+      if (circuit.getState() == CircuitBreaker.State.OPEN
+          || circuit.getState() == CircuitBreaker.State.FORCED_OPEN) {
+        openProviders++;
+      }
+    }
     return Health.up()
-        .withDetail("status", open > 0 ? "DEGRADED" : "AVAILABLE")
-        .withDetail("openProviders", open)
+        .withDetail("status", openProviders > 0 ? "DEGRADED" : "AVAILABLE")
+        .withDetail("openProviders", openProviders)
         .withDetail("circuits", states)
         .build();
   }

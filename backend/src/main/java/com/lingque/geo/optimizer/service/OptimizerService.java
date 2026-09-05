@@ -351,6 +351,25 @@ public class OptimizerService {
     suggestionMapper.updateById(entity);
   }
 
+  /**
+   * 优化建议一键接受（已下线协作任务模块，改为更新状态为 ACCEPTED）。
+   */
+  @Transactional
+  public Long acceptSuggestion(Long suggestionId) {
+    Long tenantId = tenantGuard.requireTenantId();
+    OptimizerSuggestionEntity entity = suggestionMapper.selectOne(
+        new LambdaQueryWrapper<OptimizerSuggestionEntity>()
+            .eq(OptimizerSuggestionEntity::getId, suggestionId)
+            .eq(OptimizerSuggestionEntity::getTenantId, tenantId)
+            .eq(OptimizerSuggestionEntity::getDeleted, 0));
+    if (entity == null) {
+      throw new BizException("优化建议不存在");
+    }
+    entity.status = "ACCEPTED";
+    suggestionMapper.updateById(entity);
+    return suggestionId;
+  }
+
   @Transactional
   public void deleteTask(Long id) {
     Long tenantId = tenantGuard.requireTenantId();

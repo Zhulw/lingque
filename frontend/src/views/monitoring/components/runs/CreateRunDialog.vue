@@ -96,6 +96,13 @@
 
       <div v-if="errorMessage" class="error">{{ errorMessage }}</div>
 
+      <EstimateNotice
+        :visible="estimateVisible"
+        :formatted="estimateFormatted"
+        :hint="estimateHint"
+        :is-long="estimateIsLong"
+      />
+
       <div class="modal-actions">
         <button class="btn btn-soft" type="button" @click="closeDialog">
           取消
@@ -113,6 +120,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
 import { regionOptions } from '@/api/visibility'
 import { splitLines, splitValues } from '../../utils'
+import EstimateNotice from '@/components/common/EstimateNotice.vue'
+import { useEstimate } from '@/composables/useEstimate'
 
 type CreateRunPayload = {
   name: string
@@ -168,6 +177,18 @@ const promptsInput = ref([
 function closeDialog() {
   emit('update:modelValue', false)
 }
+
+const promptCount = computed(() => splitLines(promptsInput.value).length)
+const providerCount = computed(() => selectedProviders.value.length)
+const totalUnits = computed(() => Math.max(1, promptCount.value * Math.max(1, providerCount.value)))
+
+const { formatted: estimateFormatted, isLong: estimateIsLong } = useEstimate(() => ({
+  label: 'monitoring',
+  unit: String(totalUnits.value),
+  hint: `将向 ${providerCount.value} 家 AI 引擎发送 ${promptCount.value} 个问题`
+}))
+const estimateVisible = computed(() => totalUnits.value > 0 && promptCount.value > 0)
+const estimateHint = computed(() => `${estimateFormatted.value} · ${totalUnits.value} 次引擎调用`)
 
 function submitForm() {
   const prompts = splitLines(promptsInput.value)

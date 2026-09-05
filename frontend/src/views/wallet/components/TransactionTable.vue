@@ -36,7 +36,7 @@
           <tr v-for="transaction in transactions" :key="transaction.id">
             <td><b>{{ transaction.id }}</b></td>
             <td><span :class="['badge', getTypeClass(transaction.type)]">{{ getTypeLabel(transaction.type) }}</span></td>
-            <td :style="{ color: transaction.amount > 0 ? '#29a78f' : '#dc2626' }">
+            <td :style="{ color: transaction.amount > 0 ? '#be123c' : '#dc2626' }">
               {{ transaction.amount > 0 ? '+' : '' }}¥ {{ formatAmount(transaction.amount) }}
             </td>
             <td>¥ {{ formatAmount(transaction.balanceAfter) }}</td>
@@ -83,6 +83,6 @@ function updateFilter(event: Event) {
 .loading, .empty {
   padding: 24px;
   text-align: center;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 </style>

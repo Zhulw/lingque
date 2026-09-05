@@ -39,6 +39,14 @@ public class AiReferralEventEntity {
 
     private String entryPath;
 
+    private String utmSource;
+
+    private String utmMedium;
+
+    private String utmCampaign;
+
+    private String utmContent;
+
     private String userAgent;
 
     private String ip;
@@ -73,6 +81,14 @@ public class AiReferralEventEntity {
     public void setRefererDomain(String refererDomain) { this.refererDomain = refererDomain; }
     public String getEntryPath() { return entryPath; }
     public void setEntryPath(String entryPath) { this.entryPath = entryPath; }
+    public String getUtmSource() { return utmSource; }
+    public void setUtmSource(String utmSource) { this.utmSource = utmSource; }
+    public String getUtmMedium() { return utmMedium; }
+    public void setUtmMedium(String utmMedium) { this.utmMedium = utmMedium; }
+    public String getUtmCampaign() { return utmCampaign; }
+    public void setUtmCampaign(String utmCampaign) { this.utmCampaign = utmCampaign; }
+    public String getUtmContent() { return utmContent; }
+    public void setUtmContent(String utmContent) { this.utmContent = utmContent; }
     public String getUserAgent() { return userAgent; }
     public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
     public String getIp() { return ip; }

@@ -1,238 +1,222 @@
 <template>
-  <section class="metric-band" aria-label="核心指标">
-    <button
-      v-for="metric in metrics"
-      :key="metric.label"
-      class="metric-item lq-card--hover"
-      type="button"
-      @click="$emit('navigate', metric.route)"
+  <div class="dashboard-metrics-grid">
+    <div
+      v-for="item in metrics"
+      :key="item.label"
+      class="metric-card"
+      :class="`metric-card--${item.icon || 'default'}`"
+      @click="handleCardClick(item)"
     >
-      <span :class="['metric-icon', `metric-icon--${metric.icon}`]">
-        <svg v-if="metric.icon === 'power'" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
-          <circle cx="12" cy="12" r="5" />
-          <path d="m9.5 12 1.7 1.7 3.6-4" />
-        </svg>
-        <svg v-else-if="metric.icon === 'opportunity'" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 18 9 13l3 3 7-9" />
-          <path d="M14 7h5v5" />
-        </svg>
-        <svg v-else-if="metric.icon === 'conversion'" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 5h16v14H4z" /><path d="M8 15l3-3 2 2 4-5" />
-        </svg>
-        <svg v-else-if="metric.icon === 'mention'" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 5.5h16v11H8l-4 3z" />
-          <path d="M8 9h8M8 13h5" />
-        </svg>
-        <svg v-else-if="metric.icon === 'recommend'" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8.5 11.5L11 4c.4-1.1 2-1 2.2.2l.5 4.3H19a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 17.8 18H8.5z" />
-          <path d="M4 10h4.5v8H4z" />
-        </svg>
-        <svg v-else-if="metric.icon === 'brand'" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="8" r="3.2" />
-          <path d="M5.5 19c.7-3.5 3-5.3 6.5-5.3s5.8 1.8 6.5 5.3" />
-        </svg>
-        <svg v-else viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3a6 6 0 0 1 6 6v3l2 3H4l2-3V9a6 6 0 0 1 6-6z" />
-          <path d="M9.5 18a2.5 2.5 0 0 0 5 0" />
-        </svg>
-      </span>
+      <div class="metric-card__header">
+        <div class="metric-card__title-row">
+          <span class="metric-icon-orb" :class="`icon-${item.icon || 'default'}`">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path v-for="p in getIconPath(item.icon)" :key="p" :d="p" />
+            </svg>
+          </span>
+          <span class="metric-label">{{ item.label }}</span>
+        </div>
+        <span class="type-tag">{{ getTypeTag(item.icon) }}</span>
+      </div>
 
-      <span class="metric-copy">
-        <small>{{ metric.label }}</small>
-        <strong>{{ metric.value }}</strong>
-        <i :class="['metric-meta-pill', `is-${metric.metaTone}`]">{{ metric.meta }}</i>
-      </span>
+      <div class="metric-card__body">
+        <div class="metric-card__value">
+          <span class="val-num">{{ item.value }}</span>
+        </div>
+        <div class="metric-card__sub">
+          <span class="sub-pill" :class="`tone-${item.metaTone || 'neutral'}`">{{ item.meta }}</span>
+        </div>
+      </div>
 
-      <svg class="metric-arrow" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9 6l6 6-6 6" />
-      </svg>
-    </button>
-  </section>
+      <div class="metric-card__footer">
+        <span>{{ getTip(item.icon) }}</span>
+        <span class="arrow-glyph">→</span>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-type MetricCard = {
+export interface DashboardMetricCardItem {
   label: string
-  value: string
+  value: string | number
   meta: string
-  metaTone: string
-  icon: string
-  route: string
+  metaTone?: string
+  icon?: string
+  route?: string
 }
 
-defineProps<{
-  metrics: MetricCard[]
-}>()
+const props = defineProps<{ metrics: DashboardMetricCardItem[] }>()
+const emit = defineEmits<{ (event: 'navigate', path: string): void }>()
 
-defineEmits<{
-  (event: 'navigate', path: string): void
-}>()
+function getIconPath(icon?: string): string[] {
+  switch (icon) {
+    case 'recommend':
+      return ['M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3']
+    case 'mention':
+      return ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z']
+    case 'keywords':
+      return ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z']
+    case 'conversion':
+      return ['M23 6l-9.5 9.5-5-5L1 18', 'M17 6h6v6']
+    default:
+      return ['M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6']
+  }
+}
+
+function getTypeTag(icon?: string): string {
+  switch (icon) {
+    case 'recommend': return '推荐率'
+    case 'mention': return '提及声量'
+    case 'keywords': return '意图资产'
+    case 'conversion': return '获客转化'
+    default: return '核心'
+  }
+}
+
+function getTip(icon?: string): string {
+  switch (icon) {
+    case 'recommend': return '查看多模型推荐诊断'
+    case 'mention': return '查看品牌全网声量'
+    case 'keywords': return '管理分层意图词库'
+    case 'conversion': return '查看商业 ROI 归因'
+    default: return '查看全景详情'
+  }
+}
+
+function handleCardClick(item: DashboardMetricCardItem) {
+  if (item.route) {
+    emit('navigate', item.route)
+  }
+}
 </script>
 
 <style scoped>
-.metric-band {
+.dashboard-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 22px;
 }
 
-.metric-item {
-  position: relative;
-  min-width: 0;
-  min-height: 124px;
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 18px;
-  align-items: center;
-  gap: 14px;
-  padding: 20px 22px;
-  border: 1px solid var(--lq-color-border);
-  border-radius: var(--lq-radius-lg);
-  background: var(--lq-gradient-card);
-  box-shadow: var(--lq-shadow-xs);
-  text-align: left;
+@media (max-width: 1180px) {
+  .dashboard-metrics-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .dashboard-metrics-grid { grid-template-columns: 1fr; }
+}
+
+.metric-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 140px;
   cursor: pointer;
-  transition: transform var(--lq-transition-base), box-shadow var(--lq-transition-base), border-color var(--lq-transition-base);
+  padding: 20px 22px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.02);
+  transition: all var(--lq-transition-fast);
 }
 
-.metric-item:hover {
-  border-color: var(--lq-color-border-glow);
-  box-shadow: var(--lq-shadow-md);
+.metric-card:hover {
+  border-color: #CBD5E1;
+  box-shadow: 0 8px 20px -2px rgba(15, 23, 42, 0.06);
   transform: translateY(-2px);
 }
 
-.metric-icon {
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--lq-color-primary-soft);
-  color: var(--lq-color-primary);
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.12);
+.metric-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
 }
 
-.metric-icon--recommend {
-  background: var(--lq-color-violet-soft);
-  color: var(--lq-color-violet);
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.12);
+.metric-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.metric-icon--brand {
-  background: var(--lq-color-cyan-soft);
-  color: var(--lq-color-cyan);
-  box-shadow: 0 4px 12px rgba(8, 145, 178, 0.12);
+.metric-icon-orb {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.metric-icon--power {
-  background: #e7f8f3;
-  color: #0b8b74;
-  box-shadow: 0 4px 12px rgba(11, 139, 116, 0.12);
+.icon-recommend { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
+.icon-mention { background: #F0F9FF; color: #0284C7; border: 1px solid #BAE6FD; }
+.icon-keywords { background: #EEF2FF; color: #4F46E5; border: 1px solid #C7D2FE; }
+.icon-conversion { background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A; }
+
+.type-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #F1F5F9;
+  color: #475569;
+  font-weight: 650;
 }
 
-.metric-icon--opportunity {
-  background: #fff6df;
-  color: #bb7a12;
-  box-shadow: 0 4px 12px rgba(187, 122, 18, 0.12);
-}
-
-.metric-icon--conversion {
-  background: #eaf4ff;
-  color: #2563a9;
-  box-shadow: 0 4px 12px rgba(37, 99, 169, 0.12);
-}
-
-.metric-icon--alert {
-  background: var(--lq-color-amber-soft);
-  color: var(--lq-color-amber);
-  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.12);
-}
-
-.metric-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.metric-copy {
-  min-width: 0;
-  display: block;
-}
-
-.metric-copy small {
-  display: block;
-  color: var(--lq-color-text-secondary);
+.metric-label {
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 650;
+  color: #475569;
 }
 
-.metric-copy strong {
-  display: block;
-  margin: 4px 0 6px;
-  color: var(--lq-color-text);
-  font-size: 26px;
-  font-weight: 760;
+.metric-card__value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.val-num {
+  font-size: 30px;
+  font-weight: 850;
+  color: #0F172A;
   line-height: 1.1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
-.metric-meta-pill {
-  display: inline-block;
-  font-style: normal;
+.metric-card__sub {
+  margin-bottom: 12px;
+}
+
+.sub-pill {
   font-size: 12px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: var(--lq-radius-sm);
+  color: #64748B;
+  display: inline-block;
 }
 
-.metric-meta-pill.is-positive,
-.metric-meta-pill.is-success {
-  background: var(--lq-color-success-soft);
-  color: var(--lq-color-success);
+.sub-pill.tone-success { color: #059669; font-weight: 650; }
+.sub-pill.tone-primary { color: #4F46E5; font-weight: 650; }
+.sub-pill.tone-warning { color: #D97706; font-weight: 650; }
+
+.metric-card__footer {
+  padding-top: 10px;
+  border-top: 1px solid #F1F5F9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: #64748B;
+  font-weight: 550;
 }
 
-.metric-meta-pill.is-warning {
-  background: var(--lq-color-warning-soft);
-  color: var(--lq-color-warning);
+.arrow-glyph {
+  color: #4F46E5;
+  font-weight: 700;
+  transition: transform 0.2s ease;
 }
 
-.metric-meta-pill.is-negative,
-.metric-meta-pill.is-danger {
-  background: var(--lq-color-danger-soft);
-  color: var(--lq-color-danger);
-}
-
-.metric-meta-pill.is-primary {
-  background: var(--lq-color-primary-soft);
-  color: var(--lq-color-primary);
-}
-
-.metric-meta-pill.is-neutral {
-  background: #f1f5f5;
-  color: #718087;
-}
-
-.metric-arrow {
-  width: 18px;
-  height: 18px;
-  color: var(--lq-color-text-muted);
-  transition: transform var(--lq-transition-fast), color var(--lq-transition-fast);
-}
-
-.metric-item:hover .metric-arrow {
-  color: var(--lq-color-primary);
+.metric-card:hover .arrow-glyph {
   transform: translateX(3px);
-}
-
-@media (max-width: 1120px) {
-  .metric-band {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .metric-band {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

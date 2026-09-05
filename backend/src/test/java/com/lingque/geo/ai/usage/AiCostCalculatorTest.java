@@ -22,7 +22,7 @@ class AiCostCalculatorTest {
                 "deepseek", "https://api.deepseek.com", "key", "model",
                 60, 2, null, 1,
                 new BigDecimal("0.001"), new BigDecimal("0.002"),
-                AiScenario.VISIBILITY, null);
+                AiScenario.VISIBILITY, null, AiProviderConfig.KeySource.PERSONAL);
         assertEquals(0, calculator.estimate(config, 0, 0).compareTo(BigDecimal.ZERO));
     }
 
@@ -32,7 +32,7 @@ class AiCostCalculatorTest {
                 "deepseek", "https://api.deepseek.com", "key", "model",
                 60, 2, null, 1,
                 new BigDecimal("1.000000"), new BigDecimal("2.000000"),
-                AiScenario.VISIBILITY, null);
+                AiScenario.VISIBILITY, null, AiProviderConfig.KeySource.PERSONAL);
         BigDecimal cost = calculator.estimate(config, 1000, 500);
         assertEquals(new BigDecimal("2.0000000000"), cost);
     }

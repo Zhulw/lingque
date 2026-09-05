@@ -169,7 +169,7 @@ async function handleUpload() {
 
 .dialog-head h2 {
   margin-top: 5px;
-  color: #111827;
+  color: #2a1a12;
   font-size: 22px;
 }
 
@@ -192,7 +192,7 @@ async function handleUpload() {
 }
 
 .upload-dropzone.active {
-  border-color: #4f5bff;
+  border-color: #be123c;
   background: #f1f3ff;
 }
 
@@ -205,7 +205,7 @@ async function handleUpload() {
 
 .upload-file strong,
 .upload-placeholder strong {
-  color: #111827;
+  color: #2a1a12;
   font-size: 16px;
 }
 
@@ -242,14 +242,14 @@ async function handleUpload() {
 }
 
 .primary-btn {
-  background: #111827;
+  background: #2a1a12;
   color: #fff;
 }
 
 .secondary-btn,
 .ghost-btn {
   background: #f3f4f6;
-  color: #374151;
+  color: #3b342b;
 }
 
 button:disabled {

@@ -222,7 +222,7 @@ onMounted(loadCertification)
 .page-notice--success {
   border-color: #bde7d8;
   background: var(--lq-color-success-soft);
-  color: #087c5c;
+  color: #15803d;
 }
 
 .page-notice svg {

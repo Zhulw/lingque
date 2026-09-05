@@ -65,6 +65,7 @@ import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.visibility.entity.VisibilityResponse;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
+import com.lingque.geo.subscription.service.SubscriptionService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -74,6 +75,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import jakarta.annotation.PreDestroy;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -102,6 +104,7 @@ public class ContentGenerationService {
     private final ArticleRecheckService articleRecheckService;
     private final ImageGenerationService imageGenerationService;
     private final SysUserMapper sysUserMapper;
+    private final SubscriptionService subscriptionService;
     private final ThreadPoolExecutor generationExecutor = new ThreadPoolExecutor(
             2, 4, 60L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(100), runnable -> {
                 Thread thread = new Thread(runnable, "content-generation-worker");
@@ -127,7 +130,8 @@ public class ContentGenerationService {
             ContentGenerationProgressService progressService,
             ArticleRecheckService articleRecheckService,
             ImageGenerationService imageGenerationService,
-            SysUserMapper sysUserMapper
+            SysUserMapper sysUserMapper,
+            SubscriptionService subscriptionService
     ) {
         this.aiGateway = aiGateway;
         this.generationRecordMapper = generationRecordMapper;
@@ -147,6 +151,7 @@ public class ContentGenerationService {
         this.articleRecheckService = articleRecheckService;
         this.imageGenerationService = imageGenerationService;
         this.sysUserMapper = sysUserMapper;
+        this.subscriptionService = subscriptionService;
     }
 
     public ContentGenerationResponse generate(ContentGenerationRequest request) {
@@ -159,15 +164,18 @@ public class ContentGenerationService {
 
         try {
             generationExecutor.execute(() -> {
+                // 异步线程没有登录用户上下文，需在此恢复，供配图保存文件等链路使用
+                UserContext.setUserId(prepared.userId());
+                UserContext.setTenantId(prepared.tenantId());
+                // 异步线程不继承请求 MDC，为链路日志设置稳定的链路编号
+                MDC.put("requestId", "gen-" + prepared.recordId());
                 try {
-                    // 异步线程没有登录用户上下文，需在此恢复，供配图保存文件等链路使用
-                    UserContext.setUserId(prepared.userId());
-                    UserContext.setTenantId(prepared.tenantId());
                     finishGeneration(prepared);
                 } catch (Exception e) {
                     logger.error("文章生成任务执行失败 recordId={}: {}", prepared.recordId(), e.getMessage());
                 } finally {
                     UserContext.clear();
+                    MDC.remove("requestId");
                 }
             });
         } catch (RejectedExecutionException e) {
@@ -198,12 +206,16 @@ public class ContentGenerationService {
         }
 
         String status = normalize(record.getStatus(), "running");
+        Integer progress = record.getProgress() == null ? null : record.getProgress();
+        String progressStage = record.getProgressStage();
         if ("success".equalsIgnoreCase(status)) {
             return new ContentGenerationTaskResponse(
                     String.valueOf(record.getId()),
                     "success",
                     "生成成功",
-                    buildResponseFromRecord(record)
+                    buildResponseFromRecord(record),
+                    progress == null ? 100 : progress,
+                    StringUtils.hasText(progressStage) ? progressStage : "completed"
             );
         }
 
@@ -212,7 +224,9 @@ public class ContentGenerationService {
                     String.valueOf(record.getId()),
                     "failed",
                     StringUtils.hasText(record.getErrorMessage()) ? record.getErrorMessage() : "生成失败",
-                    null
+                    null,
+                    progress == null ? 0 : progress,
+                    StringUtils.hasText(progressStage) ? progressStage : "failed"
             );
         }
 
@@ -220,7 +234,9 @@ public class ContentGenerationService {
                 String.valueOf(record.getId()),
                 status,
                 "生成中",
-                null
+                null,
+                progress,
+                progressStage
         );
     }
 
@@ -237,6 +253,8 @@ public class ContentGenerationService {
             return getGeneration(id);
         }
         progressService.fail(id, "用户已停止等待，请重新生成");
+        // 用户主动取消同样返还已扣额度
+        refundArticleQuota(recordId, tenantId);
         return getGeneration(id);
     }
 
@@ -343,7 +361,7 @@ public class ContentGenerationService {
                             prepared.systemPrompt(),
                             prepared.userPrompt(),
                             Map.of("temperature", 0.35)
-                    ),
+                    ).withTraceId(recordIdText),
                     prepared.providerCode()
             );
 
@@ -429,7 +447,25 @@ public class ContentGenerationService {
             record.setErrorMessage(e.getMessage());
             record.setUpdatedAt(LocalDateTime.now());
             generationRecordMapper.updateById(record);
+            // 生成失败自动返还已扣额度（幂等，仅返还一次）
+            refundArticleQuota(prepared.recordId(), prepared.tenantId());
             throw new BizException("AI 创文失败：" + e.getMessage());
+        }
+    }
+
+    /** 内容生成失败/取消后返还额度：quota_refunded 标记保证幂等，避免与取消路径重复返还 */
+    private void refundArticleQuota(Long recordId, Long tenantId) {
+        int updated = jdbcTemplate.update("""
+                UPDATE ai_generation_record SET quota_refunded = 1, updated_at = NOW()
+                WHERE id = ? AND tenant_id = ? AND quota_refunded = 0 AND deleted = 0
+                """, recordId, tenantId);
+        if (updated > 0) {
+            try {
+                subscriptionService.refundQuota(tenantId, "ARTICLE_GENERATE", 1);
+                logger.info("已自动返还内容生成额度 recordId={}, tenantId={}", recordId, tenantId);
+            } catch (Exception ex) {
+                logger.warn("内容生成额度返还失败 recordId={}: {}", recordId, ex.getMessage());
+            }
         }
     }
 
@@ -2203,7 +2239,7 @@ public class ContentGenerationService {
             if (brandProfileId != null) {
                 return brandProfileService.getById(String.valueOf(brandProfileId));
             }
-            return brandProfileService.getCurrentTenantBrand();
+            return brandProfileService.getCurrentTenantBrand(tenantGuard.requireTenantId());
         } catch (Exception ignored) {
             return null;
         }

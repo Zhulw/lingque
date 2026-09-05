@@ -182,13 +182,13 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
   box-shadow: 0 0 14px rgba(20, 184, 166, 0.34);
 }
 
 .trust-copy h2 {
   margin: 20px 0 16px;
-  color: #073b36;
+  color: #2a1a12;
   font-size: clamp(38px, 4.1vw, 56px);
   line-height: 1.06;
   letter-spacing: -0.065em;
@@ -202,7 +202,7 @@
 .trust-copy p {
   max-width: 610px;
   margin: 0;
-  color: #617773;
+  color: #6b5c4a;
   font-size: 15px;
   line-height: 1.9;
   font-weight: 700;
@@ -238,7 +238,7 @@
 }
 
 .cta-button--primary {
-  background: #0f766e;
+  background: #be123c;
   color: #ffffff;
   box-shadow: 0 16px 32px rgba(15, 118, 110, 0.18);
 }
@@ -246,7 +246,7 @@
 .cta-button--ghost {
   border: 1px solid rgba(15, 118, 110, 0.12);
   background: rgba(255, 255, 255, 0.58);
-  color: #0f766e;
+  color: #be123c;
 }
 
 .trust-signals {
@@ -290,7 +290,7 @@
   bottom: 26px;
   width: 3px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #14b8a6, rgba(216, 168, 67, 0.36));
+  background: linear-gradient(180deg, #c28e20, rgba(216, 168, 67, 0.36));
 }
 
 .contact-card__eyebrow,
@@ -314,7 +314,7 @@
 
 .contact-card p {
   margin: 18px 0 0;
-  color: #617773;
+  color: #6b5c4a;
   font-size: 13px;
   line-height: 1.75;
   font-weight: 700;

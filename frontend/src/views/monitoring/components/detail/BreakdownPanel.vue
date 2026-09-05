@@ -96,43 +96,43 @@ function scoreClass(score?: number) {
 .breakdown-panel { margin: 18px 0; }
 .breakdown-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
 .breakdown-tabs button {
-  border: 1px solid #e4e9f2;
-  background: #fff;
-  color: #657087;
+  border: 1px solid var(--lq-color-border, #e4e9f2);
+  background: var(--lq-color-surface, #fff);
+  color: var(--lq-color-text-muted, #657087);
   border-radius: 8px;
   padding: 7px 13px;
   cursor: pointer;
 }
-.breakdown-tabs button.active { color: #2563eb; border-color: #bfdbfe; background: #eff6ff; }
+.breakdown-tabs button.active { color: var(--lq-color-primary, #be123c); border-color: var(--lq-color-primary-soft, #bfdbfe); background: var(--lq-color-primary-soft, #fde9ec); }
 .breakdown-table-wrap { overflow-x: auto; }
 .breakdown-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .breakdown-table th,
 .breakdown-table td {
   padding: 11px 12px;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--lq-color-border-subtle, #f0e9dd);
   text-align: left;
 }
-.breakdown-table th { color: #8490a4; font-weight: 500; background: #fafbfc; }
-.dim-name { color: #1e293b; font-weight: 600; }
+.breakdown-table th { color: var(--lq-color-text-muted, #8490a4); font-weight: 500; background: var(--lq-color-surface-soft, #fafbfc); }
+.dim-name { color: var(--lq-color-text, #1e293b); font-weight: 600; }
 .rate-bar {
   display: inline-block;
   width: 56px;
   height: 5px;
   margin-right: 8px;
   border-radius: 5px;
-  background: #e8edf5;
+  background: var(--lq-color-border-subtle, #e8edf5);
   vertical-align: middle;
   overflow: hidden;
 }
-.rate-bar span { display: block; height: 100%; background: #4f7cff; }
-.score-good { color: #047857; }
-.score-mid { color: #d97706; }
-.score-bad { color: #dc2626; }
+.rate-bar span { display: block; height: 100%; background: var(--lq-chart-sky, #4f7cff); }
+.score-good { color: var(--lq-color-success, #047857); }
+.score-mid { color: var(--lq-color-warning, #d97706); }
+.score-bad { color: var(--lq-color-danger, #dc2626); }
 .breakdown-empty {
   padding: 18px;
   text-align: center;
-  color: #8490a4;
-  background: #fafbfc;
+  color: var(--lq-color-text-muted, #8490a4);
+  background: var(--lq-color-surface-soft, #fafbfc);
   border-radius: 8px;
 }
 </style>

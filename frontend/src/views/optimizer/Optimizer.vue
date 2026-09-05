@@ -38,8 +38,17 @@
         @delete="handleDelete"
       />
 
-      <div v-if="loading" class="loading">加载中...</div>
-      <div v-if="!loading && tasks.length === 0" class="empty">暂无优化任务，点击右上角创建</div>
+      <div v-if="loading" class="loading" aria-busy="true">
+        <AppSkeleton v-for="i in 6" :key="i" type="table-row" :columns="8" :col-widths="['18%','12%','10%','10%','10%','10%','15%','15%']" style="height:52px" />
+      </div>
+      <EmptyState
+        v-else-if="tasks.length === 0"
+        variant="empty"
+        title="暂无优化任务"
+        description="创建第一个 GEO 优化任务，基于 AI 可见度数据自动生成优化建议"
+        action-text="新建优化任务"
+        @action="showCreateDialog = true"
+      />
     </section>
 
     <OptimizerTaskDrawer
@@ -47,6 +56,7 @@
       @close="closeTask"
       @adopt="adoptSuggestion"
       @ignore="ignoreSuggestion"
+      @to-task="handleToTask"
     />
 
     <CreateOptimizerTaskDialog
@@ -61,7 +71,10 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import type { OptimizerTask, OptimizerTaskCreateRequest } from '@/api/optimizer'
+import { useRouter } from 'vue-router'
+import AppSkeleton from '@/components/common/AppSkeleton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import type { OptimizerSuggestion, OptimizerTask, OptimizerTaskCreateRequest } from '@/api/optimizer'
 import { deleteOptimizerTask } from '@/api/optimizer'
 import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 
@@ -71,6 +84,7 @@ import OptimizerTaskDrawer from './components/OptimizerTaskDrawer.vue'
 import OptimizerTaskTable from './components/OptimizerTaskTable.vue'
 import { useOptimizerTasks } from './composables/useOptimizerTasks'
 
+const router = useRouter()
 const showCreateDialog = ref(false)
 const createResetKey = ref(0)
 const {
@@ -87,6 +101,7 @@ const {
   createTask,
   adoptSuggestion,
   ignoreSuggestion,
+  convertToTask,
   viewTask,
   closeTask
 } = useOptimizerTasks()
@@ -117,6 +132,23 @@ async function handleDelete(task: OptimizerTask) {
     notifyError(error, '删除优化任务失败，请稍后重试')
   }
 }
+
+async function handleToTask(suggestion: OptimizerSuggestion) {
+  try {
+    await convertToTask(suggestion)
+    notifySuccess('建议已采纳，可在 AI 可见度工作台查看后续任务')
+    const go = await confirmAction('建议已采纳，是否前往 AI 可见度总览查看监测数据？', {
+      title: '采纳建议',
+      confirmButtonText: '前往查看'
+    })
+    if (go) {
+      router.push('/workspace/monitoring')
+    }
+  } catch (error) {
+    console.error('采纳建议失败:', error)
+    notifyError(error, '采纳建议失败，请稍后重试')
+  }
+}
 </script>
 
 <style scoped>
@@ -136,6 +168,102 @@ async function handleDelete(task: OptimizerTask) {
 .empty {
   padding: 24px;
   text-align: center;
-  color: #6d7f7b;
+  color: #6b5c4a;
+}
+
+/* 页面头部（此前缺少全局定义，此处补齐以匹配国风设计体系） */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.page-head > div:first-child > span {
+  display: inline-block;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  color: var(--lq-color-gold);
+  margin-bottom: 8px;
+}
+.page-head h1 {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--lq-color-text);
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+.page-head p {
+  margin: 0;
+  color: var(--lq-color-text-muted);
+  font-size: 14px;
+  max-width: 680px;
+  line-height: 1.6;
+}
+.page-actions {
+  flex-shrink: 0;
+}
+
+/* 面板容器 */
+.panel {
+  background: var(--lq-color-surface);
+  border: 1px solid var(--lq-color-border);
+  border-radius: var(--lq-radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--lq-shadow-sm);
+}
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.panel-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--lq-color-text);
+}
+.panel-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--lq-color-text-muted);
+}
+
+/* 按钮（此前缺少全局定义） */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--lq-radius-sm);
+  padding: 11px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--lq-font-sans);
+  cursor: pointer;
+  transition: transform var(--lq-transition-fast), box-shadow var(--lq-transition-base), background var(--lq-transition-fast);
+}
+.btn-dark,
+.btn-primary {
+  background: var(--lq-gradient-primary);
+  color: #fff;
+  box-shadow: var(--lq-shadow-sm);
+}
+.btn-dark:hover,
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--lq-shadow-md);
+}
+.btn-soft {
+  background: var(--lq-color-surface-soft);
+  border-color: var(--lq-color-border);
+  color: var(--lq-color-text-secondary);
+}
+.btn-soft:hover {
+  border-color: var(--lq-color-border-strong);
 }
 </style>

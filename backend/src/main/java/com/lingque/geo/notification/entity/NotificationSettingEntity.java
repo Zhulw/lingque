@@ -56,6 +56,16 @@ public class NotificationSettingEntity {
     @TableField("last_digest_sent_at")
     private Timestamp lastDigestSentAt;
 
+    /** AI 流量归因日报/周报订阅开关（复用 SMTP 与收件邮箱） */
+    @TableField("referral_digest_enabled")
+    private Boolean referralDigestEnabled;
+
+    @TableField("referral_digest_frequency")
+    private String referralDigestFrequency;
+
+    @TableField("last_referral_digest_sent_at")
+    private Timestamp lastReferralDigestSentAt;
+
     @TableField("deleted")
     private Integer deleted;
 
@@ -139,6 +149,15 @@ public class NotificationSettingEntity {
 
     public Timestamp getLastDigestSentAt() { return lastDigestSentAt; }
     public void setLastDigestSentAt(Timestamp lastDigestSentAt) { this.lastDigestSentAt = lastDigestSentAt; }
+
+    public Boolean getReferralDigestEnabled() { return referralDigestEnabled; }
+    public void setReferralDigestEnabled(Boolean referralDigestEnabled) { this.referralDigestEnabled = referralDigestEnabled; }
+
+    public String getReferralDigestFrequency() { return referralDigestFrequency; }
+    public void setReferralDigestFrequency(String referralDigestFrequency) { this.referralDigestFrequency = referralDigestFrequency; }
+
+    public Timestamp getLastReferralDigestSentAt() { return lastReferralDigestSentAt; }
+    public void setLastReferralDigestSentAt(Timestamp lastReferralDigestSentAt) { this.lastReferralDigestSentAt = lastReferralDigestSentAt; }
 
     public Integer getDeleted() {
         return deleted;

@@ -2,50 +2,51 @@
   <section class="dashboard-panel activity-panel">
     <header class="panel-head">
       <div>
-        <span class="panel-eyebrow">RECENT ACTIVITY</span>
-        <h2>最近内容动态</h2>
-        <p>内容生成、审核与发布进度</p>
+        <div class="panel-eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span>RECENT WORKFLOW · 内容运营流</span>
+        </div>
+        <h2>最新内容生产与分发动态</h2>
+        <p>全渠道文章生成、合规审核与投喂回测进展</p>
       </div>
-      <button class="text-button" type="button" @click="$emit('navigate', '/workspace/articles')">
-        查看全部
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
+      <button class="view-all-btn" type="button" @click="$emit('navigate', '/workspace/articles')">
+        进入工坊 →
       </button>
     </header>
 
     <div v-if="items.length" class="activity-list">
-      <button
+      <div
         v-for="item in items"
         :key="item.id"
-        type="button"
+        class="activity-item"
         @click="$emit('navigate', '/workspace/articles')"
       >
-        <span class="activity-icon">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 4h10l4 4v12H5z" />
-            <path d="M14 4v5h5M8 13h8M8 16h6" />
+        <div class="activity-icon-wrap">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
           </svg>
-        </span>
-        <span class="activity-copy">
+        </div>
+        <div class="activity-copy">
           <strong>{{ item.title }}</strong>
           <small>{{ item.platform }} · {{ item.time }}</small>
-        </span>
-        <i :class="['activity-status', `is-${item.statusClass || 'neutral'}`]">
+        </div>
+        <span class="status-pill" :class="`pill-${item.statusClass || 'neutral'}`">
           {{ item.status }}
-        </i>
-      </button>
+        </span>
+      </div>
     </div>
 
     <div v-else class="activity-empty">
-      <span>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 4h10l4 4v12H5z" />
-          <path d="M14 4v5h5M8 13h8M8 16h6" />
+      <div class="empty-icon-wrap">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#64748B" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
         </svg>
-      </span>
+      </div>
       <strong>暂无内容动态</strong>
-      <p>生成或上传内容后，状态会显示在这里。</p>
+      <p>前往「GEO 内容工坊」生成并分发第一篇结构化事实知识文章！</p>
     </div>
   </section>
 </template>
@@ -60,204 +61,185 @@ type ActivityItem = {
   statusClass?: string
 }
 
-defineProps<{
-  items: ActivityItem[]
-}>()
-
-defineEmits<{
-  (event: 'navigate', path: string): void
-}>()
+defineProps<{ items: ActivityItem[] }>()
+defineEmits<{ (event: 'navigate', path: string): void }>()
 </script>
 
 <style scoped>
-.dashboard-panel {
-  min-width: 0;
-  padding: 21px 22px;
-  border: 1px solid var(--lq-color-border);
-  border-radius: var(--lq-radius-lg);
-  background: var(--lq-color-surface);
-  box-shadow: var(--lq-shadow-xs);
-}
-
 .activity-panel {
-  min-height: 288px;
+  padding: 24px 28px;
+  background: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 18px;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);
 }
 
 .panel-head {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .panel-eyebrow {
-  color: var(--lq-color-primary);
-  font-size: 10px;
-  font-weight: 760;
-  letter-spacing: 0.14em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #0F766E;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+}
+
+.eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 6px #10B981;
 }
 
 .panel-head h2 {
-  margin: 5px 0 0;
-  color: var(--lq-color-text);
-  font-size: 18px;
-  line-height: 1.25;
+  margin: 0 0 4px;
+  color: #0F172A;
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: -0.015em;
 }
 
 .panel-head p {
-  margin: 5px 0 0;
-  color: var(--lq-color-text-muted);
-  font-size: 12px;
+  margin: 0;
+  color: #64748B;
+  font-size: 12.5px;
 }
 
-.text-button {
+.view-all-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 0;
-  border: 0;
-  background: transparent;
-  color: var(--lq-color-primary);
-  font-size: 11px;
-  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background: #F1F5F9;
+  border: 1px solid #E2E8F0;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 750;
   cursor: pointer;
+  transition: all var(--lq-transition-fast);
 }
 
-.text-button svg {
-  width: 14px;
-  height: 14px;
+.view-all-btn:hover {
+  background: #0F766E;
+  color: #FFFFFF;
+  border-color: #0F766E;
 }
 
 .activity-list {
   display: flex;
   flex-direction: column;
-  margin-top: 14px;
+  gap: 10px;
 }
 
-.activity-list button {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+.activity-item {
+  display: flex;
   align-items: center;
-  gap: 11px;
-  min-height: 48px;
-  padding: 7px 5px;
-  border: 0;
-  border-bottom: 1px solid #eef1f5;
-  background: transparent;
-  text-align: left;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
   cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: all var(--lq-transition-fast);
 }
 
-.activity-list button:last-child {
-  border-bottom: 0;
+.activity-item:hover {
+  border-color: #CBD5E1;
+  background: #F8FAFC;
+  transform: translateY(-1px);
 }
 
-.activity-list button:hover .activity-copy strong {
-  color: var(--lq-color-primary);
-}
-
-.activity-icon {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: var(--lq-color-primary-soft);
-  color: var(--lq-color-primary);
-}
-
-.activity-icon svg {
-  width: 16px;
-  height: 16px;
-}
-
-.activity-copy {
-  min-width: 0;
-}
-
-.activity-copy strong,
-.activity-copy small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.activity-copy strong {
-  color: var(--lq-color-text);
-  font-size: 12px;
-  transition: color var(--lq-transition-fast);
-}
-
-.activity-copy small {
-  margin-top: 3px;
-  color: var(--lq-color-text-muted);
-  font-size: 10px;
-}
-
-.activity-status {
-  min-height: 23px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: #f1f3f7;
-  color: var(--lq-color-text-secondary);
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.activity-status.is-success {
-  background: var(--lq-color-success-soft);
-  color: var(--lq-color-success);
-}
-
-.activity-status.is-warning {
-  background: var(--lq-color-warning-soft);
-  color: var(--lq-color-warning);
-}
-
-.activity-status.is-danger {
-  background: var(--lq-color-danger-soft);
-  color: var(--lq-color-danger);
-}
-
-.activity-empty {
-  min-height: 190px;
+.activity-icon-wrap {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #F0FDFA;
+  border: 1px solid #CCFBF1;
+  color: #0F766E;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  text-align: center;
+  flex-shrink: 0;
 }
 
-.activity-empty > span {
+.activity-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-copy strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 750;
+  color: #0F172A;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.activity-copy small {
+  display: block;
+  font-size: 11.5px;
+  color: #64748B;
+}
+
+.status-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pill-success { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
+.pill-warning { background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A; }
+.pill-neutral { background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0; }
+
+.activity-empty {
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+
+.empty-icon-wrap {
   width: 44px;
   height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--lq-color-primary-soft);
-  color: var(--lq-color-primary);
-}
-
-.activity-empty svg {
-  width: 22px;
-  height: 22px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
 }
 
 .activity-empty strong {
-  margin-top: 11px;
-  color: var(--lq-color-text-secondary);
-  font-size: 12px;
+  color: #0F172A;
+  font-size: 13.5px;
+  font-weight: 750;
+  margin-bottom: 4px;
 }
 
 .activity-empty p {
-  margin: 5px 0 0;
-  color: var(--lq-color-text-muted);
-  font-size: 10px;
+  color: #64748B;
+  font-size: 12px;
+  margin: 0;
 }
 </style>

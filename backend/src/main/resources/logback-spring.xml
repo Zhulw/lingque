@@ -1,11 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
-  <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="lingque-geo-java-api"/>
-  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
-    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder"/>
+  <springProperty scope="context" name="ROOT_LEVEL" source="logging.level.root" defaultValue="WARN"/>
+  <springProperty scope="context" name="APP_LEVEL" source="logging.level.com.lingque.geo" defaultValue="INFO"/>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-system}] %logger{36} - %msg%n</pattern>
+      <charset>UTF-8</charset>
+    </encoder>
   </appender>
-  <root level="${LOG_LEVEL_ROOT:-WARN}">
-    <appender-ref ref="JSON"/>
-  </root>
-  <logger name="com.lingque.geo" level="${LOG_LEVEL_LINGQUE:-INFO}"/>
+
+
+
+
+    <root level="${ROOT_LEVEL}">
+      <appender-ref ref="CONSOLE"/>
+    </root>
+    <logger name="com.lingque.geo" level="${APP_LEVEL}"/>
 </configuration>

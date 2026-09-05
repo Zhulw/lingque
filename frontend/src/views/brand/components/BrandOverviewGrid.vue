@@ -89,7 +89,7 @@ defineEmits<{
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #4f5bff, #7665f5);
+  background: linear-gradient(90deg, #be123c, #7665f5);
 }
 
 .completeness-card p {

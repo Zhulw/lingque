@@ -73,6 +73,16 @@ export async function updateSuggestionStatus(
   await request.put(`/optimizer/suggestions/${id}/status`, { status })
 }
 
+export interface SuggestionToTaskPayload {
+  assigneeId?: number
+  dueAt?: string
+}
+
+/** 采纳优化建议（已下线模块协作任务已精简，直接标记为已采纳） */
+export async function acceptSuggestion(id: number): Promise<void> {
+  await request.post(`/optimizer/suggestions/${id}/accept`, {})
+}
+
 export async function deleteOptimizerTask(id: number): Promise<void> {
   await request.delete(`/optimizer/tasks/${id}`)
 }

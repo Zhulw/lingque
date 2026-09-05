@@ -1,6 +1,7 @@
 package com.lingque.geo.auth.captcha;
 
-import com.lingque.geo.common.exception.BizException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -8,8 +9,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "lingque.captcha.enabled", havingValue = "false", matchIfMissing = true)
 public class DisabledCaptchaVerifier implements CaptchaVerifier {
 
+  private static final Logger log = LoggerFactory.getLogger(DisabledCaptchaVerifier.class);
+
   @Override
   public void verify(String captchaVerifyParam) {
-    throw new BizException(503, "安全验证服务暂不可用，请稍后重试");
+    log.debug("验证码未启用，跳过安全验证");
   }
 }

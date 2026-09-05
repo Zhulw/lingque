@@ -78,8 +78,12 @@ public class AiProviderController {
             @Valid @RequestBody ProviderUpdateRequest request) {
 
         Long tenantId = tenantGuard.getTenantIdOrNull();
-        if (tenantId == null) tenantId = 0L;
         Long userId = tenantGuard.requireUserId();
+
+        if (tenantGuard.isPlatformAdmin()) {
+            throw new BizException("平台管理员请通过「平台 AI 引擎」管理 API Key 配置");
+        }
+        if (tenantId == null) tenantId = 0L;
 
         if (request.enabled != null || request.baseUrl != null || request.model != null
                 || request.timeoutSeconds != null || request.maxRetries != null
@@ -89,10 +93,20 @@ public class AiProviderController {
         if (request.apiKey == null || request.apiKey.isBlank()) {
             throw new BizException("请输入 API Key");
         }
-        
+
+        // 公司级共享：企业管理员保存的 Key 供同公司所有账号共用（user_id=0）；
+        // 普通成员默认保存为个人 Key（个人覆盖优先）。管理员默认共享，可显式切换为个人。
+        boolean sharedToCompany = request.sharedToCompany == null
+                ? tenantGuard.isTenantAdmin()
+                : Boolean.TRUE.equals(request.sharedToCompany);
+        if (sharedToCompany && !tenantGuard.isTenantAdmin()) {
+            throw new BizException("仅企业管理员可将 API Key 共享给公司成员");
+        }
+        Long targetUserId = sharedToCompany ? 0L : userId;
+
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
-               .eq(VisibilityProviderConfig::getUserId, userId)
+               .eq(VisibilityProviderConfig::getUserId, targetUserId)
                .eq(VisibilityProviderConfig::getProvider, code)
                .eq(VisibilityProviderConfig::getDeleted, 0);
         
@@ -101,7 +115,7 @@ public class AiProviderController {
         if (existing == null) {
             existing = new VisibilityProviderConfig();
             existing.setTenantId(tenantId);
-            existing.setUserId(userId);
+            existing.setUserId(targetUserId);
             existing.setProvider(code);
             AiProviderConfig platformConfig = configService.resolvePlatform(code, AiScenario.VISIBILITY);
             existing.setModel(platformConfig.model());
@@ -127,6 +141,20 @@ public class AiProviderController {
         } else {
             dbConfigMapper.updateById(existing);
         }
+
+        if (sharedToCompany) {
+            // 保存公司级 Key 时清理当前用户的个人覆盖，避免个人旧 Key 仍优先于公司 Key
+            LambdaQueryWrapper<VisibilityProviderConfig> personalWrapper = new LambdaQueryWrapper<>();
+            personalWrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
+                    .eq(VisibilityProviderConfig::getUserId, userId)
+                    .eq(VisibilityProviderConfig::getProvider, code)
+                    .eq(VisibilityProviderConfig::getDeleted, 0);
+            VisibilityProviderConfig personal = dbConfigMapper.selectOne(personalWrapper);
+            if (personal != null) {
+                // @TableLogic 字段不能 setDeleted(1)+updateById（会被 MP 忽略），须走 deleteById 逻辑删除
+                dbConfigMapper.deleteById(personal.getId());
+            }
+        }
         
         AiProviderConfig updatedConfig = configService.resolve(tenantId, code, AiScenario.VISIBILITY);
         return ApiResponse.ok(ProviderConfigDTO.from(
@@ -135,21 +163,30 @@ public class AiProviderController {
     }
 
     @DeleteMapping("/{code}")
-    public ApiResponse<Void> deleteProvider(@PathVariable String code) {
+    public ApiResponse<Void> deleteProvider(@PathVariable String code,
+            @RequestParam(required = false) Boolean sharedToCompany) {
         Long tenantId = tenantGuard.getTenantIdOrNull();
+        if (tenantGuard.isPlatformAdmin()) {
+            throw new BizException("平台管理员请通过「平台 AI 引擎」管理 API Key 配置");
+        }
         if (tenantId == null) tenantId = 0L;
         Long userId = tenantGuard.requireUserId();
-        
+
+        boolean shared = Boolean.TRUE.equals(sharedToCompany);
+        if (shared && !tenantGuard.isTenantAdmin()) {
+            throw new BizException("仅企业管理员可删除公司共享 API Key");
+        }
+        Long targetUserId = shared ? 0L : userId;
+
         LambdaQueryWrapper<VisibilityProviderConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VisibilityProviderConfig::getTenantId, tenantId)
-               .eq(VisibilityProviderConfig::getUserId, userId)
+               .eq(VisibilityProviderConfig::getUserId, targetUserId)
                .eq(VisibilityProviderConfig::getProvider, code);
         
         VisibilityProviderConfig existing = dbConfigMapper.selectOne(wrapper);
         if (existing != null) {
-            existing.setDeleted(1);
-            existing.setUpdatedAt(LocalDateTime.now());
-            dbConfigMapper.updateById(existing);
+            // @TableLogic 字段不能 setDeleted(1)+updateById（会被 MP 忽略），须走 deleteById 逻辑删除
+            dbConfigMapper.deleteById(existing.getId());
         }
         
         return ApiResponse.ok();
@@ -309,7 +346,8 @@ public class AiProviderController {
         Integer timeoutSeconds,
         Integer maxRetries,
         Integer dailyLimit,
-        Integer concurrencyLimit
+        Integer concurrencyLimit,
+        String keySource
     ) {
         public static ProviderConfigDTO from(
                 AiProviderConfig config,
@@ -327,7 +365,8 @@ public class AiProviderController {
                 config.timeoutSeconds(),
                 config.maxRetries(),
                 config.dailyLimit(),
-                config.concurrencyLimit()
+                config.concurrencyLimit(),
+                config.keySource() == null ? null : config.keySource().name()
             );
         }
 
@@ -372,6 +411,7 @@ public class AiProviderController {
         @Min(10) @Max(300) Integer timeoutSeconds,
         @Min(0) @Max(5) Integer maxRetries,
         @Min(0) @Max(1000000) Integer dailyLimit,
-        @Min(1) @Max(50) Integer concurrencyLimit
+        @Min(1) @Max(50) Integer concurrencyLimit,
+        Boolean sharedToCompany
     ) {}
 }

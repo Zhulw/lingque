@@ -12,6 +12,7 @@ import com.lingque.geo.auth.UserContext;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -39,6 +40,7 @@ public class AutomationScheduler {
     }
 
     @Scheduled(cron = "0 * * * * ?")
+    @SchedulerLock(name = "AutomationScheduler.executeScheduledAutomations", lockAtMostFor = "10m")
     public void executeScheduledAutomations() {
         logger.debug("检查需要执行的定时自动化任务");
 

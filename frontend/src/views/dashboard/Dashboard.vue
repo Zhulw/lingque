@@ -1,27 +1,11 @@
 <template>
   <div class="geo-dashboard">
-    <DashboardHero
-      :current-date="currentDate"
-      :recommendation-power="recommendationPower"
-      @navigate="openRoute"
-    />
-
-    <OnboardingCard />
 
     <div v-if="loading" class="dashboard-skeleton" aria-label="首页数据加载中">
       <div class="skeleton-metrics">
-        <AppSkeleton
-          v-for="index in 4"
-          :key="index"
-          variant="rect"
-          height="116px"
-          radius="16px"
-        />
+        <AppSkeleton v-for="index in 4" :key="index" variant="rect" height="120px" radius="16px" />
       </div>
-      <div class="skeleton-grid">
-        <AppSkeleton variant="rect" height="320px" radius="16px" />
-        <AppSkeleton variant="rect" height="320px" radius="16px" />
-      </div>
+      <AppSkeleton variant="rect" height="340px" radius="16px" />
     </div>
 
     <template v-else>
@@ -30,55 +14,33 @@
         <button type="button" @click="loadDashboard">重新加载</button>
       </div>
 
-      <DashboardMetricCards
-        :metrics="metricCards"
-        @navigate="openRoute"
-      />
+      <!-- 四维核心指标卡 -->
+      <DashboardMetricCards :metrics="metricCards" @navigate="openRoute" />
 
-      <div class="dashboard-grid dashboard-grid--primary">
-        <NextActionsPanel
-          :actions="nextActions"
-          @navigate="openRoute"
-        />
-        <HealthScorePanel />
-      </div>
-
+      <!-- AI 可见度趋势大盘 -->
       <VisibilityTrendPanel
         :mention-rates="mentionRates"
         :recommend-rates="recommendRates"
         :trend-dates="trendDates"
       />
 
-      <DashboardWorkflowCard
-        :steps="workflowSteps"
-        @navigate="openRoute"
-      />
-
-      <AiReferralPanel />
-
-      <div class="dashboard-grid dashboard-grid--bottom">
-        <RecentActivityPanel
-          :items="latestPublications"
-          @navigate="openRoute"
-        />
+      <!-- 双列高阶面板：左侧智能顾问待办，右侧最近内容动态 -->
+      <div class="dashboard-bottom-grid">
+        <NextActionsPanel :actions="nextActions" @navigate="openRoute" />
+        <RecentActivityPanel :items="latestPublications" @navigate="openRoute" />
       </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
-import DashboardHero from './components/DashboardHero.vue'
-import OnboardingCard from './components/OnboardingCard.vue'
 import DashboardMetricCards from './components/DashboardMetricCards.vue'
-import DashboardWorkflowCard from './components/DashboardWorkflowCard.vue'
 import NextActionsPanel from './components/NextActionsPanel.vue'
 import RecentActivityPanel from './components/RecentActivityPanel.vue'
 import VisibilityTrendPanel from './components/VisibilityTrendPanel.vue'
-import HealthScorePanel from './components/HealthScorePanel.vue'
-import AiReferralPanel from './components/AiReferralPanel.vue'
 import AppSkeleton from '@/components/common/AppSkeleton.vue'
 
 import { useDashboardPage } from './composables/useDashboardPage'
@@ -87,10 +49,7 @@ const router = useRouter()
 const {
   loading,
   loadError,
-  currentDate,
-  recommendationPower,
   metricCards,
-  workflowSteps,
   nextActions,
   latestPublications,
   trendDates,
@@ -112,27 +71,13 @@ function openRoute(path: string) {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.dashboard-grid {
-  display: grid;
-  gap: 16px;
-  align-items: stretch;
-}
-
-.dashboard-grid--primary {
-  grid-template-columns: minmax(0, 1.12fr) minmax(320px, 0.88fr);
-}
-
-.dashboard-grid--bottom {
-  grid-template-columns: 1fr;
+  gap: 20px;
 }
 
 .dashboard-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .skeleton-metrics {
@@ -141,46 +86,37 @@ function openRoute(path: string) {
   gap: 16px;
 }
 
-.skeleton-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.72fr) minmax(310px, 0.86fr);
-  gap: 16px;
-}
-
 .dashboard-notice {
   min-height: 42px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 9px 14px;
-  border: 1px solid #f6dba8;
-  border-radius: var(--lq-radius-md);
-  background: var(--lq-color-warning-soft);
-  color: #8a5b11;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #D97706;
   font-size: 13px;
+  font-weight: 600;
 }
 
 .dashboard-notice button {
-  padding: 0;
   border: 0;
   background: transparent;
-  color: #8a5b11;
-  font-weight: 700;
+  color: #0F766E;
+  font-weight: 750;
   cursor: pointer;
 }
 
-@media (max-width: 1220px) {
-  .dashboard-grid--primary,
-  .dashboard-grid--bottom,
-  .skeleton-grid {
-    grid-template-columns: 1fr;
-  }
+.dashboard-bottom-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
 }
 
-@media (max-width: 760px) {
-  .skeleton-metrics {
-    grid-template-columns: 1fr 1fr;
+@media (max-width: 1024px) {
+  .dashboard-bottom-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

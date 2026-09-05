@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   createMedia,
   deleteMedia,
@@ -21,6 +21,16 @@ export function useMediaPage() {
   const tagsInput = ref('')
   const form = ref<MediaCreateRequest>(createDefaultMediaForm())
 
+  const stats = computed(() => {
+    const total = mediaList.value.length
+    const available = mediaList.value.filter((m) => m.isAvailable).length
+    const paidOfficial = mediaList.value.filter((m) => m.category === 'PAID_OFFICIAL').length
+    const thirdParty = mediaList.value.filter((m) => m.category === 'THIRD_PARTY').length
+    const commercial = mediaList.value.filter((m) => m.category === 'COMMERCIAL').length
+    const selfMedia = mediaList.value.filter((m) => m.category === 'SELF_MEDIA').length
+    return { total, available, paidOfficial, thirdParty, commercial, selfMedia }
+  })
+
   async function loadMedia() {
     loading.value = true
 
@@ -32,8 +42,9 @@ export function useMediaPage() {
         keyword: searchKeyword.value || undefined
       })
       mediaList.value = result.records
-    } catch {
+    } catch (error: unknown) {
       mediaList.value = []
+      notifyError(error, '媒体渠道加载失败')
     } finally {
       loading.value = false
     }
@@ -95,6 +106,7 @@ export function useMediaPage() {
     saving,
     tagsInput,
     form,
+    stats,
     loadMedia,
     prepareCreate,
     prepareEdit,

@@ -34,6 +34,7 @@ public class SecurityConfig {
   @Value("${lingque.cors.allowed-origins:*}")
   private String allowedOrigins;
 
+
   public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
                         ApiKeyAuthenticationFilter apiKeyAuthenticationFilter,
                         ObjectMapper objectMapper) {
@@ -52,7 +53,14 @@ public class SecurityConfig {
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness",
                 "/health", "/auth/login", "/auth/captcha/config", "/public/**",
-                "/api/public/**", "/sso/**", "/acquisition/oauth/*/callback").permitAll()
+                "/api/public/**", "/sso/**", "/acquisition/oauth/*/callback",
+                "/publishing/omnichannel/oauth/*/callback",
+                "/publishing/omnichannel/assistant/pairings/*/status",
+                "/publishing/omnichannel/assistant/pairings/*/public",
+                "/publishing/omnichannel/assistant/pairings/*/deliveries",
+                "/publishing/omnichannel/assistant/pairings/*/deliveries/*/confirm",
+                "/publishing/omnichannel/douyin/qrcode/mobile-confirm",
+                "/publishing/omnichannel/douyin/qrcode/info").permitAll()
             .requestMatchers(HttpMethod.GET, "/report/share/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/recharge/orders/*/notify").permitAll()
             .anyRequest().authenticated())
@@ -80,13 +88,18 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
     if ("*".equals(allowedOrigins)) {
-      configuration.setAllowedOriginPatterns(List.of("*"));
-    } else {
-      List<String> origins = Arrays.stream(allowedOrigins.split(","))
-          .map(String::trim)
-          .toList();
-      configuration.setAllowedOrigins(origins);
+      throw new IllegalStateException(
+          "CORS allowed-origins must not be '*' when credentials are enabled. "
+              + "Set CORS_ALLOWED_ORIGINS to explicit domains.");
     }
+    List<String> origins = Arrays.stream(allowedOrigins.split(","))
+        .map(String::trim)
+        .filter(origin -> !origin.isEmpty())
+        .toList();
+    if (origins.isEmpty()) {
+      throw new IllegalStateException("CORS allowed-origins must contain at least one domain.");
+    }
+    configuration.setAllowedOrigins(origins);
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(List.of("*"));
     configuration.setAllowCredentials(true);

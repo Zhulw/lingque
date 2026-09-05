@@ -316,7 +316,7 @@ onMounted(loadAll)
   width: 52px;
   height: 52px;
   border-radius: 16px;
-  background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+  background: linear-gradient(135deg, #f0fdf4, #d1fae5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -389,7 +389,7 @@ onMounted(loadAll)
 .chip {
   padding: 6px 14px;
   border-radius: 999px;
-  background: #ecfdf5;
+  background: #f0fdf4;
   color: #047857;
   font-size: 13px;
   font-weight: 700;
@@ -469,7 +469,7 @@ onMounted(loadAll)
 .type-tag {
   padding: 2px 8px;
   border-radius: 999px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #4338ca;
   font-size: 11px;
   font-weight: 700;
@@ -537,7 +537,7 @@ onMounted(loadAll)
 
 .primary-btn {
   padding: 12px 18px;
-  background: #073b36;
+  background: #2a1a12;
   color: #fff;
 }
 
@@ -549,13 +549,13 @@ onMounted(loadAll)
 .ghost-btn {
   padding: 10px 16px;
   background: #f3f4f6;
-  color: #374151;
+  color: #3b342b;
 }
 
 .link-btn {
   padding: 10px 14px;
   background: transparent;
-  color: #2563eb;
+  color: #be123c;
 }
 
 .link-btn.btn-delete {
@@ -627,7 +627,7 @@ label {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: #374151;
+  color: #3b342b;
 }
 
 input,
@@ -640,7 +640,7 @@ select {
   font: inherit;
   font-weight: 400;
   background: #fff;
-  color: #111827;
+  color: #2a1a12;
 }
 
 .option-row {
@@ -660,8 +660,8 @@ select {
   margin-top: 16px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #f2f8f5;
-  color: #526b66;
+  background: #f6f4ec;
+  color: #5c4d3c;
   font-size: 13px;
   line-height: 1.7;
 }

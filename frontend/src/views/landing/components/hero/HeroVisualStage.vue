@@ -200,7 +200,7 @@ const ownShare = computed(() => {
   height: 14px;
   margin-top: 14px;
   border-radius: 999px;
-  background: rgba(79, 70, 229, 0.1);
+  background: rgba(190, 18, 60, 0.1);
   overflow: hidden;
 }
 

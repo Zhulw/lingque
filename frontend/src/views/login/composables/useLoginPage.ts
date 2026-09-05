@@ -6,13 +6,15 @@ const SAVED_USERNAME_KEY = 'lingque_saved_username'
 
 export function useLoginPage() {
   const authStore = useAuthStore()
+
   const form = ref<LoginRequest>({
     username: localStorage.getItem(SAVED_USERNAME_KEY) || '',
     password: ''
   })
+
   const loading = ref(false)
   const errorMsg = ref('')
-  const remember = ref(true)
+  const remember = ref(false)
   const showToast = ref(false)
 
   async function login(): Promise<UserInfo | null> {
@@ -32,7 +34,10 @@ export function useLoginPage() {
       })
 
       if (remember.value) {
-        localStorage.setItem(SAVED_USERNAME_KEY, form.value.username)
+        localStorage.setItem(
+          SAVED_USERNAME_KEY,
+          form.value.username
+        )
       } else {
         localStorage.removeItem(SAVED_USERNAME_KEY)
       }
@@ -40,7 +45,11 @@ export function useLoginPage() {
       showToast.value = true
       return response.user
     } catch (error: unknown) {
-      errorMsg.value = error instanceof Error ? error.message : '登录失败，请检查账号密码'
+      errorMsg.value =
+        error instanceof Error
+          ? error.message
+          : '登录失败，请检查账号密码'
+
       return null
     } finally {
       loading.value = false

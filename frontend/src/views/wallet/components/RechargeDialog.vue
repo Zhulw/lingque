@@ -28,6 +28,7 @@
             min="1"
             @focus="selectedAmount = null"
           />
+          <p v-if="amountError" class="amount-error">{{ amountError }}</p>
         </div>
 
         <div v-if="rechargeStep === 'confirm'" class="confirm-section">
@@ -131,11 +132,12 @@ const channel = ref('ALIPAY')
 const rechargeStep = ref<'select' | 'confirm' | 'pending' | 'success'>('select')
 const loading = ref(false)
 const currentOrder = ref<RechargeOrder | null>(null)
+const amountError = ref('')
 
 const quickAmounts = [100, 500, 1000, 2000]
 
 const finalAmount = computed<number | null>(() => {
-  return customAmount.value || selectedAmount.value || null
+  return customAmount.value ?? selectedAmount.value ?? null
 })
 
 const channelLabel = computed(() => {
@@ -181,12 +183,17 @@ async function loadWallet() {
 function selectAmount(amount: number) {
   selectedAmount.value = amount
   customAmount.value = null
+  amountError.value = ''
 }
 
 function goToConfirm() {
-  if (finalAmount.value) {
-    rechargeStep.value = 'confirm'
+  const amount = finalAmount.value
+  if (!amount || amount <= 0) {
+    amountError.value = '请输入大于 0 的充值金额'
+    return
   }
+  amountError.value = ''
+  rechargeStep.value = 'confirm'
 }
 
 async function submitRecharge() {
@@ -268,6 +275,9 @@ function startPolling() {
         await onRechargeSuccess()
       } else if (order.status === 'FAILED' || order.status === 'CLOSED') {
         stopPolling()
+        notifyError(new Error('订单状态：' + order.status), '支付未完成，订单已失效，请重新发起充值')
+        rechargeStep.value = 'select'
+        currentOrder.value = null
       }
     } catch (error) {
       console.error('轮询订单状态失败:', error)
@@ -327,7 +337,7 @@ function closeDialog() {
 }
 
 .wallet-info .label {
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .wallet-info .balance {
@@ -372,7 +382,7 @@ function closeDialog() {
   display: block;
   margin-bottom: 8px;
   font-size: 14px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .custom-amount input {
@@ -437,7 +447,7 @@ function closeDialog() {
 }
 
 .success-icon {
-  color: #29a78f;
+  color: #be123c;
 }
 
 .pending-icon {
@@ -455,7 +465,7 @@ function closeDialog() {
 
 .order-no {
   font-size: 12px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .mock-actions, .payment-actions {
@@ -472,6 +482,12 @@ function closeDialog() {
 .loading {
   text-align: center;
   padding: 40px;
-  color: #6d7f7b;
+  color: #6b5c4a;
+}
+
+.amount-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #e14c3f;
 }
 </style>

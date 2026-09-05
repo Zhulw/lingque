@@ -2,16 +2,19 @@
   <div class="audit-card">
     <div class="card-header">
       <div>
-        <div class="card-title">引用分诊断</div>
-        <div class="card-desc">评估文章被大模型引用与推荐的综合竞争力</div>
+        <div class="card-title-row">
+          <span class="card-dot"></span>
+          <div class="card-title">引用分诊断评估</div>
+        </div>
+        <div class="card-desc">针对大模型索引与推荐算法，深度诊断文章引用潜力</div>
       </div>
       <button class="audit-btn" :disabled="loading" @click="emit('audit')">
         <span v-if="loading" class="spinner"></span>
-        {{ loading ? '诊断中...' : '开始诊断' }}
+        {{ loading ? '诊断中...' : '🔍 开始诊断' }}
       </button>
     </div>
 
-    <div v-if="loading" class="state-hint">AI 正在逐维度评估文章引用潜力...</div>
+    <div v-if="loading" class="state-hint">AI 正在逐维度扫描文章事实链、因果逻辑与结构化实体...</div>
 
     <template v-else-if="result">
       <div class="audit-overview">
@@ -35,19 +38,21 @@
       <p class="summary">{{ result.summary }}</p>
 
       <div v-if="result.strengths?.length" class="block">
-        <div class="block-title">做得好的地方</div>
+        <div class="block-title">✓ 表现优异维度</div>
         <ul class="strength-list">
           <li v-for="(s, i) in result.strengths" :key="i">{{ s }}</li>
         </ul>
       </div>
 
       <div v-if="result.issues?.length" class="block">
-        <div class="block-title">待优化问题（{{ result.issues.length }}）</div>
+        <div class="block-title">⚡ 待优化与注入项（{{ result.issues.length }}）</div>
         <div v-for="(issue, i) in result.issues" :key="i" class="issue">
           <div class="issue-head">
             <span class="severity" :class="issue.severity">{{ severityText(issue.severity) }}</span>
             <span class="issue-type">{{ typeText(issue.type) }}</span>
-            <button class="fix-btn" :disabled="loading" @click="emit('apply-fix', fixType(issue.type))">修复</button>
+            <button class="fix-btn" :disabled="loading" @click="emit('apply-fix', fixType(issue.type))">
+              一键修复
+            </button>
           </div>
           <div class="issue-title">{{ issue.title }}</div>
           <div v-if="issue.suggestion" class="issue-suggestion">{{ issue.suggestion }}</div>
@@ -55,7 +60,11 @@
       </div>
     </template>
 
-    <div v-else class="state-hint">点击「开始诊断」，获取文章的引用分评分、问题清单与改进建议。</div>
+    <div v-else class="state-hint">
+      <div class="hint-icon">📊</div>
+      <strong>点击右上角「开始诊断」</strong>
+      <p>系统将自动按大模型采纳偏好评估文章引用分、输出待优化问题清单并支持一键修复。</p>
+    </div>
   </div>
 </template>
 
@@ -79,24 +88,32 @@ const dimensions = [
 const valueOf = (key: string): number => {
   const r = props.result
   if (!r) return 0
-  return (r as unknown as Record<string, number>)[key] ?? 0
+  const val = (r as any)[key]
+  return typeof val === 'number' ? Math.round(val) : 0
 }
 
 const overallTone = computed(() => {
   const s = props.result?.overallScore ?? 0
-  return s >= 80 ? 'good' : s >= 60 ? 'mid' : 'low'
+  if (s >= 85) return 'high'
+  if (s >= 70) return 'mid'
+  return 'low'
 })
 
-const barTone = (v: number) => (v >= 80 ? 'good' : v >= 60 ? 'mid' : 'low')
-
-const severityText = (sev: string) => {
-  const map: Record<string, string> = { high: '高', medium: '中', low: '低' }
-  return map[sev] ?? sev
+const barTone = (val: number): string => {
+  if (val >= 85) return 'fill-high'
+  if (val >= 70) return 'fill-mid'
+  return 'fill-low'
 }
 
-const typeText = (type: string) => {
+const severityText = (s?: string): string => {
+  if (s === 'high') return '高优先级'
+  if (s === 'medium') return '建议优化'
+  return '提示'
+}
+
+const typeText = (type: string): string => {
   const map: Record<string, string> = {
-    CITE_SOURCE: '信源引用',
+    CITATION_POTENTIAL: '引用潜力',
     DATA_EVIDENCE: '数据支撑',
     BRAND_MENTION: '品牌提及',
     STRUCTURE: '结构问题',
@@ -106,7 +123,6 @@ const typeText = (type: string) => {
   return map[type] ?? type
 }
 
-/** 将问题类型映射为可注入的结构化组件类型 */
 const fixType = (type: string): string => {
   const t = (type || '').toUpperCase()
   if (t.includes('STRUCTURE') || t.includes('ANSWER')) return 'INJECT_TLDR'
@@ -120,180 +136,168 @@ const fixType = (type: string): string => {
 .audit-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   height: 100%;
-  padding: 18px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
+  padding: 22px;
+  background: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 16px;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);
 }
 
 .card-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4338CA;
+  box-shadow: 0 0 6px #4338CA;
 }
 
 .card-title {
   font-size: 15px;
-  font-weight: 700;
-  color: #f1f5f9;
+  font-weight: 850;
+  color: #0F172A;
+  letter-spacing: -0.015em;
 }
 
 .card-desc {
   margin-top: 4px;
-  font-size: 12px;
-  color: #94a3b8;
+  font-size: 12.5px;
+  color: #64748B;
 }
 
 .audit-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid rgba(56, 189, 248, 0.5);
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid #C7D2FE;
   border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #7dd3fc;
-  background: rgba(56, 189, 248, 0.1);
+  font-size: 12.5px;
+  font-weight: 750;
+  color: #4338CA;
+  background: #EEF2FF;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: all var(--lq-transition-fast);
   white-space: nowrap;
 }
 
 .audit-btn:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.2);
-}
-
-.audit-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.state-hint {
-  padding: 18px 4px;
-  font-size: 12px;
-  color: #64748b;
-  text-align: center;
-  border: 1px dashed rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
+  background: #4338CA;
+  color: #FFFFFF;
+  border-color: #4338CA;
 }
 
 .audit-overview {
   display: flex;
   gap: 16px;
   align-items: center;
+  padding: 14px 18px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
 }
 
 .overall-ring {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 88px;
-  height: 88px;
-  border-radius: 50%;
-  border: 3px solid #38bdf8;
-  background: rgba(56, 189, 248, 0.08);
+  background: #FFFFFF;
+  border: 4px solid #E2E8F0;
   flex-shrink: 0;
 }
 
-.overall-ring.good {
-  border-color: #34d399;
-  background: rgba(52, 211, 153, 0.1);
-}
-
-.overall-ring.mid {
-  border-color: #fbbf24;
-  background: rgba(251, 191, 36, 0.1);
-}
-
-.overall-ring.low {
-  border-color: #f87171;
-  background: rgba(248, 113, 113, 0.1);
-}
-
 .overall-ring strong {
-  font-size: 26px;
-  color: #f8fafc;
+  font-size: 24px;
+  font-weight: 900;
+  color: #0F172A;
   line-height: 1;
 }
 
 .overall-ring span {
-  margin-top: 5px;
-  font-size: 10px;
-  color: #94a3b8;
+  font-size: 9.5px;
+  color: #64748B;
+  margin-top: 2px;
 }
+
+.overall-ring.high { border-color: #0F766E; }
+.overall-ring.high strong { color: #0F766E; }
+.overall-ring.mid { border-color: #4338CA; }
+.overall-ring.mid strong { color: #4338CA; }
+.overall-ring.low { border-color: #D97706; }
+.overall-ring.low strong { color: #D97706; }
 
 .dimension-bars {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.dimension {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  gap: 8px;
 }
 
 .dimension-label {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  color: #cbd5e1;
+  font-size: 11.5px;
+  color: #475569;
+  font-weight: 650;
+  margin-bottom: 2px;
 }
 
 .dimension-label strong {
-  color: #f1f5f9;
+  color: #0F172A;
 }
 
 .bar-track {
   height: 6px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+  background: #E2E8F0;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  border-radius: 4px;
-  transition: width 0.5s ease;
+  border-radius: 9999px;
+  transition: width 0.3s ease;
 }
 
-.bar-fill.good {
-  background: linear-gradient(90deg, #34d399, #38bdf8);
-}
-
-.bar-fill.mid {
-  background: linear-gradient(90deg, #fbbf24, #fb923c);
-}
-
-.bar-fill.low {
-  background: linear-gradient(90deg, #f87171, #fb7185);
-}
+.fill-high { background: #0F766E; }
+.fill-mid { background: #4338CA; }
+.fill-low { background: #D97706; }
 
 .summary {
   margin: 0;
   font-size: 13px;
-  line-height: 1.7;
-  color: #e2e8f0;
+  line-height: 1.65;
+  color: #334155;
 }
 
 .block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .block-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: #94a3b8;
-  letter-spacing: 0.5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0F172A;
 }
 
 .strength-list {
@@ -305,16 +309,16 @@ const fixType = (type: string): string => {
 }
 
 .strength-list li {
-  font-size: 12px;
-  line-height: 1.6;
-  color: #a7f3d0;
+  font-size: 12.5px;
+  color: #059669;
+  line-height: 1.5;
 }
 
 .issue {
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 12px 14px;
   border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
 }
 
 .issue-head {
@@ -324,79 +328,99 @@ const fixType = (type: string): string => {
 }
 
 .severity {
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 10px;
-  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 750;
 }
 
-.severity.high {
-  color: #450a0a;
-  background: #f87171;
-}
-
-.severity.medium {
-  color: #451a03;
-  background: #fbbf24;
-}
-
-.severity.low {
-  color: #064e3b;
-  background: #34d399;
-}
+.severity.high { color: #DC2626; background: #FEF2F2; border: 1px solid #FECACA; }
+.severity.medium { color: #D97706; background: #FFFBEB; border: 1px solid #FDE68A; }
+.severity.low { color: #059669; background: #ECFDF5; border: 1px solid #A7F3D0; }
 
 .issue-type {
   flex: 1;
-  font-size: 11px;
-  color: #94a3b8;
+  font-size: 11.5px;
+  color: #64748B;
+  font-weight: 600;
 }
 
 .fix-btn {
   padding: 3px 10px;
-  border: 1px solid rgba(129, 140, 248, 0.5);
+  border: 1px solid #CCFBF1;
   border-radius: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #a5b4fc;
-  background: rgba(129, 140, 248, 0.12);
+  font-size: 11.5px;
+  font-weight: 750;
+  color: #0F766E;
+  background: #F0FDFA;
   cursor: pointer;
+  transition: all var(--lq-transition-fast);
 }
 
 .fix-btn:hover:not(:disabled) {
-  background: rgba(129, 140, 248, 0.25);
-}
-
-.fix-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  background: #0F766E;
+  color: #FFFFFF;
 }
 
 .issue-title {
-  margin-top: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #e2e8f0;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 750;
+  color: #0F172A;
 }
 
 .issue-suggestion {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
-  color: #94a3b8;
+  color: #64748B;
+}
+
+.state-hint {
+  padding: 36px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.hint-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.state-hint strong {
+  font-size: 13.5px;
+  color: #0F172A;
+  margin-bottom: 4px;
+}
+
+.state-hint p {
+  color: #64748B;
+  font-size: 12px;
+  max-width: 320px;
+  margin: 0;
+  line-height: 1.55;
 }
 
 .spinner {
   width: 12px;
   height: 12px;
-  border: 2px solid rgba(125, 211, 252, 0.3);
-  border-top-color: #7dd3fc;
+  border: 2px solid rgba(67, 56, 202, 0.3);
+  border-top-color: #4338CA;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
 </style>

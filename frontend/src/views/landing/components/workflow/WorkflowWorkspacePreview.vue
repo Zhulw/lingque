@@ -419,7 +419,7 @@ const getQuestionScore = (index: number) => {
   border: 1px solid rgba(15, 118, 110, 0.1);
   border-radius: 999px;
   background: rgba(204, 251, 241, 0.5);
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-weight: 900;
   white-space: nowrap;
@@ -455,7 +455,7 @@ const getQuestionScore = (index: number) => {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
   box-shadow: 0 0 12px rgba(20, 184, 166, 0.36);
 }
 
@@ -465,7 +465,7 @@ const getQuestionScore = (index: number) => {
   border: 1px solid rgba(15, 118, 110, 0.1);
   border-radius: 999px;
   background: rgba(204, 251, 241, 0.56);
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-weight: 900;
   cursor: default;
@@ -513,12 +513,12 @@ const getQuestionScore = (index: number) => {
   width: 12px;
   height: 12px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
   box-shadow: 0 0 16px rgba(20, 184, 166, 0.38);
 }
 
 .knowledge-card__head b {
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-weight: 950;
 }
@@ -551,7 +551,7 @@ const getQuestionScore = (index: number) => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #14b8a6, rgba(94, 234, 212, 0.58));
+  background: linear-gradient(90deg, #c28e20, rgba(94, 234, 212, 0.58));
   transition: width 0.28s ease;
 }
 
@@ -641,7 +641,7 @@ const getQuestionScore = (index: number) => {
 }
 
 .query-list article b {
-  color: #0f766e;
+  color: #be123c;
   font-size: 13px;
   font-weight: 950;
   text-align: right;
@@ -664,12 +664,12 @@ const getQuestionScore = (index: number) => {
   border-radius: 999px;
   background:
     radial-gradient(circle at center, rgba(255, 255, 255, 0.92) 0 54%, transparent 55%),
-    conic-gradient(#14b8a6 0 245deg, rgba(15, 118, 110, 0.1) 245deg 360deg);
+    conic-gradient(#c28e20 0 245deg, rgba(15, 118, 110, 0.1) 245deg 360deg);
   box-shadow: 0 10px 22px rgba(31, 78, 67, 0.06);
 }
 
 .visibility-ring span {
-  color: #0f766e;
+  color: #be123c;
   font-size: 19px;
   line-height: 1;
   font-weight: 950;
@@ -737,11 +737,11 @@ const getQuestionScore = (index: number) => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #14b8a6, rgba(94, 234, 212, 0.62));
+  background: linear-gradient(90deg, #c28e20, rgba(94, 234, 212, 0.62));
 }
 
 .signal-list strong {
-  color: #0f766e;
+  color: #be123c;
   font-size: 10px;
   font-weight: 950;
   text-align: right;
@@ -823,7 +823,7 @@ const getQuestionScore = (index: number) => {
 }
 
 .draft-blocks article span {
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-weight: 950;
 }
@@ -885,7 +885,7 @@ const getQuestionScore = (index: number) => {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
 }
 
 .source-card article strong {
@@ -899,7 +899,7 @@ const getQuestionScore = (index: number) => {
 }
 
 .source-card article b {
-  color: #0f766e;
+  color: #be123c;
   font-size: 10px;
   font-weight: 900;
 }
@@ -985,7 +985,7 @@ const getQuestionScore = (index: number) => {
   border: 1px solid rgba(15, 118, 110, 0.1);
   border-radius: 999px;
   background: rgba(204, 251, 241, 0.5);
-  color: #0f766e;
+  color: #be123c;
   font-size: 11px;
   font-weight: 900;
 }
@@ -1012,7 +1012,7 @@ const getQuestionScore = (index: number) => {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
 }
 
 .replay-chart {
@@ -1036,7 +1036,7 @@ const getQuestionScore = (index: number) => {
   height: var(--bar-height);
   min-height: 38px;
   border-radius: 999px 999px 10px 10px;
-  background: linear-gradient(180deg, #14b8a6, rgba(20, 184, 166, 0.16));
+  background: linear-gradient(180deg, #c28e20, rgba(20, 184, 166, 0.16));
 }
 
 .replay-chart svg {
@@ -1050,7 +1050,7 @@ const getQuestionScore = (index: number) => {
 
 .replay-chart path {
   fill: none;
-  stroke: #0f766e;
+  stroke: #be123c;
   stroke-width: 5;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1058,7 +1058,7 @@ const getQuestionScore = (index: number) => {
 
 .replay-chart circle {
   fill: #ffffff;
-  stroke: #0f766e;
+  stroke: #be123c;
   stroke-width: 3;
 }
 
@@ -1073,7 +1073,7 @@ const getQuestionScore = (index: number) => {
   border: 1px solid rgba(15, 118, 110, 0.12);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.9);
-  color: #0f766e;
+  color: #be123c;
   font-size: 13px;
   font-weight: 950;
 }
@@ -1187,7 +1187,7 @@ const getQuestionScore = (index: number) => {
   border: 1px solid rgba(15, 118, 110, 0.12);
   border-radius: 999px;
   background: rgba(204, 251, 241, 0.5);
-  color: #0f766e;
+  color: #be123c;
   font-size: 12px;
   font-weight: 950;
 }
@@ -1249,7 +1249,7 @@ const getQuestionScore = (index: number) => {
 
 .replay-chart path {
   fill: none;
-  stroke: #0f766e;
+  stroke: #be123c;
   stroke-width: 5;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1257,7 +1257,7 @@ const getQuestionScore = (index: number) => {
 
 .replay-chart circle {
   fill: #ffffff;
-  stroke: #0f766e;
+  stroke: #be123c;
   stroke-width: 3;
 }
 
@@ -1272,12 +1272,12 @@ const getQuestionScore = (index: number) => {
   border-radius: 999px;
   background:
     radial-gradient(circle at center, rgba(255, 255, 255, 0.94) 0 55%, transparent 56%),
-    conic-gradient(#14b8a6 0 245deg, rgba(15, 118, 110, 0.1) 245deg 360deg);
+    conic-gradient(#c28e20 0 245deg, rgba(15, 118, 110, 0.1) 245deg 360deg);
   box-shadow: 0 10px 22px rgba(31, 78, 67, 0.06);
 }
 
 .mention-ring span {
-  color: #0f766e;
+  color: #be123c;
   font-size: 22px;
   line-height: 1;
   font-weight: 950;
@@ -1344,7 +1344,7 @@ const getQuestionScore = (index: number) => {
   height: var(--h);
   min-height: 8px;
   border-radius: 999px 999px 5px 5px;
-  background: linear-gradient(180deg, #14b8a6, rgba(94, 234, 212, 0.24));
+  background: linear-gradient(180deg, #c28e20, rgba(94, 234, 212, 0.24));
 }
 
 .rank-ladder {
@@ -1363,7 +1363,7 @@ const getQuestionScore = (index: number) => {
 }
 
 .rank-ladder i.is-active {
-  background: #14b8a6;
+  background: #c28e20;
   box-shadow: 0 0 14px rgba(20, 184, 166, 0.32);
 }
 
@@ -1378,7 +1378,7 @@ const getQuestionScore = (index: number) => {
   width: 9px;
   height: 9px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
 }
 
 .gap-dots i.is-muted {

@@ -1,11 +1,13 @@
 package com.lingque.geo.referral.service;
 
 import com.lingque.geo.auth.TenantGuard;
+import com.lingque.geo.referral.dto.ReferralDtos.AttributionChannelItem;
 import com.lingque.geo.referral.dto.ReferralDtos.AttributionFunnel;
 import com.lingque.geo.referral.dto.ReferralDtos.AttributionKeywordItem;
 import com.lingque.geo.referral.dto.ReferralDtos.ConversionEventItem;
 import com.lingque.geo.referral.dto.ReferralDtos.ReferralArticleItem;
 import com.lingque.geo.referral.dto.ReferralDtos.ReferralAttributionResponse;
+import com.lingque.geo.referral.dto.ReferralDtos.ReferralImpact;
 import com.lingque.geo.referral.dto.ReferralDtos.ReferralOverviewResponse;
 import com.lingque.geo.referral.dto.ReferralDtos.ReferralPlatformItem;
 import com.lingque.geo.referral.dto.ReferralDtos.ReferralTotals;
@@ -18,6 +20,7 @@ import com.lingque.geo.referral.mapper.AiReferralSessionMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -136,6 +139,7 @@ public class AiReferralService {
         }
 
         PlatformInfo platform = classify(request.referer(), request.source());
+        UtmParams utm = parseUtm(request.pagePath());
         String eventType = "conversion".equals(request.eventType()) ? "conversion" : "pageview";
         boolean pageview = "pageview".equals(eventType);
         OffsetDateTime now = OffsetDateTime.now();
@@ -154,6 +158,10 @@ public class AiReferralService {
             session.setIsAi(platform.ai());
             session.setRefererDomain(domainOf(request.referer()));
             session.setEntryPath(trim(request.pagePath(), 300));
+            session.setUtmSource(utm.utmSource());
+            session.setUtmMedium(utm.utmMedium());
+            session.setUtmCampaign(utm.utmCampaign());
+            session.setUtmContent(utm.utmContent());
             session.setPageviews(pageview ? 1 : 0);
             session.setConverted("conversion".equals(eventType));
             session.setFirstSeenAt(now);
@@ -163,10 +171,10 @@ public class AiReferralService {
         } else {
             session.setLastSeenAt(now);
             if (pageview) {
-                // 原子自增避免并发丢失计数
+                // 原子自增避免并发丢失计数（表无 updated_at 列，只更新 pageviews 与 last_seen_at）
                 jdbcTemplate.update(
-                        "UPDATE ai_referral_session SET pageviews = COALESCE(pageviews, 0) + 1, last_seen_at = ?, updated_at = ? WHERE tenant_id = ? AND session_id = ?",
-                        now, now, tenantId, sessionId);
+                        "UPDATE ai_referral_session SET pageviews = COALESCE(pageviews, 0) + 1, last_seen_at = ? WHERE tenant_id = ? AND session_id = ?",
+                        now, tenantId, sessionId);
             } else {
                 if ("conversion".equals(eventType)) session.setConverted(true);
                 sessionMapper.updateById(session);
@@ -188,6 +196,10 @@ public class AiReferralService {
         event.setOrderId(trim(request.orderId(), 96));
         event.setRefererDomain(domainOf(request.referer()));
         event.setEntryPath(trim(request.pagePath(), 300));
+        event.setUtmSource(utm.utmSource());
+        event.setUtmMedium(utm.utmMedium());
+        event.setUtmCampaign(utm.utmCampaign());
+        event.setUtmContent(utm.utmContent());
         event.setUserAgent(trim(userAgent, 500));
         event.setIp(hashIp(ip));
         event.setCreatedAt(now);
@@ -202,15 +214,28 @@ public class AiReferralService {
 
     public ReferralOverviewResponse getOverview(int days) {
         Long tenantId = tenantGuard.requireTenantId();
+        return getOverviewForTenant(tenantId, days);
+    }
+
+    /** 供调度任务使用：无登录上下文，显式指定租户查询归因总览 */
+    public ReferralOverviewResponse getOverviewForTenant(Long tenantId, int days) {
         int safeDays = Math.max(1, Math.min(days, 90));
         OffsetDateTime since = LocalDate.now().atStartOfDay(ZoneId.systemDefault())
                 .minusDays(safeDays - 1L).toOffsetDateTime();
-
         ReferralTotals totals = queryTotals(tenantId, since);
+        ReferralImpact impact = queryImpact(tenantId, since);
         List<ReferralPlatformItem> platforms = queryPlatforms(tenantId, since);
         List<ReferralTrendPoint> trend = queryTrend(tenantId, since, safeDays);
         List<ReferralArticleItem> topArticles = queryTopArticles(tenantId, since);
-        return new ReferralOverviewResponse(totals, platforms, trend, topArticles);
+        return new ReferralOverviewResponse(totals, impact, platforms, trend, topArticles);
+    }
+
+    /** 供调度任务使用：显式指定租户查询关键词归因 */
+    public List<AttributionKeywordItem> getKeywordAttributionForTenant(Long tenantId, int days) {
+        int safeDays = Math.max(1, Math.min(days, 90));
+        OffsetDateTime since = LocalDate.now().atStartOfDay(ZoneId.systemDefault())
+                .minusDays(safeDays - 1L).toOffsetDateTime();
+        return queryKeywordAttribution(tenantId, since);
     }
 
     private ReferralTotals queryTotals(Long tenantId, OffsetDateTime since) {
@@ -240,18 +265,97 @@ public class AiReferralService {
                 toBigDecimal(row.get("conversion_value")));
     }
 
+    /**
+     * AI 影响力洞察：对比 AI 引用与全站 的转化率/金额/单转化均价，以及 AI 转化的占比。
+     * 口径与 totals 一致：会话侧统计转化，事件侧统计金额（CNY）。
+     */
+    private ReferralImpact queryImpact(Long tenantId, OffsetDateTime since) {
+        Map<String, Object> row = jdbcTemplate.queryForMap("""
+                SELECT
+                    COUNT(*) FILTER (WHERE is_ai)                    AS ai_sessions,
+                    COUNT(*) FILTER (WHERE is_ai AND converted)      AS ai_conversions,
+                    COUNT(*) FILTER (WHERE converted)                AS all_conversions,
+                    COUNT(*)                                         AS all_sessions,
+                    COALESCE((SELECT SUM(e.event_value)
+                              FROM ai_referral_event e
+                              WHERE e.tenant_id = ? AND e.event_type = 'conversion'
+                                AND e.currency = 'CNY' AND e.created_at >= ?), 0) AS all_value
+                FROM ai_referral_session
+                WHERE tenant_id = ? AND last_seen_at >= ?
+                """, tenantId, Timestamp.from(since.toInstant()),
+                tenantId, Timestamp.from(since.toInstant()));
+        long aiSessions = toLong(row.get("ai_sessions"));
+        long aiConversions = toLong(row.get("ai_conversions"));
+        long allSessions = toLong(row.get("all_sessions"));
+        long allConversions = toLong(row.get("all_conversions"));
+        BigDecimal allValue = toBigDecimal(row.get("all_value"));
+
+        BigDecimal aiValue;
+        try {
+            List<BigDecimal> aiValues = jdbcTemplate.query(
+                    "SELECT COALESCE(SUM(e.event_value), 0) FROM ai_referral_event e "
+                            + "JOIN ai_referral_session s ON s.tenant_id = e.tenant_id AND s.session_id = e.session_id "
+                            + "WHERE e.tenant_id = ? AND e.event_type = 'conversion' AND e.currency = 'CNY' "
+                            + "AND e.created_at >= ? AND s.is_ai",
+                    (rs, rowNum) -> rs.getBigDecimal(1),
+                    tenantId, Timestamp.from(since.toInstant()));
+            aiValue = aiValues.isEmpty() ? BigDecimal.ZERO : aiValues.get(0);
+        } catch (Exception e) {
+            log.warn("查询 AI 转化金额失败 tenantId={}", tenantId, e);
+            aiValue = BigDecimal.ZERO;
+        }
+        if (aiValue == null) aiValue = BigDecimal.ZERO;
+
+        BigDecimal aiRate = percent(aiConversions, aiSessions);
+        BigDecimal allRate = percent(allConversions, allSessions);
+        BigDecimal aiAvg = aiConversions > 0
+                ? aiValue.divide(BigDecimal.valueOf(aiConversions), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        BigDecimal allAvg = allConversions > 0
+                ? allValue.divide(BigDecimal.valueOf(allConversions), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        BigDecimal aiShare = allConversions > 0
+                ? BigDecimal.valueOf(aiConversions).multiply(BigDecimal.valueOf(100))
+                        .divide(BigDecimal.valueOf(allConversions), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        return new ReferralImpact(
+                aiRate,
+                allRate,
+                aiValue,
+                allValue,
+                aiAvg,
+                allAvg,
+                aiShare);
+    }
+
     private List<ReferralPlatformItem> queryPlatforms(Long tenantId, OffsetDateTime since) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT
-                    platform_code                          AS code,
-                    COUNT(*)                               AS sessions,
-                    COALESCE(SUM(pageviews), 0)           AS pageviews,
-                    COUNT(*) FILTER (WHERE converted)     AS conversions
-                FROM ai_referral_session
-                WHERE tenant_id = ? AND last_seen_at >= ?
-                GROUP BY platform_code
-                ORDER BY sessions DESC
-                """, tenantId, Timestamp.from(since.toInstant()));
+                    p.code,
+                    p.sessions,
+                    p.pageviews,
+                    p.conversions,
+                    COALESCE(ev.total, 0) AS conversion_value
+                FROM (
+                    SELECT
+                        platform_code                          AS code,
+                        COUNT(*)                               AS sessions,
+                        COALESCE(SUM(pageviews), 0)           AS pageviews,
+                        COUNT(*) FILTER (WHERE converted)     AS conversions
+                    FROM ai_referral_session
+                    WHERE tenant_id = ? AND last_seen_at >= ?
+                    GROUP BY platform_code
+                ) p
+                LEFT JOIN LATERAL (
+                    SELECT SUM(e.event_value) AS total
+                    FROM ai_referral_event e
+                    WHERE e.tenant_id = ? AND e.platform_code = p.code
+                      AND e.event_type = 'conversion' AND e.currency = 'CNY'
+                      AND e.created_at >= ?
+                ) ev ON true
+                ORDER BY p.sessions DESC
+                """, tenantId, Timestamp.from(since.toInstant()),
+                tenantId, Timestamp.from(since.toInstant()));
         long totalSessions = rows.stream().mapToLong(r -> toLong(r.get("sessions"))).sum();
         List<ReferralPlatformItem> items = new ArrayList<>();
         for (Map<String, Object> row : rows) {
@@ -266,6 +370,7 @@ public class AiReferralService {
                     sessions,
                     toLong(row.get("pageviews")),
                     conversions,
+                    toBigDecimal(row.get("conversion_value")),
                     percent(conversions, sessions),
                     totalSessions > 0
                             ? BigDecimal.valueOf(sessions).multiply(BigDecimal.valueOf(100))
@@ -276,18 +381,19 @@ public class AiReferralService {
     }
 
     private List<ReferralTrendPoint> queryTrend(Long tenantId, OffsetDateTime since, int days) {
-        // 事件侧：按日统计浏览与转化
-        Map<String, long[]> events = new HashMap<>();
+        // 事件侧：按日统计浏览、转化与转化金额（CNY）
+        Map<String, Object[]> events = new HashMap<>();
         jdbcTemplate.query("""
                 SELECT to_char(created_at, 'YYYY-MM-DD') AS d,
                        COUNT(*) FILTER (WHERE event_type = 'pageview')    AS pv,
-                       COUNT(*) FILTER (WHERE event_type = 'conversion')  AS cv
+                       COUNT(*) FILTER (WHERE event_type = 'conversion')  AS cv,
+                       COALESCE(SUM(event_value) FILTER (WHERE event_type = 'conversion' AND currency = 'CNY'), 0) AS val
                 FROM ai_referral_event
                 WHERE tenant_id = ? AND created_at >= ?
                 GROUP BY d
                 """, rs -> {
             String day = rs.getString("d");
-            events.put(day, new long[]{rs.getLong("pv"), rs.getLong("cv")});
+            events.put(day, new Object[]{rs.getLong("pv"), rs.getLong("cv"), rs.getBigDecimal("val")});
         }, tenantId, Timestamp.from(since.toInstant()));
         // 会话侧：按日统计新会话
         Map<String, Long> sessions = new HashMap<>();
@@ -303,8 +409,12 @@ public class AiReferralService {
         List<ReferralTrendPoint> trend = new ArrayList<>(days);
         for (int i = 0; i < days; i++) {
             String day = LocalDate.now().minusDays(days - 1L - i).format(DAY_FMT);
-            long[] ev = events.getOrDefault(day, new long[]{0L, 0L});
-            trend.add(new ReferralTrendPoint(day, ev[0], ev[1], sessions.getOrDefault(day, 0L)));
+            Object[] ev = events.getOrDefault(day, new Object[]{0L, 0L, BigDecimal.ZERO});
+            trend.add(new ReferralTrendPoint(day,
+                    ((Number) ev[0]).longValue(),
+                    ((Number) ev[1]).longValue(),
+                    sessions.getOrDefault(day, 0L),
+                    (BigDecimal) ev[2]));
         }
         return trend;
     }
@@ -363,6 +473,7 @@ public class AiReferralService {
                 .minusDays(safeDays - 1L).toOffsetDateTime();
         return new ReferralAttributionResponse(
                 queryFunnel(tenantId, since),
+                queryChannels(tenantId, since),
                 queryKeywordAttribution(tenantId, since),
                 queryConversionEvents(tenantId, since));
     }
@@ -395,7 +506,46 @@ public class AiReferralService {
                 percent(allConversions, allSessions));
     }
 
-    /** 关键词归因：用户在 AI 引擎中的提问(≈文章关键词) → 落地文章 → 会话/转化 */
+    /** UTM 渠道归因：按 utm_source 分组的会话/转化/转化金额（无 UTM 归为 direct），按会话数降序前 10 */
+    private List<AttributionChannelItem> queryChannels(Long tenantId, OffsetDateTime since) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT
+                    channel,
+                    COUNT(*)                                  AS sessions,
+                    COUNT(*) FILTER (WHERE s.converted)       AS conversions,
+                    COALESCE(SUM(ev.total), 0)                AS conversion_value
+                FROM (
+                    SELECT id, tenant_id, session_id, utm_source, converted,
+                           COALESCE(NULLIF(utm_source, ''), 'direct') AS channel
+                    FROM ai_referral_session
+                    WHERE tenant_id = ? AND last_seen_at >= ?
+                ) s
+                LEFT JOIN LATERAL (
+                    SELECT SUM(e.event_value) AS total
+                    FROM ai_referral_event e
+                    WHERE e.tenant_id = s.tenant_id
+                      AND e.session_id = s.session_id
+                      AND e.event_type = 'conversion'
+                      AND e.currency = 'CNY'
+                      AND e.created_at >= ?
+                ) ev ON true
+                GROUP BY channel
+                ORDER BY sessions DESC
+                LIMIT 10
+                """, tenantId, Timestamp.from(since.toInstant()),
+                Timestamp.from(since.toInstant()));
+        List<AttributionChannelItem> items = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            items.add(new AttributionChannelItem(
+                    String.valueOf(row.get("channel")),
+                    toLong(row.get("sessions")),
+                    toLong(row.get("conversions")),
+                    toBigDecimal(row.get("conversion_value"))));
+        }
+        return items;
+    }
+
+    /** 关键词归因：用户在 AI 引擎中的提问(≈文章关键词) → 落地文章 → 会话/转化/金额/主要来源 */
     private List<AttributionKeywordItem> queryKeywordAttribution(Long tenantId, OffsetDateTime since) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT
@@ -412,18 +562,61 @@ public class AiReferralService {
                 ORDER BY conversions DESC, sessions DESC
                 LIMIT 20
                 """, tenantId, Timestamp.from(since.toInstant()));
+        // 各关键词转化金额（CNY）：会话 × 关键词展开后关联转化事件求和
+        Map<String, BigDecimal> valueByKw = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT k.kw AS kw, COALESCE(SUM(e.event_value), 0) AS val
+                FROM (
+                    SELECT s.id, s.tenant_id, s.session_id,
+                           btrim(unnest(string_to_array(a.keywords, ','))) AS kw
+                    FROM ai_referral_session s
+                    JOIN article a ON a.id = s.article_id AND a.deleted = 0
+                    WHERE s.tenant_id = ? AND s.article_id IS NOT NULL AND s.last_seen_at >= ?
+                ) k
+                LEFT JOIN ai_referral_event e
+                  ON e.tenant_id = k.tenant_id AND e.session_id = k.session_id
+                 AND e.event_type = 'conversion' AND e.currency = 'CNY' AND e.created_at >= ?
+                GROUP BY k.kw
+                """, rs -> {
+            String kw = rs.getString("kw");
+            valueByKw.put(kw, rs.getBigDecimal("val") == null ? BigDecimal.ZERO : rs.getBigDecimal("val"));
+        }, tenantId, Timestamp.from(since.toInstant()), Timestamp.from(since.toInstant()));
+        // 各关键词主要来源平台：会话数最多的 AI 平台
+        Map<String, String> platformByKw = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT kw, code FROM (
+                    SELECT kw, code,
+                           ROW_NUMBER() OVER (PARTITION BY kw ORDER BY cnt DESC) AS rn
+                    FROM (
+                        SELECT btrim(unnest(string_to_array(a.keywords, ','))) AS kw,
+                               s.platform_code AS code, COUNT(*) AS cnt
+                        FROM ai_referral_session s
+                        JOIN article a ON a.id = s.article_id AND a.deleted = 0
+                        WHERE s.tenant_id = ? AND s.article_id IS NOT NULL AND s.last_seen_at >= ?
+                          AND s.platform_code IS NOT NULL
+                        GROUP BY kw, s.platform_code
+                    ) t
+                ) x WHERE rn = 1
+                """, rs -> {
+            platformByKw.put(rs.getString("kw"), rs.getString("code"));
+        }, tenantId, Timestamp.from(since.toInstant()));
+
         List<AttributionKeywordItem> items = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String kw = String.valueOf(row.get("kw"));
             if (kw.isBlank()) continue;
             long sessions = toLong(row.get("sessions"));
             long conversions = toLong(row.get("conversions"));
+            String platformCode = platformByKw.getOrDefault(kw, "");
             items.add(new AttributionKeywordItem(
                     kw,
                     toLong(row.get("ai_sessions")),
                     sessions,
                     toLong(row.get("pageviews")),
                     conversions,
+                    valueByKw.getOrDefault(kw, BigDecimal.ZERO),
+                    platformCode,
+                    PLATFORM_NAMES.getOrDefault(platformCode, platformCode),
                     percent(conversions, sessions)));
         }
         return items;
@@ -484,6 +677,61 @@ public class AiReferralService {
     }
 
     record PlatformInfo(String code, boolean ai) {}
+
+    /** UTM 渠道参数（URLDecoder 解码后的原始值，缺失字段为 null） */
+    public record UtmParams(String utmSource, String utmMedium, String utmCampaign, String utmContent) {
+
+        /** 合并显式上报与 URL 解析的 UTM：显式字段优先，缺失时回退 URL 解析结果 */
+        public static UtmParams merge(UtmParams explicit, UtmParams fromUrl) {
+            return new UtmParams(
+                    first(explicit.utmSource(), fromUrl.utmSource()),
+                    first(explicit.utmMedium(), fromUrl.utmMedium()),
+                    first(explicit.utmCampaign(), fromUrl.utmCampaign()),
+                    first(explicit.utmContent(), fromUrl.utmContent()));
+        }
+
+        private static String first(String explicit, String fromUrl) {
+            return explicit != null && !explicit.isBlank() ? explicit : fromUrl;
+        }
+    }
+
+    /**
+     * 从 URL 或 query 字符串解析 UTM 参数（URLDecoder 解码），缺失字段为 null。
+     * 支持完整 URL（如 site-beacon 的 pageUrl）与 path+query（如 beacon 的 pagePath）两种形态。
+     */
+    public static UtmParams parseUtm(String urlOrQuery) {
+        if (urlOrQuery == null || urlOrQuery.isBlank()) return new UtmParams(null, null, null, null);
+        String query = urlOrQuery;
+        int q = urlOrQuery.indexOf('?');
+        if (q >= 0) query = urlOrQuery.substring(q + 1);
+        Map<String, String> params = new HashMap<>();
+        for (String pair : query.split("&")) {
+            if (pair.isBlank()) continue;
+            int eq = pair.indexOf('=');
+            String key = (eq >= 0 ? pair.substring(0, eq) : pair).trim();
+            if (key.isEmpty()) continue;
+            params.putIfAbsent(key, decodeUtm(eq >= 0 ? pair.substring(eq + 1) : ""));
+        }
+        return new UtmParams(
+                cut(params.get("utm_source"), 64),
+                cut(params.get("utm_medium"), 64),
+                cut(params.get("utm_campaign"), 64),
+                cut(params.get("utm_content"), 128));
+    }
+
+    private static String decodeUtm(String value) {
+        try {
+            return URLDecoder.decode(value, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return value;
+        }
+    }
+
+    private static String cut(String value, int max) {
+        if (value == null || value.isBlank()) return null;
+        String v = value.trim();
+        return v.length() > max ? v.substring(0, max) : v;
+    }
 
     PlatformInfo classify(String referer, String sourceOverride) {
         // 优先使用显式来源参数（AI 回答链接常会带 ?source=deepseek）

@@ -12,6 +12,8 @@ export interface AiProviderConfig {
   maxRetries: number
   dailyLimit: number
   concurrencyLimit: number
+  /** 当前生效 Key 来源：PERSONAL 个人 / COMPANY 公司共享 / PLATFORM 平台兜底 / NONE 未配置 */
+  keySource?: 'PERSONAL' | 'COMPANY' | 'PLATFORM' | 'NONE'
 }
 
 export interface ProviderUpdateRequest {
@@ -23,6 +25,7 @@ export interface ProviderUpdateRequest {
   maxRetries?: number
   dailyLimit?: number
   concurrencyLimit?: number
+  sharedToCompany?: boolean
 }
 
 export async function listAiProviders(): Promise<AiProviderConfig[]> {

@@ -86,8 +86,8 @@ function submitForm() {
 .dialog { background: #fff; border-radius: 16px; padding: 24px; width: 480px; max-width: 90vw; max-height: 85vh; overflow-y: auto; }
 .dialog h3 { margin: 0 0 16px; font-size: 18px; }
 .dialog-field { margin-bottom: 14px; }
-.dialog-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #073b36; }
+.dialog-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #2a1a12; }
 .dialog-field input, .dialog-field select { width: 100%; border: 1px solid #e7ebe7; border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; font-family: inherit; }
-.dialog-field input:focus, .dialog-field select:focus { border-color: #29a78f; }
+.dialog-field input:focus, .dialog-field select:focus { border-color: #be123c; }
 .dialog-actions { display: flex; gap: 12px; justify-content: flex-end; }
 </style>

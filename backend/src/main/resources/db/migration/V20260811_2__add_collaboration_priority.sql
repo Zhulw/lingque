@@ -1,0 +1,2 @@
+-- 协作任务优先级：HIGH / MEDIUM / LOW
+ALTER TABLE collaboration_task ADD COLUMN IF NOT EXISTS priority VARCHAR(16) NOT NULL DEFAULT 'MEDIUM';

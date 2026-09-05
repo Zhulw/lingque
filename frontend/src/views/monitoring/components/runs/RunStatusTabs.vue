@@ -53,7 +53,7 @@ function selectStatus(value: string) {
 .status-tab {
   height: 32px;
   padding: 0 14px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 999px;
   background: #ffffff;
   color: #475569;

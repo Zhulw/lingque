@@ -8,6 +8,9 @@ public record KeywordUpdateRequest(
     String status,
     Long searchVolume,
     BigDecimal competition,
-    BigDecimal trend
-) {
-}
+    BigDecimal trend,
+    String intentStage,
+    String cluster,
+    Integer intentScore,
+    String targetPrompt
+) {}

@@ -30,7 +30,8 @@ function renderImageLine(line: string) {
   const match = line.match(IMAGE_PATTERN)
   if (!match) return null
   const alt = match[1]
-  const src = match[2]
+  // escapeHtml 会把 URL 中的 & 转义为 &amp;，需还原避免带 query 的图片加载失败
+  const src = match[2].replace(/&amp;/g, '&')
   if (!isResolvableImage(src)) {
     const label = alt || '配图'
     return `<figure class="content-image content-image-missing" title="配图暂不可用：${src}"><span class="content-image-placeholder">配图待生成</span><figcaption>${label}</figcaption></figure>`
@@ -90,23 +91,23 @@ export function renderMarkdown(value?: string) {
       continue
     }
 
-    if (/^-\\s+/.test(line)) {
+    if (/^-\s+/.test(line)) {
       if (!inList) {
         closeLists()
         html.push('<ul>')
         inList = true
       }
-      html.push(`<li>${renderInlineMarkdown(line.replace(/^-\\s+/, ''))}</li>`)
+      html.push(`<li>${renderInlineMarkdown(line.replace(/^-\s+/, ''))}</li>`)
       continue
     }
 
-    if (/^\\d+\\.\\s+/.test(line)) {
+    if (/^\d+\.\s+/.test(line)) {
       if (!inOrderedList) {
         closeLists()
         html.push('<ol>')
         inOrderedList = true
       }
-      html.push(`<li>${renderInlineMarkdown(line.replace(/^\\d+\\.\\s+/, ''))}</li>`)
+      html.push(`<li>${renderInlineMarkdown(line.replace(/^\d+\.\s+/, ''))}</li>`)
       continue
     }
 

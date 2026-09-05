@@ -30,8 +30,9 @@ export function useMembersPage() {
         keyword: searchKeyword.value || undefined
       })
       users.value = result.records || []
-    } catch {
+    } catch (error: unknown) {
       users.value = []
+      notifyError(error, '成员列表加载失败')
     } finally {
       loading.value = false
     }

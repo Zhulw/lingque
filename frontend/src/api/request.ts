@@ -26,6 +26,7 @@ export interface ApiResponse<T = unknown> {
   version?: string
   requestId?: string
   timestamp?: string
+  errors?: Record<string, string[]>
 }
 
 export class ApiRequestError extends Error {
@@ -96,7 +97,7 @@ request.interceptors.request.use(
 )
 
 function isPublicRequest(url?: string) {
-  return !!url && (url.includes('/public/') || url.includes('/auth/login') || url.includes('/auth/captcha'))
+  return !!url && (url.includes('/public/') || url.includes('/auth/login') || url.includes('/auth/captcha') || url.includes('/douyin/qrcode/'))
 }
 
 function redirectToLogin() {

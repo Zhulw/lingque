@@ -25,6 +25,7 @@ import com.lingque.geo.content.generation.service.ContentGenerationProgressServi
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
 import com.lingque.geo.visibility.mapper.VisibilityResponseMapper;
 import com.lingque.geo.recheck.service.ArticleRecheckService;
+import com.lingque.geo.subscription.service.SubscriptionService;
 import com.lingque.geo.user.mapper.SysUserMapper;
 import java.math.BigDecimal;
 import java.util.List;
@@ -77,6 +78,8 @@ class ContentGenerationServiceTest {
     private ImageGenerationService imageGenerationService;
     @Mock
     private SysUserMapper sysUserMapper;
+    @Mock
+    private SubscriptionService subscriptionService;
 
     private ObjectMapper objectMapper;
     private ContentGenerationService service;
@@ -104,7 +107,8 @@ class ContentGenerationServiceTest {
                 progressService,
                 articleRecheckService,
                 imageGenerationService,
-                sysUserMapper
+                sysUserMapper,
+                subscriptionService
         );
     }
 
@@ -120,7 +124,7 @@ class ContentGenerationServiceTest {
         List<String> keywords = List.of("GEO", "AI搜索");
 
         stubArticle(title, content, keywords);
-        when(brandProfileService.getCurrentTenantBrand()).thenReturn(brandProfile("Lingque"));
+        when(brandProfileService.getCurrentTenantBrand(anyLong())).thenReturn(brandProfile("Lingque"));
 
         ContentScoreCardResponse card = service.scoreCard(String.valueOf(ARTICLE_ID));
 
@@ -154,7 +158,7 @@ class ContentGenerationServiceTest {
         List<String> keywords = List.of("AI搜索");
 
         stubArticle(title, content, keywords);
-        when(brandProfileService.getCurrentTenantBrand()).thenReturn(null);
+        when(brandProfileService.getCurrentTenantBrand(anyLong())).thenReturn(null);
 
         ContentScoreCardResponse card = service.scoreCard(String.valueOf(ARTICLE_ID));
 
@@ -169,7 +173,7 @@ class ContentGenerationServiceTest {
         List<String> keywords = List.of("第一");
 
         stubArticle(title, content, keywords);
-        when(brandProfileService.getCurrentTenantBrand()).thenReturn(null);
+        when(brandProfileService.getCurrentTenantBrand(anyLong())).thenReturn(null);
 
         ContentScoreCardResponse card = service.scoreCard(String.valueOf(ARTICLE_ID));
 

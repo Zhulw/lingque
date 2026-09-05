@@ -4,12 +4,17 @@ import { getVisibilityRunReport, type VisibilityRunReport } from '@/api/visibili
 export function useVisibilityRunDetail() {
   const report = ref<VisibilityRunReport | null>(null)
   const loading = ref(false)
+  const error = ref('')
 
   async function loadReport(id: string) {
     loading.value = true
+    error.value = ''
 
     try {
       report.value = await getVisibilityRunReport(id)
+    } catch (e: any) {
+      report.value = null
+      error.value = e?.message || '报告加载失败'
     } finally {
       loading.value = false
     }
@@ -18,6 +23,7 @@ export function useVisibilityRunDetail() {
   return {
     report,
     loading,
+    error,
     loadReport
   }
 }

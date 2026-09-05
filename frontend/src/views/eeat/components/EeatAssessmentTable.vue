@@ -77,8 +77,8 @@ defineEmits<{
 }
 
 .status-tag.pending { background: #fef9e6; color: #b7791f; }
-.status-tag.running { background: #e6f0fe; color: #2563eb; }
-.status-tag.completed { background: #e6f8f1; color: #1d8a75; }
+.status-tag.running { background: #e6f0fe; color: #be123c; }
+.status-tag.completed { background: #e9f7ee; color: #1d8a75; }
 .status-tag.failed { background: #fef2f2; color: #dc2626; }
 
 .score-pill-sm {
@@ -92,7 +92,7 @@ defineEmits<{
   font-size: 12px;
 }
 
-.score-pill-sm.high { background: #e6f8f1; color: #1d8a75; }
+.score-pill-sm.high { background: #e9f7ee; color: #1d8a75; }
 .score-pill-sm.middle { background: #fef9e6; color: #b7791f; }
 .score-pill-sm.low { background: #fef2f2; color: #dc2626; }
 
@@ -107,14 +107,14 @@ defineEmits<{
   font-size: 11px;
 }
 
-.dim-sm.high { background: #e6f8f1; color: #1d8a75; }
+.dim-sm.high { background: #e9f7ee; color: #1d8a75; }
 .dim-sm.middle { background: #fef9e6; color: #b7791f; }
 .dim-sm.low { background: #fef2f2; color: #dc2626; }
 
 .btn-link {
   border: none;
   background: transparent;
-  color: #29a78f;
+  color: #be123c;
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;

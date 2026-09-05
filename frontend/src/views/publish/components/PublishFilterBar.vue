@@ -68,7 +68,7 @@ select {
   font-weight: 900;
   text-decoration: none;
   padding: 12px 18px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #1f2937;
 }
 

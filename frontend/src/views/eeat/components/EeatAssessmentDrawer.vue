@@ -268,7 +268,7 @@ async function autoEnhance() {
 .drawer-head p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .btn-close {
@@ -276,7 +276,7 @@ async function autoEnhance() {
   background: transparent;
   font-size: 24px;
   cursor: pointer;
-  color: #6d7f7b;
+  color: #6b5c4a;
   line-height: 1;
 }
 
@@ -292,13 +292,13 @@ async function autoEnhance() {
 .drawer-metrics small {
   display: block;
   font-size: 11px;
-  color: #6d7f7b;
+  color: #6b5c4a;
   margin-bottom: 4px;
 }
 
 .drawer-metrics b {
   font-size: 16px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .status-tag {
@@ -310,8 +310,8 @@ async function autoEnhance() {
 }
 
 .status-tag.pending { background: #fef9e6; color: #b7791f; }
-.status-tag.running { background: #e6f0fe; color: #2563eb; }
-.status-tag.completed { background: #e6f8f1; color: #1d8a75; }
+.status-tag.running { background: #e6f0fe; color: #be123c; }
+.status-tag.completed { background: #e9f7ee; color: #1d8a75; }
 .status-tag.failed { background: #fef2f2; color: #dc2626; }
 
 .score-pill-sm {
@@ -325,7 +325,7 @@ async function autoEnhance() {
   font-size: 12px;
 }
 
-.score-pill-sm.high { background: #e6f8f1; color: #1d8a75; }
+.score-pill-sm.high { background: #e9f7ee; color: #1d8a75; }
 .score-pill-sm.middle { background: #fef9e6; color: #b7791f; }
 .score-pill-sm.low { background: #fef2f2; color: #dc2626; }
 
@@ -366,7 +366,7 @@ async function autoEnhance() {
 .dim-card-head small {
   font-size: 13px;
   font-weight: 700;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .dim-score-bar {
@@ -391,7 +391,7 @@ async function autoEnhance() {
 
 .dim-score-bar b {
   font-size: 16px;
-  color: #073b36;
+  color: #2a1a12;
   min-width: 36px;
   text-align: right;
 }
@@ -403,7 +403,7 @@ async function autoEnhance() {
 .analysis-section h4,
 .suggestion-section h4 {
   font-size: 14px;
-  color: #073b36;
+  color: #2a1a12;
   margin: 0 0 12px;
 }
 
@@ -430,7 +430,7 @@ async function autoEnhance() {
 .analysis-card p {
   margin: 0;
   font-size: 13px;
-  color: #073b36;
+  color: #2a1a12;
   line-height: 1.7;
 }
 
@@ -467,20 +467,20 @@ async function autoEnhance() {
 
 .impact-score {
   font-size: 12px;
-  color: #6d7f7b;
+  color: #6b5c4a;
   font-weight: 700;
 }
 
 .suggestion-card h5 {
   margin: 0 0 8px;
   font-size: 14px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .suggestion-desc {
   margin: 0 0 10px;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
   line-height: 1.6;
 }
 
@@ -489,12 +489,12 @@ async function autoEnhance() {
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 13px;
-  color: #073b36;
+  color: #2a1a12;
   line-height: 1.6;
 }
 
 .suggestion-action b {
-  color: #29a78f;
+  color: #be123c;
 }
 
 .suggestion-footer {
@@ -519,7 +519,7 @@ async function autoEnhance() {
 }
 
 .btn-soft {
-  background: #e6f8f1;
+  background: #e9f7ee;
   color: #1d8a75;
 }
 
@@ -529,7 +529,7 @@ async function autoEnhance() {
 
 .btn-ghost {
   background: transparent;
-  color: #6d7f7b;
+  color: #6b5c4a;
   border: 1px solid #e7ebe7;
 }
 

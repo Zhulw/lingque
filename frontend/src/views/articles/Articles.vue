@@ -1,9 +1,17 @@
 <template>
   <div class="content-page">
-    <ArticlesHero @upload="openUploadDialog" @create="openCreatePanel" />
+    <ArticlesHero
+      @upload="openUploadDialog"
+      @create="openCreatePanel"
+      @select-preset="handleSelectPreset"
+    />
 
     <ArticleStatsGrid :stats="stats" />
-    <ContentPipelinePanel :articles="articles" />
+    <ContentPipelinePanel
+      :articles="articles"
+      :active-filter="activePipelineStage"
+      @select-stage="handleSelectPipelineStage"
+    />
 
     <section v-if="showCreatePanel" ref="createPanelRef" class="create-panel">
       <div class="panel-header">
@@ -11,6 +19,19 @@
           <div class="eyebrow">AI CONTENT GENERATION</div>
           <h2>AI 创作文章</h2>
           <p>围绕品牌知识、关键词、用户问题和可见度风险，生成可沉淀为内容资产的 GEO 文章。</p>
+          <div class="brand-context-strip" :class="{ 'is-loading': brandLoading }">
+            <span class="brand-context-dot"></span>
+            <span v-if="brandLoading">正在读取当前企业品牌档案...</span>
+            <template v-else-if="currentBrand">
+              <span>本次创作绑定：<strong>{{ currentBrand.brandName || currentBrand.companyName }}</strong></span>
+              <span v-if="currentBrand.industry">· {{ currentBrand.industry }}</span>
+              <span v-if="currentBrand.mainProducts">· 已加载产品与知识上下文</span>
+            </template>
+            <template v-else>
+              <span>尚未配置企业品牌档案，生成前建议先补充真实品牌信息。</span>
+            </template>
+            <RouterLink class="brand-context-link" to="/workspace/brand">{{ currentBrand ? '查看档案' : '去配置' }}</RouterLink>
+          </div>
         </div>
         <button class="ghost-btn" type="button" @click="showCreatePanel = false">收起</button>
       </div>
@@ -107,12 +128,12 @@
       <div class="form-grid">
         <label>
           <span>目标关键词，逗号分隔</span>
-          <input v-model="keywordInput" placeholder="GEO优化, AI可见度, AI搜索优化" />
+          <input v-model="keywordInput" placeholder="例如：产品名称、行业痛点、客户常问问题" />
         </label>
 
         <label>
           <span>目标读者</span>
-          <input v-model="form.targetAudience" placeholder="中小企业老板、市场负责人" />
+          <input v-model="form.targetAudience" placeholder="例如：采购负责人、门店老板、技术决策者" />
         </label>
       </div>
 
@@ -1062,6 +1083,7 @@ import {
   type GeoEvaluationResult,
   type GeoCitationSimulationResult
 } from '@/api/content'
+import { getCurrentBrand, type BrandProfile } from '@/api/brand'
 import { getBrandKnowledgeItems, getKnowledgeContext, type BrandKnowledgeItem, type KnowledgeContext } from '@/api/knowledge'
 import { getUsers, type User } from '@/api/user'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
@@ -1086,10 +1108,83 @@ import { useSettingsStore } from '@/stores/settings'
 const router = useRouter()
 const route = useRoute()
 const settingsStore = useSettingsStore()
+const currentBrand = ref<BrandProfile | null>(null)
+const brandLoading = ref(false)
+const brandError = ref('')
+const brandNameForGeo = computed(() =>
+  currentBrand.value?.brandName?.trim()
+  || currentBrand.value?.companyName?.trim()
+  || ''
+)
 
 const DRAFT_KEY = 'lingque_content_generation_draft'
 const TASK_KEY = 'lingque_content_generation_task'
 const GENERATION_TIMEOUT_MS = 15 * 60 * 1000
+
+const activePipelineStage = ref('')
+
+function handleSelectPipelineStage(filterValue: string) {
+  activePipelineStage.value = filterValue
+  if (filterValue === 'published') {
+    filters.reviewStatus = ''
+  } else {
+    filters.reviewStatus = filterValue
+  }
+  loadArticles()
+}
+
+function handleSelectPreset(preset: 'deepseek' | 'kimi' | 'doubao' | 'wechat') {
+  showCreatePanel.value = true
+  if (preset === 'deepseek') {
+    form.contentType = 'ARTICLE'
+    form.templateId = 'thought-leadership'
+    form.searchIntent = 'informational'
+    form.options.length = 'long'
+    form.options.tone = 'professional'
+    form.manualTopic = '企业如何利用 DeepSeek 深度推理算法构建品牌专属答案壁垒'
+    form.prompt = '深入剖析产品技术指标与核心参数，提供 Markdown 参数对比表、因果推理链条与消极证据反驳，首段给出 TL;DR 核心结论，符合 DeepSeek R1 算法采纳偏好。'
+    keywordInput.value = 'DeepSeek优化, AI深度推理, 品牌被引率, GEO知识库'
+    form.generateSchema = true
+    form.options.includeSummary = true
+  } else if (preset === 'kimi') {
+    form.contentType = 'ARTICLE'
+    form.templateId = 'pillar-page'
+    form.searchIntent = 'commercial'
+    form.options.length = 'long'
+    form.options.tone = 'educational'
+    form.manualTopic = '2026 企业级解决方案全景对比指南与选型决策白皮书'
+    form.prompt = '全景长文结构，包含行业背景、技术演进脉络、详细参数对比表、实施步骤与常见疑难解答，易于长上下文大模型（如 Kimi 32k/128k）索引与多轮检索。'
+    keywordInput.value = 'Kimi搜索优化, 全景评测, 选型指南, 商业ROI'
+    form.generateSchema = true
+    form.options.includeSummary = true
+  } else if (preset === 'doubao') {
+    form.contentType = 'FAQ'
+    form.templateId = 'faq'
+    form.searchIntent = 'transactional'
+    form.options.length = 'standard'
+    form.options.tone = 'business'
+    form.manualTopic = '品牌核心优势与高频痛点问题直接解答 FAQ'
+    form.prompt = '针对用户高频提问直接给出 60 字精准定论，结合痛点场景提供 3~5 组高质量问答对，首尾呼应，符合豆包短平快、场景化问答直接引用逻辑。'
+    keywordInput.value = '豆包AI推荐, 品牌常见问题, 场景化问答, 快速命中'
+    form.generateSchema = true
+    form.options.includeFaq = true
+  } else if (preset === 'wechat') {
+    form.contentType = 'NEWS'
+    form.templateId = 'news'
+    form.searchIntent = 'navigational'
+    form.options.length = 'standard'
+    form.options.tone = 'professional'
+    form.manualTopic = '品牌在国家级行业峰会发布最新技术创新与白皮书'
+    form.prompt = '第三方权威客观视角，突出 E-E-A-T 资质背书与行业公信力，规范使用客观陈述，严禁空洞夸大，适于央媒、百家号与微信搜一搜收录。'
+    keywordInput.value = '权威信源, 央媒报道, 白帽分发, 微信搜一搜'
+    form.generateSchema = true
+    form.options.includeCta = true
+  }
+
+  nextTick(() => {
+    createPanelRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
 
 const showCreatePanel = ref(true)
 const createPanelRef = ref<HTMLElement | null>(null)
@@ -1108,6 +1203,9 @@ const generationTimeoutHandling = ref(false)
 // 文章正文展示用内容：将 /api/v1/files 图片转成 blob URL 供 <img> 直接渲染
 const displayGenerationContent = ref('')
 const displayArticleContent = ref('')
+
+// 图片解析为异步操作，用递增序号防止跨文章竞态：仅最新一次请求的结果会被写入
+let imageResolveSeq = 0
 
 async function resolveContentImages(content: string): Promise<string> {
   if (!content || !content.includes('![')) return content
@@ -1159,7 +1257,7 @@ const runGeoAudit = async (customContent?: string, customTitle?: string) => {
       title: titleToAudit,
       targetKeywords: form.targetKeywords || [],
       searchIntent: form.searchIntent || 'informational',
-      brandName: '灵雀GEO'
+      brandName: brandNameForGeo.value || undefined
     })
     geoAuditResult.value = res
   } catch (err: any) {
@@ -1238,7 +1336,7 @@ watch(generationResult, (newVal) => {
 let pollingTimer: number | undefined
 let eventSource: AuthorizedEventSource | null = null
 
-const keywordInput = ref('GEO优化, AI可见度, AI搜索优化')
+const keywordInput = ref('')
 
 const form = reactive<ContentGenerationRequest>({
   provider: settingsStore.defaultProvider,
@@ -1247,10 +1345,10 @@ const form = reactive<ContentGenerationRequest>({
   templateId: '',
   sourceType: 'manual',
   sourceId: '',
-  manualTopic: '企业如何提升 AI 搜索结果中的品牌可见度',
-  prompt: '请围绕企业如何提升 AI 搜索结果中的品牌可见度，写一篇适合发布在官网知识库的 GEO 优化文章。内容要专业、可信、结构清晰，并包含 FAQ 和行动引导。',
+  manualTopic: '',
+  prompt: '',
   targetKeywords: [],
-  targetAudience: '中小企业老板、市场负责人',
+  targetAudience: '',
   searchIntent: 'informational',
   generateSchema: true,
   forceKnowledgeItems: false,
@@ -1561,10 +1659,13 @@ function clearGenerationTracking() {
 function stageLabel(stage: string): string {
   const labels: Record<string, string> = {
     start: '准备生成',
+    analyze_requirements: '分析生成要求',
     retrieve_knowledge: '检索品牌知识',
     generate_outline: '生成文章大纲',
     generate_body: '生成正文内容',
+    generate_images: '生成文章配图',
     score: '质量评分',
+    completed: '生成完成',
     complete: '生成完成',
     failed: '生成失败',
     unknown: '等待中'
@@ -1631,8 +1732,9 @@ async function pollGeneration(recordId: string) {
     if (task.status === 'success' && task.result) {
       generationResult.value = task.result
       displayGenerationContent.value = task.result.content || ''
+      const resolveSeq = ++imageResolveSeq
       resolveContentImages(task.result.content || '').then((resolved) => {
-        displayGenerationContent.value = resolved
+        if (resolveSeq === imageResolveSeq) displayGenerationContent.value = resolved
       })
       generating.value = false
       generationProgress.value = 100
@@ -1665,6 +1767,13 @@ async function pollGeneration(recordId: string) {
       return
     }
 
+    // 轮询模式也能拿到分步进度（SSE 断开后的兜底体验）
+    if (task.progress != null && task.progress > 0) {
+      generationProgress.value = Math.max(generationProgress.value, Math.min(100, task.progress))
+    }
+    if (task.progressStage) {
+      generationStage.value = task.progressStage
+    }
     generationStatusText.value = 'AI 正在生成内容，页面可保持打开，也可以稍后返回查看'
   } catch (error: any) {
     generateError.value = error?.message || '查询生成状态失败'
@@ -1941,8 +2050,9 @@ async function openArticleDrawer(id: string, mode: 'view' | 'edit') {
     const article = await getContentArticle(id)
     currentArticle.value = article
     displayArticleContent.value = article.content || ''
+    const resolveSeq = ++imageResolveSeq
     resolveContentImages(article.content || '').then((resolved) => {
-      displayArticleContent.value = resolved
+      if (resolveSeq === imageResolveSeq) displayArticleContent.value = resolved
     })
     if (mode === 'edit') {
       await loadMemberOptions()
@@ -2318,27 +2428,18 @@ async function loadArticles() {
       reviewStatus: filters.reviewStatus || undefined
     })
 
-    if (Array.isArray(data)) {
-      articles.value = normalizeArticles(data)
-      return
-    }
+    let rawList: any[] = []
+    if (Array.isArray(data)) rawList = data
+    else if (Array.isArray(data?.records)) rawList = data.records
+    else if (Array.isArray(data?.list)) rawList = data.list
+    else if (Array.isArray(data?.items)) rawList = data.items
 
-    if (Array.isArray(data?.records)) {
-      articles.value = normalizeArticles(data.records)
-      return
+    let normalized = normalizeArticles(rawList)
+    if (activePipelineStage.value === 'published') {
+      normalized = normalized.filter((item) => item.publishStatus === 'published')
     }
-
-    if (Array.isArray(data?.list)) {
-      articles.value = normalizeArticles(data.list)
-      return
-    }
-
-    if (Array.isArray(data?.items)) {
-      articles.value = normalizeArticles(data.items)
-      return
-    }
+    articles.value = normalized
   } catch (error: any) {
-    // 列表加载失败（如平台管理员无租户上下文），给出可见提示而不是静默空列表
     articles.value = []
     articlesError.value = error?.message || '文章列表加载失败'
   }
@@ -2416,8 +2517,24 @@ async function handleDeleteArticle(item: ArticleListItem) {
   }
 }
 
+async function loadBrandProfile() {
+  brandLoading.value = true
+  brandError.value = ''
+  try {
+    currentBrand.value = await getCurrentBrand()
+  } catch (error) {
+    // 品牌档案属于增强上下文，读取失败不应阻塞文章列表；生成时会明确提示用户。
+    currentBrand.value = null
+    brandError.value = '品牌档案暂不可用'
+    console.warn('读取当前品牌档案失败:', error)
+  } finally {
+    brandLoading.value = false
+  }
+}
+
 onMounted(() => {
   settingsStore.load()
+  void loadBrandProfile()
   restoreDraftFromLocal()
   if (route.query.search) {
     filters.keyword = String(route.query.search)

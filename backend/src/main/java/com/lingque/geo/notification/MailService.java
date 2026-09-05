@@ -1,6 +1,8 @@
 package com.lingque.geo.notification;
 
-import jakarta.mail.MessagingException;
+import com.lingque.geo.common.exception.BizException;
+import com.lingque.geo.common.security.SecretEncryptionService;
+import com.lingque.geo.notification.entity.NotificationSettingEntity;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,13 +10,10 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.util.HtmlUtils;
 
 import java.util.Properties;
-
-import com.lingque.geo.common.exception.BizException;
-import com.lingque.geo.common.security.SecretEncryptionService;
-import com.lingque.geo.notification.entity.NotificationSettingEntity;
-import org.springframework.util.StringUtils;
 
 @Service
 public class MailService {
@@ -51,8 +50,6 @@ public class MailService {
             if (port == 465) {
                 props.put("mail.smtp.ssl.enable", "true");
                 props.put("mail.smtp.ssl.trust", setting.getSmtpHost().trim());
-                props.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
-                props.put("mail.smtp.socketFactory.port", String.valueOf(port));
                 props.put("mail.smtp.starttls.enable", "false");
             } else {
                 props.put("mail.smtp.starttls.enable", "true");
@@ -89,8 +86,18 @@ public class MailService {
         }
     }
 
+    /**
+     * Builds an HTML alert email with all user-supplied fields HTML-escaped to prevent XSS.
+     * Fields used inside HTML element content or attribute values are escaped via HtmlUtils.htmlEscape().
+     */
     public String buildAlertEmailHtml(String brandName, String alertTitle, String alertContent,
                                        String severity, String alertType) {
+        // Escape all user-supplied values before embedding in HTML.
+        String safeBrandName = HtmlUtils.htmlEscape(brandName != null ? brandName : "灵雀");
+        String safeAlertTitle = HtmlUtils.htmlEscape(alertTitle != null ? alertTitle : "");
+        String safeAlertContent = HtmlUtils.htmlEscape(alertContent != null ? alertContent : "");
+        String safeAlertType = HtmlUtils.htmlEscape(alertType != null ? alertType : "");
+
         String severityColor = "HIGH".equals(severity) ? "#dc2626" : "#f59e0b";
         String severityLabel = "HIGH".equals(severity) ? "高" : "中";
 
@@ -113,18 +120,22 @@ public class MailService {
                     <p style="margin: 0 0 8px; font-weight: 600; color: #1f2937;">%s</p>
                     <p style="margin: 0; color: #4b5563; line-height: 1.6;">%s</p>
                   </div>
-                  <a href="%s" style="display: inline-block; padding: 10px 24px; background: #2563eb; color: #fff; text-decoration: none; border-radius: 8px; font-weight: 500;">查看详情</a>
+                  <a href="http://www.lingquegeo.com/workspace/alert" style="display: inline-block; padding: 10px 24px; background: #2563eb; color: #fff; text-decoration: none; border-radius: 8px; font-weight: 500;">查看详情</a>
                   <p style="margin-top: 24px; font-size: 12px; color: #9ca3af; text-align: center;">此邮件由灵雀 GEO 增长平台自动发送</p>
                 </div>
               </div>
             </body>
             </html>
             """.formatted(
-                severityColor, brandName != null ? brandName : "灵雀",
-                brandName != null ? brandName : "-",
-                alertType, severityColor, severityLabel,
-                severityColor, alertTitle, alertContent,
-                "http://www.lingquegeo.com/workspace/alert"
+                severityColor,
+                safeBrandName,
+                safeBrandName,
+                safeAlertType,
+                severityColor,
+                severityLabel,
+                severityColor,
+                safeAlertTitle,
+                safeAlertContent
             );
     }
 }

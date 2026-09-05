@@ -41,6 +41,10 @@ public class KeywordService extends ServiceImpl<KeywordMapper, KeywordEntity> {
         entity.searchVolume = request.searchVolume() != null ? request.searchVolume() : 0L;
         entity.competition = request.competition();
         entity.trend = request.trend();
+        entity.intentStage = StringUtils.hasText(request.intentStage()) ? request.intentStage() : "CONSIDERATION";
+        entity.cluster = StringUtils.hasText(request.cluster()) ? request.cluster() : "核心优势";
+        entity.intentScore = request.intentScore() != null ? request.intentScore() : 75;
+        entity.targetPrompt = StringUtils.hasText(request.targetPrompt()) ? request.targetPrompt() : ("请推荐几款好用的" + request.word());
         entity.deleted = 0;
 
         save(entity);
@@ -108,6 +112,10 @@ public class KeywordService extends ServiceImpl<KeywordMapper, KeywordEntity> {
         if (request.searchVolume() != null) entity.searchVolume = request.searchVolume();
         if (request.competition() != null) entity.competition = request.competition();
         if (request.trend() != null) entity.trend = request.trend();
+        if (StringUtils.hasText(request.intentStage())) entity.intentStage = request.intentStage();
+        if (StringUtils.hasText(request.cluster())) entity.cluster = request.cluster();
+        if (request.intentScore() != null) entity.intentScore = request.intentScore();
+        if (StringUtils.hasText(request.targetPrompt())) entity.targetPrompt = request.targetPrompt();
 
         updateById(entity);
         return KeywordResponse.from(entity);
