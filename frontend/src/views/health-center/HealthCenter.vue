@@ -150,7 +150,7 @@ onMounted(loadSummary)
   width: 48px;
   height: 48px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #29a78f, #1d8a75);
+  background: linear-gradient(135deg, #be123c, #1d8a75);
   color: #fff;
   font-size: 22px;
   display: flex;
@@ -161,20 +161,20 @@ onMounted(loadSummary)
 .page-title-area h1 {
   margin: 0 0 4px;
   font-size: 20px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .page-title-area p {
   margin: 0;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .refresh-btn {
   padding: 9px 20px;
   border: none;
   border-radius: 10px;
-  background: #29a78f;
+  background: #be123c;
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -226,13 +226,13 @@ onMounted(loadSummary)
 .overall-info h2 {
   margin: 0 0 4px;
   font-size: 17px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .overall-info p {
   margin: 0 0 6px;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .checked-at {
@@ -254,7 +254,7 @@ onMounted(loadSummary)
 }
 
 .health-card.ok .status-dot {
-  background: #29a78f;
+  background: #be123c;
 }
 
 .health-card.warn .status-dot,
@@ -284,7 +284,7 @@ onMounted(loadSummary)
   flex: 1;
   font-size: 14px;
   font-weight: 700;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .status-label {
@@ -292,7 +292,7 @@ onMounted(loadSummary)
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(41, 167, 143, 0.1);
-  color: #29a78f;
+  color: #be123c;
   font-weight: 600;
 }
 
@@ -316,7 +316,7 @@ onMounted(loadSummary)
 
 .card-hint {
   font-size: 12px;
-  color: #29a78f;
+  color: #be123c;
   background: rgba(41, 167, 143, 0.06);
   padding: 6px 10px;
   border-radius: 8px;
@@ -349,16 +349,16 @@ onMounted(loadSummary)
 .error-state {
   text-align: center;
   padding: 48px 0;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .retry-btn {
   margin-top: 12px;
   padding: 8px 24px;
-  border: 1px solid #29a78f;
+  border: 1px solid #be123c;
   border-radius: 10px;
   background: #fff;
-  color: #29a78f;
+  color: #be123c;
   font-size: 13px;
   cursor: pointer;
 }

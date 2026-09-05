@@ -78,16 +78,9 @@ export interface SuggestionToTaskPayload {
   dueAt?: string
 }
 
-/** 优化建议一键转为协作任务，返回协作任务 id */
-export async function convertSuggestionToTask(
-  id: number,
-  payload?: SuggestionToTaskPayload
-): Promise<{ taskId: number }> {
-  const response = await request.post<ApiResponse<{ taskId: number }>>(
-    `/optimizer/suggestions/${id}/to-task`,
-    payload || {}
-  )
-  return response.data.data
+/** 采纳优化建议（已下线模块协作任务已精简，直接标记为已采纳） */
+export async function acceptSuggestion(id: number): Promise<void> {
+  await request.post(`/optimizer/suggestions/${id}/accept`, {})
 }
 
 export async function deleteOptimizerTask(id: number): Promise<void> {

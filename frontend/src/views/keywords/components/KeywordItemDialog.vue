@@ -204,7 +204,7 @@ textarea {
   padding: 12px 14px;
   font: inherit;
   background: #ffffff;
-  color: #111827;
+  color: #2a1a12;
 }
 
 textarea {
@@ -232,20 +232,20 @@ textarea {
 
 .primary-btn {
   padding: 12px 18px;
-  background: #111827;
+  background: #2a1a12;
   color: #ffffff;
 }
 
 .secondary-btn {
   padding: 12px 18px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #1f2937;
 }
 
 .ghost-btn {
   padding: 10px 14px;
   background: #f3f4f6;
-  color: #374151;
+  color: #3b342b;
 }
 
 .error-text {

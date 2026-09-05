@@ -238,7 +238,7 @@ onMounted(() => loadLogs(1))
   width: 52px;
   height: 52px;
   border-radius: 16px;
-  background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+  background: linear-gradient(135deg, #fde9ec, #e0e7ff);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,7 +274,7 @@ onMounted(() => loadLogs(1))
 .header-stat strong {
   display: block;
   font-size: 22px;
-  color: #111827;
+  color: #2a1a12;
 }
 
 .header-stat span {
@@ -306,7 +306,7 @@ select {
   border-radius: 12px;
   padding: 12px 14px;
   background: #ffffff;
-  color: #111827;
+  color: #2a1a12;
   font: inherit;
 }
 
@@ -321,14 +321,14 @@ select {
 
 .secondary-btn {
   padding: 12px 18px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #1f2937;
 }
 
 .ghost-btn {
   padding: 12px 16px;
   background: #f3f4f6;
-  color: #374151;
+  color: #3b342b;
 }
 
 .ghost-btn:disabled {
@@ -338,7 +338,7 @@ select {
 
 .link-btn {
   background: transparent;
-  color: #2563eb;
+  color: #be123c;
 }
 
 .empty {
@@ -395,7 +395,7 @@ th {
   display: inline-block;
   padding: 3px 10px;
   border-radius: 999px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #4338ca;
   font-size: 12px;
   font-weight: 600;

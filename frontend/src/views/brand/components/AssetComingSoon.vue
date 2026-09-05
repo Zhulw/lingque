@@ -77,7 +77,7 @@ defineProps<{
   border: 1px solid rgba(79, 91, 255, 0.14);
   border-radius: 999px;
   background: #f1f3ff;
-  color: #4f5bff;
+  color: #be123c;
   font-size: 12px;
   font-weight: 700;
 }

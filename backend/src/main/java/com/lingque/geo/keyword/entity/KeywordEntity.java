@@ -23,6 +23,26 @@ public class KeywordEntity {
 
     public BigDecimal trend;
 
+    /**
+     * 意图阶段：AWARENESS(认知), CONSIDERATION(对比), DECISION(决策), PURCHASE(采购)
+     */
+    public String intentStage;
+
+    /**
+     * 主题聚类簇（如：核心优势、竞品对比、技术参数、解决方案、客户案例、定价策略）
+     */
+    public String cluster;
+
+    /**
+     * 意图强度打分 (1-100)
+     */
+    public Integer intentScore;
+
+    /**
+     * 大模型典型触发 Prompt / 提问范例
+     */
+    public String targetPrompt;
+
     @TableLogic
     public Integer deleted;
 
@@ -48,6 +68,14 @@ public class KeywordEntity {
     public void setCompetition(BigDecimal competition) { this.competition = competition; }
     public BigDecimal getTrend() { return trend; }
     public void setTrend(BigDecimal trend) { this.trend = trend; }
+    public String getIntentStage() { return intentStage; }
+    public void setIntentStage(String intentStage) { this.intentStage = intentStage; }
+    public String getCluster() { return cluster; }
+    public void setCluster(String cluster) { this.cluster = cluster; }
+    public Integer getIntentScore() { return intentScore; }
+    public void setIntentScore(Integer intentScore) { this.intentScore = intentScore; }
+    public String getTargetPrompt() { return targetPrompt; }
+    public void setTargetPrompt(String targetPrompt) { this.targetPrompt = targetPrompt; }
     public Integer getDeleted() { return deleted; }
     public void setDeleted(Integer deleted) { this.deleted = deleted; }
     public OffsetDateTime getCreatedAt() { return createdAt; }

@@ -79,7 +79,7 @@ onMounted(async () => {
   height: 44px;
   margin: 0 auto 20px;
   border: 4px solid #e0e7ff;
-  border-top-color: #073b36;
+  border-top-color: #2a1a12;
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
 }
@@ -87,7 +87,7 @@ onMounted(async () => {
 h1 {
   margin: 0 0 10px;
   font-size: 22px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 p {

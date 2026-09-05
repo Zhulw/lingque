@@ -80,18 +80,18 @@ const recommendationHint = computed(() => {
 .insights-panel {
   margin: 18px 0;
   padding: 22px;
-  border: 1px solid #dbeafe;
+  border: 1px solid #fbe3e7;
   border-radius: 18px;
-  background: linear-gradient(135deg, #f8fbff, #f0f9ff);
+  background: linear-gradient(135deg, #f8fbff, #fdf3f4);
 }
 
 .insights-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
-.insights-head span { color: #2563eb; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.insights-head span { color: #be123c; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
 .insights-head h3 { margin: 5px 0; color: #0f172a; }
 .insights-head p { margin: 0; color: #64748b; font-size: 13px; }
 .insights-head a { color: #1d4ed8; font-size: 13px; font-weight: 700; text-decoration: none; }
 .signal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
-.signal-grid article { padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: rgba(255,255,255,.88); }
+.signal-grid article { padding: 16px; border: 1px solid #e6dccb; border-radius: 14px; background: rgba(255,255,255,.88); }
 .signal-grid small { display: block; color: #64748b; }
 .signal-grid strong { display: block; margin: 7px 0; color: #0f172a; font-size: 24px; }
 .signal-grid strong.positive { color: #047857; }

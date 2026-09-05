@@ -116,8 +116,8 @@ async function onShare() {
   display: inline-block;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--lq-color-primary-soft, #fde9ec);
+  color: var(--lq-color-primary, #be123c);
   font-weight: 600;
 }
 </style>

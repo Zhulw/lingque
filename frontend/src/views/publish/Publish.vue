@@ -4,6 +4,8 @@
 
     <AgentDeliveryPanel />
 
+    <MultiChannelPublishPanel :article="matrixArticle" @close="matrixArticle = null" />
+
     <section class="publish-card">
       <div class="card-head">
         <div>
@@ -11,6 +13,7 @@
           <p>优先发布知识增强生成、质量评分较高、已人工检查过的文章。</p>
         </div>
         <div class="card-actions">
+          <router-link class="platform-link" to="/workspace/publish/platforms">管理平台账号</router-link>
           <label class="select-all-label" v-if="selectableArticles.length > 0">
             <input
               type="checkbox"
@@ -46,6 +49,7 @@
         :publishing-id="publishingId"
         :selected-ids="selectedIds"
         @publish="publishArticle"
+        @matrix-publish="matrixArticle = $event"
         @predict="predict"
         @toggle-select="toggleSelect"
       />
@@ -88,12 +92,16 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import type { ArticleListItem } from '@/api/content'
 
 import PublishArticleList from './components/PublishArticleList.vue'
 import PublishFilterBar from './components/PublishFilterBar.vue'
 import PublishHero from './components/PublishHero.vue'
 import AgentDeliveryPanel from './components/AgentDeliveryPanel.vue'
+import MultiChannelPublishPanel from './components/MultiChannelPublishPanel.vue'
 import { usePublishPage } from './composables/usePublishPage'
 
 const {
@@ -119,11 +127,35 @@ const {
   batchPublish
 } = usePublishPage()
 
+const matrixArticle = ref<ArticleListItem | null>(null)
+const route = useRoute()
+const router = useRouter()
+
 function levelLabel(level: string) {
   return level === 'high' ? '高' : level === 'medium' ? '中' : '低'
 }
 
-onMounted(loadArticles)
+onMounted(async () => {
+  await loadArticles()
+  const oauthResult = String(route.query.oauth || '')
+  if (oauthResult === 'success') {
+    ElMessage.success(`${String(route.query.platform || '平台')} 授权成功，请打开矩阵发布选择账号`)
+    if (window.opener && window.opener !== window) {
+      window.opener.postMessage({ source: 'lingque-oauth', result: 'success', platform: String(route.query.platform || '') }, window.location.origin)
+      window.close()
+      return
+    }
+    router.replace({ query: {} })
+  } else if (oauthResult === 'error') {
+    ElMessage.error(String(route.query.message || '平台授权失败，请重试'))
+    if (window.opener && window.opener !== window) {
+      window.opener.postMessage({ source: 'lingque-oauth', result: 'error', platform: String(route.query.platform || ''), message: String(route.query.message || '') }, window.location.origin)
+      window.close()
+      return
+    }
+    router.replace({ query: {} })
+  }
+})
 </script>
 
 <style scoped>
@@ -159,6 +191,27 @@ onMounted(loadArticles)
   flex-shrink: 0;
 }
 
+.platform-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #dfe4f1;
+  border-radius: 11px;
+  background: #f7f8ff;
+  color: #5148c7;
+  font-size: 13px;
+  font-weight: 850;
+  text-decoration: none;
+  transition: border-color .2s ease, background .2s ease, transform .2s ease;
+}
+
+.platform-link:hover {
+  border-color: #b8b4f2;
+  background: #f0efff;
+  transform: translateY(-1px);
+}
+
 .select-all-label {
   display: inline-flex;
   align-items: center;
@@ -173,7 +226,7 @@ onMounted(loadArticles)
   width: 18px;
   height: 18px;
   cursor: pointer;
-  accent-color: #111827;
+  accent-color: #2a1a12;
 }
 
 .batch-btn {
@@ -185,7 +238,7 @@ onMounted(loadArticles)
   cursor: pointer;
   font-weight: 900;
   padding: 12px 18px;
-  background: #111827;
+  background: #2a1a12;
   color: #ffffff;
 }
 
@@ -265,12 +318,12 @@ p {
   gap: 10px;
   padding: 16px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #eef2ff, #f8fafc);
+  background: linear-gradient(135deg, #fde9ec, #f8fafc);
 }
 
 .predict-score strong {
   font-size: 40px;
-  color: #111827;
+  color: #2a1a12;
 }
 
 .predict-score span {
@@ -309,7 +362,7 @@ p {
 
 .predict-checks li.passed {
   border-color: #d1fae5;
-  background: #ecfdf5;
+  background: #f0fdf4;
 }
 
 .predict-checks li b {
@@ -354,7 +407,7 @@ p {
 .predict-block span {
   padding: 6px 10px;
   border-radius: 999px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #3730a3;
   font-size: 12px;
   font-weight: 800;

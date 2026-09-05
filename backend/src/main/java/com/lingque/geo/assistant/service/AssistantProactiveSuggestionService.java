@@ -1,8 +1,6 @@
 package com.lingque.geo.assistant.service;
 
 import com.lingque.geo.auth.TenantGuard;
-import com.lingque.geo.flywheel.service.FlywheelService;
-import com.lingque.geo.flywheel.dto.FlywheelPipelineResponse;
 import com.lingque.geo.health.service.GeoHealthScoreService;
 import com.lingque.geo.visibility.entity.VisibilityRun;
 import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
@@ -25,18 +23,15 @@ public class AssistantProactiveSuggestionService {
     private final VisibilityRunMapper visibilityRunMapper;
     private final GeoHealthScoreService healthScoreService;
     private final JdbcTemplate jdbcTemplate;
-    private final FlywheelService flywheelService;
 
     public AssistantProactiveSuggestionService(TenantGuard tenantGuard,
                                                VisibilityRunMapper visibilityRunMapper,
                                                GeoHealthScoreService healthScoreService,
-                                               JdbcTemplate jdbcTemplate,
-                                               FlywheelService flywheelService) {
+                                               JdbcTemplate jdbcTemplate) {
         this.tenantGuard = tenantGuard;
         this.visibilityRunMapper = visibilityRunMapper;
         this.healthScoreService = healthScoreService;
         this.jdbcTemplate = jdbcTemplate;
-        this.flywheelService = flywheelService;
     }
 
     public List<Suggestion> generateProactiveSuggestions() {
@@ -44,12 +39,6 @@ public class AssistantProactiveSuggestionService {
         List<Suggestion> suggestions = new ArrayList<>();
 
         try {
-            // 飞轮引擎：优先检查（最高优先级，确保出现在 Top 3 中）
-            checkFlywheelHealthLow(suggestions);
-            checkFlywheelStalled(suggestions);
-            checkPrivateOperations(suggestions, tenantId);
-            checkAcquisitionReadiness(suggestions, tenantId);
-            checkSupportTickets(suggestions, tenantId);
             checkArticleRecheck(suggestions, tenantId);
             // 闭环3：检查有可操作的内容差距
             checkOpenContentGaps(suggestions);
@@ -368,53 +357,15 @@ public class AssistantProactiveSuggestionService {
                            int actionCount, Suggestion focus, String generatedAt) {}
 
     private void checkPrivateOperations(List<Suggestion> suggestions, Long tenantId) {
-        try {
-            Long unread = jdbcTemplate.queryForObject(
-                "SELECT coalesce(sum(unread_count),0) FROM private_conversation WHERE tenant_id=?", Long.class, tenantId);
-            Long due = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM private_followup_task
-                WHERE tenant_id=? AND status='pending' AND due_at<=NOW()+INTERVAL '1 day'
-                """, Long.class, tenantId);
-            Long review = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM private_message
-                WHERE tenant_id=? AND approval_status='pending_review'
-                """, Long.class, tenantId);
-            if (review != null && review > 0) {
-                suggestions.add(new Suggestion("private_review", "high", "有私域回复等待人工审核",
-                    review + " 条高风险回复尚未审核，建议优先处理，避免客户等待或错误承诺。", "/workspace/private-domain"));
-            } else if ((unread != null && unread > 0) || (due != null && due > 0)) {
-                suggestions.add(new Suggestion("private_followup", "high", "客户消息与跟进待处理",
-                    "当前有 " + (unread == null ? 0 : unread) + " 条未读消息、" + (due == null ? 0 : due)
-                        + " 项近期跟进，建议先处理高意向客户。", "/workspace/private-domain"));
-            }
-        } catch (Exception ignored) {}
+        // 私域运营模块已下线，保留空实现以便后续复用
     }
 
     private void checkAcquisitionReadiness(List<Suggestion> suggestions, Long tenantId) {
-        try {
-            Long active = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM acquisition_campaign WHERE tenant_id=? AND status='active'", Long.class, tenantId);
-            Long connected = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM acquisition_platform_connection WHERE tenant_id=? AND status='connected'", Long.class, tenantId);
-            Long highIntent = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM acquisition_lead WHERE tenant_id=? AND intent_level='high' AND outreach_status='pending'", Long.class, tenantId);
-            if (active != null && active > 0 && (connected == null || connected == 0)) {
-                suggestions.add(new Suggestion("acquisition_auth", "high", "获客任务缺少官方授权",
-                    "存在运行中的获客任务，但没有可用的平台授权；请先完成企业账号授权。", "/workspace/acquisition"));
-            } else if (highIntent != null && highIntent > 0) {
-                suggestions.add(new Suggestion("acquisition_leads", "medium", "发现高意向获客线索",
-                    highIntent + " 条高意向线索尚未确认触达，建议人工核验并及时跟进。", "/workspace/acquisition"));
-            }
-        } catch (Exception ignored) {}
+        // 获客模块已下线，保留空实现
     }
 
     private void checkSupportTickets(List<Suggestion> suggestions, Long tenantId) {
-        try {
-            Long open = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM customer_support_ticket WHERE tenant_id=? AND status IN ('open','processing')", Long.class, tenantId);
-            if (open != null && open > 0) suggestions.add(new Suggestion("support_open", "medium", "客户支持工单待推进",
-                "当前有 " + open + " 个工单仍在处理中，可前往结果中心查看进度。", "/workspace/results"));
-        } catch (Exception ignored) {}
+        // 客户工单已下线，保留空实现
     }
 
     private void checkArticleRecheck(List<Suggestion> suggestions, Long tenantId) {
@@ -433,48 +384,16 @@ public class AssistantProactiveSuggestionService {
     }
 
     /**
-     * 飞轮引擎：检查全域健康得分是否偏低
+     * 飞轮引擎：保留空实现以便后续复用
      */
     private void checkFlywheelHealthLow(List<Suggestion> suggestions) {
-        try {
-            FlywheelPipelineResponse pipeline = flywheelService.getPipelineStatus();
-            int healthScore = pipeline.overallHealthScore();
-            if (healthScore < 50) {
-                suggestions.add(new Suggestion(
-                    "flywheel_health_low",
-                    "high",
-                    "飞轮全域健康得分偏低",
-                    String.format("当前飞轮健康得分仅 %d/100 分，建议前往飞轮引擎推动各项运营以提升品牌 AI 可见度。", healthScore),
-                    "/workspace/flywheel"
-                ));
-            }
-        } catch (Exception ignored) {}
+        // 飞轮引擎已下线
     }
 
     /**
-     * 飞轮引擎：检查是否长时间未推进阶段
+     * 飞轮引擎：保留空实现以便后续复用
      */
     private void checkFlywheelStalled(List<Suggestion> suggestions) {
-        try {
-            FlywheelPipelineResponse pipeline = flywheelService.getPipelineStatus();
-            boolean isAutopilot = pipeline.isAutopilotEnabled();
-            int activeStage = pipeline.activeStageIndex();
-            // 如果未开启 Autopilot 且卡在前 3 个阶段，建议推进
-            if (!isAutopilot && activeStage <= 3) {
-                String stageNames = switch (activeStage) {
-                    case 1 -> "监测发现";
-                    case 2 -> "诊断分析";
-                    case 3 -> "优化生成";
-                    default -> "当前阶段";
-                };
-                suggestions.add(new Suggestion(
-                    "flywheel_stalled",
-                    "medium",
-                    "建议推进飞轮运营",
-                    String.format("飞轮引擎目前停在「%s」阶段，建议推进以持续提升品牌 AI 可见度。", stageNames),
-                    "/workspace/flywheel"
-                ));
-            }
-        } catch (Exception ignored) {}
+        // 飞轮引擎已下线
     }
 }

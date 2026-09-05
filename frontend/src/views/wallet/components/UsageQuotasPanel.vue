@@ -61,7 +61,7 @@ function formatValue(value: number): string {
 function getBarColor(percentage: number): string {
   if (percentage >= 90) return '#dc2626'
   if (percentage >= 70) return '#d97706'
-  return '#29a78f'
+  return '#be123c'
 }
 
 function getIcon(resourceType: string): string {
@@ -132,7 +132,7 @@ function getIcon(resourceType: string): string {
 
 .quota-used {
   font-weight: 600;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .quota-divider {
@@ -140,7 +140,7 @@ function getIcon(resourceType: string): string {
 }
 
 .quota-limit {
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .quota-warning {
@@ -176,7 +176,7 @@ function getIcon(resourceType: string): string {
 .quota-estimate {
   margin-top: 8px;
   font-size: 12px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .quota-estimate b {
@@ -186,6 +186,6 @@ function getIcon(resourceType: string): string {
 .loading, .empty {
   padding: 24px;
   text-align: center;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 </style>

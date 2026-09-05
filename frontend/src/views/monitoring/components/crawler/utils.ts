@@ -40,6 +40,11 @@ export function formatDate(value?: string | null): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
+export function formatDurationSeconds(value?: number | null): string {
+  if (value == null) return '-'
+  return (Number(value) / 1000).toFixed(1)
+}
+
 export function aggregateMetrics(tasks: CrawlerTask[]) {
   const total = tasks.length
   if (!total) {

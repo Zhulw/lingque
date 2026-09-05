@@ -31,7 +31,7 @@ const visible = toRef(props, 'visible')
   border: 1px solid rgba(15, 76, 80, 0.12);
   border-radius: 999px;
   background: rgba(31, 175, 151, 0.06);
-  color: #0e6c5e;
+  color: #a3123c;
   font-size: 12px;
 }
 

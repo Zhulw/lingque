@@ -54,7 +54,7 @@ import { workflowHeaderMetrics } from '../../data/workflowSteps'
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #5eead4;
+  background: #D9A837;
   box-shadow: 0 0 22px rgba(94, 234, 212, 0.86);
 }
 
@@ -96,7 +96,7 @@ import { workflowHeaderMetrics } from '../../data/workflowSteps'
 
 .workflow-metric strong {
   display: block;
-  color: #0f766e;
+  color: #be123c;
   font-size: 18px;
   line-height: 1;
   font-weight: 950;

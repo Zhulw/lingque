@@ -23,14 +23,16 @@ public record FlywheelCycleProgressResponse(
             String stageName,
             String status,
             int itemCount,
+            String inputSummary,
+            String outputSummary,
             String quickAction,
             String quickActionLabel
     ) {}
 
     public record HealthBreakdown(
-            double monitoringScore,
-            double contentScore,
-            double visibilityScore,
-            double overallScore
+            Double monitoringScore,
+            Double contentScore,
+            Double visibilityScore,
+            Double overallScore
     ) {}
 }

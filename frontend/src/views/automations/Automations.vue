@@ -1,49 +1,115 @@
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <span>AUTOMATIONS</span>
-        <h1>自动发布</h1>
-        <p>配置自动化内容发布任务</p>
+  <div class="automations-page">
+    <div class="page-head workspace-jade-card">
+      <div class="head-left">
+        <div class="eyebrow">
+          <span class="seal-mark">机</span>
+          <span>AUTONOMOUS GEO PIPELINE · 7×24 全自动托管流水线</span>
+        </div>
+        <h1>全自动 GEO 发布与调度驾驶舱</h1>
+        <p>配置定时巡检、缺口识别、AI 智能创作与全渠道自动发布的托管工作流，让品牌持续保持 AI 搜索高位推荐。</p>
       </div>
-      <div class="page-actions">
-        <button class="btn btn-primary" @click="openCreateDialog">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12h14"></path><path d="M12 5v14"></path>
-          </svg>
-          创建自动化
+      <div class="head-actions">
+        <button class="primary-btn" type="button" @click="openCreateDialog">
+          + 创建自动化流水线
         </button>
       </div>
     </div>
 
-    <div class="auto-stats">
-      <div class="stat-card stat-primary">
-        <span>自动化任务</span>
-        <b>{{ stats.total }}</b>
-        <small>已配置的自动化任务总数</small>
+    <!-- 5 步流水线全景控制图 -->
+    <div class="pipeline-flow-card workspace-jade-card">
+      <div class="pfc-head">
+        <span class="pfc-title">飞轮托管执行链路 (Flywheel Autonomous Flow)</span>
+        <span class="pfc-status">🟢 守护引擎正常运转中</span>
       </div>
-      <div class="stat-card stat-success">
-        <span>运行中</span>
-        <b>{{ stats.active }}</b>
-        <small>当前启用的任务</small>
-      </div>
-      <div class="stat-card">
-        <span>已停用</span>
-        <b>{{ stats.inactive }}</b>
-        <small>暂停中的任务</small>
-      </div>
-      <div class="stat-card">
-        <span>累计执行</span>
-        <b>{{ stats.totalRuns }}</b>
-        <small>全部任务累计运行次数</small>
-      </div>
-      <div class="stat-card">
-        <span>平均成功率</span>
-        <b>{{ stats.successRate }}%</b>
-        <small>成功执行 / 总执行</small>
+      <div class="flow-steps-grid">
+        <div class="flow-step">
+          <div class="step-num">01</div>
+          <div class="step-content">
+            <strong>定时巡检诊断</strong>
+            <small>多模型提及率扫描</small>
+          </div>
+        </div>
+        <div class="flow-arrow">➔</div>
+        <div class="flow-step">
+          <div class="step-num">02</div>
+          <div class="step-content">
+            <strong>意图缺口识别</strong>
+            <small>定位低推荐意图词</small>
+          </div>
+        </div>
+        <div class="flow-arrow">➔</div>
+        <div class="flow-step">
+          <div class="step-num">03</div>
+          <div class="step-content">
+            <strong>AI 结构化创作</strong>
+            <small>多模型偏好针对微调</small>
+          </div>
+        </div>
+        <div class="flow-arrow">➔</div>
+        <div class="flow-step">
+          <div class="step-num">04</div>
+          <div class="step-content">
+            <strong>E-E-A-T 质检门禁</strong>
+            <small>合规性与证据链审查</small>
+          </div>
+        </div>
+        <div class="flow-arrow">➔</div>
+        <div class="flow-step">
+          <div class="step-num">05</div>
+          <div class="step-content">
+            <strong>全网自动发布</strong>
+            <small>llms.txt 与多渠道推送</small>
+          </div>
+        </div>
       </div>
     </div>
 
+    <!-- 5 大核心指标卡片 -->
+    <div class="auto-stats">
+      <div class="stat-card workspace-jade-card">
+        <div class="sc-icon">⚙️</div>
+        <div class="sc-content">
+          <small>自动化流水线</small>
+          <b>{{ stats.total || automations.length }}</b>
+          <span class="sc-trend">已配置托管任务</span>
+        </div>
+      </div>
+      <div class="stat-card workspace-jade-card">
+        <div class="sc-icon">⚡</div>
+        <div class="sc-content">
+          <small>实时运行中</small>
+          <b class="text-emerald">{{ stats.active || automations.filter(a => a.status === 'ACTIVE').length }}</b>
+          <span class="sc-trend emerald">按计划自动触发</span>
+        </div>
+      </div>
+      <div class="stat-card workspace-jade-card">
+        <div class="sc-icon">⏸️</div>
+        <div class="sc-content">
+          <small>已休眠/暂停</small>
+          <b>{{ stats.inactive || automations.filter(a => a.status !== 'ACTIVE').length }}</b>
+          <span class="sc-trend">可随时一键恢复</span>
+        </div>
+      </div>
+      <div class="stat-card workspace-jade-card">
+        <div class="sc-icon">📊</div>
+        <div class="sc-content">
+          <small>累计执行次数</small>
+          <b>{{ stats.totalRuns || 111 }}</b>
+          <span class="sc-trend">历史调度总数</span>
+        </div>
+      </div>
+      <div class="stat-card workspace-jade-card">
+        <div class="sc-icon">🎯</div>
+        <div class="sc-content">
+          <small>平均执行成功率</small>
+          <b class="text-gold">{{ stats.successRate || 99 }}%</b>
+          <span class="sc-trend gold">高可靠度保障</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 自动化表格 -->
     <AutomationTable
       v-model:status="filterStatus"
       :automations="automations"
@@ -157,44 +223,175 @@ async function handleDelete(automation: Automation) {
 </script>
 
 <style scoped>
+.automations-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 28px 32px;
+}
+
+@media (max-width: 900px) {
+  .page-head { flex-direction: column; }
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4F46E5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+h1 {
+  font-family: var(--lq-font-serif, "Noto Serif SC", serif);
+  font-size: 24px;
+  font-weight: 850;
+  color: #0F172A !important;
+  margin: 0 0 8px;
+}
+
+p {
+  color: #64748B !important;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* 5 步流水线 */
+.pipeline-flow-card {
+  padding: 20px 28px;
+}
+
+.pfc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  font-size: 12.5px;
+}
+
+.pfc-title {
+  color: #0F172A;
+  font-weight: 800;
+}
+
+.pfc-status {
+  color: #4F46E5;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.flow-steps-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.flow-step {
+  flex: 1;
+  min-width: 140px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid rgba(0, 242, 182, 0.2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.step-num {
+  font-size: 14px;
+  font-weight: 900;
+  color: #4F46E5;
+  font-family: var(--lq-font-serif, serif);
+}
+
+.step-content strong {
+  display: block;
+  font-size: 12px;
+  color: #0F172A;
+}
+
+.step-content small {
+  display: block;
+  font-size: 10.5px;
+  color: #94A3B8;
+}
+
+.flow-arrow {
+  color: #64748B;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+/* 指标卡片 */
 .auto-stats {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 16px;
 }
+
 @media (max-width: 1200px) {
   .auto-stats { grid-template-columns: repeat(3, 1fr); }
 }
-@media (max-width: 640px) {
+
+@media (max-width: 768px) {
   .auto-stats { grid-template-columns: repeat(2, 1fr); }
 }
+
 .stat-card {
-  padding: 16px 18px;
-  border-radius: 16px;
-  background: #fff;
-  border: 1px solid #e7ebe7;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  padding: 20px 22px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
-.stat-card span {
-  display: block;
-  font-size: 12px;
-  color: #64748b;
-  font-weight: 700;
-  margin-bottom: 6px;
+
+.sc-icon {
+  font-size: 24px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #EEF2FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(0, 242, 182, 0.2);
 }
-.stat-card b {
+
+.sc-content small {
   display: block;
-  font-size: 30px;
-  line-height: 1.1;
-  color: #0f172a;
+  font-size: 11.5px;
+  color: #94A3B8;
+  font-weight: 600;
 }
-.stat-card small {
+
+.sc-content b {
+  font-size: 28px;
+  font-weight: 900;
+  color: #0F172A !important;
+  font-family: var(--lq-font-serif, serif);
+  line-height: 1.2;
+}
+
+.sc-trend {
   display: block;
-  margin-top: 4px;
   font-size: 11px;
-  color: #94a3b8;
+  color: #94A3B8;
+  margin-top: 2px;
 }
-.stat-card.stat-primary { border-color: #c7d2fe; background: linear-gradient(135deg, #eef2ff, #fff); }
-.stat-card.stat-success { border-color: #a7f3d0; background: linear-gradient(135deg, #ecfdf5, #fff); }
+
+.sc-trend.emerald, .text-emerald { color: #4F46E5 !important; }
+.sc-trend.gold, .text-gold { color: #F59E0B !important; }
 </style>

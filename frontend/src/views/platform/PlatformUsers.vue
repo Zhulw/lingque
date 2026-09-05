@@ -17,7 +17,7 @@
     <!-- ===== 统计面板 ===== -->
     <section class="stats-row">
       <div class="stat-card">
-        <div class="stat-icon-wrap" style="background:#eef2ff;color:#4f46e5">
+        <div class="stat-icon-wrap" style="background:#f0efff;color:#5b55e8">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         </div>
         <div class="stat-body">
@@ -26,7 +26,7 @@
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon-wrap" style="background:#d1fae5;color:#059669">
+        <div class="stat-icon-wrap" style="background:#effbf8;color:#129c8c">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
         </div>
         <div class="stat-body">
@@ -35,7 +35,7 @@
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon-wrap" style="background:#fee2e2;color:#dc2626">
+        <div class="stat-icon-wrap" style="background:#fff1f3;color:#d45770">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
         </div>
         <div class="stat-body">
@@ -44,7 +44,7 @@
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon-wrap" style="background:#e0e7ff;color:#4338ca">
+        <div class="stat-icon-wrap" style="background:#f0efff;color:#5b55e8">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         </div>
         <div class="stat-body">
@@ -153,6 +153,7 @@
             <!-- 操作 -->
             <td>
               <div class="actions">
+                <button v-if="!user.tenantId && user.role !== 'PLATFORM_ADMIN'" class="link-btn link-orange" @click="openBindTenantModal(user)">绑定租户</button>
                 <button class="link-btn" @click="viewUserContent(user)">内容</button>
                 <button v-if="user.role === 'TENANT_MEMBER'" class="link-btn link-green" @click="handlePromoteUser(user)">提升</button>
                 <button v-else-if="user.role === 'TENANT_ADMIN'" class="link-btn link-orange" @click="handleDemoteUser(user)">降级</button>
@@ -180,6 +181,30 @@
           <button :disabled="pageNo >= totalPages" @click="changePage(pageNo + 1)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 绑定租户 Modal ===== -->
+    <div v-if="showBindTenantModal" class="modal-overlay" @click.self="showBindTenantModal = false">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>绑定企业空间</h3>
+          <button class="modal-close" @click="showBindTenantModal = false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+          </button>
+        </div>
+        <p class="modal-desc">为 <strong>{{ bindTargetUser?.username }}</strong> 绑定企业空间后，账号才可以正常进入工作台。</p>
+        <div class="field-group">
+          <label>所属租户 <span class="required">*</span></label>
+          <select v-model="bindTenantId" class="filter-select">
+            <option :value="undefined" disabled>请选择所属租户</option>
+            <option v-for="t in tenants" :key="t.id" :value="t.id">{{ t.name }}</option>
+          </select>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-cancel" @click="showBindTenantModal = false">取消</button>
+          <button class="btn-confirm" :disabled="!bindTenantId" @click="submitBindTenant">确认绑定</button>
         </div>
       </div>
     </div>
@@ -244,16 +269,17 @@
             <span class="field-hint">{{ roleHint }}</span>
           </div>
           <div class="field-group">
-            <label>所属租户 {{ createForm.role === 'PLATFORM_ADMIN' ? '（系统预留）' : '（选填）' }}</label>
+            <label>所属租户 {{ createForm.role === 'PLATFORM_ADMIN' ? '（系统预留）' : '' }} <span v-if="createForm.role !== 'PLATFORM_ADMIN'" class="required">*</span></label>
             <select v-model="createForm.tenantId" class="filter-select" :disabled="createForm.role === 'PLATFORM_ADMIN'">
-              <option :value="undefined">{{ createForm.role === 'PLATFORM_ADMIN' ? '全平台 / 无限制' : '暂不绑定（待认证）' }}</option>
+              <option :value="undefined">{{ createForm.role === 'PLATFORM_ADMIN' ? '全平台 / 无限制' : '请选择所属租户' }}</option>
               <option v-for="t in tenants" :key="t.id" :value="t.id">{{ t.name }}</option>
             </select>
+            <span v-if="createForm.role !== 'PLATFORM_ADMIN'" class="field-hint">普通成员和租户管理员必须绑定企业空间，否则无法登录工作台。</span>
           </div>
         </div>
         <div class="modal-foot">
           <button class="btn-cancel" @click="showCreateDialog = false">取消</button>
-          <button class="btn-confirm" @click="submitCreateUser">确认创建</button>
+          <button class="btn-confirm" :disabled="createSubmitDisabled" @click="submitCreateUser">确认创建</button>
         </div>
       </div>
     </div>
@@ -284,7 +310,10 @@ const tenantCount = ref(0)
 
 const showResetModal = ref(false)
 const showCreateDialog = ref(false)
+const showBindTenantModal = ref(false)
 const targetUser = ref<User | null>(null)
+const bindTargetUser = ref<User | null>(null)
+const bindTenantId = ref<number | string | undefined>(undefined)
 const newPassword = ref('')
 
 const createForm = ref({
@@ -317,12 +346,16 @@ const roleHint = computed(() => {
   }
 })
 
+const createSubmitDisabled = computed(() =>
+  createForm.value.role !== 'PLATFORM_ADMIN' && !createForm.value.tenantId
+)
+
 // ---------- helpers ----------
 function avatarLetter(u: User): string {
   return (u.realName || u.username || '?').charAt(0).toUpperCase()
 }
 
-const AVATAR_COLORS = ['#4f46e5','#0891b2','#059669','#d97706','#dc2626','#7c3aed','#db2777','#2563eb']
+const AVATAR_COLORS = ['#5b55e8','#129c8c','#3b82f6','#d49a3a','#d45770','#7c67e8','#0e8f82','#4f9de8']
 
 function avatarColor(id: number | string): string {
   const n = typeof id === 'string' ? parseInt(id, 10) || 0 : id
@@ -373,6 +406,25 @@ function openResetPasswordModal(user: User) {
   targetUser.value = user; newPassword.value = ''; showResetModal.value = true
 }
 
+function openBindTenantModal(user: User) {
+  bindTargetUser.value = user
+  bindTenantId.value = undefined
+  showBindTenantModal.value = true
+}
+
+async function submitBindTenant() {
+  if (!bindTargetUser.value || !bindTenantId.value) return
+  try {
+    const updated = await updateUser(bindTargetUser.value.id, { tenantId: bindTenantId.value })
+    Object.assign(bindTargetUser.value, updated)
+    alert('企业空间绑定成功，该账号现在可以登录了')
+    showBindTenantModal.value = false
+    loadStats()
+  } catch (e: any) {
+    alert(e?.response?.data?.message || e?.message || '绑定失败，请重试')
+  }
+}
+
 async function submitResetPassword() {
   if (!newPassword.value || newPassword.value.length < 6) { alert('请输入至少6位新密码'); return }
   try {
@@ -412,6 +464,10 @@ async function submitCreateUser() {
   const p = createForm.value.password?.trim()
   if (!u || !p) { alert('请填写用户名和密码'); return }
   if (p.length < 6) { alert('密码至少6位'); return }
+  if (createForm.value.role !== 'PLATFORM_ADMIN' && !createForm.value.tenantId) {
+    alert('普通成员或租户管理员必须选择所属企业空间')
+    return
+  }
   try {
     await createUser({
       tenantId: createForm.value.role === 'PLATFORM_ADMIN' ? undefined : createForm.value.tenantId,
@@ -440,12 +496,12 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
 
 /* ===== HEADER ===== */
 .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-.page-header h1 { font-size: 22px; font-weight: 700; color: #111827; margin: 0 0 4px; }
+.page-header h1 { font-size: 22px; font-weight: 700; color: #2a1a12; margin: 0 0 4px; }
 .subtitle { color: #6b7280; font-size: 13px; margin: 0; }
 
 .btn-primary {
   display: inline-flex; align-items: center; gap: 7px;
-  background: #2563eb; color: #fff; border: none;
+  background: #be123c; color: #fff; border: none;
   padding: 10px 20px; border-radius: 10px;
   font-size: 14px; font-weight: 700; cursor: pointer;
   transition: background .18s, box-shadow .18s;
@@ -465,10 +521,10 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
 }
 .stat-body { display: flex; flex-direction: column; min-width: 0; }
 .stat-label { font-size: 12px; color: #6b7280; font-weight: 500; }
-.stat-value { font-size: 22px; font-weight: 700; color: #111827; }
-.green { color: #059669 !important; }
+.stat-value { font-size: 22px; font-weight: 700; color: #2a1a12; }
+.green { color: #15803d !important; }
 .red   { color: #dc2626 !important; }
-.indigo{ color: #4f46e5 !important; }
+.indigo{ color: #be123c !important; }
 
 /* ===== TOOLBAR ===== */
 .toolbar {
@@ -479,14 +535,14 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
 .search-box { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 360px; }
 .search-icon { flex-shrink: 0; }
 .search-box input {
-  flex: 1; border: none; outline: none; font-size: 13px; color: #374151;
+  flex: 1; border: none; outline: none; font-size: 13px; color: #3b342b;
   background: transparent; min-width: 0;
 }
 .search-box input::placeholder { color: #9ca3af; }
 .toolbar-right { display: flex; align-items: center; gap: 8px; }
 .filter-select {
   padding: 7px 28px 7px 12px; border: 1px solid #e5e7eb; border-radius: 8px;
-  font-size: 12px; font-weight: 500; color: #374151; background: #fff;
+  font-size: 12px; font-weight: 500; color: #3b342b; background: #fff;
   cursor: pointer; outline: none; appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239ca3af' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center;
@@ -496,7 +552,7 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
   border: 1px solid #e5e7eb; border-radius: 8px; background: #fff;
   cursor: pointer; color: #6b7280; transition: color .15s, border-color .15s;
 }
-.btn-icon:hover { color: #2563eb; border-color: #93c5fd; }
+.btn-icon:hover { color: #be123c; border-color: #93c5fd; }
 
 /* ===== TABLE ===== */
 .table-card {
@@ -513,7 +569,7 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
 .data-table th.col-actions { text-align: right; }
 .data-table td {
   padding: 14px 20px; border-bottom: 1px solid #f3f4f6;
-  vertical-align: middle; font-size: 13px; color: #374151;
+  vertical-align: middle; font-size: 13px; color: #3b342b;
 }
 .data-row:last-child td { border-bottom: none; }
 .data-row:hover { background: #fafbfc; }
@@ -529,7 +585,7 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
 }
 .user-meta { display: flex; flex-direction: column; min-width: 0; }
 .user-primary { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
-.user-name { font-weight: 600; color: #111827; font-size: 13px; }
+.user-name { font-weight: 600; color: #2a1a12; font-size: 13px; }
 .user-real { font-size: 12px; color: #6b7280; }
 .user-id { font-size: 11px; color: #9ca3af; font-family: ui-monospace, monospace; margin-top: 2px; }
 
@@ -539,14 +595,14 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
   font-size: 11px; font-weight: 600; white-space: nowrap;
 }
 .tag-muted { background: #f3f4f6; color: #6b7280; }
-.tag-blue { background: #eff6ff; color: #2563eb; }
+.tag-blue { background: #fde9ec; color: #be123c; }
 .tag-warn { background: #fef3c7; color: #d97706; }
 .tag-gold { background: #fef3c7; color: #b45309; }
 .tag-gray { background: #f3f4f6; color: #4b5563; }
 
 /* contact */
 .contact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.contact-email { font-size: 12px; color: #374151; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contact-email { font-size: 12px; color: #3b342b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .contact-phone { font-size: 11px; color: #9ca3af; }
 
 /* status */
@@ -562,10 +618,10 @@ onMounted(() => { loadStats(); loadUsers(); loadTenantsData() })
   background: #fff; border-radius: 50%; transition: .2s;
   box-shadow: 0 1px 2px rgba(0,0,0,.2);
 }
-input:checked + .slider { background: #10b981; }
+input:checked + .slider { background: #16a34a; }
 input:checked + .slider::before { transform: translateX(16px); }
 .status-label { font-size: 12px; font-weight: 500; }
-.status-label.on { color: #059669; }
+.status-label.on { color: #15803d; }
 .status-label.off { color: #dc2626; }
 
 /* actions - subtle text buttons */
@@ -575,8 +631,8 @@ input:checked + .slider::before { transform: translateX(16px); }
   font-size: 12px; font-weight: 500; color: #6b7280;
   cursor: pointer; transition: color .15s; white-space: nowrap;
 }
-.link-btn:hover { color: #111827; }
-.link-btn.link-green { color: #059669; }
+.link-btn:hover { color: #2a1a12; }
+.link-btn.link-green { color: #15803d; }
 .link-btn.link-green:hover { color: #047857; }
 .link-btn.link-orange { color: #d97706; }
 .link-btn.link-orange:hover { color: #b45309; }
@@ -589,15 +645,15 @@ input:checked + .slider::before { transform: translateX(16px); }
   padding: 12px 20px; border-top: 1px solid #f3f4f6;
 }
 .foot-info { font-size: 12px; color: #6b7280; }
-.foot-info strong { color: #111827; }
+.foot-info strong { color: #2a1a12; }
 .foot-pages { display: flex; gap: 4px; }
 .foot-pages button {
   min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
   border: 1px solid #e5e7eb; border-radius: 6px; background: #fff;
-  color: #374151; font-size: 12px; font-weight: 500; cursor: pointer; transition: all .15s;
+  color: #3b342b; font-size: 12px; font-weight: 500; cursor: pointer; transition: all .15s;
 }
-.foot-pages button:hover:not(:disabled):not(.active) { border-color: #93c5fd; color: #2563eb; }
-.foot-pages button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+.foot-pages button:hover:not(:disabled):not(.active) { border-color: #93c5fd; color: #be123c; }
+.foot-pages button.active { background: #be123c; color: #fff; border-color: #be123c; }
 .foot-pages button:disabled { opacity: .4; cursor: not-allowed; }
 
 /* ===== MODALS ===== */
@@ -617,7 +673,7 @@ input:checked + .slider::before { transform: translateX(16px); }
   width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
   border: none; background: #f1f5f9; border-radius: 8px; cursor: pointer; color: #64748b;
 }
-.modal-close:hover { background: #e2e8f0; }
+.modal-close:hover { background: #e6dccb; }
 .modal-desc { font-size: 13px; color: #64748b; margin: 0 0 18px; }
 
 .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 4px; }
@@ -626,42 +682,44 @@ input:checked + .slider::before { transform: translateX(16px); }
 .field-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
 .field-group label { font-size: 12px; font-weight: 700; color: #475569; }
 .field-group input, .field-group select {
-  padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 9px;
+  padding: 10px 12px; border: 1px solid #e6dccb; border-radius: 9px;
   font-size: 13px; color: #0f172a; outline: none; background: #fff;
   transition: border-color .15s; width: 100%; box-sizing: border-box;
 }
-.field-group input:focus, .field-group select:focus { border-color: #2563eb; }
+.field-group input:focus, .field-group select:focus { border-color: #be123c; }
 .field-group input::placeholder { color: #94a3b8; }
 
 .field-with-btn { display: flex; gap: 8px; }
 .field-with-btn input { flex: 1; }
 
 .btn-small {
-  padding: 0 14px; border: 1px solid #2563eb; border-radius: 9px;
-  background: #fff; color: #2563eb; font-size: 12px; font-weight: 700;
+  padding: 0 14px; border: 1px solid #be123c; border-radius: 9px;
+  background: #fff; color: #be123c; font-size: 12px; font-weight: 700;
   cursor: pointer; white-space: nowrap; transition: all .15s;
 }
-.btn-small:hover { background: #eff6ff; }
+.btn-small:hover { background: #fde9ec; }
 
 .required { color: #dc2626; font-weight: 400; }
 .field-hint { font-size: 11px; color: #94a3b8; line-height: 1.4; }
 
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #f1f5f9; }
 .btn-cancel {
-  padding: 9px 20px; border: 1px solid #e2e8f0; border-radius: 9px;
+  padding: 9px 20px; border: 1px solid #e6dccb; border-radius: 9px;
   background: #fff; color: #475569; font-size: 13px; font-weight: 700; cursor: pointer;
 }
 .btn-cancel:hover { background: #f8fafc; }
 .btn-confirm {
   padding: 9px 20px; border: none; border-radius: 9px;
-  background: #2563eb; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+  background: #be123c; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
 }
 .btn-confirm:hover { background: #1d4ed8; }
+.btn-confirm:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+.btn-confirm:disabled:hover { background: #be123c; }
 
 /* ===== LOADER ===== */
 .loading-spinner {
-  display: inline-block; width: 20px; height: 20px; border: 2px solid #e2e8f0;
-  border-top-color: #2563eb; border-radius: 50%; animation: spin .6s linear infinite;
+  display: inline-block; width: 20px; height: 20px; border: 2px solid #e6dccb;
+  border-top-color: #be123c; border-radius: 50%; animation: spin .6s linear infinite;
   margin-right: 8px; vertical-align: middle;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -673,5 +731,154 @@ input:checked + .slider::before { transform: translateX(16px); }
   .toolbar { flex-direction: column; align-items: stretch; }
   .search-box { max-width: none; }
   .modal-grid { grid-template-columns: 1fr; }
+}
+
+/* 用户与租户管理视觉升级 */
+.platform-users {
+  padding: 30px 32px 44px;
+  color: #17223b;
+}
+
+.platform-users .page-header {
+  margin-bottom: 22px;
+}
+
+.platform-users .page-header h1 {
+  color: #1b2743;
+  font-size: 25px;
+  letter-spacing: -0.035em;
+}
+
+.platform-users .subtitle {
+  color: #7b879d;
+}
+
+.platform-users .btn-primary {
+  border-radius: 11px;
+  background: linear-gradient(135deg, #5b55e8 0%, #129c8c 100%);
+  box-shadow: 0 9px 20px rgba(91, 85, 232, 0.2);
+}
+
+.platform-users .btn-primary:hover {
+  background: linear-gradient(135deg, #4842c8 0%, #08796f 100%);
+  box-shadow: 0 12px 25px rgba(91, 85, 232, 0.28);
+}
+
+.platform-users .stats-row {
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.platform-users .stat-card,
+.platform-users .toolbar,
+.platform-users .table-card {
+  border-color: #e4e9f2;
+  border-radius: 17px;
+  box-shadow: 0 5px 16px rgba(23, 34, 59, 0.045);
+}
+
+.platform-users .stat-card {
+  padding: 18px 20px;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.platform-users .stat-card:hover {
+  border-color: rgba(91, 85, 232, 0.24);
+  box-shadow: 0 12px 26px rgba(23, 34, 59, 0.08);
+  transform: translateY(-2px);
+}
+
+.platform-users .stat-label,
+.platform-users .subtitle,
+.platform-users .foot-info,
+.platform-users .text-muted {
+  color: #7b879d;
+}
+
+.platform-users .stat-value,
+.platform-users .user-name,
+.platform-users .foot-info strong {
+  color: #27324b;
+}
+
+.platform-users .toolbar {
+  padding: 11px 16px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.platform-users .filter-select,
+.platform-users .btn-icon {
+  border-color: #e4e9f2;
+  border-radius: 10px;
+  color: #53617a;
+}
+
+.platform-users .btn-icon:hover {
+  color: #5b55e8;
+  border-color: rgba(91, 85, 232, 0.28);
+  background: #f7f8ff;
+}
+
+.platform-users .data-table th {
+  color: #7b879d;
+  background: #f7f8fc;
+  border-bottom-color: #edf1f7;
+}
+
+.platform-users .data-table td {
+  color: #53617a;
+  border-bottom-color: #edf1f7;
+}
+
+.platform-users .data-row:hover {
+  background: #f8f9ff;
+}
+
+.platform-users .tag-blue,
+.platform-users .tag-gold {
+  color: #4c46cd;
+  background: #f0efff;
+}
+
+.platform-users .tag-warn {
+  color: #a36c1d;
+  background: #fff8e8;
+}
+
+.platform-users .actions {
+  gap: 12px;
+}
+
+.platform-users .link-btn:hover {
+  color: #5b55e8;
+}
+
+.platform-users .foot-pages button,
+.platform-users .btn-cancel,
+.platform-users .btn-small {
+  border-color: #e4e9f2;
+  border-radius: 10px;
+}
+
+.platform-users .foot-pages button.active,
+.platform-users .btn-confirm {
+  border-color: transparent;
+  background: linear-gradient(135deg, #5b55e8 0%, #129c8c 100%);
+}
+
+.platform-users .modal-card {
+  border: 1px solid #e4e9f2;
+  border-radius: 20px;
+  box-shadow: 0 22px 50px rgba(23, 34, 59, 0.14);
+}
+
+.platform-users .modal-close:hover,
+.platform-users .btn-small:hover {
+  background: #f0efff;
+  color: #5b55e8;
+}
+
+@media (max-width: 768px) {
+  .platform-users { padding: 18px 16px 32px; }
 }
 </style>

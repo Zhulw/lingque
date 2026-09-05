@@ -223,7 +223,7 @@ function resetForm() {
   background: transparent;
   font-size: 24px;
   cursor: pointer;
-  color: #6d7f7b;
+  color: #6b5c4a;
   line-height: 1;
 }
 
@@ -266,7 +266,7 @@ function resetForm() {
 .dialog-body label span {
   font-size: 13px;
   font-weight: 700;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .dialog-body input,
@@ -277,14 +277,14 @@ function resetForm() {
   padding: 10px 12px;
   font: inherit;
   font-size: 14px;
-  color: #073b36;
+  color: #2a1a12;
   background: #fff;
   outline: none;
 }
 
 .dialog-body input:focus,
 .dialog-body textarea:focus {
-  border-color: #073b36;
+  border-color: #2a1a12;
 }
 
 .quick-questions {
@@ -296,7 +296,7 @@ function resetForm() {
 
 .quick-questions span {
   font-size: 12px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .quick-questions button {
@@ -305,7 +305,7 @@ function resetForm() {
   border-radius: 6px;
   border: 1px solid #e7ebe7;
   background: #f7f9f7;
-  color: #073b36;
+  color: #2a1a12;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -332,13 +332,13 @@ function resetForm() {
 }
 
 .provider-chip:hover {
-  border-color: #073b36;
+  border-color: #2a1a12;
 }
 
 .provider-chip.active {
-  background: #073b36;
+  background: #2a1a12;
   color: #fff;
-  border-color: #073b36;
+  border-color: #2a1a12;
 }
 
 .provider-chip.active small {
@@ -361,7 +361,7 @@ function resetForm() {
 
 .provider-chip small {
   font-size: 10px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .form-error {
@@ -394,7 +394,7 @@ function resetForm() {
 
 .btn-soft {
   background: #f7f9f7;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .btn-soft:hover {
@@ -402,7 +402,7 @@ function resetForm() {
 }
 
 .btn-dark {
-  background: #073b36;
+  background: #2a1a12;
   color: #fff;
 }
 

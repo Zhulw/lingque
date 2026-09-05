@@ -109,8 +109,8 @@ onBeforeUnmount(() => {
 .route-progress-bar {
   height: 100%;
   border-radius: 0 2px 2px 0;
-  background: linear-gradient(90deg, var(--lq-color-primary), var(--lq-color-violet), var(--lq-color-cyan));
-  box-shadow: 0 0 8px rgba(79, 91, 255, 0.45);
+  background: linear-gradient(90deg, var(--lq-color-primary), var(--lq-color-gold), #d9a837);
+  box-shadow: 0 0 8px rgba(190, 18, 60, 0.45);
   transition: width 0.2s ease;
 }
 </style>

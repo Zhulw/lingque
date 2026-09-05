@@ -266,7 +266,7 @@ select:focus {
 
 .link-btn {
   background: transparent;
-  color: #2563eb;
+  color: #be123c;
 }
 
 .link-btn.danger {
@@ -320,7 +320,7 @@ select:focus {
 }
 
 .pill.soft {
-  background: #eef2ff;
+  background: #fde9ec;
   color: #3730a3;
 }
 
@@ -348,7 +348,7 @@ select:focus {
 
 .item-evidence {
   margin-top: 12px;
-  border-top: 1px solid #eef2f7;
+  border-top: 1px solid #f0e9dd;
   padding-top: 12px;
 }
 
@@ -359,7 +359,7 @@ select:focus {
 
 .item-citations {
   margin-top: 12px;
-  border-top: 1px solid #eef2f7;
+  border-top: 1px solid #f0e9dd;
   padding-top: 12px;
 }
 
@@ -388,7 +388,7 @@ select:focus {
 
 .citation-row strong {
   font-size: 13px;
-  color: #111827;
+  color: #2a1a12;
 }
 
 .citation-row span {

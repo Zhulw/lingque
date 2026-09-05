@@ -6,7 +6,14 @@ export type WorkspaceRole =
   | 'TENANT_MEMBER'
   | 'UNKNOWN'
 
-export type WorkspaceSectionId = 'overview' | 'visibility' | 'content' | 'assets'
+export type WorkspaceSectionId =
+  | 'flywheel'
+  | 'visibility'
+  | 'insights'
+  | 'studio'
+  | 'attribution'
+  | 'assets'
+  | 'settings'
 
 export type WorkspaceIconKey =
   | 'home'
@@ -27,6 +34,11 @@ export type WorkspaceIconKey =
   | 'members'
   | 'wallet'
   | 'settings'
+  | 'imageAssets'
+  | 'positioning'
+  | 'conversion'
+  | 'videoScript'
+  | 'videoAssets'
 
 export interface WorkspaceNavigationChild {
   label: string
@@ -49,108 +61,76 @@ export interface WorkspaceNavigationSection {
 }
 
 /**
- * 灵雀 GEO 工作台导航
+ * 灵雀 GEO 工作台导航（4 大核心业务增长闭环 + 品牌资产 + 企业设置）
  *
- * 设计原则：3 大分组、12 个核心入口，覆盖「监测 → 优化 → 创作 → 发布 → 验证」闭环。
- * - 概览：工作台 + 待办
- * - AI 可见度：监测、收录、回测、预警、归因
- * - 内容与资产：关键词、竞品、优化器、跨境、创作、发布、品牌事实库、E-E-A-T
+ * 1. AI 引擎全景监测：驾驶舱、多模型横向诊断、收录与信源溯源、实时掉位预警
+ * 2. Prompt 词库与竞品：客户真实提问词库、意图聚类、竞品差距与夺词分析
+ * 3. GEO 内容工坊：智能优化建议、结构化 GEO 创作、全渠道一键分发、自动流水线
+ * 4. 效果回测与归因：发布前后排名跃升时序曲线、AI 引用成果与转化 ROI
+ * 5. 品牌知识与权威资产：品牌事实库、E-E-A-T 证据库、多媒体资产
  */
 export const workspaceNavigation: WorkspaceNavigationSection[] = [
   {
-    id: 'overview',
-    label: '工作台',
-    description: 'AI 可见度总览与今日待办',
+    id: 'flywheel',
+    label: '7 步飞轮引擎',
+    description: '全链路自动化飞轮控制台与 Autopilot 自动巡检',
+    path: '/workspace/flywheel',
+    icon: 'automation',
+    children: [],
+    exactPaths: ['/workspace/flywheel', '/flywheel']
+  },
+  {
+    id: 'visibility',
+    label: 'AI 引擎全景监测',
+    description: '多模型横向诊断、AI 可见度大盘与信源溯源',
     path: '/workspace/dashboard',
-    icon: 'home',
+    icon: 'visibility',
     children: [
       {
-        label: 'AI 可见度总览',
+        label: '可见度驾驶舱',
         path: '/workspace/dashboard',
         icon: 'home',
-        description: '今日引用变化、待办预警、核心指标'
+        description: 'GEO 综合得分(GVS)、7大主流 AI 引擎总览'
       },
       {
-        label: '实时预警',
+        label: '多引擎全景诊断',
+        path: '/workspace/monitoring',
+        icon: 'visibility',
+        description: 'DeepSeek、Kimi、豆包、通义千问等横向诊断'
+      },
+      {
+        label: 'AI 收录与信源溯源',
+        path: '/workspace/crawler',
+        icon: 'crawler',
+        description: 'AI 答案抓取、信源引用与情感偏向'
+      },
+      {
+        label: '实时预警与任务',
         path: '/workspace/alert',
         icon: 'alert',
-        description: '可见度暴跌、AI 负面提及'
-      },
-      {
-        label: '检测任务',
-        path: '/workspace/monitoring/runs',
-        icon: 'records',
-        description: '所有 AI 引擎诊断任务的运行记录'
+        description: '掉位告警、负面提及与自动检测流水线'
       }
     ],
     exactPaths: [
       '/workspace/dashboard',
+      '/workspace',
+      '/',
       '/dashboard',
-      '/workspace/alert',
-      '/alert',
-      '/workspace/monitoring/runs',
-      '/monitoring/runs'
-    ]
-  },
-  {
-    id: 'visibility',
-    label: 'AI 可见度',
-    description: '诊断、收录、回测与归因',
-    path: '/workspace/monitoring',
-    icon: 'visibility',
-    children: [
-      {
-        label: '多引擎诊断',
-        path: '/workspace/monitoring',
-        icon: 'visibility',
-        description: '查看品牌在 ChatGPT / DeepSeek / Kimi / 通义千问 等的回答位置'
-      },
-      {
-        label: 'AI 收录检测',
-        path: '/workspace/crawler',
-        icon: 'crawler',
-        description: '品牌内容被哪些 AI 引擎抓取并引用'
-      },
-      {
-        label: '内容回测',
-        path: '/workspace/records',
-        icon: 'records',
-        description: '已发布内容的 AI 答案引用变化',
-        badgeKey: 'pendingPublish'
-      },
-      {
-        label: 'AI 引用归因',
-        path: '/workspace/referral-analytics',
-        icon: 'optimizer',
-        description: 'AI 答案引流到官网的访问与转化'
-      },
-      {
-        label: '跨境 GEO',
-        path: '/workspace/cross-border',
-        icon: 'globe',
-        description: '海外 AI 引擎（Claude / Perplexity）多语言诊断'
-      }
-    ],
-    exactPaths: [
       '/workspace/monitoring',
       '/monitoring',
       '/workspace/crawler',
       '/crawler',
-      '/workspace/records',
-      '/records',
-      '/workspace/referral-analytics',
-      '/referral-analytics',
-      '/workspace/cross-border',
-      '/cross-border',
-      '/workspace/recheck',
-      '/workspace/crawler/report'
+      '/workspace/alert',
+      '/alert',
+      '/workspace/monitoring/runs',
+      '/monitoring/runs'
     ],
-    pathPrefixes: ['/workspace/monitoring/runs/', '/monitoring/runs/', '/workspace/recheck/']
+    pathPrefixes: ['/workspace/monitoring/runs/', '/monitoring/runs/']
   },
   {
-    id: 'content',
-    label: '内容与资产',
-    description: '关键词、竞品、优化建议、创作、发布与品牌事实',
+    id: 'insights',
+    label: 'Prompt 词库与竞品',
+    description: '客户真实提问挖掘、意图聚类与竞品差距分析',
     path: '/workspace/keywords',
     icon: 'keywords',
     children: [
@@ -158,62 +138,140 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         label: '关键词与 Prompt 库',
         path: '/workspace/keywords',
         icon: 'keywords',
-        description: '客户在 AI 里真实问的问题'
+        description: '管理客户在 AI 搜索中真实提问，标记优势词与机会词'
       },
       {
-        label: '竞品差距',
+        label: '竞品差距与夺词',
         path: '/workspace/competitor',
         icon: 'competitor',
-        description: '竞品被推荐、我没被推荐的问题'
-      },
-      {
-        label: '优化建议',
-        path: '/workspace/optimizer',
-        icon: 'optimizer',
-        description: '基于诊断结果的 GEO 优化方案'
-      },
-      {
-        label: '内容创作',
-        path: '/workspace/articles',
-        icon: 'article',
-        description: '基于优化建议一键生成 GEO 文章'
-      },
-      {
-        label: '发布中心',
-        path: '/workspace/publish',
-        icon: 'publish',
-        description: '一键发布到站内与外部渠道'
-      },
-      {
-        label: '品牌事实库',
-        path: '/workspace/brand',
-        icon: 'knowledge',
-        description: '企业介绍、产品、案例、FAQ 等结构化知识'
-      },
-      {
-        label: 'E-E-A-T 证据库',
-        path: '/workspace/eeat',
-        icon: 'evidence',
-        description: '资质、奖项、媒体报道等可信证据'
+        description: '竞品被推荐、我方未被推荐的盲区深度分析'
       }
     ],
     exactPaths: [
       '/workspace/keywords',
       '/keywords',
       '/workspace/competitor',
-      '/competitor',
+      '/competitor'
+    ]
+  },
+  {
+    id: 'studio',
+    label: 'GEO 内容工坊',
+    description: 'GEO 优化方案、结构化文章创作与全渠道发布',
+    path: '/workspace/optimizer',
+    icon: 'optimizer',
+    children: [
+      {
+        label: '智能优化建议',
+        path: '/workspace/optimizer',
+        icon: 'optimizer',
+        description: '基于诊断结果与竞品信源的 GEO 优化方案'
+      },
+      {
+        label: 'GEO 结构化创作',
+        path: '/workspace/articles',
+        icon: 'article',
+        description: '生成符合 RAG 向量切片与 AI 引擎偏好的高质量文章'
+      },
+      {
+        label: '全渠道发布中心',
+        path: '/workspace/publish',
+        icon: 'publish',
+        description: '一键发布至站内、主流自媒体与高权重媒体'
+      },
+      {
+        label: '图文发布平台',
+        path: '/workspace/publish/platforms',
+        icon: 'publish',
+        description: '绑定你的抖音、小红书、快手个人号并管理发布方式'
+      },
+      {
+        label: '自动发布流水线',
+        path: '/workspace/automations',
+        icon: 'automation',
+        description: '定期诊断、自动生成与自动发布的托管工作流'
+      }
+    ],
+    exactPaths: [
       '/workspace/optimizer',
       '/optimizer',
       '/workspace/articles',
       '/articles',
       '/workspace/publish',
       '/publish',
+      '/workspace/publish/platforms',
+      '/publish/platforms',
       '/workspace/automations',
-      '/automations',
+      '/automations'
+    ]
+  },
+  {
+    id: 'attribution',
+    label: '效果回测与归因',
+    description: '文章回测、AI 引用与真实转化归因',
+    path: '/workspace/records',
+    icon: 'conversion',
+    children: [
+      {
+        label: '文章发布与效果回测',
+        path: '/workspace/records',
+        icon: 'records',
+        description: '查看发布记录并发起真实多模型文章回测',
+        badgeKey: 'pendingPublish'
+      },
+      {
+        label: 'AI 引用成果归因',
+        path: '/workspace/referral-analytics',
+        icon: 'conversion',
+        description: 'AI 答案引流、信源穿透与转化 ROI 证明报告'
+      },
+    ],
+    exactPaths: [
+      '/workspace/records',
+      '/records',
+      '/workspace/recheck',
+      '/recheck',
+      '/workspace/referral-analytics',
+      '/referral-analytics',
+      '/workspace/outcome-report',
+      '/outcome-report',
+      '/workspace/crawler/report'
+    ],
+    pathPrefixes: ['/workspace/recheck/']
+  },
+  {
+    id: 'assets',
+    label: '品牌知识与权威资产',
+    description: '品牌事实库与 E-E-A-T 权威资质背书',
+    path: '/workspace/brand',
+    icon: 'knowledge',
+    children: [
+      {
+        label: '品牌事实库',
+        path: '/workspace/brand',
+        icon: 'knowledge',
+        description: '企业介绍、产品参数、标杆案例与标准 FAQ'
+      },
+      {
+        label: 'E-E-A-T 证据库',
+        path: '/workspace/eeat',
+        icon: 'evidence',
+        description: '企业资质认证、行业奖项、专利与权威媒体报道'
+      },
+      {
+        label: '媒体与素材库',
+        path: '/workspace/media',
+        icon: 'imageAssets',
+        description: '图文素材、图表、白皮书与多媒体资产管理'
+      }
+    ],
+    exactPaths: [
       '/workspace/brand',
       '/brand',
       '/workspace/eeat',
-      '/eeat'
+      '/eeat',
+      '/workspace/media',
+      '/media'
     ]
   }
 ]
@@ -344,6 +402,26 @@ export const workspaceIconPaths: Record<WorkspaceIconKey, string[]> = {
   settings: [
     'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
     'M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.2 3.8-.1-.1a1.7 1.7 0 0 0-1.8-.7 1.7 1.7 0 0 0-1.2 1.4v.1h-5v-.1A1.7 1.7 0 0 0 8.3 20a1.7 1.7 0 0 0-1.8.7l-.1.1L4.2 17l.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-.7H3v-4.6h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9L4.2 7l2.2-3.8.1.1A1.7 1.7 0 0 0 8.3 4a1.7 1.7 0 0 0 1.2-1.4v-.1h5v.1A1.7 1.7 0 0 0 15.7 4a1.7 1.7 0 0 0 1.8-.7l.1-.1L19.8 7l-.1.1A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.5.7h.1v4.6h-.1a1.7 1.7 0 0 0-1.5.7Z'
+  ],
+  imageAssets: [
+    'M4 5h16v14H4z',
+    'M4 16l5-5 4 4 3-3 4 4'
+  ],
+  positioning: [
+    'M12 2 4 7v5c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V7l-8-5Z'
+  ],
+  conversion: [
+    'M3 12h6l3-9 4 18 3-9h2'
+  ],
+  videoScript: [
+    'M4 4h16v12H4z',
+    'M4 16l8 4 8-4',
+    'M10 9l5 3-5 3z'
+  ],
+  videoAssets: [
+    'M3 5h2v14H3z',
+    'M7 5h10v14H7z',
+    'M17 5l4 2v10l-4 2z'
   ]
 }
 

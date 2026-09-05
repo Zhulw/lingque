@@ -14,6 +14,7 @@ export interface EstimateInput {
   perUnitSeconds?: number
   /** 固定的额外耗时（建任务、调度等），单位秒 */
   fixedOverheadSeconds?: number
+  hint?: string
 }
 
 const DEFAULTS: Record<string, { per: number; overhead: number; hint: string }> = {

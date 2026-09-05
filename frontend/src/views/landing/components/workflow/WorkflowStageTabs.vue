@@ -127,7 +127,7 @@ const activeIndex = computed(() => {
 
 .stage-chip.is-done .stage-dot,
 .stage-chip.is-active .stage-dot {
-  background: #14b8a6;
+  background: #c28e20;
   box-shadow: 0 0 14px rgba(20, 184, 166, 0.46);
 }
 

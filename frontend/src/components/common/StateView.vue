@@ -71,7 +71,7 @@ const showAction = !!props.actionText
 
 .state-empty .state-icon {
   background: var(--lq-color-primary-soft, #eef0ff);
-  color: var(--lq-color-primary, #4f5bff);
+  color: var(--lq-color-primary, #be123c);
 }
 
 .state-title {

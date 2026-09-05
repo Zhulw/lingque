@@ -101,7 +101,7 @@ const emit = defineEmits<{
 
 .empty-state--empty .empty-state-icon {
   background: #eef9f7;
-  color: var(--teal, #29a78f);
+  color: var(--teal, #be123c);
 }
 
 .empty-state--error .empty-state-icon {
@@ -122,14 +122,14 @@ const emit = defineEmits<{
 .empty-state-title {
   font-size: 16px;
   font-weight: 700;
-  color: var(--ink, #073b36);
+  color: var(--ink, #2a1a12);
   margin: 0;
   letter-spacing: -0.2px;
 }
 
 .empty-state-desc {
   font-size: 13px;
-  color: var(--muted, #6d7f7b);
+  color: var(--muted, #6b5c4a);
   margin: 0;
   max-width: 420px;
   line-height: 1.6;

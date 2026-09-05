@@ -8,9 +8,9 @@
       @refresh="() => loadReport(String(route.params.id))"
     />
 
-    <ReportSummaryCards
+    <GeoIndexPanel
       v-if="report"
-      :overview="report.overview"
+      :report="report"
     />
 
     <CitationAnalysisPanel
@@ -25,6 +25,14 @@
     />
 
     <BrandSentimentPanel v-if="report" :run-id="String(route.params.id)" />
+
+    <SourceWeightAdvisor v-if="report" :report="report" />
+
+    <DoubaoEcosystemPanel v-if="report" :report="report" />
+
+    <EntityGraphWorkflow v-if="report" />
+
+    <NegativeLoopSop v-if="report" :report="report" />
 
     <section v-if="report" class="dashboard-grid">
       <div class="panel">
@@ -61,9 +69,13 @@ import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVisibilityRunDetail } from './composables/useVisibilityRunDetail'
 import DetailHeader from './components/detail/DetailHeader.vue'
-import ReportSummaryCards from './components/detail/ReportSummaryCards.vue'
+import GeoIndexPanel from './components/detail/GeoIndexPanel.vue'
 import CitationAnalysisPanel from './components/detail/CitationAnalysisPanel.vue'
 import BrandSentimentPanel from './components/detail/BrandSentimentPanel.vue'
+import SourceWeightAdvisor from './components/detail/SourceWeightAdvisor.vue'
+import DoubaoEcosystemPanel from './components/detail/DoubaoEcosystemPanel.vue'
+import EntityGraphWorkflow from './components/detail/EntityGraphWorkflow.vue'
+import NegativeLoopSop from './components/detail/NegativeLoopSop.vue'
 import BreakdownPanel from './components/detail/BreakdownPanel.vue'
 import ProviderResponseList from './components/detail/ProviderResponseList.vue'
 import RiskQuestionPanel from './components/detail/RiskQuestionPanel.vue'
@@ -114,7 +126,7 @@ function goBack() {
 .empty__retry {
   margin-top: 12px;
   padding: 8px 20px;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, #e6dccb);
   border-radius: 8px;
   background: #fff;
   color: #14a68d;

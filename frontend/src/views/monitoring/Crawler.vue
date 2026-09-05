@@ -2,65 +2,103 @@
   <div class="crawler-page">
     <header class="crawler-page__head">
       <div>
-        <span>AI INDEXING DETECTION</span>
-        <h1>AI 收录检测</h1>
-        <p>主动向 AI 引擎发送核心问题，记录品牌被收录与未被收录的情况，识别 AI 引用来源。</p>
+        <span class="eyebrow">
+          <i class="pulse-dot"></i>
+          AI INDEXING & SOURCE TRACEABILITY
+        </span>
+        <h1>AI 收录与信源溯源</h1>
+        <p>
+          主动向各大主流大模型（DeepSeek、Kimi、豆包、通义千问等）发起检索，实时记录品牌收录、顺位及引用来源，定位 GEO 优化突破口。
+        </p>
       </div>
+
       <div class="crawler-page__actions">
-        <button class="crawler-page__btn crawler-page__btn--soft" type="button" :disabled="loading" @click="loadTasks">
+        <span v-if="hasRunningTasks" class="running-indicator">
+          <span class="pulse-circle" />
+          ⚡ 正在后台多模型抓取中（实时刷新...）
+        </span>
+
+        <button
+          class="btn-top btn-top--soft"
+          type="button"
+          :disabled="loading"
+          @click="loadTasks(false)"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M20.49 15A9 9 0 0 1 5.64 18.36L1 14"/></svg>
           刷新
         </button>
-        <button class="crawler-page__btn crawler-page__btn--dark" type="button" :disabled="creating" @click="showCreate = true">
+
+        <button
+          class="btn-top btn-top--primary"
+          type="button"
+          @click="showCreate = true"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           新建收录任务
         </button>
       </div>
     </header>
 
+    <!-- 顶部 4 大指标卡 -->
     <CrawlerMetricCards
-      v-if="!loading && tasks.length > 0"
       :total-tasks="metrics.totalTasks"
       :total-indexed="metrics.totalIndexed"
       :total-not-indexed="metrics.totalNotIndexed"
       :avg-coverage="metrics.avgCoverage"
     />
 
-    <section class="panel">
-      <div class="panel-head">
+    <!-- 收录任务列表卡片 -->
+    <section class="task-table-section">
+      <div class="section-title-bar">
         <div>
-          <h3>收录任务列表</h3>
-          <p>点击「查看报告」可以查看每个任务的具体引用与建议。</p>
+          <h3>收录检测任务清单</h3>
+          <small>点击「查看」查看多模型回答详情与提及次数，点击「报告」查看索引引用与建议</small>
         </div>
       </div>
 
+      <div v-if="loading && tasks.length === 0" class="loading-state">
+        <span>正在加载收录检测数据...</span>
+      </div>
+
       <CrawlerTaskTable
+        v-else
         :tasks="tasks"
-        @view-report="goReport"
+        @view="handleView"
+        @report="goReport"
         @delete="handleDelete"
       />
-
-      <div v-if="loading" class="loading">加载中...</div>
-
-      <div v-else-if="tasks.length === 0" class="empty">
-        <p>暂无收录任务。点击右上角创建第一个收录检测任务。</p>
-      </div>
     </section>
 
+    <!-- 任务结果详情抽屉 -->
+    <CrawlerTaskDrawer
+      :task="selectedTask"
+      :results="drawerResults"
+      :loading="drawerLoading"
+      @close="closeDrawer"
+      @export="handleExport"
+    />
+
+    <!-- 创建任务弹窗 -->
     <CreateCrawlerTaskDialog
       v-model="showCreate"
       :creating="creating"
       :error-message="errorMessage"
+      :reset-key="dialogResetKey"
       @submit="handleCreate"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   createCrawlerTask,
   deleteCrawlerTask,
+  getCrawlerResults,
   getCrawlerTasks,
+  exportCrawlerResults,
+  type CrawlerResult,
   type CrawlerTask
 } from '@/api/crawler'
 import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
@@ -68,6 +106,7 @@ import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 import CrawlerMetricCards from './components/crawler/CrawlerMetricCards.vue'
 import CrawlerTaskTable from './components/crawler/CrawlerTaskTable.vue'
 import CreateCrawlerTaskDialog from './components/crawler/CreateCrawlerTaskDialog.vue'
+import CrawlerTaskDrawer from './components/crawler/CrawlerTaskDrawer.vue'
 
 const router = useRouter()
 const tasks = ref<CrawlerTask[]>([])
@@ -75,6 +114,19 @@ const loading = ref(false)
 const showCreate = ref(false)
 const creating = ref(false)
 const errorMessage = ref('')
+const dialogResetKey = ref(0)
+
+// 抽屉详情状态
+const selectedTask = ref<CrawlerTask | null>(null)
+const drawerResults = ref<CrawlerResult[]>([])
+const drawerLoading = ref(false)
+
+// 自动轮询控制
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+const hasRunningTasks = computed(() =>
+  tasks.value.some((t) => t.status === 'RUNNING' || t.status === 'PENDING')
+)
 
 const metrics = computed(() => {
   const total = tasks.value.length
@@ -92,15 +144,91 @@ const metrics = computed(() => {
   }
 })
 
-async function loadTasks() {
-  loading.value = true
+async function loadTasks(silent = false) {
+  if (!silent) loading.value = true
   try {
-    tasks.value = await getCrawlerTasks()
+    const page = await getCrawlerTasks()
+    tasks.value = page.records ?? []
+    checkAndSchedulePolling()
   } catch (error) {
-    console.error('加载收录任务失败:', error)
-    notifyError(error, '加载收录任务失败')
+    if (!silent) {
+      console.error('加载收录任务失败:', error)
+      notifyError(error, '加载收录任务失败')
+    }
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
+  }
+}
+
+function checkAndSchedulePolling() {
+  if (hasRunningTasks.value) {
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        loadTasks(true)
+      }, 2500)
+    }
+  } else {
+    stopPolling()
+  }
+}
+
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+async function handleView(task: CrawlerTask) {
+  selectedTask.value = task
+  drawerLoading.value = true
+  drawerResults.value = []
+  try {
+    drawerResults.value = await getCrawlerResults(task.id)
+  } catch (error) {
+    console.error('获取抓取结果详情失败:', error)
+    notifyError(error, '获取抓取结果详情失败')
+  } finally {
+    drawerLoading.value = false
+  }
+}
+
+function closeDrawer() {
+  selectedTask.value = null
+  drawerResults.value = []
+}
+
+async function handleExport(taskId: number) {
+  try {
+    const results = await exportCrawlerResults(taskId)
+    if (!results || results.length === 0) {
+      notifyError(null, '暂无导出数据')
+      return
+    }
+    const headers = ['ID,模型,问题,是否收录,提及次数,顺位,状态,创建时间']
+    const rows = results.map((r) =>
+      [
+        r.id,
+        `"${r.provider || ''}"`,
+        `"${(r.question || '').replace(/"/g, '""')}"`,
+        r.brandMentioned ? '已收录' : '未收录',
+        r.mentionCount || 0,
+        r.rankPosition || '-',
+        r.status || '',
+        `"${r.createdAt || ''}"`
+      ].join(',')
+    )
+    const blob = new Blob(['﻿' + headers.concat(rows).join('\n')], {
+      type: 'text/csv;charset=utf-8;'
+    })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `收录检测结果_${taskId}_${Date.now()}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+    notifySuccess('导出成功')
+  } catch (error) {
+    notifyError(error, '导出失败')
   }
 }
 
@@ -109,12 +237,10 @@ async function handleCreate(payload: unknown) {
   errorMessage.value = ''
   try {
     const created = await createCrawlerTask(payload as Parameters<typeof createCrawlerTask>[0])
-    notifySuccess('收录任务已创建')
+    notifySuccess('收录检测任务已创建，正在执行后台多模型抓取...')
     showCreate.value = false
     await loadTasks()
-    if (created?.id) {
-      router.push(`/workspace/crawler/report/${created.id}`)
-    }
+    checkAndSchedulePolling()
   } catch (error) {
     errorMessage.value = (error as Error)?.message || '创建失败'
   } finally {
@@ -131,6 +257,9 @@ async function handleDelete(task: CrawlerTask) {
   try {
     await deleteCrawlerTask(task.id)
     notifySuccess('收录任务已删除')
+    if (selectedTask.value?.id === task.id) {
+      closeDrawer()
+    }
     await loadTasks()
   } catch (error) {
     notifyError(error, '删除收录任务失败')
@@ -138,17 +267,28 @@ async function handleDelete(task: CrawlerTask) {
 }
 
 function goReport(task: CrawlerTask) {
-  router.push(`/workspace/crawler/report/${task.id}`)
+  router.push({
+    path: `/workspace/crawler/report/${task.id}`,
+    query: { taskId: String(task.id) }
+  })
 }
 
-onMounted(loadTasks)
+onMounted(() => {
+  loadTasks()
+})
+
+onUnmounted(() => {
+  stopPolling()
+})
 </script>
 
 <style scoped>
 .crawler-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
+  max-width: 1480px;
+  margin: 0 auto;
 }
 
 .crawler-page__head {
@@ -158,9 +298,29 @@ onMounted(loadTasks)
   gap: 24px;
 }
 
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #be123c;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 8px #16a34a;
+}
+
 .crawler-page__head h1 {
   margin: 6px 0 6px;
   font-size: 24px;
+  font-weight: 800;
+  color: #2a1a12;
   letter-spacing: -0.01em;
 }
 
@@ -169,71 +329,104 @@ onMounted(loadTasks)
   color: #5d736f;
   font-size: 13px;
   line-height: 1.6;
-  max-width: 580px;
-}
-
-.crawler-page__head > div:first-child span {
-  color: #0e6c5e;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  max-width: 680px;
 }
 
 .crawler-page__actions {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.crawler-page__btn {
-  padding: 9px 14px;
+.running-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f0fdfa;
+  color: #be123c;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid rgba(14, 124, 107, 0.25);
+}
+
+.pulse-circle {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 0 rgba(194, 142, 32, 0.7);
+  animation: pulse-ring 1.5s infinite;
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(194, 142, 32, 0.7); }
+  70% { box-shadow: 0 0 0 6px rgba(194, 142, 32, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(194, 142, 32, 0); }
+}
+
+.btn-top {
+  padding: 9px 16px;
   border-radius: 10px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
 }
 
-.crawler-page__btn--soft {
-  border: 1px solid rgba(15, 76, 80, 0.16);
+.btn-top--soft {
+  border: 1px solid var(--lq-color-border);
   background: #fff;
-  color: #0e6c5e;
+  color: #be123c;
 }
+.btn-top--soft:hover { background: #f0fdfa; }
 
-.crawler-page__btn--dark {
-  border: 1px solid #0e6c5e;
-  background: #0e6c5e;
+.btn-top--primary {
+  border: 1px solid #be123c;
+  background: linear-gradient(135deg, #be123c 0%, #064e43 100%);
   color: #fff;
+  box-shadow: 0 4px 12px rgba(14, 124, 107, 0.3);
+}
+.btn-top--primary:hover {
+  background: linear-gradient(135deg, #064e43 0%, #043d34 100%);
+  transform: translateY(-1px);
 }
 
-.panel {
-  border: 1px solid rgba(15, 76, 80, 0.08);
-  border-radius: 18px;
-  padding: 22px;
-  background: #fff;
+.task-table-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.panel-head {
+.section-title-bar {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
-  margin-bottom: 14px;
+  align-items: center;
 }
 
-.panel-head h3 {
+.section-title-bar h3 {
   margin: 0 0 4px;
   font-size: 16px;
+  font-weight: 800;
+  color: #2a1a12;
 }
 
-.panel-head p {
-  margin: 0;
+.section-title-bar small {
   color: #5d736f;
   font-size: 12px;
 }
 
-.loading,
-.empty {
-  padding: 24px;
+.loading-state {
+  padding: 40px;
   text-align: center;
   color: #5d736f;
-  font-size: 13px;
+  background: #fff;
+  border-radius: 16px;
+  border: 1px solid var(--lq-color-border);
 }
 </style>

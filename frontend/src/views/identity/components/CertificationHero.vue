@@ -231,8 +231,8 @@ const actionText = computed(() => (
   display: grid;
   place-items: center;
   border-radius: 14px;
-  background: linear-gradient(135deg, var(--lq-color-primary), var(--lq-color-cyan));
-  box-shadow: 0 12px 30px rgba(79, 91, 255, 0.28);
+  background: linear-gradient(135deg, var(--lq-color-primary), var(--lq-color-gold));
+  box-shadow: 0 12px 30px rgba(190, 18, 60, 0.28);
 }
 
 .visual-shield svg {

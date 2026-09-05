@@ -820,7 +820,7 @@ onMounted(refreshAll)
 .review-table th,
 .review-table td {
   padding: 14px 16px;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid #f0e9dd;
   text-align: left;
   vertical-align: middle;
 }

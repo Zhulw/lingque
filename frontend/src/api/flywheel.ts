@@ -31,15 +31,17 @@ export interface StageProgressItem {
   stageName: string
   status: string
   itemCount: number
+  inputSummary: string
+  outputSummary: string
   quickAction: string
   quickActionLabel: string
 }
 
 export interface HealthBreakdown {
-  monitoringScore: number
-  contentScore: number
-  visibilityScore: number
-  overallScore: number
+  monitoringScore: number | null
+  contentScore: number | null
+  visibilityScore: number | null
+  overallScore: number | null
 }
 
 export interface FlywheelCycleProgressResponse {
@@ -48,8 +50,8 @@ export interface FlywheelCycleProgressResponse {
   currentStage: number
   completionPercent: number
   cycleCount: number
-  cycleStartedAt: string
-  lastCompletedAt: string
+  cycleStartedAt: string | null
+  lastCompletedAt: string | null
   stageProgress: StageProgressItem[]
   healthBreakdown: HealthBreakdown
 }

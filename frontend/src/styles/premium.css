@@ -1,0 +1,182 @@
+/* =========================================================================
+   premium.css — 灵雀 GEO 体验升级层
+   在不破坏既有「国风/Guofeng」设计体系的前提下，补齐视觉精致度：
+   - 品牌渐变文字 / 标题强调
+   - 卡片高光、内描边、悬浮微动效
+   - 图表统一品牌色板（供 vue-echarts 调用）
+   - 选中 / 焦点 / 空状态打磨
+   仅新增工具类，不重写在 tokens / main / workspace / platform 中已定义的语义类。
+   ========================================================================= */
+
+/* ---------- 品牌渐变文字 ---------- */
+.lq-gradient-text,
+.premium-gradient-text {
+  background: var(--lq-gradient-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.lq-gradient-text--jade,
+.premium-gradient-text--jade {
+  background: var(--lq-gradient-jade);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* ---------- 页面统一留白 ---------- */
+.lq-page {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 8px 0 40px;
+}
+.lq-section + .lq-section {
+  margin-top: 22px;
+}
+.lq-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--lq-color-text);
+}
+.lq-section-title::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: var(--lq-radius-xs);
+  background: var(--lq-gradient-primary);
+}
+
+/* ---------- 卡片升级（叠加在 .lq-card / .workspace-jade-card 之上） ---------- */
+.lq-card {
+  position: relative;
+  transition: transform var(--lq-transition-fast), box-shadow var(--lq-transition-base),
+    border-color var(--lq-transition-fast);
+}
+.lq-card::after {
+  /* 顶部细鎏金高光，强调品牌 */
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  border-radius: var(--lq-radius-md) var(--lq-radius-md) 0 0;
+  background: linear-gradient(90deg, transparent, rgba(194, 142, 32, 0.5), transparent);
+  opacity: 0;
+  transition: opacity var(--lq-transition-base);
+  pointer-events: none;
+}
+.lq-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--lq-shadow-lg);
+}
+.lq-card:hover::after {
+  opacity: 1;
+}
+
+/* 深色玉卡片的悬浮光晕 */
+.workspace-jade-card {
+  position: relative;
+  overflow: hidden;
+}
+.workspace-jade-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(0, 242, 182, 0.28), rgba(190, 18, 60, 0.18) 60%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity var(--lq-transition-base);
+  pointer-events: none;
+}
+.workspace-jade-card:hover::before {
+  opacity: 1;
+}
+
+/* ---------- 指标强调 ---------- */
+.lq-metric-value {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.lq-metric-value--gradient {
+  background: var(--lq-gradient-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* ---------- 胶囊标签 ---------- */
+.lq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--lq-radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid var(--lq-color-border);
+  background: var(--lq-color-surface);
+  color: var(--lq-color-text-secondary);
+}
+.lq-pill--gold {
+  border-color: rgba(194, 142, 32, 0.4);
+  background: var(--lq-color-gold-soft);
+  color: #8a6410;
+}
+
+/* ---------- 图标光球（指标卡/徽章通用） ---------- */
+.lq-icon-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  font-size: 20px;
+  background: var(--lq-color-primary-soft);
+  color: var(--lq-color-primary);
+  box-shadow: inset 0 0 0 1px rgba(190, 18, 60, 0.08);
+}
+.lq-icon-orb--gold {
+  background: var(--lq-color-gold-soft);
+  color: #8a6410;
+}
+.lq-icon-orb--jade {
+  background: var(--lq-color-success-soft);
+  color: var(--lq-color-jade);
+}
+.lq-icon-orb--violet {
+  background: var(--lq-color-violet-soft);
+  color: var(--lq-color-violet);
+}
+
+/* ---------- 空状态容器 ---------- */
+.lq-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 32px;
+}
+
+/* ---------- 全局打磨 ---------- */
+::selection {
+  background: rgba(190, 18, 60, 0.16);
+  color: var(--lq-color-text);
+}
+:focus-visible {
+  outline: 2px solid rgba(190, 18, 60, 0.4);
+  outline-offset: 2px;
+  border-radius: var(--lq-radius-xs);
+}

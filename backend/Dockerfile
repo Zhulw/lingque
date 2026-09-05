@@ -1,4 +1,4 @@
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9.12-eclipse-temurin-21 AS build
 
 WORKDIR /build
 
@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -s mvn-settings.xml -DskipTests package \
     && javac -d /build/health /build/HealthCheck.java
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21.0.11_10-jre
 
 # 安装 PDF 中文渲染字体。健康检查直接使用镜像自带的 Java 运行时。
 # 放在 COPY jar 之前：jar 层每次构建都会变化，若字体安装在其后会导致字体层缓存失效并重复下载。

@@ -1,25 +1,37 @@
 <template>
-  <div class="metric-grid">
-    <article class="metric">
-      <div class="metric-top"><span class="metric-icon">≋</span></div>
-      <small>累计评估任务</small>
-      <strong>{{ totalAssessments }}</strong>
-    </article>
-    <article class="metric">
-      <div class="metric-top"><span class="metric-icon">↗</span></div>
-      <small>平均综合分</small>
-      <strong>{{ avgOverallScore }}</strong>
-    </article>
-    <article class="metric">
-      <div class="metric-top"><span class="metric-icon">★</span></div>
-      <small>最高维度分</small>
-      <strong>{{ maxDimensionScore }}</strong>
-    </article>
-    <article class="metric">
-      <div class="metric-top"><span class="metric-icon">!</span></div>
-      <small>改进建议总数</small>
-      <strong>{{ totalSuggestions }}</strong>
-    </article>
+  <div class="eeat-stat-grid">
+    <div class="eeat-card workspace-jade-card">
+      <div class="ec-icon">📋</div>
+      <div class="ec-content">
+        <small>累计评估任务</small>
+        <b>{{ totalAssessments }}</b>
+        <span class="ec-trend">全周期质检覆盖</span>
+      </div>
+    </div>
+    <div class="eeat-card workspace-jade-card">
+      <div class="ec-icon">🏆</div>
+      <div class="ec-content">
+        <small>E-E-A-T 综合评估均分</small>
+        <b class="text-emerald">{{ avgOverallScore }} <span class="unit">/ 100</span></b>
+        <span class="ec-trend emerald">权威信源标准</span>
+      </div>
+    </div>
+    <div class="eeat-card workspace-jade-card">
+      <div class="ec-icon">🌟</div>
+      <div class="ec-content">
+        <small>最高单项维度分</small>
+        <b class="text-gold">{{ maxDimensionScore }}</b>
+        <span class="ec-trend gold">权威资质领先</span>
+      </div>
+    </div>
+    <div class="eeat-card workspace-jade-card">
+      <div class="ec-icon">💡</div>
+      <div class="ec-content">
+        <small>AI 强化建议总数</small>
+        <b class="text-sky">{{ totalSuggestions }}</b>
+        <span class="ec-trend sky">待采用加固点</span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -33,51 +45,64 @@ defineProps<{
 </script>
 
 <style scoped>
-.metric-grid {
+.eeat-stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   gap: 16px;
   margin-bottom: 20px;
 }
 
-.metric {
-  border: 1px solid #e7ebe7;
-  border-radius: 14px;
-  padding: 18px;
-  background: #fff;
+@media (max-width: 1024px) {
+  .eeat-stat-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
-.metric-top {
-  margin-bottom: 10px;
+.eeat-card {
+  padding: 20px 22px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
-.metric-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: #e6f8f1;
-  color: #29a78f;
-  display: inline-flex;
+.ec-icon {
+  font-size: 24px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #EEF2FF;
+  display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
+  border: 1px solid rgba(0, 242, 182, 0.2);
 }
 
-.metric small {
+.ec-content small {
   display: block;
-  color: #6d7f7b;
-  font-size: 12px;
-  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: #94A3B8;
+  font-weight: 600;
 }
 
-.metric strong {
-  font-size: 22px;
-  color: #073b36;
+.ec-content b {
+  font-size: 28px;
+  font-weight: 900;
+  color: #0F172A !important;
+  font-family: var(--lq-font-serif, serif);
+  line-height: 1.2;
 }
 
-@media (max-width: 900px) {
-  .metric-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.unit { font-size: 13px; color: #94A3B8; font-weight: normal; }
+
+.ec-trend {
+  display: block;
+  font-size: 11px;
+  color: #94A3B8;
+  margin-top: 3px;
 }
+
+.emerald { color: #4F46E5 !important; }
+.gold { color: #F59E0B !important; }
+.sky { color: #38BDF8 !important; }
+.text-emerald { color: #4F46E5 !important; }
+.text-gold { color: #F59E0B !important; }
+.text-sky { color: #38BDF8 !important; }
 </style>

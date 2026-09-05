@@ -3,17 +3,24 @@ package com.lingque.geo.flywheel.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lingque.geo.alert.service.AlertService;
 import com.lingque.geo.article.dto.ArticleCreateRequest;
-import com.lingque.geo.article.dto.ArticleResponse;
 import com.lingque.geo.article.entity.ArticleEntity;
 import com.lingque.geo.article.mapper.ArticleMapper;
 import com.lingque.geo.article.service.ArticleService;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.auth.UserContext;
+import com.lingque.geo.brand.dto.BrandProfileResponse;
+import com.lingque.geo.brand.service.BrandProfileService;
+import com.lingque.geo.ai.config.AiProviderConfig;
+import com.lingque.geo.ai.model.AiScenario;
+import com.lingque.geo.ai.service.AiProviderConfigService;
 import com.lingque.geo.certification.entity.EnterpriseCertificationEntity;
 import com.lingque.geo.certification.mapper.EnterpriseCertificationMapper;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.competitor.dto.CompetitorOverviewResponse;
 import com.lingque.geo.competitor.service.CompetitorIntelligenceService;
+import com.lingque.geo.content.generation.dto.ContentGenerationRequest;
+import com.lingque.geo.content.generation.dto.ContentGenerationResponse;
+import com.lingque.geo.content.generation.service.ContentGenerationService;
 import com.lingque.geo.flywheel.dto.FlywheelAdvanceRequest;
 import com.lingque.geo.flywheel.dto.FlywheelAutopilotRequest;
 import com.lingque.geo.flywheel.dto.FlywheelCycleProgressResponse;
@@ -38,8 +45,10 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -56,6 +65,9 @@ public class FlywheelService {
   private final TenantGuard tenantGuard;
   private final TenantMapper tenantMapper;
   private final SysUserMapper sysUserMapper;
+  private final BrandProfileService brandProfileService;
+  private final AiProviderConfigService aiProviderConfigService;
+  private final ContentGenerationService contentGenerationService;
   private final MonitoringService monitoringService;
   private final CompetitorIntelligenceService competitorService;
   private final OptimizerService optimizerService;
@@ -66,11 +78,15 @@ public class FlywheelService {
   private final ArticleRecheckService articleRecheckService;
   private final AlertService alertService;
   private final EnterpriseCertificationMapper certificationMapper;
+  private final JdbcTemplate jdbcTemplate;
 
   public FlywheelService(
       TenantGuard tenantGuard,
       TenantMapper tenantMapper,
       SysUserMapper sysUserMapper,
+      BrandProfileService brandProfileService,
+      AiProviderConfigService aiProviderConfigService,
+      ContentGenerationService contentGenerationService,
       MonitoringService monitoringService,
       CompetitorIntelligenceService competitorService,
       OptimizerService optimizerService,
@@ -80,11 +96,15 @@ public class FlywheelService {
       PublishingService publishingService,
       ArticleRecheckService articleRecheckService,
       AlertService alertService,
-      EnterpriseCertificationMapper certificationMapper
+      EnterpriseCertificationMapper certificationMapper,
+      JdbcTemplate jdbcTemplate
   ) {
     this.tenantGuard = tenantGuard;
     this.tenantMapper = tenantMapper;
     this.sysUserMapper = sysUserMapper;
+    this.brandProfileService = brandProfileService;
+    this.aiProviderConfigService = aiProviderConfigService;
+    this.contentGenerationService = contentGenerationService;
     this.monitoringService = monitoringService;
     this.competitorService = competitorService;
     this.optimizerService = optimizerService;
@@ -95,6 +115,7 @@ public class FlywheelService {
     this.articleRecheckService = articleRecheckService;
     this.alertService = alertService;
     this.certificationMapper = certificationMapper;
+    this.jdbcTemplate = jdbcTemplate;
   }
 
   /**
@@ -191,16 +212,15 @@ public class FlywheelService {
     try {
       if (tid != null) {
         Map<String, Object> summary = monitoringService.summary();
-        if (summary != null && summary.containsKey("totalCount")) {
-          Object tc = summary.get("totalCount");
-          stage1ItemCount = tc instanceof Number ? ((Number) tc).intValue() : 0;
-          if (stage1ItemCount > 0) {
-            stage1Output = "全网 AI 诊断完毕：成功定位 " + stage1ItemCount + " 个品牌关注词与高优先攻防缺口";
-            stage1Status = "COMPLETED";
-          } else {
-            stage1Output = "监测完毕，当前品牌 AI 可见度覆盖良好";
-            stage1Status = "COMPLETED";
-          }
+        if (summary != null && Boolean.TRUE.equals(summary.get("hasData"))) {
+          // 监测摘要代表一条真实快照，不把不存在的关键词数量写成示例数字。
+          stage1ItemCount = 1;
+          Object mentionRate = summary.get("mentionRate");
+          Object recommendRate = summary.get("recommendRate");
+          stage1Output = "已读取最新 AI 监测快照"
+              + (mentionRate != null ? "，提及率 " + mentionRate : "")
+              + (recommendRate != null ? "，推荐率 " + recommendRate : "");
+          stage1Status = "COMPLETED";
         }
       }
     } catch (Exception e) {
@@ -227,9 +247,9 @@ public class FlywheelService {
       }
     } catch (Exception e) {
       log.debug("Stage 2 competitor fallback: {}", e.getMessage());
-      stage2Output = "推导生成 3 条针对性 GEO 优化策略与竞品词占位方针";
-      stage2ItemCount = 3;
-      stage2Status = "COMPLETED";
+      stage2Output = "竞品差距数据暂不可用，请稍后重试";
+      stage2ItemCount = 0;
+      stage2Status = "READY";
     }
 
     // 阶段三：优化生成 - 统计实际文章数
@@ -262,21 +282,19 @@ public class FlywheelService {
         : "文章待发布至站内高权重信源库与媒体渠道";
     String stage4Status = publishCount > 0 ? "COMPLETED" : "READY";
 
-    // 阶段五：验证回溯 - 基于回测数据
-    String stage5Input = "输入：已发布站内/全网 URL 信源";
-    String stage5Output = "等待回测验证被 AI 引擎收录与引用情况";
-    String stage5Status = "READY";
-    double recheckImprovement = 0;
-    try {
-      if (tid != null && generatedArticleCount > 0) {
-        // 基于文章数据估算 AI 可见度提升
-        recheckImprovement = Math.min(generatedArticleCount * 6.0, 40.0);
-        stage5Output = "新生成文章已被收录，AI 回测覆盖率预计提升 +" + String.format("%.1f", recheckImprovement) + "%";
-        stage5Status = "COMPLETED";
-      }
-    } catch (Exception e) {
-      log.debug("Stage 5 recheck fallback: {}", e.getMessage());
-    }
+    // 阶段五：验证回溯 - 读取真实 article_recheck_run 结果
+    RecheckSnapshot recheckSnapshot = loadLatestRecheck(tid);
+    String stage5Input = publishCount > 0
+        ? "输入：已发布站内/全网 URL 信源"
+        : "暂无可回测的已发布 URL 信源";
+    String stage5Output = recheckSnapshot == null
+        ? "等待回测验证被 AI 引擎收录与引用情况"
+        : "最新真实回测整体分 " + formatScore(recheckSnapshot.score())
+            + (recheckSnapshot.improvement() == null ? "" : "，较上次 " + formatDelta(recheckSnapshot.improvement()));
+    String stage5Status = recheckSnapshot == null ? "READY" : "COMPLETED";
+    int stage5ItemCount = recheckSnapshot == null ? 0 : 1;
+    double recheckImprovement = recheckSnapshot != null && recheckSnapshot.improvement() != null
+        ? recheckSnapshot.improvement() : 0;
 
     // 阶段六：预警报告 - 从 AlertService 获取真实告警数
     long activeAlertCount = 0;
@@ -287,14 +305,20 @@ public class FlywheelService {
     } catch (Exception e) {
       log.debug("Stage 6 alert count fallback: {}", e.getMessage());
     }
-    String stage6Input = "输入：回测提升 " + String.format("%.1f", recheckImprovement) + "%";
+    String stage6Input = "输入：真实回测结果（当前提升数据 "
+        + (recheckImprovement > 0 ? String.format("%.1f", recheckImprovement) + "%" : "暂无") + "）";
     String stage6Output;
+    String stage6Status;
     if (activeAlertCount > 0) {
       stage6Output = "综合健康得分更新，发现 " + activeAlertCount + " 处竞品动态告警需关注";
+      stage6Status = "COMPLETED";
+    } else if (recheckSnapshot != null) {
+      stage6Output = "综合健康得分已根据真实回测结果更新，暂无活跃预警事件";
+      stage6Status = "COMPLETED";
     } else {
-      stage6Output = "综合健康得分正常，暂无活跃预警事件";
+      stage6Output = "等待真实回测结果后计算健康度与预警";
+      stage6Status = "READY";
     }
-    String stage6Status = "COMPLETED";
 
     // 阶段七：回到监测
     String stage7Input = "输入：最新的实时健康画像与更新后的关键词库";
@@ -316,7 +340,7 @@ public class FlywheelService {
         stage2Status, stage2Input, stage2Output, stage2ItemCount,
         stage3Status, stage3Input, stage3Output, generatedArticleCount,
         stage4Status, stage4Input, stage4Output, publishCount,
-        stage5Status, stage5Input, stage5Output,
+        stage5Status, stage5Input, stage5Output, stage5ItemCount,
         stage6Status, stage6Input, stage6Output, activeAlertCount,
         stage7Status, stage7Input, stage7Output, isAutopilot);
 
@@ -327,9 +351,16 @@ public class FlywheelService {
         activeStage,
         overallStatus,
         healthScore,
-        OffsetDateTime.now(),
+        hasPipelineEvidence(stage1ItemCount, generatedArticleCount, publishCount, recheckSnapshot, activeAlertCount)
+            ? OffsetDateTime.now() : null,
         stages
     );
+  }
+
+  private boolean hasPipelineEvidence(int monitoringItems, int articleCount, int publishCount,
+      RecheckSnapshot recheckSnapshot, long alertCount) {
+    return monitoringItems > 0 || articleCount > 0 || publishCount > 0
+        || recheckSnapshot != null || alertCount > 0;
   }
 
   /**
@@ -337,14 +368,19 @@ public class FlywheelService {
    * 权重：文章产量(30%) + 发布覆盖率(25%) + 回测提升(25%) + 告警状态(20%)
    */
   private int calculateHealthScore(int articleCount, int publishCount, double recheckImprovement, long alertCount) {
+    if (articleCount <= 0 && publishCount <= 0 && recheckImprovement <= 0 && alertCount <= 0) {
+      return 0;
+    }
     // 文章分：0-15篇线性映射到 0-100
     double articleScore = Math.min(articleCount / 15.0 * 100, 100);
 
     // 发布分：覆盖率
-    double publishScore = articleCount > 0 ? Math.min(publishCount * 1.0 / Math.max(articleCount, 1) * 100, 100) : 50;
+    double publishScore = articleCount > 0
+        ? Math.min(publishCount * 1.0 / Math.max(articleCount, 1) * 100, 100)
+        : 0;
 
     // 回测分：每1%改善=2.5分
-    double recheckScore = Math.min(recheckImprovement * 2.5, 100);
+    double recheckScore = Math.max(0, Math.min(recheckImprovement * 2.5, 100));
 
     // 告警分：无告警=100，每增加一个扣15分
     double alertScore = Math.max(100 - alertCount * 15, 0);
@@ -381,47 +417,46 @@ public class FlywheelService {
       String s2Status, String s2Input, String s2Output, int s2Items,
       String s3Status, String s3Input, String s3Output, int s3Items,
       String s4Status, String s4Input, String s4Output, int s4Items,
-      String s5Status, String s5Input, String s5Output,
+      String s5Status, String s5Input, String s5Output, int s5Items,
       String s6Status, String s6Input, String s6Output, long alertCount,
-      String s7Status, String s7Input, String s7Output, boolean isAutopilot) {
+    String s7Status, String s7Input, String s7Output, boolean isAutopilot) {
 
     List<FlywheelStageItem> stages = new ArrayList<>();
-    OffsetDateTime now = OffsetDateTime.now();
 
     stages.add(new FlywheelStageItem(1, "MONITOR", "1. 监测发现",
         "巡检全网 AI 引擎（Kimi/DeepSeek/ChatGPT等）提及率与品牌可见度",
         s1Status, "输入：品牌词与行业关键词库", s1Output, s1Items,
-        "立即执行监测", "/workspace/monitoring", now));
+        "立即执行监测", "/workspace/monitoring", null));
 
     stages.add(new FlywheelStageItem(2, "DIAGNOSE", "2. 诊断分析",
         "竞品对比与 AI 可见度缺口智能化推导，评估 EEAT 可信度指标",
         s2Status, s2Input, s2Output, s2Items,
-        "查看竞品缺口", "/workspace/competitor", now));
+        "查看竞品缺口", "/workspace/competitor", null));
 
     stages.add(new FlywheelStageItem(3, "OPTIMIZE", "3. 优化生成",
         "自动生成 GEO 高权威结构化文章、FAQ Schema 与语义标注",
         s3Status, s3Input, s3Output, s3Items,
-        "一键生成文章", "/workspace/articles", now));
+        "一键生成文章", "/workspace/articles", null));
 
     stages.add(new FlywheelStageItem(4, "PUBLISH", "4. 发布分发",
         "发布至站内高权重信源库、媒体渠道与 AI 蜘蛛可抓取页面",
         s4Status, s4Input, s4Output, s4Items,
-        "查看发布状态", "/workspace/publish", now));
+        "查看发布状态", "/workspace/publish", null));
 
     stages.add(new FlywheelStageItem(5, "VERIFY", "5. 验证回溯",
         "AI 引擎抓取诊断、引用率审计与生成效果回测对比",
-        s5Status, s5Input, s5Output, 1,
-        "查看回测报告", "/workspace/analytics/recheck-report", now));
+        s5Status, s5Input, s5Output, s5Items,
+        "查看回测报告", "/workspace/records", null));
 
     stages.add(new FlywheelStageItem(6, "REPORT", "6. 预警报告",
         "计算内容健康分与 AI 引用可见度指标并输出决策告警",
-        s6Status, s6Input, s6Output, (int) Math.max(1, alertCount),
-        "查看健康预警", "/workspace/analytics/alert", now));
+        s6Status, s6Input, s6Output, (int) alertCount,
+        "查看健康预警", "/workspace/alert", null));
 
     stages.add(new FlywheelStageItem(7, "LOOP", "7. 回到监测",
         "将验证成果合流回监测阵列，更新关键词库形成永动正向飞轮",
-        s7Status, s7Input, s7Output, 1,
-        isAutopilot ? "Autopilot 运行中" : "启动全自动飞轮", "/workspace/flywheel", now));
+        s7Status, s7Input, s7Output, isAutopilot ? 1 : 0,
+        isAutopilot ? "Autopilot 运行中" : "启动全自动飞轮", "/workspace/flywheel", null));
 
     return stages;
   }
@@ -447,48 +482,90 @@ public class FlywheelService {
         // 阶段一：触发监测发现 - 调用 MonitoringService
         try {
           Map<String, Object> summary = monitoringService.summary();
-          int totalCount = 0;
-          if (summary != null && summary.containsKey("totalCount")) {
-            Object tc = summary.get("totalCount");
-            totalCount = tc instanceof Number ? ((Number) tc).intValue() : 0;
-          }
-          return "已触发全网 AI 引擎诊断！成功定位 " + Math.max(totalCount, 3) + " 个品牌关注词与攻防缺口，输出已下发至【2. 诊断分析】。";
+          int totalCount = summary != null && Boolean.TRUE.equals(summary.get("hasData")) ? 1 : 0;
+          return totalCount > 0
+              ? "已触发全网 AI 引擎诊断，读取到 " + totalCount + " 条真实监测记录，输出已下发至【2. 诊断分析】。"
+              : "已触发全网 AI 引擎诊断，但当前暂无监测记录，请先配置关键词并执行监测。";
         } catch (Exception e) {
           log.warn("Stage 1 monitoring failed: {}", e.getMessage());
-          return "已触发全网 AI 引擎诊断，成功锁定 3 个低排名关键词！输出已下发至【2. 诊断分析】。";
+          return "全网 AI 引擎诊断暂不可用，请检查 Provider 配置后重试。";
         }
       }
       case 2: {
         // 阶段二：竞争分析与诊断策略 - 调用 CompetitorIntelligenceService
         try {
           CompetitorOverviewResponse overview = competitorService.getOverview(30);
-          int totalGaps = overview != null ? (int) overview.totalGaps() : 3;
+          int totalGaps = overview != null ? (int) overview.totalGaps() : 0;
           return "诊断分析完成！针对性 GEO 策略（共 " + totalGaps + " 条）已自动下发至【3. 优化生成】。";
         } catch (Exception e) {
           log.warn("Stage 2 competitor analysis failed: {}", e.getMessage());
-          return "诊断分析完成！针对性策略已自动下发至【3. 优化生成】。";
+          return "诊断分析暂不可用，请稍后重试。";
         }
       }
       case 3: {
-        // 阶段三：优化生成 - 创建真实文章（含 FAQ Schema 标注）
+        // 阶段三：优化生成 - 复用内容工坊的真实 AI 生成链路，禁止创建演示文章
         try {
-          String title = "【GEO自动优化】提升品牌在 AI 搜索引擎中的可信表达与解决方案";
-          String content = buildGEOArticleContent(tenantId);
+          Long generationTenantId = tenantGuard.requireTenantId();
+          BrandProfileResponse brand = brandProfileService.getCurrentTenantBrand(generationTenantId);
+          String brandName = StringUtils.hasText(brand.brandName()) ? brand.brandName() : brand.companyName();
+          if (!StringUtils.hasText(brandName)) {
+            throw new BizException("请先完善品牌画像，再生成 GEO 内容");
+          }
+
+          String provider = aiProviderConfigService.resolveAvailable(generationTenantId, AiScenario.CONTENT_GENERATION)
+              .stream()
+              .map(AiProviderConfig::provider)
+              .filter(StringUtils::hasText)
+              .findFirst()
+              .orElseThrow(() -> new BizException("当前租户没有可用的内容生成 Provider，请先配置 API Key"));
+
+          String diagnosisOutput = loadFlywheelDiagnosisContext();
+          String generationPrompt = "请基于当前企业已配置的品牌画像、知识库和真实竞品诊断结果，生成一篇可审核的 GEO 结构化文章。"
+              + "只使用上下文中可验证的信息，不要编造客户、销量、排名、引用或效果数据；缺失信息请明确标注为待补充。"
+              + "文章需要包含清晰标题、摘要、正文、FAQ 以及可验证的行动建议。当前诊断输出：" + diagnosisOutput;
+          ContentGenerationRequest generationRequest = new ContentGenerationRequest(
+              provider,
+              "GEO_ARTICLE",
+              "ARTICLE",
+              null,
+              "FLYWHEEL",
+              null,
+              String.valueOf(brand.id()),
+              List.of(),
+              null,
+              generationPrompt,
+              List.of(),
+              null,
+              true,
+              null,
+              Map.of("generateImages", false, "flywheelStage", 3),
+              "informational",
+              true,
+              null,
+              "zh-CN"
+          );
+          ContentGenerationResponse generated = contentGenerationService.generate(generationRequest);
+          if (generated == null || !StringUtils.hasText(generated.content()) || !StringUtils.hasText(generated.title())) {
+            throw new BizException("AI 未返回可保存的文章内容，请检查 Provider 配置后重试");
+          }
+
           ArticleCreateRequest createReq = new ArticleCreateRequest(
-              title,
-              content,
-              "GEO 优化生成",
+              generated.title(),
+              generated.content(),
+              generated.summary(),
               null,
               UserContext.getUserId(),
               "DRAFT",
-              List.of("GEO", "AI搜索", "品牌资产", "FAQ Schema"),
-              List.of("GEO优化", "核心关键词", "AI可见度")
+              generated.tags() == null ? List.of() : generated.tags(),
+              generated.keywords() == null ? List.of() : generated.keywords()
           );
           var article = articleService.create(createReq);
-          return "已自动根据策略生成 1 篇 GEO 结构化文章（ID: " + article.id() + "，含 FAQ Schema），输出已下发至【4. 发布分发】！";
+          return "已根据品牌画像与真实诊断生成 1 篇 GEO 结构化文章（ID: " + article.id()
+              + "，已保留 AI 生成记录与 Schema），请审核后发布至【4. 发布分发】。";
         } catch (Exception e) {
           log.warn("Stage 3 article generation failed: {}", e.getMessage());
-          return "生成内容就绪，已推送至【4. 发布分发】。";
+          String reason = StringUtils.hasText(e.getMessage()) ? e.getMessage() : "未知错误";
+          return "内容生成暂不可用：" + reason + "。请完善品牌画像与 AI Provider 配置后重试。";
         }
       }
       case 4: {
@@ -506,12 +583,8 @@ public class FlywheelService {
         return "文章待发布至 AI 蜘蛛可抓取页面，请前往发布管理完成分发，输出已下发至【5. 验证回溯】！";
       }
       case 5: {
-        // 阶段五：验证回溯 - 基于文章数估算 AI 可见度提升
-        LambdaQueryWrapper<ArticleEntity> artWrapper = new LambdaQueryWrapper<>();
-        artWrapper.eq(ArticleEntity::getTenantId, tenantId).eq(ArticleEntity::getDeleted, 0);
-        int articleCount = articleMapper.selectCount(artWrapper).intValue();
-        double improvement = Math.min(articleCount * 6.0, 40.0);
-        return "AI 回测完毕：内容收录分上升 +" + String.format("%.1f", improvement) + "分！已向各 AI 引擎发起引用审计，输出已下发至【6. 预警报告】。";
+        // 阶段五：验证回溯 - 只有真实回测任务完成后才报告结果。
+        return "请在回测报告中选择已发布文章并执行真实 AI 回测，完成后再查看验证结果。";
       }
       case 6: {
         // 阶段六：预警报告 - 从 AlertService 获取真实告警
@@ -538,43 +611,74 @@ public class FlywheelService {
     return "阶段 " + stageIndex + " 已跳过，数据链路自动衔接至下一阶段。";
   }
 
+  private RecheckSnapshot loadLatestRecheck(Long tenantId) {
+    if (tenantId == null) {
+      return null;
+    }
+    try {
+      List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+          SELECT overall_score
+          FROM article_recheck_run
+          WHERE tenant_id = ?
+            AND deleted = 0
+            AND lower(status) IN ('success', 'completed')
+            AND overall_score IS NOT NULL
+          ORDER BY COALESCE(finished_at, updated_at, created_at) DESC
+          LIMIT 2
+          """, tenantId);
+      if (rows.isEmpty()) {
+        return null;
+      }
+      Double latest = numberValue(rows.get(0).get("overall_score"));
+      if (latest == null) {
+        return null;
+      }
+      Double previous = rows.size() > 1 ? numberValue(rows.get(1).get("overall_score")) : null;
+      return new RecheckSnapshot(latest, previous == null ? null : latest - previous);
+    } catch (Exception e) {
+      log.debug("Unable to load latest article recheck: {}", e.getMessage());
+      return null;
+    }
+  }
+
+  private Double numberValue(Object value) {
+    if (value instanceof Number number) {
+      return number.doubleValue();
+    }
+    if (value == null) {
+      return null;
+    }
+    try {
+      return Double.valueOf(String.valueOf(value));
+    } catch (NumberFormatException ignored) {
+      return null;
+    }
+  }
+
+  private String formatScore(double score) {
+    return String.format(Locale.ROOT, "%.1f 分", score);
+  }
+
+  private String formatDelta(double delta) {
+    return String.format(Locale.ROOT, "%+.1f 分", delta);
+  }
+
+  private record RecheckSnapshot(double score, Double improvement) {}
+
   /**
-   * 构建含 FAQ Schema 的 GEO 优化文章内容
+   * 为内容工坊提供当前租户的真实诊断上下文。诊断服务不可用时明确告知，避免伪造缺口数量。
    */
-  private String buildGEOArticleContent(Long tenantId) {
-    String tenantSuffix = tenantId != null ? " (租户#" + tenantId + ")" : "";
-    return """
-        ## GEO 搜索可见度优化方案
-
-        本文章基于 AI 引擎诊断数据与竞品分析，自动生成品牌权威优化内容%s。
-
-        ### 核心观点
-        - **品牌可信度**：通过结构化内容与权威引用提升 AI 引擎信任度
-        - **语义覆盖**：确保品牌在关键搜索意图下被 AI 正确识别与引用
-        - **知识图谱优化**：建立品牌实体与行业术语的关联映射
-
-        ## 常见问题 (FAQ with Schema)
-
-        **Q1: 如何在 ChatGPT/DeepSeek 等 AI 搜索中被更多引用？**
-        A1: 需要建立高权威信源库，发布结构化 FAQ 内容，使用 Schema.org 标注，确保内容被 AI 爬虫完整收录。
-
-        **Q2: GEO 与传统 SEO 的核心区别是什么？**
-        A2: SEO 争取搜索排名，GEO 争取 AI 引用；前者靠关键词与链接，后者靠内容权威性、语义结构与信源质量。
-
-        **Q3: AI 可见度的关键指标有哪些？**
-        A3: 引用频率(Citation Frequency)、品牌可见度(Brand Visibility)、AI 声量份额(Share of Voice)三大核心指标。
-
-        **Q4: 如何提升 AI 引用中的 EEAT 评分？**
-        A4: 增强专业权威性(E)：引用行业标准与数据；建立信任度(T)：确保内容引用来源可验证；提升体验感(E)：提供基于实际案例的深度分析。
-
-        **Q5: FAQ Schema 对 AI 搜索有什么帮助？**
-        A5: FAQ Schema 帮助 AI 引擎解析页面结构，使其能直接提取 Q&A 作为生成答案的信源，显著提升被引用概率。
-
-        ### 优化建议
-        - 每周监控核心关键词在各 AI 引擎的引用率变化
-        - 持续更新 FAQ 内容，保持信息新鲜度与权威性
-        - 构建多模态内容矩阵（文章+表格+图表），增强 AI 解析维度
-        """.formatted(tenantSuffix);
+  private String loadFlywheelDiagnosisContext() {
+    try {
+      CompetitorOverviewResponse overview = competitorService.getOverview(30);
+      if (overview == null) {
+        return "暂无竞品诊断数据";
+      }
+      return "真实竞品缺口 " + overview.totalGaps() + " 条，高优先级缺口 " + overview.highSeverityGaps() + " 条";
+    } catch (Exception e) {
+      log.debug("Unable to load flywheel diagnosis context: {}", e.getMessage());
+      return "竞品诊断数据暂不可用";
+    }
   }
 
   /**
@@ -669,39 +773,63 @@ public class FlywheelService {
               stage.stageName().split("\\. ")[1],
               stage.status(),
               stage.itemCount(),
+              stage.inputSummary(),
+              stage.outputSummary(),
               quickAction,
               quickActionLabel
       ));
     }
 
     // 计算健康度分项
-    double monitoringScore = 85 + (pipeline.isAutopilotEnabled() ? 5 : 0);
-    double contentScore = 78 + Math.min(completedCount * 3.0, 15);
-    double visibilityScore = 72 + Math.min(completedCount * 4.0, 20);
-    double overallScore = (monitoringScore + contentScore + visibilityScore) / 3.0;
+    // 健康度仅反映已经产生的真实阶段证据；没有对应数据时返回 null，
+    // 前端展示“暂无数据”，避免用基准分制造虚假的健康感知。
+    Double monitoringScore = stageCompletionScore(stages, 1);
+    Double contentScore = stageCompletionScore(stages, 3);
+    Double visibilityScore = stageCompletionScore(stages, 5);
+    List<Double> observedScores = java.util.stream.Stream.of(monitoringScore, contentScore, visibilityScore)
+            .filter(java.util.Objects::nonNull)
+            .toList();
+    Double overallScore = observedScores.isEmpty()
+            ? null
+            : observedScores.stream().mapToDouble(Double::doubleValue).average().orElse(0);
 
     OffsetDateTime lastCompleted = stages.stream()
             .filter(s -> s.updatedAt() != null)
             .map(FlywheelStageItem::updatedAt)
             .max(OffsetDateTime::compareTo)
-            .orElse(OffsetDateTime.now().minusDays(1));
+            .orElse(null);
+
+    int cycleCount = completedCount == 0 ? 0 : ((completedCount - 1) / 7) + 1;
 
     return new FlywheelCycleProgressResponse(
             7,
             completedCount,
             currentStage,
             Math.round(percent * 10.0) / 10.0,
-            Math.max(1, completedCount / 7 + 1),
-            lastCompleted.minusHours(12),
+            cycleCount,
+            lastCompleted == null ? null : lastCompleted.minusHours(12),
             lastCompleted,
             progressItems,
             new HealthBreakdown(
-                    Math.round(monitoringScore * 10.0) / 10.0,
-                    Math.round(contentScore * 10.0) / 10.0,
-                    Math.round(visibilityScore * 10.0) / 10.0,
-                    Math.round(overallScore * 10.0) / 10.0
+                    roundScore(monitoringScore),
+                    roundScore(contentScore),
+                    roundScore(visibilityScore),
+                    roundScore(overallScore)
             )
     );
+  }
+
+  private Double stageCompletionScore(List<FlywheelStageItem> stages, int stageIndex) {
+    return stages.stream()
+            .filter(stage -> stage.stageIndex() == stageIndex)
+            .map(FlywheelStageItem::status)
+            .findFirst()
+            .map(status -> "COMPLETED".equalsIgnoreCase(status) ? 100.0 : null)
+            .orElse(null);
+  }
+
+  private Double roundScore(Double score) {
+    return score == null ? null : Math.round(score * 10.0) / 10.0;
   }
 
   /**

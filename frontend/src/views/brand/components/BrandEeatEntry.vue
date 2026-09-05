@@ -79,7 +79,7 @@ defineEmits<{ (event: 'open'): void }>()
   padding: 3px 8px;
   border-radius: 999px;
   background: rgba(31, 175, 151, 0.12);
-  color: #0e6c5e;
+  color: #a3123c;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -102,9 +102,9 @@ defineEmits<{ (event: 'open'): void }>()
 .brand-eeat-entry__cta {
   flex-shrink: 0;
   padding: 10px 16px;
-  border: 1px solid #0e6c5e;
+  border: 1px solid #a3123c;
   border-radius: 10px;
-  background: #0e6c5e;
+  background: #a3123c;
   color: #fff;
   font-size: 13px;
   font-weight: 600;

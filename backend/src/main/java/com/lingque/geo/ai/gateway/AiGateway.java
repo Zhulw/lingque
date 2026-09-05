@@ -4,7 +4,6 @@ import com.lingque.geo.ai.config.AiProviderConfig;
 import com.lingque.geo.ai.config.AiProviderRegistry;
 import com.lingque.geo.ai.exception.AiException;
 import com.lingque.geo.ai.fallback.AiFallbackRegistry;
-import com.lingque.geo.ai.gateway.AiCircuitBreakerWrapper;
 import com.lingque.geo.ai.metrics.AiMetrics;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
@@ -28,16 +27,6 @@ import org.springframework.stereotype.Component;
 
 /**
  * AI 调用统一网关。
- *
- * <p>收敛所有 LLM 调用入口，提供：
- * <ul>
- *   <li>按场景选择 Provider 列表（主备 / 多模型）</li>
- *   <li>本地并发限流（按 provider + scenario）</li>
- *   <li>失败重试（仅对 retryable 异常）</li>
- *   <li>主 Provider 失败后备到其他 Provider</li>
- *   <li>统一记录 API 调用与成本</li>
- *   <li>业务场景允许时返回降级结果</li>
- * </ul>
  */
 @Component
 public class AiGateway {
@@ -53,15 +42,8 @@ public class AiGateway {
     private final JdbcTemplate jdbcTemplate;
     private final AiCircuitBreakerWrapper circuitBreakerWrapper;
 
-    /**
-     * 本地并发限流器：key = provider:scenario，value = Semaphore。
-     * <p>多实例部署时不共享，后续可升级为 Redis 分布式限流。
-     */
     private final Map<String, Semaphore> limiters = new ConcurrentHashMap<>();
 
-    /**
-     * AI 场景到套餐额度资源类型的映射。
-     */
     private static final EnumMap<AiScenario, QuotaResourceType> SCENARIO_QUOTA_MAP = new EnumMap<>(AiScenario.class);
 
     static {
@@ -95,16 +77,10 @@ public class AiGateway {
         this.circuitBreakerWrapper = circuitBreakerWrapper;
     }
 
-    /**
-     * 调用 AI，按场景自动选择可用 Provider。
-     */
     public AiChatResponse invoke(Long tenantId, AiScenario scenario, AiChatRequest request) {
         return invoke(tenantId, scenario, request, null);
     }
 
-    /**
-     * 调用 AI，可指定首选 Provider。
-     */
     public AiChatResponse invoke(Long tenantId,
                                  AiScenario scenario,
                                  AiChatRequest request,
@@ -112,10 +88,6 @@ public class AiGateway {
         return invokeInternal(tenantId, scenario, request, preferredProvider, false);
     }
 
-    /**
-     * Executes a call whose batch quota was already reserved by the business
-     * service, avoiding a second charge for every item in that batch.
-     */
     public AiChatResponse invokeWithReservedQuota(Long tenantId,
                                                   AiScenario scenario,
                                                   AiChatRequest request,
@@ -134,14 +106,12 @@ public class AiGateway {
         AiChatRequest actualRequest = request.scenario() == null ? request.withScenario(scenario) : request;
         String traceId = actualRequest.traceId();
 
-        // Track whether we consumed quota so we can refund on total failure.
         final boolean quotaConsumed;
         if (quotaReserved) {
-            quotaConsumed = false; // caller already reserved, we don't touch quota here
+            quotaConsumed = false;
         } else {
             quotaConsumed = !consumeQuota(tenantId, scenario);
             if (quotaConsumed) {
-                // Quota was not available (already depleted) — try fallback before giving up.
                 if (fallbackRegistry.supports(scenario)) {
                     AiChatResponse fallback = fallbackRegistry.fallback(scenario, actualRequest);
                     if (fallback != null) {
@@ -164,7 +134,6 @@ public class AiGateway {
 
         List<AiProviderConfig> candidates = resolveCandidates(tenantId, scenario, preferredProvider);
         if (candidates.isEmpty()) {
-            // 无可用 Provider 时，优先尝试业务降级，避免直接抛出异常导致前端 500/400
             if (fallbackRegistry.supports(scenario)) {
                 AiChatResponse fallback = fallbackRegistry.fallback(scenario, actualRequest);
                 if (fallback != null) {
@@ -200,7 +169,6 @@ public class AiGateway {
             }
         }
 
-        // 全部 Provider 失败，尝试业务降级
         if (fallbackRegistry.supports(scenario)) {
             long durationMs = System.currentTimeMillis() - gatewayStart;
             AiChatResponse fallback = fallbackRegistry.fallback(scenario, actualRequest);
@@ -212,7 +180,6 @@ public class AiGateway {
             }
         }
 
-        // 无降级策略，抛出聚合异常
         long totalDurationMs = System.currentTimeMillis() - gatewayStart;
         String message = buildFailureMessage(failures, candidates);
         throw new AiException(
@@ -227,7 +194,6 @@ public class AiGateway {
 
     private List<AiProviderConfig> resolveCandidates(Long tenantId, AiScenario scenario, String preferredProvider) {
         List<AiProviderConfig> available = configService.resolveAvailable(tenantId, scenario);
-        // 健康感知：跳过最近健康探测失败或调用刚失败的引擎（首选引擎除外，避免用户显式选择被无视）
         List<AiProviderConfig> healthy = new ArrayList<>();
         for (AiProviderConfig config : available) {
             if (preferredProvider != null && preferredProvider.equalsIgnoreCase(config.provider())) {
@@ -235,24 +201,23 @@ public class AiGateway {
                 continue;
             }
             if (isRecentlyFailed(config.provider())) {
-                logger.warn("Provider {} 最近探测/调用失败，自动切换备用引擎", config.provider());
+                logger.warn("Provider {} 最近探测/调用失败，跳过优先使用其他引擎", config.provider());
                 continue;
             }
             healthy.add(config);
         }
-        if (healthy.isEmpty()) {
-            // 全部被过滤时仍按原候选尝试，避免引擎全部故障时业务完全不可用
-            healthy = available;
+        if (healthy.isEmpty() && !available.isEmpty()) {
+            logger.info("无完全健康的备用引擎，退化尝试所有可用引擎: {}", available.stream().map(AiProviderConfig::provider).toList());
+            healthy.addAll(available);
         }
         if (preferredProvider == null || preferredProvider.isBlank()) {
             return healthy;
         }
-        AiProviderConfig preferred = healthy.stream()
+        AiProviderConfig preferred = available.stream()
                 .filter(c -> preferredProvider.equalsIgnoreCase(c.provider()))
                 .findFirst()
                 .orElse(null);
         if (preferred == null) {
-            logger.warn("首选 Provider {} 不可用，将使用其他可用 Provider", preferredProvider);
             return healthy;
         }
         List<AiProviderConfig> ordered = new ArrayList<>();
@@ -263,14 +228,13 @@ public class AiGateway {
         return ordered;
     }
 
-    /** 6 小时内有健康探测失败记录或运行时失败记录的引擎视为故障，参与候选排序时优先跳过 */
     private boolean isRecentlyFailed(String provider) {
         try {
             List<String> errors = jdbcTemplate.query(
                     "SELECT last_error_message FROM visibility_provider_config"
                             + " WHERE tenant_id = 0 AND user_id = 0 AND provider = ? AND deleted = 0"
                             + " AND last_error_message IS NOT NULL AND last_error_message <> ''"
-                            + " AND last_verified_at > NOW() - INTERVAL '6 hours'"
+                            + " AND last_verified_at > NOW() - INTERVAL '15 minutes'"
                             + " ORDER BY updated_at DESC LIMIT 1",
                     (rs, i) -> rs.getString(1), provider);
             return !errors.isEmpty();
@@ -279,7 +243,6 @@ public class AiGateway {
         }
     }
 
-    /** 运行时失败也同步到健康表，让后续调用立即可感知，无需等待下一轮探测 */
     private void recordProviderFailure(String provider, String error) {
         try {
             jdbcTemplate.update("""
@@ -289,6 +252,18 @@ public class AiGateway {
                     """, error, provider);
         } catch (Exception e) {
             logger.debug("记录 AI Provider 运行失败状态异常 provider={}: {}", provider, e.getMessage());
+        }
+    }
+
+    private void clearProviderFailure(String provider) {
+        try {
+            jdbcTemplate.update("""
+                    UPDATE visibility_provider_config
+                    SET last_error_message = NULL, last_verified_at = NOW(), updated_at = NOW()
+                    WHERE tenant_id = 0 AND user_id = 0 AND provider = ? AND deleted = 0
+                    """, provider);
+        } catch (Exception e) {
+            logger.debug("清理 AI Provider 状态异常 provider={}: {}", provider, e.getMessage());
         }
     }
 
@@ -325,6 +300,7 @@ public class AiGateway {
                         request,
                         () -> provider.chat(request)
                 );
+                clearProviderFailure(config.provider());
                 usageService.recordSuccess(tenantId, null, scenario, traceId, config, response);
                 recordMetrics(config, scenario, response, response.fallback() ? "FALLBACK" : "SUCCESS");
                 logger.debug("AI 调用成功: provider={}, scenario={}, traceId={}", config.provider(), scenario, traceId);
@@ -337,9 +313,11 @@ public class AiGateway {
                             config.provider(), config.model(), durationMs,
                             String.valueOf(e.statusCode()), e.getMessage());
                     metrics.recordCall(config.provider(), config.model(), scenario, "FAILED", durationMs);
-                    recordProviderFailure(config.provider(), e.getMessage());
-                    logger.warn("AI 调用最终失败: provider={}, scenario={}, status={}, retryable={}",
-                            config.provider(), scenario, e.statusCode(), e.retryable());
+                    if (e.statusCode() != null && (e.statusCode() == 401 || e.statusCode() == 403 || e.statusCode() == 404)) {
+                        recordProviderFailure(config.provider(), e.getMessage());
+                    }
+                    logger.warn("AI 调用最终失败: provider={}, scenario={}, status={}, retryable={}, error={}",
+                            config.provider(), scenario, e.statusCode(), e.retryable(), e.getMessage());
                     return null;
                 }
                 logger.warn("AI 调用失败，将重试: provider={}, scenario={}, attempt={}/{}, error={}",
@@ -351,7 +329,6 @@ public class AiGateway {
                         config.provider(), config.model(), durationMs,
                         null, e.getMessage());
                 metrics.recordCall(config.provider(), config.model(), scenario, "FAILED", durationMs);
-                recordProviderFailure(config.provider(), e.getMessage());
                 logger.warn("AI 调用非预期异常: provider={}, scenario={}", config.provider(), scenario, e);
                 return null;
             } finally {
@@ -369,9 +346,6 @@ public class AiGateway {
         return limiters.computeIfAbsent(key, k -> new Semaphore(concurrency));
     }
 
-    /**
-     * 按场景消耗套餐额度。tenantId 为空时（如可用性探测）跳过检查。
-     */
     private boolean consumeQuota(Long tenantId, AiScenario scenario) {
         if (tenantId == null || subscriptionService == null) {
             return true;

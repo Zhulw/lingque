@@ -6,8 +6,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.auth.UserContext;
-import com.lingque.geo.collaboration.dto.CollaborationDtos.TaskCreateRequest;
-import com.lingque.geo.collaboration.service.CollaborationService;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.common.page.PageResponse;
 import com.lingque.geo.optimizer.dto.OptimizerSuggestionResponse;
@@ -44,21 +42,18 @@ public class OptimizerService {
   private final AiGateway aiGateway;
   private final ObjectMapper objectMapper;
   private final TenantGuard tenantGuard;
-  private final CollaborationService collaborationService;
 
   public OptimizerService(
       OptimizerTaskMapper taskMapper,
       OptimizerSuggestionMapper suggestionMapper,
       AiGateway aiGateway,
       ObjectMapper objectMapper,
-      TenantGuard tenantGuard,
-      CollaborationService collaborationService) {
+      TenantGuard tenantGuard) {
     this.taskMapper = taskMapper;
     this.suggestionMapper = suggestionMapper;
     this.aiGateway = aiGateway;
     this.objectMapper = objectMapper;
     this.tenantGuard = tenantGuard;
-    this.collaborationService = collaborationService;
   }
 
   @Transactional
@@ -357,11 +352,10 @@ public class OptimizerService {
   }
 
   /**
-   * 将优化建议一键转为协作任务（建议转任务率提升）。
-   * title 用建议标题，description 用建议 description+action，assignerId 用当前用户。
+   * 优化建议一键接受（已下线协作任务模块，改为更新状态为 ACCEPTED）。
    */
   @Transactional
-  public Long convertSuggestionToTask(Long suggestionId, Long assigneeId, String dueAt) {
+  public Long acceptSuggestion(Long suggestionId) {
     Long tenantId = tenantGuard.requireTenantId();
     OptimizerSuggestionEntity entity = suggestionMapper.selectOne(
         new LambdaQueryWrapper<OptimizerSuggestionEntity>()
@@ -371,15 +365,9 @@ public class OptimizerService {
     if (entity == null) {
       throw new BizException("优化建议不存在");
     }
-
-    String description = entity.description;
-    if (entity.action != null && !entity.action.isBlank()) {
-      description = (description == null || description.isBlank() ? "" : description) + "\n行动建议：" + entity.action;
-    }
-
-    TaskCreateRequest request = new TaskCreateRequest(
-        entity.title, description, assigneeId, dueAt, null);
-    return collaborationService.createTask(request).id();
+    entity.status = "ACCEPTED";
+    suggestionMapper.updateById(entity);
+    return suggestionId;
   }
 
   @Transactional

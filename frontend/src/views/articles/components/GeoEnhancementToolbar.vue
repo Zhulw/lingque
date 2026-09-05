@@ -1,8 +1,11 @@
 <template>
   <div class="enhance-toolbar">
     <div class="toolbar-copy">
-      <div class="toolbar-title">一键结构化增强</div>
-      <div class="toolbar-desc">为文章注入大模型友好的结构化组件，显著提高被 AI 引用与推荐的效率</div>
+      <div class="toolbar-title-row">
+        <span class="toolbar-dot"></span>
+        <div class="toolbar-title">一键结构化增强工具箱</div>
+      </div>
+      <div class="toolbar-desc">为当前内容一键注入大模型高频采纳的结构化事实块，提升多引擎引用与推荐概率</div>
     </div>
 
     <div class="module-options">
@@ -13,14 +16,16 @@
         :class="{ active: selected.includes(opt.value) }"
       >
         <input type="checkbox" :value="opt.value" v-model="selected" :disabled="loading" />
-        <span class="module-name">{{ opt.label }}</span>
-        <span class="module-hint">{{ opt.hint }}</span>
+        <div class="module-text">
+          <span class="module-name">{{ opt.label }}</span>
+          <span class="module-hint">{{ opt.hint }}</span>
+        </div>
       </label>
     </div>
 
     <button class="enhance-btn" :disabled="loading || selected.length === 0" @click="emitEnhance">
       <span v-if="loading" class="spinner"></span>
-      {{ loading ? '正在注入...' : '一键注入增强' }}
+      {{ loading ? '正在注入...' : '⚡ 一键注入结构化增强' }}
     </button>
   </div>
 </template>
@@ -32,10 +37,10 @@ const props = defineProps<{ loading: boolean }>()
 const emit = defineEmits<{ enhance: [types: string[]] }>()
 
 const options = [
-  { value: 'TLDR', label: 'TL;DR 摘要', hint: '置顶一句话核心结论' },
-  { value: 'FACT_TABLE', label: '数据表格', hint: '关键数据可视化呈现' },
-  { value: 'DIRECT_QA', label: '直接回答', hint: 'FAQ 快速命中搜索问题' },
-  { value: 'SCHEMA', label: 'JSON-LD Schema', hint: '结构化数据标记' }
+  { value: 'TLDR', label: 'TL;DR 首段结论', hint: '置顶一句话核心事实结论' },
+  { value: 'FACT_TABLE', label: '参数对比表', hint: '大模型最爱引用 Markdown 表格' },
+  { value: 'DIRECT_QA', label: '直接命中 Q&A', hint: '3~5 组高匹配度常见解答' },
+  { value: 'SCHEMA', label: 'Schema.org 标记', hint: '标准 JSON-LD 实体数据' }
 ]
 
 const selected = ref<string[]>(['TLDR', 'DIRECT_QA'])
@@ -51,28 +56,46 @@ const emitEnhance = () => {
 .enhance-toolbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 20px;
   flex-wrap: wrap;
-  padding: 18px 20px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
+  padding: 20px 24px;
+  background: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 16px;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);
+  margin-bottom: 20px;
 }
 
 .toolbar-copy {
   min-width: 240px;
 }
 
+.toolbar-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #0F766E;
+  box-shadow: 0 0 6px #10B981;
+}
+
 .toolbar-title {
   font-size: 15px;
-  font-weight: 700;
-  color: #f1f5f9;
+  font-weight: 850;
+  color: #0F172A;
+  letter-spacing: -0.015em;
 }
 
 .toolbar-desc {
   margin-top: 4px;
-  font-size: 12px;
-  color: #94a3b8;
+  font-size: 12.5px;
+  color: #64748B;
 }
 
 .module-options {
@@ -88,57 +111,71 @@ const emitEnhance = () => {
   gap: 8px;
   padding: 8px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--lq-transition-fast);
   user-select: none;
 }
 
 .module-option:hover {
-  border-color: rgba(56, 189, 248, 0.5);
+  border-color: #0F766E;
+  background: #FFFFFF;
 }
 
 .module-option.active {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.55);
+  background: #F0FDFA;
+  border-color: #0F766E;
+  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.08);
 }
 
 .module-option input {
-  accent-color: #38bdf8;
+  accent-color: #0F766E;
   margin: 0;
+  cursor: pointer;
+}
+
+.module-text {
+  display: flex;
+  flex-direction: column;
 }
 
 .module-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: #0F172A;
+}
+
+.module-option.active .module-name {
+  color: #0F766E;
 }
 
 .module-hint {
-  font-size: 11px;
-  color: #64748b;
+  font-size: 10.5px;
+  color: #64748B;
 }
 
 .enhance-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 20px;
+  padding: 10px 20px;
   border: none;
-  border-radius: 10px;
+  border-radius: 9999px;
   font-size: 13px;
-  font-weight: 700;
-  color: #0f172a;
-  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  font-weight: 750;
+  color: #FFFFFF;
+  background: #0F766E;
   cursor: pointer;
-  transition: opacity 0.2s, transform 0.1s;
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.25);
+  transition: all var(--lq-transition-fast);
   white-space: nowrap;
 }
 
 .enhance-btn:hover:not(:disabled) {
-  opacity: 0.9;
+  background: #0D9488;
   transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.3);
 }
 
 .enhance-btn:disabled {
@@ -149,8 +186,8 @@ const emitEnhance = () => {
 .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(15, 23, 42, 0.3);
-  border-top-color: #0f172a;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #FFFFFF;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }

@@ -48,16 +48,6 @@ export interface DashboardOverview {
   hasMonitoringData: boolean
 }
 
-export interface DashboardStats {
-  articleCount: number
-  mediaCount: number
-  keywordCount: number
-  taskCount: number
-  completedTaskCount: number
-  mentionRate: number
-  recommendRate: number
-  growthRate: number
-}
 
 type RawVisibilityRun = {
   id?: string | number
@@ -98,10 +88,6 @@ const EMPTY_METRICS: DashboardMetricData = {
   crossBorderLocaleCount: 0
 }
 
-function toFiniteNumber(value: unknown, fallback = 0) {
-  const number = Number(value)
-  return Number.isFinite(number) ? number : fallback
-}
 
 function toNullableNumber(value: unknown) {
   if (value === null || value === undefined || value === '') return null
@@ -279,8 +265,7 @@ export function getDefaultDashboardOverview(): DashboardOverview {
 }
 
 export async function getDashboardOverview(): Promise<DashboardOverview> {
-  const [statsResult, visibilityResult, articlesResult] = await Promise.allSettled([
-    request.get<ApiResponse<Record<string, unknown>>>('/dashboard/stats'),
+  const [visibilityResult, articlesResult] = await Promise.allSettled([
     request.get<ApiResponse<Record<string, unknown>>>('/visibility/runs', {
       params: { pageNo: 1, pageSize: 500 }
     }),
@@ -289,24 +274,6 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
 
   const overview = getDefaultDashboardOverview()
 
-  if (statsResult.status === 'fulfilled') {
-    const stats = statsResult.value.data.data || {}
-    overview.metrics = {
-      mentionRate: toNullableNumber(stats.mentionRate),
-      recommendRate: toNullableNumber(stats.recommendRate),
-      brandMentionCount: toNullableNumber(stats.totalMentions),
-      articleCount: toFiniteNumber(stats.articleCount),
-      mediaCount: toFiniteNumber(stats.mediaCount),
-      keywordCount: toFiniteNumber(stats.keywordCount),
-      taskCount: toFiniteNumber(stats.taskCount),
-      completedTaskCount: toFiniteNumber(stats.completedTaskCount),
-      growthRate: toNullableNumber(stats.growthRate),
-      competitorCount: toFiniteNumber(stats.competitorCount),
-      activeAlertCount: toFiniteNumber(stats.activeAlertCount),
-      contentHealthAvgScore: toFiniteNumber(stats.contentHealthAvgScore),
-      crossBorderLocaleCount: toFiniteNumber(stats.crossBorderLocaleCount)
-    }
-  }
 
   if (visibilityResult.status === 'fulfilled') {
     const page = visibilityResult.value.data.data || {}
@@ -323,6 +290,8 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
       overview.metrics.growthRate = null
     } else {
       const latestRun = records[0]
+      overview.metrics.mentionRate = toPercentPoints(latestRun?.brandMentionRate)
+      overview.metrics.recommendRate = toPercentPoints(latestRun?.recommendRate)
       if (latestRun?.id != null) {
         try {
           const reportResult = await request.get<ApiResponse<RawVisibilityReport>>(
@@ -344,16 +313,3 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
   return overview
 }
 
-export async function getDashboardStats(): Promise<DashboardStats> {
-  const overview = await getDashboardOverview()
-  return {
-    articleCount: overview.metrics.articleCount,
-    mediaCount: overview.metrics.mediaCount,
-    keywordCount: overview.metrics.keywordCount,
-    taskCount: overview.metrics.taskCount,
-    completedTaskCount: overview.metrics.completedTaskCount,
-    mentionRate: overview.metrics.mentionRate || 0,
-    recommendRate: overview.metrics.recommendRate || 0,
-    growthRate: overview.metrics.growthRate || 0
-  }
-}

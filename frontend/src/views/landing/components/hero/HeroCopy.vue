@@ -1,34 +1,67 @@
 <template>
   <div class="hero-copy">
     <div class="eyebrow">
-      <span></span>
-      AI SEARCH BRAND ENGINE
+      <span class="pulse-indicator"></span>
+      GENERATIVE ENGINE OPTIMIZATION · AI 搜索品牌增长中枢
     </div>
 
     <h1>
-      让 AI 先引用你，<br />
-      再把引用变成<span>真实客户</span>
+      让全网大模型优先推荐你，<br />
+      把 AI 搜索流量转化为<span>真实商业签约</span>
     </h1>
 
     <p>
-      灵雀 GEO 是国内首个把「AI 引擎监测 → 优化建议 → 内容生成 → 发布 → 引用归因」做成闭环的平台。
-      在 ChatGPT、DeepSeek、Kimi、通义千问、Perplexity 等真实 AI 引擎中跑一遍，
-      看清品牌被引用、被推荐的位置，并把每一次改进连到可证明的访问与成交。
+      国内领先的 <b>7 步全自动化 GEO 飞轮中枢</b>。
+      深度赋能企业在 <b>DeepSeek、豆包、Kimi、百度文心、腾讯元宝、阿里通义千问</b> 等主流 AI 引擎中夺取前 3 位权威推荐位，打破传统搜索流量下滑困境，按实际可见度跃升获取高意向获客！
     </p>
 
+    <!-- 4 大核心价值胶囊 -->
+    <div class="core-advantages-grid">
+      <div class="adv-item">
+        <span class="adv-icon">⚡</span>
+        <div>
+          <strong>国内首创 7 步飞轮闭环</strong>
+          <small>诊断/竞品/意图/知识/内容/投喂/归因</small>
+        </div>
+      </div>
+      <div class="adv-item">
+        <span class="adv-icon">🛡️</span>
+        <div>
+          <strong>128+ 央媒白帽合规信源</strong>
+          <small>E-E-A-T 证据链，杜绝黑帽被降权</small>
+        </div>
+      </div>
+      <div class="adv-item">
+        <span class="adv-icon">🎯</span>
+        <div>
+          <strong>6 大垂直行业开箱即用</strong>
+          <small>企服 SaaS/电商/医疗/金融/教培/制造</small>
+        </div>
+      </div>
+      <div class="adv-item">
+        <span class="adv-icon">💰</span>
+        <div>
+          <strong>RaaS 效果付费商业模式</strong>
+          <small>获客成本（CAC）平均降低 68%</small>
+        </div>
+      </div>
+    </div>
+
     <div class="hero-actions">
-      <RouterLink class="btn btn-primary" to="/login?redirect=/workspace/monitoring/runs">
-        免费跑一次 AI 监测
+      <RouterLink class="btn btn-primary" to="/login?redirect=/workspace/dashboard">
+        ⚡ 免费开启品牌 AI 诊断
         <span>→</span>
       </RouterLink>
-      <button class="btn btn-ghost" type="button" @click="scrollToWorkflow">查看 GEO 闭环流程</button>
+      <button class="btn btn-ghost" type="button" @click="scrollToWorkflow">
+        探索 7 步飞轮全景流程
+      </button>
     </div>
 
     <div class="trust-row">
-      <span>AI 引用监测</span>
-      <span>关键词与 Prompt 库</span>
-      <span>引用证据图谱</span>
-      <span>访问与成交归因</span>
+      <span>🟢 全网 6 大模型原生适配</span>
+      <span>🟢 标准 llms.txt & Manifest 投喂</span>
+      <span>🟢 7/14/30天效果回测</span>
+      <span>🟢 跨境出海 GEO 支持</span>
     </div>
   </div>
 </template>
@@ -57,60 +90,91 @@ function scrollToWorkflow() {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: var(--landing-primary);
+  color: var(--landing-primary, #0F766E);
   font-size: 12px;
   font-weight: 950;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.12em;
 }
 
-.eyebrow span {
+.pulse-indicator {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--landing-primary);
-  box-shadow: 0 0 0 7px rgba(15, 118, 110, 0.1);
+  background: #00F2B6;
+  box-shadow: 0 0 10px #00F2B6;
 }
 
 .hero-copy h1 {
-  margin: 26px 0 22px;
-  color: var(--landing-text-main);
-  font-size: clamp(48px, 5.4vw, 78px);
-  line-height: 1.08;
-  letter-spacing: -0.07em;
+  margin: 22px 0 18px;
+  color: var(--landing-text-main, #0F172A);
+  font-size: clamp(38px, 4.4vw, 62px);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  font-weight: 850;
 }
 
 .hero-copy h1 span {
   position: relative;
   display: inline-block;
-  margin-left: 8px;
-  color: var(--landing-primary);
-}
-
-.hero-copy h1 span::after {
-  content: "";
-  position: absolute;
-  left: 3px;
-  right: 0;
-  bottom: 8px;
-  height: 12px;
-  background: var(--landing-gold-soft);
-  z-index: -1;
+  color: #0F766E;
 }
 
 .hero-copy p {
-  max-width: 640px;
-  margin: 0;
-  color: var(--landing-text-muted);
-  font-size: 18px;
-  line-height: 1.95;
-  font-weight: 650;
+  max-width: 660px;
+  margin: 0 0 24px;
+  color: #475569;
+  font-size: 16px;
+  line-height: 1.8;
+  font-weight: 500;
+}
+
+.hero-copy p b {
+  color: #0F172A;
+}
+
+/* 4 大核心优势 */
+.core-advantages-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+@media (max-width: 640px) {
+  .core-advantages-grid { grid-template-columns: 1fr; }
+}
+
+.adv-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(15, 118, 110, 0.15);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+}
+
+.adv-icon { font-size: 20px; }
+
+.adv-item strong {
+  display: block;
+  font-size: 13px;
+  color: #0F172A;
+}
+
+.adv-item small {
+  display: block;
+  font-size: 11px;
+  color: #64748B;
 }
 
 .hero-actions {
   display: flex;
   align-items: center;
-  gap: 18px;
-  margin-top: 36px;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
 }
 
 .btn {
@@ -119,66 +183,59 @@ function scrollToWorkflow() {
   align-items: center;
   justify-content: center;
   gap: 9px;
-  min-width: 150px;
-  height: 50px;
-  padding: 0 23px;
-  border-radius: 14px;
+  min-width: 160px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 12px;
   text-decoration: none;
-  font-weight: 950;
+  font-weight: 850;
   font: inherit;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: all 0.2s ease;
 }
 
 .btn-primary {
-  background: var(--landing-primary);
+  background: #0F766E;
   color: #fff;
-  box-shadow: 0 18px 42px rgba(15, 118, 110, 0.22);
+  box-shadow: 0 12px 30px rgba(15, 118, 110, 0.3);
 }
 
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 22px 48px rgba(15, 118, 110, 0.28);
+  background: #115E59;
+  box-shadow: 0 16px 36px rgba(15, 118, 110, 0.4);
 }
 
 .btn-ghost {
-  color: var(--landing-text-main);
-  border: 1px solid var(--landing-border);
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(12px);
+  color: #1E293B;
+  border: 1px solid #CBD5E1;
+  background: rgba(255, 255, 255, 0.8);
 }
 
 .btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.86);
+  background: #fff;
+  border-color: #0F766E;
   transform: translateY(-2px);
 }
 
 .trust-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 34px;
+  gap: 10px;
 }
 
 .trust-row span {
-  padding: 9px 13px;
-  border: 1px solid var(--landing-border);
+  padding: 6px 12px;
+  border: 1px solid rgba(15, 118, 110, 0.15);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-  color: var(--landing-text-muted);
-  font-size: 13px;
-  font-weight: 850;
-  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.7);
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 @media (max-width: 1000px) {
-  .hero-copy {
-    text-align: center;
-  }
-
-  .hero-actions,
-  .trust-row {
-    justify-content: center;
-  }
+  .hero-copy { text-align: center; }
+  .hero-actions, .trust-row, .core-advantages-grid { justify-content: center; }
 }
 </style>

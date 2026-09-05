@@ -28,6 +28,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
     ports:
       - "127.0.0.1:4000:4000"
     volumes:
@@ -55,7 +57,7 @@ services:
     container_name: lingque-frontend
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:80"
+      - "0.0.0.0:8080:80"
     depends_on:
       backend:
         condition: service_healthy

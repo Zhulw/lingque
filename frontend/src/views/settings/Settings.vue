@@ -908,7 +908,7 @@
               基础信息
             </div>
             <div class="profile-hero">
-              <div class="avatar org-avatar" :style="{ background: orgForm.brandColor || '#2563eb' }">
+              <div class="avatar org-avatar" :style="{ background: orgForm.brandColor || '#be123c' }">
                 {{ orgAvatarLetter }}
               </div>
               <div class="profile-meta">
@@ -970,7 +970,7 @@
                 <label>品牌主色</label>
                 <div class="color-row">
                   <input type="color" v-model="orgForm.brandColor" class="color-picker" />
-                  <input v-model="orgForm.brandColor" class="text-input color-text" placeholder="#2563eb" />
+                  <input v-model="orgForm.brandColor" class="text-input color-text" placeholder="#be123c" />
                 </div>
               </div>
             </div>
@@ -1321,7 +1321,7 @@ const orgForm = reactive<TenantUpdateRequest & { id?: string }>({
   description: '',
   region: '',
   timezone: 'Asia/Shanghai',
-  brandColor: '#2563eb'
+  brandColor: '#be123c'
 })
 const savingOrg = ref(false)
 const orgBaseline = ref('')
@@ -1573,7 +1573,7 @@ async function loadOrgProfile() {
       description: tenant.description || '',
       region: tenant.region || '',
       timezone: tenant.timezone || 'Asia/Shanghai',
-      brandColor: tenant.brandColor || '#2563eb'
+      brandColor: tenant.brandColor || '#be123c'
     })
     orgBaseline.value = JSON.stringify({ ...orgForm, id: undefined })
   } catch (error) {
@@ -1624,7 +1624,7 @@ async function saveOrgProfile() {
       description: updated.description || '',
       region: updated.region || '',
       timezone: updated.timezone || 'Asia/Shanghai',
-      brandColor: updated.brandColor || '#2563eb'
+      brandColor: updated.brandColor || '#be123c'
     })
     orgBaseline.value = JSON.stringify({ ...orgForm, id: undefined })
     notifySuccess('组织资料已保存')
@@ -2223,7 +2223,7 @@ onMounted(() => {
   padding: 28px 32px;
   margin-bottom: 24px;
   border-radius: 18px;
-  background: linear-gradient(120deg, #0f172a 0%, #1e3a8a 60%, #2563eb 100%);
+  background: linear-gradient(120deg, #0f172a 0%, #1e3a8a 60%, #be123c 100%);
   color: #fff;
   overflow: hidden;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
@@ -2358,7 +2358,7 @@ onMounted(() => {
 }
 
 .nav-item.active {
-  background: linear-gradient(120deg, #2563eb 0%, #1d4ed8 100%);
+  background: linear-gradient(120deg, #be123c 0%, #1d4ed8 100%);
   color: #fff;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
 }
@@ -2470,7 +2470,7 @@ onMounted(() => {
   font-size: 11px;
   font-weight: 600;
   color: #1d4ed8;
-  background: #dbeafe;
+  background: #fbe3e7;
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2493,8 +2493,8 @@ onMounted(() => {
 }
 
 .status-badge.key-ready {
-  background: #ecfdf5;
-  color: #059669;
+  background: #f0fdf4;
+  color: #15803d;
 }
 
 .status-badge.key-missing {
@@ -2503,8 +2503,8 @@ onMounted(() => {
 }
 
 .status-badge.enabled {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #fde9ec;
+  color: #be123c;
 }
 
 .status-badge.disabled {
@@ -2580,13 +2580,13 @@ onMounted(() => {
 }
 
 .enable-toggle.on {
-  background: #eff6ff;
+  background: #fde9ec;
   border-color: #bfdbfe;
-  color: #2563eb;
+  color: #be123c;
 }
 
 .enable-toggle.on .toggle-dot {
-  background: #2563eb;
+  background: #be123c;
 }
 
 .enable-toggle:disabled {
@@ -2598,7 +2598,7 @@ onMounted(() => {
   padding: 8px 16px;
   border: 1px solid #d1d5db;
   background: #fff;
-  color: #374151;
+  color: #3b342b;
   border-radius: 8px;
   cursor: pointer;
   font-size: 13px;
@@ -2608,14 +2608,14 @@ onMounted(() => {
 }
 
 .config-btn:hover:not(:disabled) {
-  border-color: #2563eb;
-  color: #2563eb;
-  background: #eff6ff;
+  border-color: #be123c;
+  color: #be123c;
+  background: #fde9ec;
 }
 
 .config-btn.active {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: #be123c;
+  border-color: #be123c;
   color: #fff;
 }
 
@@ -2663,7 +2663,7 @@ onMounted(() => {
 }
 .connection-result span { flex: 1; }
 .connection-result small { white-space: nowrap; opacity: .78; }
-.connection-result.is-success { color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; }
+.connection-result.is-success { color: #047857; background: #f0fdf4; border: 1px solid #a7f3d0; }
 .connection-result.is-error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
 
 .config-grid {
@@ -2699,7 +2699,7 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   padding: 9px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 8px;
   font-size: 13px;
   outline: none;
@@ -2707,7 +2707,7 @@ onMounted(() => {
 }
 
 .config-row input:focus {
-  border-color: #2563eb;
+  border-color: #be123c;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
@@ -2732,7 +2732,7 @@ onMounted(() => {
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #059669;
+  color: #15803d;
   font-size: 12px;
   font-weight: 600;
 }
@@ -2748,7 +2748,7 @@ onMounted(() => {
   gap: 12px;
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px dashed #e2e8f0;
+  border-top: 1px dashed #e6dccb;
 }
 
 /* ===== 按钮 ===== */
@@ -2770,15 +2770,15 @@ onMounted(() => {
 .test-btn {
   background: #f1f5f9;
   color: #475569;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
 }
 
 .test-btn:hover:not(:disabled) {
-  background: #e2e8f0;
+  background: #e6dccb;
 }
 
 .save-btn {
-  background: #2563eb;
+  background: #be123c;
   color: #fff;
 }
 
@@ -2859,7 +2859,7 @@ onMounted(() => {
   gap: 8px;
   padding: 7px 16px;
   border-radius: 20px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   background: #f8fafc;
   color: #94a3b8;
   cursor: pointer;
@@ -2878,8 +2878,8 @@ onMounted(() => {
 }
 
 .toggle.on {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: #be123c;
+  border-color: #be123c;
   color: #fff;
 }
 
@@ -2890,7 +2890,7 @@ onMounted(() => {
 .number-input {
   width: 120px;
   padding: 9px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 8px;
   font-size: 13px;
   text-align: center;
@@ -2901,13 +2901,13 @@ onMounted(() => {
 .number-input:focus,
 .select-input:focus,
 .text-input:focus {
-  border-color: #2563eb;
+  border-color: #be123c;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
 .select-input {
   padding: 9px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 8px;
   font-size: 13px;
   background: #fff;
@@ -2919,7 +2919,7 @@ onMounted(() => {
   width: 320px;
   max-width: 60%;
   padding: 9px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 8px;
   font-size: 13px;
   outline: none;
@@ -2950,7 +2950,7 @@ onMounted(() => {
 .share-checkbox input[type="checkbox"] {
   width: 15px;
   height: 15px;
-  accent-color: #6366f1;
+  accent-color: #be123c;
   cursor: pointer;
 }
 
@@ -2967,7 +2967,7 @@ onMounted(() => {
   flex-shrink: 0;
   padding: 4px 9px;
   border-radius: 999px;
-  background: #ecfdf5;
+  background: #f0fdf4;
   color: #047857;
   font-size: 12px;
   font-weight: 700;
@@ -2977,7 +2977,7 @@ onMounted(() => {
   width: 13px;
   height: 13px;
   border: 2px solid rgba(37, 99, 235, 0.25);
-  border-top-color: #2563eb;
+  border-top-color: #be123c;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   flex-shrink: 0;
@@ -3031,7 +3031,7 @@ onMounted(() => {
   width: 100%;
   max-width: none;
   padding: 9px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 8px;
   font-size: 13px;
   font-family: inherit;
@@ -3043,7 +3043,7 @@ onMounted(() => {
 
 .question-area textarea:focus,
 .goals-input:focus {
-  border-color: #2563eb;
+  border-color: #be123c;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
@@ -3059,7 +3059,7 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 20px;
   background: #f8fafc;
   font-size: 12px;
@@ -3070,13 +3070,13 @@ onMounted(() => {
 }
 
 .provider-option:has(input:checked) {
-  border-color: #2563eb;
-  background: #eff6ff;
-  color: #2563eb;
+  border-color: #be123c;
+  background: #fde9ec;
+  color: #be123c;
 }
 
 .provider-option input {
-  accent-color: #2563eb;
+  accent-color: #be123c;
 }
 
 .empty-state {
@@ -3085,7 +3085,7 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   padding: 56px 24px;
-  border: 1px dashed #e2e8f0;
+  border: 1px dashed #e6dccb;
   border-radius: 16px;
   background: #fafbfc;
   color: #94a3b8;
@@ -3126,7 +3126,7 @@ onMounted(() => {
   gap: 4px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #eff6ff;
+  background: #fde9ec;
   border: 1px solid #bfdbfe;
   color: #1d4ed8;
   font-size: 12px;
@@ -3157,7 +3157,7 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   padding: 8px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 8px;
   font-size: 13px;
   outline: none;
@@ -3165,7 +3165,7 @@ onMounted(() => {
 }
 
 .chip-input-row input:focus {
-  border-color: #2563eb;
+  border-color: #be123c;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
@@ -3177,7 +3177,7 @@ onMounted(() => {
 
 .quick-option {
   padding: 4px 10px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 999px;
   background: #f8fafc;
   color: #64748b;
@@ -3187,13 +3187,13 @@ onMounted(() => {
 }
 
 .quick-option:hover {
-  border-color: #2563eb;
-  color: #2563eb;
+  border-color: #be123c;
+  color: #be123c;
 }
 
 .quick-option.active {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: #be123c;
+  border-color: #be123c;
   color: #fff;
 }
 
@@ -3219,7 +3219,7 @@ onMounted(() => {
   width: 56px;
   height: 56px;
   border-radius: 14px;
-  background: linear-gradient(120deg, #2563eb, #1d4ed8);
+  background: linear-gradient(120deg, #be123c, #1d4ed8);
   color: #fff;
   font-size: 22px;
   font-weight: 700;
@@ -3237,7 +3237,7 @@ onMounted(() => {
 }
 
 .avatar.org-avatar {
-  background: #2563eb;
+  background: #be123c;
 }
 
 .profile-meta h3 {
@@ -3269,7 +3269,7 @@ onMounted(() => {
   width: 40px !important;
   height: 36px;
   padding: 2px !important;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 8px;
   background: #fff;
   cursor: pointer;

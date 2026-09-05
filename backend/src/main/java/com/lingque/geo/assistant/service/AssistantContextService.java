@@ -17,17 +17,13 @@ import com.lingque.geo.competitor.entity.CompetitorContentGapEntity;
 import com.lingque.geo.competitor.entity.CompetitorProfileEntity;
 import com.lingque.geo.competitor.mapper.CompetitorContentGapMapper;
 import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
-import com.lingque.geo.contenthealth.entity.ContentHealthAuditEntity;
-import com.lingque.geo.contenthealth.mapper.ContentHealthAuditMapper;
-import com.lingque.geo.flywheel.service.FlywheelService;
-import com.lingque.geo.flywheel.dto.FlywheelPipelineResponse;
+import com.lingque.geo.monitoring.contenthealth.entity.ContentHealthAuditEntity;
+import com.lingque.geo.monitoring.contenthealth.mapper.ContentHealthAuditMapper;
 import com.lingque.geo.i18n.entity.GeoLocaleEntity;
 import com.lingque.geo.i18n.mapper.CrossBorderRunMapper;
 import com.lingque.geo.i18n.mapper.GeoLocaleMapper;
 import com.lingque.geo.publishing.entity.PublishingTaskEntity;
 import com.lingque.geo.publishing.mapper.PublishingTaskMapper;
-import com.lingque.geo.schema.entity.SchemaTemplateEntity;
-import com.lingque.geo.schema.mapper.SchemaTemplateMapper;
 import com.lingque.geo.subscription.entity.SubscriptionPlanEntity;
 import com.lingque.geo.subscription.entity.TenantSubscriptionEntity;
 import com.lingque.geo.subscription.entity.TenantWalletEntity;
@@ -73,8 +69,6 @@ public class AssistantContextService {
     private final ContentHealthAuditMapper contentHealthAuditMapper;
     private final GeoLocaleMapper geoLocaleMapper;
     private final CrossBorderRunMapper crossBorderRunMapper;
-    private final SchemaTemplateMapper schemaTemplateMapper;
-    private final FlywheelService flywheelService;
     private final JdbcTemplate jdbc;
 
     public AssistantContextService(TenantGuard tenantGuard,
@@ -93,8 +87,6 @@ public class AssistantContextService {
                                    ContentHealthAuditMapper contentHealthAuditMapper,
                                    GeoLocaleMapper geoLocaleMapper,
                                    CrossBorderRunMapper crossBorderRunMapper,
-                                   SchemaTemplateMapper schemaTemplateMapper,
-                                   FlywheelService flywheelService,
                                    JdbcTemplate jdbc) {
         this.tenantGuard = tenantGuard;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
@@ -112,8 +104,6 @@ public class AssistantContextService {
         this.contentHealthAuditMapper = contentHealthAuditMapper;
         this.geoLocaleMapper = geoLocaleMapper;
         this.crossBorderRunMapper = crossBorderRunMapper;
-        this.schemaTemplateMapper = schemaTemplateMapper;
-        this.flywheelService = flywheelService;
         this.jdbc = jdbc;
     }
 
@@ -136,8 +126,6 @@ public class AssistantContextService {
         appendSafely(sb, "alert", () -> appendAlertInfo(sb, tenantId));
         appendSafely(sb, "content-health", () -> appendContentHealthInfo(sb, tenantId));
         appendSafely(sb, "cross-border", () -> appendCrossBorderInfo(sb, tenantId));
-        appendSafely(sb, "schema", () -> appendSchemaInfo(sb, tenantId));
-        appendSafely(sb, "flywheel", () -> appendFlywheelInfo(sb, tenantId));
         appendSafely(sb, "growth-customer", () -> appendGrowthAndCustomerInfo(sb, tenantId));
 
         sb.append("=== 数据摘要结束 ===\n");
@@ -157,37 +145,8 @@ public class AssistantContextService {
     }
 
     private void appendGrowthAndCustomerInfo(StringBuilder sb, Long tenantId) {
-        long campaigns = count("SELECT count(*) FROM acquisition_campaign WHERE tenant_id=?", tenantId);
-        long activeCampaigns = count("SELECT count(*) FROM acquisition_campaign WHERE tenant_id=? AND status='active'", tenantId);
-        long leads = count("SELECT count(*) FROM acquisition_lead WHERE tenant_id=?", tenantId);
-        long highIntentLeads = count("SELECT count(*) FROM acquisition_lead WHERE tenant_id=? AND intent_level='high'", tenantId);
-        long connectedPlatforms = count("SELECT count(*) FROM acquisition_platform_connection WHERE tenant_id=? AND status='connected'", tenantId);
-        sb.append("智能获客：任务 ").append(campaigns).append(" 个（运行中 ").append(activeCampaigns)
-            .append(" 个），线索 ").append(leads).append(" 条（高意向 ").append(highIntentLeads)
-            .append(" 条），已授权平台 ").append(connectedPlatforms).append(" 个。\n");
-
-        long employees = count("SELECT count(*) FROM ai_employee_profile WHERE tenant_id=? AND enabled", tenantId);
-        long customers = count("SELECT count(*) FROM private_customer WHERE tenant_id=?", tenantId);
-        long privateHighIntent = count("SELECT count(*) FROM private_customer WHERE tenant_id=? AND intent_score>=70", tenantId);
-        long unread = count("SELECT coalesce(sum(unread_count),0) FROM private_conversation WHERE tenant_id=?", tenantId);
-        long dueFollowups = count("SELECT count(*) FROM private_followup_task WHERE tenant_id=? AND status='pending' AND due_at<=NOW()+INTERVAL '1 day'", tenantId);
-        long deliveryPending = count("SELECT count(*) FROM private_message WHERE tenant_id=? AND delivery_status='awaiting_official_delivery'", tenantId);
-        long reviewPending = count("SELECT count(*) FROM private_message WHERE tenant_id=? AND approval_status='pending_review'", tenantId);
-        sb.append("AI 员工与私域：AI 员工 ").append(employees).append(" 个，客户 ").append(customers)
-            .append(" 位（高意向 ").append(privateHighIntent).append(" 位），未读消息 ").append(unread)
-            .append(" 条，24 小时内待跟进 ").append(dueFollowups).append(" 项，待官方通道 ")
-            .append(deliveryPending).append(" 条，待人工审核 ").append(reviewPending).append(" 条。\n");
-
-        long rechecks = count("SELECT count(*) FROM article_recheck_run WHERE tenant_id=? AND deleted=0 AND status='completed'", tenantId);
-        Double latestScore = jdbc.query("SELECT overall_score FROM article_recheck_run WHERE tenant_id=? AND deleted=0 AND status='completed' ORDER BY finished_at DESC NULLS LAST LIMIT 1",
-            rs -> rs.next() && rs.getObject(1) != null ? rs.getDouble(1) : null, tenantId);
-        sb.append("内容回测：已完成 ").append(rechecks).append(" 次");
-        if (latestScore != null) sb.append("，最近综合得分 ").append(String.format("%.1f", latestScore));
-        sb.append("。\n");
-
-        long tickets = count("SELECT count(*) FROM customer_support_ticket WHERE tenant_id=?", tenantId);
-        long openTickets = count("SELECT count(*) FROM customer_support_ticket WHERE tenant_id=? AND status IN ('open','processing')", tenantId);
-        sb.append("客户服务：工单 ").append(tickets).append(" 个（待处理 ").append(openTickets).append(" 个）。\n");
+        // 已下线模块（获客 / 私域运营 / 客户工单）相关的展示已精简，未来如需恢复可对接 GROWTH OS 模块
+        sb.append("智能获客 & 客户运营：模块已精简，可在「AI 可见度」中查看 GEO 闭环指标。\n");
     }
 
     private long count(String sql, Long tenantId) {
@@ -421,29 +380,6 @@ public class AssistantContextService {
         sb.append("\n");
     }
 
-    private void appendSchemaInfo(StringBuilder sb, Long tenantId) {
-        long templateCount = schemaTemplateMapper.selectCount(
-            new LambdaQueryWrapper<SchemaTemplateEntity>()
-                .eq(SchemaTemplateEntity::getTenantId, tenantId)
-                .eq(SchemaTemplateEntity::getDeleted, 0));
-
-        long validCount = schemaTemplateMapper.selectCount(
-            new LambdaQueryWrapper<SchemaTemplateEntity>()
-                .eq(SchemaTemplateEntity::getTenantId, tenantId)
-                .eq(SchemaTemplateEntity::getDeleted, 0)
-                .eq(SchemaTemplateEntity::getIsValid, true));
-
-        long articleWithSchemaCount = articleMapper.selectCount(
-            new LambdaQueryWrapper<ArticleEntity>()
-                .eq(ArticleEntity::getTenantId, tenantId)
-                .eq(ArticleEntity::getDeleted, 0)
-                .isNotNull(ArticleEntity::getSchemaJsonLd)
-                .ne(ArticleEntity::getSchemaJsonLd, ""));
-
-        sb.append("Schema 结构化数据：已生成模板 ").append(templateCount).append(" 个（有效 ").append(validCount).append(" 个）");
-        sb.append("，已绑定到文章 ").append(articleWithSchemaCount).append(" 篇\n");
-    }
-
     private String translateResourceType(String resourceType) {
         return switch (resourceType) {
             case "AI_VISIBILITY_CHECK" -> "AI 可见度检测";
@@ -456,25 +392,6 @@ public class AssistantContextService {
             case "API_REQUEST" -> "通用 API 调用";
             default -> resourceType;
         };
-    }
-
-    private void appendFlywheelInfo(StringBuilder sb, Long tenantId) {
-        try {
-            FlywheelPipelineResponse pipeline = flywheelService.getPipelineStatus();
-            sb.append("飞轮引擎：\n");
-            sb.append("  - 全域健康得分：").append(pipeline.overallHealthScore()).append("/100\n");
-            sb.append("  - 当前阶段：第 ").append(pipeline.activeStageIndex()).append(" 阶段\n");
-            sb.append("  - 整体状态：").append(pipeline.overallStatus()).append("\n");
-            sb.append("  - Autopilot：").append(pipeline.isAutopilotEnabled() ? "已开启全自动托管" : "手动决策模式").append("\n");
-            if (pipeline.stages() != null) {
-                long completedStages = pipeline.stages().stream()
-                    .filter(s -> "COMPLETED".equals(s.status()) || "RUNNING".equals(s.status()))
-                    .count();
-                sb.append("  - 阶段完成度：").append(completedStages).append("/7\n");
-            }
-        } catch (Exception e) {
-            sb.append("飞轮引擎：数据暂不可用\n");
-        }
     }
 
     private String formatDate(OffsetDateTime dateTime) {

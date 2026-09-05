@@ -197,7 +197,7 @@ onMounted(load)
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--teal, #0f766e);
+  background: var(--teal, #be123c);
 }
 
 .rate-cell small {

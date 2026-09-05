@@ -9,6 +9,10 @@ export interface Keyword {
   searchVolume: number
   competition: number
   trend: number
+  intentStage?: string
+  cluster?: string
+  intentScore?: number
+  targetPrompt?: string
   createdAt: string
   updatedAt: string
 }
@@ -20,9 +24,59 @@ export interface KeywordCreateRequest {
   searchVolume?: number
   competition?: number
   trend?: number
+  intentStage?: string
+  cluster?: string
+  intentScore?: number
+  targetPrompt?: string
 }
 
 export interface KeywordUpdateRequest extends Partial<KeywordCreateRequest> {}
+
+export interface IntentStageNode {
+  stageCode: string
+  stageName: string
+  keywordCount: number
+  totalSearchVolume: number
+  avgCompetition: number
+  description: string
+}
+
+export interface ClusterNode {
+  clusterName: string
+  intentStage: string
+  keywordCount: number
+  totalVolume: number
+  topKeywords: string[]
+}
+
+export interface IntentGraphResponse {
+  funnelStages: IntentStageNode[]
+  clusters: ClusterNode[]
+  edges: { source: string; target: string; weight: number }[]
+  summary: {
+    totalKeywords: number
+    totalClusters: number
+    highIntentCount: number
+    avgIntentScore: number
+  }
+}
+
+export interface IndustryTemplate {
+  code: string
+  name: string
+  icon: string
+  description: string
+  keywords: {
+    word: string
+    category: string
+    intentStage: string
+    cluster: string
+    intentScore: number
+    targetPrompt: string
+  }[]
+  complianceGuidelines: string[]
+  modelPreferences: string[]
+}
 
 export async function getKeywords(params?: {
   pageNo?: number
@@ -62,10 +116,30 @@ export async function deleteKeyword(id: number): Promise<void> {
   await request.delete<ApiResponse<void>>(`/keywords/${id}`)
 }
 
+export async function fetchIntentGraph(): Promise<IntentGraphResponse> {
+  const response = await request.get<ApiResponse<IntentGraphResponse>>('/keywords/intent-graph')
+  return response.data.data
+}
+
+export async function fetchIndustryTemplates(): Promise<IndustryTemplate[]> {
+  const response = await request.get<ApiResponse<IndustryTemplate[]>>('/keywords/industry-templates')
+  return response.data.data
+}
+
+export async function applyIndustryTemplate(templateCode: string): Promise<number> {
+  const response = await request.post<ApiResponse<number>>('/keywords/apply-template', null, {
+    params: { templateCode }
+  })
+  return response.data.data
+}
+
 export default {
   getKeywords,
   getKeywordById,
   createKeyword,
   updateKeyword,
-  deleteKeyword
+  deleteKeyword,
+  fetchIntentGraph,
+  fetchIndustryTemplates,
+  applyIndustryTemplate
 }

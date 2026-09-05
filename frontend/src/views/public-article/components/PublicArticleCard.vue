@@ -60,7 +60,7 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #0f766e;
+  color: #be123c;
   font-weight: 900;
   margin-bottom: 28px;
 }
@@ -80,7 +80,7 @@ const emit = defineEmits<{
   padding: 10px 20px;
   border: 0;
   border-radius: 12px;
-  background: linear-gradient(90deg, #0f766e, #0d9488);
+  background: linear-gradient(90deg, #be123c, #0d9488);
   color: #ffffff;
   font-size: 14px;
   font-weight: 700;
@@ -151,7 +151,7 @@ h1 {
 .markdown-body {
   font-size: 16px;
   line-height: 1.9;
-  color: #111827;
+  color: #2a1a12;
 }
 
 .markdown-body :deep(h1),
@@ -199,7 +199,7 @@ h1 {
   padding: 2px 6px;
   border-radius: 6px;
   background: #f1f5f9;
-  color: #0f766e;
+  color: #be123c;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -207,7 +207,7 @@ footer {
   margin-top: 32px;
   padding: 22px;
   border-radius: 18px;
-  background: #ecfdf5;
+  background: #f0fdf4;
   color: #065f46;
 }
 

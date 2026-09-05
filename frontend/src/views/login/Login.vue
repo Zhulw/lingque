@@ -1,41 +1,62 @@
 <template>
   <main class="login-page">
-    <RouterLink class="brand" to="/">
-      <img src="/lingque-official-logo-v4.png" alt="灵雀 GEO" />
-      <span>灵雀 GEO</span>
-    </RouterLink>
+    <div class="geo-decoration geo-decoration-left" aria-hidden="true">
+      <span class="orbit orbit-lg"></span>
+      <span class="orbit orbit-sm"></span>
+      <span class="node node-a"></span>
+      <span class="node node-b"></span>
+      <span class="node node-c"></span>
+    </div>
 
-    <section class="login-wrap">
-      <div class="intro">
-        <div class="eyebrow">LINGQUE GEO WORKSPACE</div>
-        <h1>登录灵雀 GEO 工作台</h1>
-        <p>
-          在 AI 引擎中看清品牌的真实位置，把每一次优化变成可执行的 GEO 任务，并量化引用带来的访问与客户。
-        </p>
-      </div>
+    <div class="geo-decoration geo-decoration-right" aria-hidden="true">
+      <span class="orbit orbit-lg"></span>
+      <span class="orbit orbit-sm"></span>
+      <span class="node node-a"></span>
+      <span class="node node-b"></span>
+      <span class="node node-c"></span>
+    </div>
 
-      <LoginFormCard
-        ref="loginFormRef"
-        v-model="form"
-        v-model:remember="remember"
-        :loading="loading"
-        :error-msg="errorMsg"
-        @submit="handleLogin"
-      />
+    <header class="login-header">
+      <RouterLink class="brand" to="/" aria-label="返回灵雀 GEO 官网">
+        <img src="/lingque-official-logo-v4.png" alt="" />
+        <span>灵雀 GEO</span>
+      </RouterLink>
 
-      <div v-if="ssoProviders.length > 0" class="sso-section">
-        <div class="sso-divider"><span>或使用企业账号登录</span></div>
-        <div class="sso-buttons">
-          <button
-            v-for="provider in ssoProviders"
-            :key="provider.providerType"
-            class="sso-btn"
-            type="button"
-            @click="startSso(provider)"
-          >
-            <span class="sso-icon">{{ providerIcon(provider.providerType) }}</span>
-            <span>{{ provider.providerName }}</span>
-          </button>
+      <RouterLink class="back-link" to="/">
+        <span>返回官网</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      </RouterLink>
+    </header>
+
+    <section class="login-main" aria-label="账号登录">
+      <div class="login-panel">
+        <LoginFormCard
+          ref="loginFormRef"
+          v-model="form"
+          v-model:remember="remember"
+          :loading="loading"
+          :error-msg="errorMsg"
+          @submit="handleLogin"
+        />
+
+        <div v-if="ssoProviders.length > 0" class="sso-section">
+          <div class="sso-divider">
+            <span>企业账号登录</span>
+          </div>
+
+          <div class="sso-buttons">
+            <button
+              v-for="provider in ssoProviders"
+              :key="provider.providerType"
+              class="sso-button"
+              type="button"
+              @click="startSso(provider)"
+            >
+              使用 {{ provider.providerName }} 登录
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -44,40 +65,32 @@
       © 杭州灵雀数字智能科技有限公司
     </footer>
 
-    <div v-if="showToast" class="login-toast">
-      登录成功，即将进入{{ targetName }}
-    </div>
+    <Transition name="toast">
+      <div v-if="showToast" class="login-toast" role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m5 12 4 4L19 6" />
+        </svg>
+        <span>登录成功，正在进入{{ targetName }}</span>
+      </div>
+    </Transition>
   </main>
 </template>
 
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-
+import { getSsoProviders, type SsoProviderInfo } from '@/api/sso'
 import LoginFormCard from './components/LoginFormCard.vue'
 import { useLoginPage } from './composables/useLoginPage'
 import { getRedirectPath, normalizeLoginRole } from './utils'
-import { getSsoProviders, type SsoProviderInfo } from '@/api/sso'
-import { ref } from 'vue'
 
 const { form, loading, errorMsg, remember, showToast, login } = useLoginPage()
 const router = useRouter()
 const route = useRoute()
+
 const targetName = ref('工作台')
 const ssoProviders = ref<SsoProviderInfo[]>([])
 const loginFormRef = ref<InstanceType<typeof LoginFormCard> | null>(null)
-
-const ssoIcons: Record<string, string> = {
-  generic: '🌐',
-  feishu: '🕊️',
-  wecom: '🏢',
-  dingtalk: '🔷',
-  google: '🅖',
-  github: '🐙'
-}
-
-function providerIcon(type: string) {
-  return ssoIcons[type] || '🌐'
-}
 
 async function loadSsoProviders() {
   try {
@@ -91,228 +104,353 @@ function startSso(provider: SsoProviderInfo) {
   const url = provider.authorizeUrl.startsWith('/')
     ? provider.authorizeUrl
     : `/api/v1${provider.authorizeUrl}`
+
   window.location.href = url
 }
 
-loadSsoProviders()
-
 async function handleLogin() {
   const user = await login()
-  if (user) {
-    targetName.value = normalizeLoginRole(user.role) === 'PLATFORM_ADMIN'
-      ? '平台管理工作台'
-      : 'GEO 工作台'
-    setTimeout(() => {
-      router.replace(getRedirectPath(route.query.redirect, user.role))
-    }, 400)
-  } else {
+
+  if (!user) {
     loginFormRef.value?.resetCaptcha()
+    return
   }
+
+  targetName.value = normalizeLoginRole(user.role) === 'PLATFORM_ADMIN'
+    ? '平台管理工作台'
+    : 'GEO 工作台'
+
+  window.setTimeout(() => {
+    router.replace(getRedirectPath(route.query.redirect, user.role))
+  }, 400)
 }
+
+onMounted(loadSsoProviders)
 </script>
 
 <style scoped>
 .login-page {
-  min-height: 100vh;
   position: relative;
   display: grid;
-  place-items: center;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  min-height: 100svh;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 18% 20%, rgba(41, 167, 143, 0.12), transparent 32%),
-    radial-gradient(circle at 82% 24%, rgba(216, 168, 67, 0.10), transparent 28%),
-    #fbfaf6;
-  color: #073b36;
-  font-family: "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #f6f8fb;
+  color: #172033;
+  font-family:
+    var(
+      --lq-font-sans,
+      "PingFang SC",
+      "Microsoft YaHei",
+      sans-serif
+    );
+}
+
+.login-header {
+  position: relative;
+  z-index: 10;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 28px 48px;
 }
 
 .brand {
-  position: fixed;
-  left: 44px;
-  top: 34px;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  color: #073b36;
+  gap: 11px;
+  color: #172033;
+  font-size: 20px;
+  font-weight: 760;
+  letter-spacing: -0.02em;
   text-decoration: none;
-  font-size: 18px;
-  font-weight: 950;
 }
 
 .brand img {
-  width: 50px;
-  height: 50px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 12px 28px rgba(7, 59, 54, 0.08);
 }
 
-.login-wrap {
-  width: min(920px, calc(100% - 48px));
-  display: grid;
-  grid-template-columns: 1fr 420px;
+.back-link {
+  display: inline-flex;
   align-items: center;
-  gap: 68px;
+  gap: 7px;
+  padding: 8px 2px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 160ms ease;
 }
 
-.intro {
-  max-width: 520px;
+.back-link svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: transform 160ms ease;
 }
 
-.eyebrow {
-  margin-bottom: 18px;
-  color: #18a895;
-  font-size: 12px;
-  font-weight: 950;
-  letter-spacing: 0.16em;
+.back-link:hover {
+  color: #2563eb;
 }
 
-.intro h1 {
-  margin: 0 0 18px;
-  color: #073b36;
-  font-size: clamp(42px, 5vw, 64px);
-  line-height: 1.08;
-  letter-spacing: -0.06em;
+.back-link:hover svg {
+  transform: translateX(2px);
 }
 
-.intro p {
-  margin: 0;
-  color: #617773;
-  font-size: 18px;
-  line-height: 1.8;
-  font-weight: 650;
+.login-main {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 18px 24px 36px;
 }
 
-.login-footer {
-  position: fixed;
-  left: 44px;
-  bottom: 30px;
-  color: #83938f;
-  font-size: 12px;
-}
-
-.login-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 28px;
-  transform: translateX(-50%);
-  padding: 12px 18px;
-  border-radius: 999px;
-  background: #073b36;
-  color: #fff;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
-  animation: fadeIn 0.25s ease;
+.login-panel {
+  box-sizing: border-box;
+  width: min(456px, calc(100vw - 32px));
+  padding: 40px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.07);
 }
 
 .sso-section {
-  margin-top: 18px;
+  margin-top: 24px;
 }
 
 .sso-divider {
   display: flex;
   align-items: center;
-  gap: 12px;
-  color: #8a9b97;
+  gap: 14px;
+  color: #94a3b8;
   font-size: 12px;
-  font-weight: 700;
-  margin-bottom: 12px;
+  line-height: 1;
 }
 
 .sso-divider::before,
 .sso-divider::after {
-  content: "";
   flex: 1;
   height: 1px;
-  background: #e2e8e5;
+  background: #e2e8f0;
+  content: "";
 }
 
 .sso-buttons {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 10px;
+  margin-top: 16px;
 }
 
-.sso-btn {
+.sso-button {
   width: 100%;
-  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #dbe3ee;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.sso-button:hover {
+  border-color: #b9c7db;
+  background: #f8fafc;
+  color: #172033;
+}
+
+.login-footer {
+  position: relative;
+  z-index: 2;
+  padding: 18px 24px 28px;
+  color: #94a3b8;
+  font-size: 12px;
+  text-align: center;
+}
+
+.login-toast {
+  position: fixed;
+  z-index: 100;
+  bottom: 30px;
+  left: 50%;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  border: 1px solid #e2e8e5;
-  border-radius: 12px;
-  background: #fff;
-  color: #073b36;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: all 0.18s ease;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: #172033;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  transform: translateX(-50%);
 }
 
-.sso-btn:hover {
-  border-color: #29a78f;
-  background: #f2f8f5;
+.login-toast svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
 }
 
-.sso-icon {
-  font-size: 16px;
+.toast-enter-active,
+.toast-leave-active {
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 8px);
 }
 
-@media (max-width: 900px) {
+.geo-decoration {
+  position: absolute;
+  z-index: 1;
+  width: 520px;
+  height: 520px;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.geo-decoration-left {
+  bottom: -190px;
+  left: -260px;
+}
+
+.geo-decoration-right {
+  top: 120px;
+  right: -250px;
+}
+
+.orbit {
+  position: absolute;
+  border: 1px dashed rgba(37, 99, 235, 0.13);
+  border-radius: 50%;
+}
+
+.orbit-lg {
+  inset: 0;
+}
+
+.orbit-sm {
+  inset: 88px;
+}
+
+.node {
+  position: absolute;
+  border-radius: 50%;
+  background: #dbe7ff;
+  box-shadow: 0 0 0 7px rgba(219, 231, 255, 0.28);
+}
+
+.node-a {
+  top: 92px;
+  left: 94px;
+  width: 12px;
+  height: 12px;
+}
+
+.node-b {
+  top: 248px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+}
+
+.node-c {
+  bottom: 62px;
+  left: 224px;
+  width: 8px;
+  height: 8px;
+}
+
+@media (max-width: 720px) {
   .login-page {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    overflow-y: auto;
   }
 
-  .login-wrap {
-    grid-template-columns: 1fr;
-    max-width: 480px;
-    gap: 34px;
-    padding: 110px 0 40px;
-  }
-
-  .intro {
-    text-align: center;
+  .login-header {
+    padding: 20px;
   }
 
   .brand {
-    left: 26px;
-    top: 24px;
+    gap: 8px;
+    font-size: 17px;
   }
 
-  .login-footer {
-    position: static;
-    width: 100%;
-    padding: 0 26px 24px;
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .back-link {
+    font-size: 13px;
+  }
+
+  .login-main {
+    place-items: start center;
+    padding: 20px 16px 28px;
+  }
+
+  .login-panel {
+    padding: 30px 24px;
+    border-radius: 14px;
+  }
+
+  .geo-decoration {
+    opacity: 0.42;
   }
 }
 
-@media (max-width: 560px) {
-  .login-wrap {
-    width: min(100% - 32px, 460px);
+@media (max-height: 760px) and (min-width: 721px) {
+  .login-header {
+    padding-top: 20px;
+    padding-bottom: 16px;
   }
 
-  .intro h1 {
-    font-size: 38px;
+  .login-main {
+    place-items: start center;
+    padding-top: 4px;
   }
 
-  .intro p {
-    font-size: 15px;
+  .login-panel {
+    padding-top: 30px;
+    padding-bottom: 30px;
   }
+}
 
+@media (prefers-reduced-motion: reduce) {
+  .back-link,
+  .back-link svg,
+  .sso-button,
+  .toast-enter-active,
+  .toast-leave-active {
+    transition: none;
+  }
 }
 </style>

@@ -18,11 +18,15 @@ class AiFallbackRegistryTest {
         registry.register(AiScenario.CRAWLER, strategy);
         registry.register(AiScenario.RECHECK, strategy);
         registry.register(AiScenario.WEB_CRAWL, strategy);
+        registry.register(AiScenario.CONTENT_GENERATION, strategy);
+        registry.register(AiScenario.GEO_WORKBENCH, strategy);
 
         assertFalse(registry.supports(AiScenario.VISIBILITY));
         assertFalse(registry.supports(AiScenario.CRAWLER));
         assertFalse(registry.supports(AiScenario.RECHECK));
         assertFalse(registry.supports(AiScenario.WEB_CRAWL));
+        assertFalse(registry.supports(AiScenario.CONTENT_GENERATION));
+        assertFalse(registry.supports(AiScenario.GEO_WORKBENCH));
     }
 
     @Test

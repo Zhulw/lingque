@@ -55,7 +55,8 @@ public class GeoWorkbenchService {
             throw new BizException("请提供需要诊断的文章正文");
         }
         String title = firstLine(request.title());
-        String brand = hasText(request.brandName()) ? request.brandName() : "品牌";
+        // 品牌名称由当前租户的真实品牌档案传入；缺失时留空，避免用占位词污染诊断上下文。
+        String brand = hasText(request.brandName()) ? request.brandName().trim() : "";
         String keywords = request.targetKeywords() == null || request.targetKeywords().isEmpty()
                 ? "（未提供）"
                 : String.join("、", request.targetKeywords());

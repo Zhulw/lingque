@@ -159,7 +159,7 @@ p {
   padding: 12px 14px;
   border-radius: 12px;
   background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
 }
 
 .csv-template p {
@@ -180,15 +180,15 @@ p {
 }
 
 .upload-dropzone.active {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #be123c;
+  background: #fde9ec;
 }
 
 .upload-file strong,
 .upload-placeholder strong {
   display: block;
   font-size: 16px;
-  color: #111827;
+  color: #2a1a12;
 }
 
 .upload-file span,
@@ -215,7 +215,7 @@ p {
 }
 
 .upload-success {
-  background: #ecfdf5;
+  background: #f0fdf4;
   border: 1px solid #a7f3d0;
   color: #047857;
 }
@@ -241,24 +241,24 @@ p {
 
 .primary-btn {
   padding: 12px 18px;
-  background: #111827;
+  background: #2a1a12;
   color: #ffffff;
 }
 
 .secondary-btn {
   padding: 12px 18px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #1f2937;
 }
 
 .ghost-btn {
   padding: 10px 14px;
   background: #f3f4f6;
-  color: #374151;
+  color: #3b342b;
 }
 
 .link-btn {
   background: transparent;
-  color: #2563eb;
+  color: #be123c;
 }
 </style>

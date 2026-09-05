@@ -177,7 +177,7 @@ const activeStage = computed(() => {
   border: 1px solid rgba(15, 118, 110, 0.08);
   border-radius: 999px;
   background: rgba(236, 248, 245, 0.82);
-  color: #0f766e;
+  color: #be123c;
   font-size: 12px;
   font-weight: 900;
   box-shadow: 0 8px 18px rgba(15, 118, 110, 0.05);
@@ -187,7 +187,7 @@ const activeStage = computed(() => {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
   box-shadow: 0 0 14px rgba(20, 184, 166, 0.42);
 }
 

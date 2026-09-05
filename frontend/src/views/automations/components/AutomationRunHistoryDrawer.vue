@@ -135,7 +135,7 @@ function formatTime(value?: string) {
   font-weight: 800;
   cursor: pointer;
 }
-.drawer-empty { padding: 40px 16px; text-align: center; color: #6d7f7b; font-size: 13px; }
+.drawer-empty { padding: 40px 16px; text-align: center; color: #6b5c4a; font-size: 13px; }
 .run-list { display: flex; flex-direction: column; gap: 12px; }
 .run-item {
   padding: 14px 16px;
@@ -155,9 +155,9 @@ function formatTime(value?: string) {
   font-size: 12px;
   font-weight: 800;
 }
-.is-success { background: #ecfdf5; color: #047857; }
+.is-success { background: #f0fdf4; color: #047857; }
 .is-failed { background: #fef2f2; color: #dc2626; }
-.is-running { background: #eff6ff; color: #2563eb; }
+.is-running { background: #fde9ec; color: #be123c; }
 .is-pending { background: #f1f5f9; color: #64748b; }
 .run-time { font-size: 12px; color: #475569; font-weight: 700; }
 .run-duration { font-size: 11px; color: #94a3b8; margin-left: auto; }

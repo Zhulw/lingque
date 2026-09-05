@@ -88,7 +88,7 @@
   width: 9px;
   height: 9px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: #c28e20;
   box-shadow: 0 0 24px rgba(20, 184, 166, 0.48);
 }
 
@@ -100,7 +100,7 @@
 .workflow-dot--two {
   right: 20%;
   top: 22%;
-  background: #6366f1;
+  background: #be123c;
   box-shadow: 0 0 24px rgba(99, 102, 241, 0.34);
 }
 

@@ -97,9 +97,9 @@ function submitForm() {
 .dialog-large { width: 560px; }
 .dialog h3 { margin: 0 0 16px; font-size: 18px; }
 .dialog-field { margin-bottom: 14px; }
-.dialog-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #073b36; }
+.dialog-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #2a1a12; }
 .dialog-field input, .dialog-field textarea, .dialog-field select { width: 100%; border: 1px solid #e7ebe7; border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; font-family: inherit; }
-.dialog-field input:focus, .dialog-field textarea:focus { border-color: #29a78f; }
+.dialog-field input:focus, .dialog-field textarea:focus { border-color: #be123c; }
 .dialog-field input:disabled { background: #f5f5f5; color: #999; }
 .dialog-actions { display: flex; gap: 12px; justify-content: flex-end; }
 </style>

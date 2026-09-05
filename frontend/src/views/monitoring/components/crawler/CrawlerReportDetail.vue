@@ -174,7 +174,7 @@
             <div class="category-score">
               <span class="score-value" :class="{ 'zero': score.score === 0 }">{{ safeToFixed(score.score, 2) }}</span>
               <div class="score-bar">
-                <div class="score-fill" :style="{ width: `${(score.score / 5) * 100}%` }" :class="scoreLevelColor(score.level)"></div>
+                <div class="score-fill" :style="{ width: `${(score.score / 5) * 100}%` }" :class="scoreLevelColor(score.level || '')"></div>
               </div>
             </div>
             <div class="category-stats">
@@ -197,7 +197,7 @@
               <span class="qr-status-icon" :class="questionStatusClass(qr)">{{ questionStatusIcon(qr) }}</span>
               <span class="qr-category-tag">{{ qr.categoryLabel }}</span>
               <span class="qr-score">{{ safeToFixed(qr.individualScore) }} 分</span>
-              <span v-if="qr.mentionCount > 0" class="qr-mention">提及 {{ qr.mentionCount }} 次</span>
+              <span v-if="(qr.mentionCount || 0) > 0" class="qr-mention">提及 {{ qr.mentionCount }} 次</span>
               <span v-if="qr.sentimentType === 'POSITIVE'" class="qr-sentiment positive">正面情感</span>
               <span v-else-if="qr.sentimentType === 'NEGATIVE'" class="qr-sentiment negative">负面情感</span>
               <span v-else-if="qr.sentimentType === 'NEUTRAL'" class="qr-sentiment neutral">中立情感</span>
@@ -225,7 +225,7 @@
           <div v-for="comp in report.competitorCounts" :key="comp.competitorName" class="competitor-item">
             <div class="competitor-name">{{ comp.competitorName }}</div>
             <div class="competitor-bar">
-              <div class="competitor-fill" :style="{ width: `${(comp.count / maxCompetitorCount) * 100}%` }" :class="getCompetitorClass(comp.rank, report.competitorCounts.indexOf(comp))"></div>
+              <div class="competitor-fill" :style="{ width: `${(comp.count / maxCompetitorCount) * 100}%` }" :class="getCompetitorClass(String(comp.rank || ''), (report.competitorCounts || []).indexOf(comp))"></div>
             </div>
             <div class="competitor-stats">
               <span class="count">{{ comp.count }}次</span>
@@ -258,7 +258,7 @@
             </div>
             <div class="action-cta">
               <button class="cta-btn" type="button" @click="handleActionCta(action)">
-                {{ getCtaText(action.actionTitle) }} →
+                {{ getCtaText(action.actionTitle || '') }} →
               </button>
             </div>
           </div>
@@ -284,7 +284,14 @@ import type { PageData } from '@/api/assistant'
 const route = useRoute()
 const router = useRouter()
 
-const taskId = computed(() => String(route.params.taskId))
+const taskId = computed(() => {
+  const pId = route.params.taskId || (route.params as any).id
+  if (pId) return String(pId)
+  const qId = route.query.taskId || route.query.id
+  if (qId) return String(qId)
+  const m = route.path.match(/\/report\/(\d+)/)
+  return m ? m[1] : ''
+})
 
 const report = ref<CrawlerReportSummary | null>(null)
 const loading = ref(true)
@@ -504,15 +511,16 @@ const exportPdf = () => {
   }, 800)
 }
 
-const getCtaText = (title: string) => {
-  if (title.includes('内容') || title.includes('文章')) return '⚡ 一键生成 GEO 优化文章'
-  if (title.includes('门店') || title.includes('信源') || title.includes('知识')) return '⚡ 一键补齐企业信源知识库'
-  if (title.includes('采购') || title.includes('问答')) return '⚡ 一键拓展 GEO 目标关键词'
+const getCtaText = (title?: string) => {
+  const t = title || ''
+  if (t.includes('内容') || t.includes('文章')) return '⚡ 一键生成 GEO 优化文章'
+  if (t.includes('门店') || t.includes('信源') || t.includes('知识')) return '⚡ 一键补齐企业信源知识库'
+  if (t.includes('采购') || t.includes('问答')) return '⚡ 一键拓展 GEO 目标关键词'
   return '⚡ 一键生成 Schema 结构化数据'
 }
 
 const handleActionCta = (action: OptimizationAction) => {
-  const title = action.actionTitle
+  const title = action.actionTitle || '' 
   if (title.includes('内容') || title.includes('文章')) {
     router.push({ path: '/workspace/articles', query: { action: 'create_from_report', topic: title, prompt: action.actionDesc } })
   } else if (title.includes('门店') || title.includes('信源') || title.includes('知识')) {
@@ -577,7 +585,7 @@ const geoScoreStyle = computed(() => {
   if (!report.value) return {}
   const s = report.value.geoScore
   if (s >= 60) {
-    return { background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }
+    return { background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)' }
   } else if (s >= 40) {
     return { background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }
   } else {
@@ -601,7 +609,7 @@ const conclusionSectionStyle = computed(() => {
 const conclusionTextStyle = computed(() => {
   if (!report.value) return {}
   const s = report.value.geoScore
-  if (s >= 60) return { color: '#059669' }
+  if (s >= 60) return { color: '#15803d' }
   if (s >= 40) return { color: '#d97706' }
   return { color: '#dc2626' }
 })
@@ -722,7 +730,7 @@ const sortedQuestionResults = computed(() => {
   // 未提及的排前面（让用户先看到问题），提及的排后面；同组内按得分从低到高
   return [...report.value.questionResults].sort((a, b) => {
     if (a.brandMentioned !== b.brandMentioned) return a.brandMentioned ? 1 : -1 // false(未提及)=前
-    return a.individualScore - b.individualScore // 得分低的排前
+    return (a.individualScore ?? 0) - (b.individualScore ?? 0) // 得分低的排前
   })
 })
 
@@ -765,7 +773,7 @@ const questionStatusClass = (result: QuestionResult) => {
   align-items: center;
   gap: 6px;
   background: #fff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   color: #475569;
   padding: 8px 14px;
   border-radius: 8px;
@@ -801,7 +809,7 @@ const questionStatusClass = (result: QuestionResult) => {
   align-items: center;
   gap: 6px;
   background: #fff;
-  color: #29a78f;
+  color: #be123c;
   border: 1px solid rgba(41, 167, 143, 0.4);
   padding: 8px 14px;
   border-radius: 8px;
@@ -886,7 +894,7 @@ const questionStatusClass = (result: QuestionResult) => {
 .retry-btn {
   margin-top: 16px;
   padding: 8px 20px;
-  background: #2563eb;
+  background: #be123c;
   color: white;
   border: none;
   border-radius: 8px;
@@ -994,7 +1002,7 @@ const questionStatusClass = (result: QuestionResult) => {
 
 .risk-badge.high { background: #fee2e2; color: #dc2626; }
 .risk-badge.medium { background: #fef3c7; color: #d97706; }
-.risk-badge.low { background: #d1fae5; color: #059669; }
+.risk-badge.low { background: #d1fae5; color: #15803d; }
 
 /* ── 得分拆解 ── */
 .score-breakdown-section {
@@ -1027,7 +1035,7 @@ const questionStatusClass = (result: QuestionResult) => {
 .breakdown-bar {
   flex: 1;
   height: 10px;
-  background: #e2e8f0;
+  background: #e6dccb;
   border-radius: 5px;
   overflow: hidden;
 }
@@ -1038,9 +1046,9 @@ const questionStatusClass = (result: QuestionResult) => {
   transition: width 0.5s ease;
 }
 
-.breakdown-fill.brand { background: linear-gradient(90deg, #3b82f6, #2563eb); }
+.breakdown-fill.brand { background: linear-gradient(90deg, #1d4ed8, #be123c); }
 .breakdown-fill.recommend { background: linear-gradient(90deg, #8b5cf6, #7c3aed); }
-.breakdown-fill.category { background: linear-gradient(90deg, #10b981, #059669); }
+.breakdown-fill.category { background: linear-gradient(90deg, #16a34a, #15803d); }
 
 .breakdown-value {
   width: 140px;
@@ -1103,7 +1111,7 @@ const questionStatusClass = (result: QuestionResult) => {
 }
 
 .engine-card {
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 10px;
   padding: 14px;
   background: #f8fafc;
@@ -1124,7 +1132,7 @@ const questionStatusClass = (result: QuestionResult) => {
 
 .engine-badge {
   font-size: 11px;
-  background: #e2e8f0;
+  background: #e6dccb;
   color: #475569;
   padding: 2px 6px;
   border-radius: 4px;
@@ -1150,7 +1158,7 @@ const questionStatusClass = (result: QuestionResult) => {
   font-weight: 700;
 }
 
-.em-val.mention { color: #2563eb; }
+.em-val.mention { color: #be123c; }
 .em-val.recommend { color: #7c3aed; }
 
 /* ── 权威信源分布 ── */
@@ -1193,14 +1201,14 @@ const questionStatusClass = (result: QuestionResult) => {
 .cit-bar {
   flex: 1;
   height: 8px;
-  background: #e2e8f0;
+  background: #e6dccb;
   border-radius: 4px;
   overflow: hidden;
 }
 
 .cit-fill {
   height: 100%;
-  background: linear-gradient(90deg, #06b6d4, #0891b2);
+  background: linear-gradient(90deg, #c28e20, #0891b2);
   border-radius: 4px;
 }
 
@@ -1319,7 +1327,7 @@ const questionStatusClass = (result: QuestionResult) => {
   transition: width 0.3s ease;
 }
 
-.score-fill.good { background: #10b981; }
+.score-fill.good { background: #16a34a; }
 .score-fill.middle { background: #f59e0b; }
 .score-fill.bad { background: #ef4444; }
 .score-fill.dimmed { background: #cbd5e1; }
@@ -1359,12 +1367,12 @@ const questionStatusClass = (result: QuestionResult) => {
   padding: 14px 16px;
   border-radius: 10px;
   background: #fafbfc;
-  border-left: 4px solid #e2e8f0;
+  border-left: 4px solid #e6dccb;
   transition: background 0.2s;
 }
 
 .question-result-item.mentioned {
-  border-left-color: #10b981;
+  border-left-color: #16a34a;
   background: #f0fdf4;
 }
 
@@ -1394,7 +1402,7 @@ const questionStatusClass = (result: QuestionResult) => {
 
 .qr-status-icon.mentioned {
   background: #d1fae5;
-  color: #059669;
+  color: #15803d;
 }
 
 .qr-status-icon.not-mentioned {
@@ -1407,7 +1415,7 @@ const questionStatusClass = (result: QuestionResult) => {
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
-  background: #e2e8f0;
+  background: #e6dccb;
   color: #475569;
 }
 
@@ -1420,7 +1428,7 @@ const questionStatusClass = (result: QuestionResult) => {
 
 .qr-mention {
   font-size: 11px;
-  color: #3b82f6;
+  color: #1d4ed8;
   font-weight: 500;
 }
 
@@ -1593,7 +1601,7 @@ const questionStatusClass = (result: QuestionResult) => {
   gap: 16px;
   padding: 14px 16px;
   background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 10px;
 }
 
@@ -1601,7 +1609,7 @@ const questionStatusClass = (result: QuestionResult) => {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #2563eb;
+  background: #be123c;
   color: white;
   display: flex;
   align-items: center;
@@ -1633,8 +1641,8 @@ const questionStatusClass = (result: QuestionResult) => {
 }
 
 .cta-btn {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #fde9ec;
+  color: #be123c;
   border: 1px solid #bfdbfe;
   padding: 6px 12px;
   border-radius: 6px;
@@ -1645,9 +1653,9 @@ const questionStatusClass = (result: QuestionResult) => {
 }
 
 .cta-btn:hover {
-  background: #2563eb;
+  background: #be123c;
   color: white;
-  border-color: #2563eb;
+  border-color: #be123c;
 }
 
 .report-footer {
@@ -1663,8 +1671,8 @@ const questionStatusClass = (result: QuestionResult) => {
 .loading-spinner {
   width: 36px;
   height: 36px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #2563eb;
+  border: 3px solid #e6dccb;
+  border-top-color: #be123c;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   margin: 0 auto 16px;

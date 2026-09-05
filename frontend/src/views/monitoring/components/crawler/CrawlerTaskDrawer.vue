@@ -87,7 +87,7 @@
 
 <script setup lang="ts">
 import type { CrawlerResult, CrawlerTask } from '@/api/crawler'
-import { coverageClass, formatCoverage, formatDate, formatDurationSeconds } from '../utils'
+import { coverageClass, formatCoverage, formatDate, formatDurationSeconds } from './utils'
 
 defineProps<{
   task: CrawlerTask | null
@@ -137,7 +137,7 @@ defineEmits<{
 .drawer-head p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .drawer-actions {
@@ -151,7 +151,7 @@ defineEmits<{
   border-radius: 8px;
   border: 1px solid #e7ebe7;
   background: #fff;
-  color: #073b36;
+  color: #2a1a12;
   font-size: 13px;
   cursor: pointer;
   transition: background 0.2s;
@@ -166,7 +166,7 @@ defineEmits<{
   background: transparent;
   font-size: 24px;
   cursor: pointer;
-  color: #6d7f7b;
+  color: #6b5c4a;
   line-height: 1;
 }
 
@@ -182,13 +182,13 @@ defineEmits<{
 .drawer-metrics small {
   display: block;
   font-size: 11px;
-  color: #6d7f7b;
+  color: #6b5c4a;
   margin-bottom: 4px;
 }
 
 .drawer-metrics b {
   font-size: 16px;
-  color: #073b36;
+  color: #2a1a12;
 }
 
 .indexed { color: #1d8a75; font-weight: 800; }
@@ -205,7 +205,7 @@ defineEmits<{
   font-size: 12px;
 }
 
-.coverage-pill.high { background: #e6f8f1; color: #1d8a75; }
+.coverage-pill.high { background: #e9f7ee; color: #1d8a75; }
 .coverage-pill.middle { background: #fef9e6; color: #b7791f; }
 .coverage-pill.low { background: #fef2f2; color: #dc2626; }
 
@@ -247,7 +247,7 @@ defineEmits<{
   font-weight: 700;
 }
 
-.mention-tag.mentioned { background: #e6f8f1; color: #1d8a75; }
+.mention-tag.mentioned { background: #e9f7ee; color: #1d8a75; }
 .mention-tag.not-mentioned { background: #f3f4f6; color: #6b7280; }
 .mention-tag.failed { background: #fef2f2; color: #dc2626; }
 
@@ -264,7 +264,7 @@ defineEmits<{
 
 .mention-count, .rank-pos {
   font-size: 12px;
-  color: #6d7f7b;
+  color: #6b5c4a;
   font-weight: 700;
 }
 
@@ -274,7 +274,7 @@ defineEmits<{
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 13px;
-  color: #073b36;
+  color: #2a1a12;
   margin-bottom: 10px;
   line-height: 1.6;
 }
@@ -285,7 +285,7 @@ defineEmits<{
   line-height: 1.8;
   font-family: inherit;
   font-size: 13px;
-  color: #073b36;
+  color: #2a1a12;
   background: #f7f8f4;
   border: 1px solid #e7ebe7;
   border-radius: 8px;
@@ -306,7 +306,7 @@ defineEmits<{
 .loading {
   padding: 24px;
   text-align: center;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 @media (max-width: 900px) {

@@ -24,7 +24,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #073b36;
+  color: #2a1a12;
   font-weight: 900;
 }
 

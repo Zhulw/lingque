@@ -72,7 +72,7 @@ function countByStatus(statusList: string[]) {
 
 .stat-card {
   padding: 18px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6dccb;
   border-radius: 18px;
   background: #ffffff;
 }

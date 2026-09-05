@@ -126,14 +126,14 @@ function updateKeyword(event: Event) {
 <style scoped>
 .filter-select { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; }
 .search-input { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; width: 180px; }
-.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
+.loading, .empty { padding: 24px; text-align: center; color: #6b5c4a; }
 .capability-cell { white-space: nowrap; }
 .capability-tag {
   display: inline-block;
   margin-right: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #eef2ff;
+  background: #fde9ec;
   color: #3730a3;
   font-size: 11px;
   font-weight: 700;

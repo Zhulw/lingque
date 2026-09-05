@@ -59,10 +59,10 @@ function severityClass(severity: string) {
 }
 
 .recommend-list article {
-  border: 1px solid var(--line);
+  border: 1px solid var(--lq-color-border, #e4e9f2);
   border-radius: 12px;
   padding: 12px;
-  background: #fff;
+  background: var(--lq-color-surface, #fff);
 }
 
 .recommend-list b {
@@ -72,7 +72,7 @@ function severityClass(severity: string) {
 
 .recommend-list p {
   margin: 0;
-  color: var(--muted);
+  color: var(--lq-color-text-muted, #64748b);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -81,8 +81,8 @@ function severityClass(severity: string) {
   margin-top: 10px;
   border: none;
   border-radius: 999px;
-  background: var(--teal, #0f766e);
-  color: #fff;
+  background: var(--lq-color-primary, #be123c);
+  color: var(--lq-color-surface, #fff);
   padding: 6px 14px;
   font-size: 12px;
   font-weight: 600;

@@ -63,6 +63,20 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
       throw new BizException("密码错误");
     }
 
+    // 租户成员必须绑定有效企业空间才能建立完整的会话上下文。
+    // 过去这里仍会签发 JWT，随后 JWT 过滤器因 tenant_id 为空拒绝解析，
+    // 前端收到 /auth/me 的 401 后就会表现为“登录后立即退出”。
+    if (!"PLATFORM_ADMIN".equals(normalizeTenantRole(user.role)) && user.tenantId == null) {
+      throw new BizException(409, "账号尚未绑定企业空间，请联系平台管理员完成租户绑定");
+    }
+    if (!"PLATFORM_ADMIN".equals(normalizeTenantRole(user.role)) && user.tenantId != null) {
+      TenantEntity tenant = tenantMapper.selectById(user.tenantId);
+      if (tenant == null || Integer.valueOf(1).equals(tenant.deleted)
+          || !"ACTIVE".equalsIgnoreCase(tenant.status)) {
+        throw new BizException(409, "所属企业空间已停用，请联系平台管理员处理");
+      }
+    }
+
     user.lastLoginAt = OffsetDateTime.now();
     updateById(user);
 
@@ -129,15 +143,11 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
       tenantId = request.tenantId();
     } else if (tenantGuard.isPlatformAdmin()) {
       // 平台管理员在创建成员/租户管理员时：
-      // 1. 优先使用显式指定的 request.tenantId()
-      // 2. 其次使用当前上下文中的 tenantId (若有)
-      // 3. 若均未提供，允许为 null (即未绑定/待实名认证的普通成员)
+      // 必须显式指定所属租户，避免创建出无法建立会话的账号。
       if (request.tenantId() != null) {
         tenantId = request.tenantId();
-      } else if (tenantGuard.getTenantIdOrNull() != null) {
-        tenantId = tenantGuard.getTenantIdOrNull();
       } else {
-        tenantId = null;
+        throw new BizException("普通成员或租户管理员必须选择所属企业空间");
       }
     } else {
       tenantId = tenantGuard.requireTenantId();
@@ -158,6 +168,14 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
       emailWrapper.eq(SysUserEntity::getDeleted, 0);
       if (count(emailWrapper) > 0) {
         throw new BizException("该邮箱已被其他账号绑定");
+      }
+    }
+
+    if (tenantId != null) {
+      TenantEntity selectedTenant = tenantMapper.selectById(tenantId);
+      if (selectedTenant != null && (Integer.valueOf(1).equals(selectedTenant.deleted)
+          || !"ACTIVE".equalsIgnoreCase(selectedTenant.status))) {
+        throw new BizException("所选企业空间不存在或已停用");
       }
     }
 
@@ -256,6 +274,24 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
   public UserResponse update(String id, UserUpdateRequest request) {
     SysUserEntity entity = loadForCurrentTenant(id);
 
+    String nextRole = StringUtils.hasText(request.role())
+        ? normalizeTenantRole(request.role())
+        : normalizeTenantRole(entity.role);
+
+    if (request.tenantId() != null) {
+      tenantGuard.requirePlatformAdmin();
+      TenantEntity tenant = tenantMapper.selectById(request.tenantId());
+      if (tenant == null || Integer.valueOf(1).equals(tenant.deleted)
+          || !"ACTIVE".equalsIgnoreCase(tenant.status)) {
+        throw new BizException("所选企业空间不存在或已停用");
+      }
+      entity.tenantId = request.tenantId();
+    }
+
+    if (!"PLATFORM_ADMIN".equals(nextRole) && entity.tenantId == null) {
+      throw new BizException("普通成员或租户管理员必须绑定企业空间后才能启用");
+    }
+
     if (StringUtils.hasText(request.email())) {
       entity.email = request.email();
     }
@@ -265,9 +301,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUserEntity> {
     if (StringUtils.hasText(request.realName())) {
       entity.realName = request.realName();
     }
-    if (StringUtils.hasText(request.role())) {
-      entity.role = normalizeTenantRole(request.role());
-    }
+    entity.role = nextRole;
     if (StringUtils.hasText(request.status())) {
       entity.status = normalizeStatus(request.status());
     }

@@ -205,7 +205,7 @@ defineEmits<{
   gap: 18px;
   padding: 22px;
   border-radius: 18px;
-  background: #111827;
+  background: #2a1a12;
   color: #ffffff;
 }
 
@@ -322,8 +322,8 @@ p {
 
 .option-grid button.selected,
 .audience-list button.selected {
-  border-color: #111827;
-  background: #eef2ff;
+  border-color: #2a1a12;
+  background: #fde9ec;
 }
 
 .audience-list {
@@ -364,7 +364,7 @@ p {
   grid-template-columns: auto 1fr;
   gap: 12px;
   padding: 14px;
-  border-top: 1px solid #eef2f7;
+  border-top: 1px solid #f0e9dd;
   cursor: pointer;
 }
 
@@ -399,7 +399,7 @@ p {
 .usage-tags span {
   padding: 5px 8px;
   border-radius: 999px;
-  background: #ecfdf5;
+  background: #f0fdf4;
   color: #047857;
   font-size: 12px;
   font-weight: 800;
@@ -437,7 +437,7 @@ p {
 }
 
 .guide-notice {
-  background: #ecfdf5;
+  background: #f0fdf4;
   color: #047857;
 }
 
@@ -457,14 +457,14 @@ p {
 
 .primary-btn {
   padding: 12px 18px;
-  background: #111827;
+  background: #2a1a12;
   color: #ffffff;
 }
 
 .ghost-btn {
   padding: 10px 14px;
   background: #f3f4f6;
-  color: #374151;
+  color: #3b342b;
 }
 
 @media (max-width: 1100px) {

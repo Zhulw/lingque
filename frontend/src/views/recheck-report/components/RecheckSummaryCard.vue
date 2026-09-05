@@ -158,7 +158,7 @@ p {
 
 .running-text {
   margin-top: 16px;
-  color: #2563eb;
+  color: #be123c;
   font-weight: 900;
 }
 
@@ -182,12 +182,12 @@ p {
 }
 
 .primary-btn {
-  background: #111827;
+  background: #2a1a12;
   color: #ffffff;
 }
 
 .secondary-btn {
-  background: #eef2ff;
+  background: #fde9ec;
   color: #1f2937;
 }
 

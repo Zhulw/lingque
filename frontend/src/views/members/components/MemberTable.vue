@@ -84,5 +84,5 @@ function updateKeyword(event: Event) {
 
 <style scoped>
 .search-input { border: 1px solid #e7ebe7; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; width: 200px; }
-.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
+.loading, .empty { padding: 24px; text-align: center; color: #6b5c4a; }
 </style>

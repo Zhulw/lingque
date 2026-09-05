@@ -81,10 +81,10 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
 }
 
 .response-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--lq-color-border, #e4e9f2);
   border-radius: 14px;
   padding: 16px;
-  background: #fff;
+  background: var(--lq-color-surface, #fff);
 }
 
 .response-card header {
@@ -100,7 +100,7 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
 }
 
 .response-card header small {
-  color: var(--muted);
+  color: var(--lq-color-text-muted, #64748b);
   font-size: 12px;
 }
 
@@ -111,7 +111,7 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
 
 .summary {
   margin: 0 0 12px;
-  color: var(--muted);
+  color: var(--lq-color-text-muted, #64748b);
   line-height: 1.7;
 }
 
@@ -124,8 +124,8 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
 
 .response-meta span {
   border-radius: 999px;
-  background: #f0f8f5;
-  color: #48645f;
+  background: var(--lq-color-success-soft, #f0f8f5);
+  color: var(--lq-color-jade, #48645f);
   padding: 5px 9px;
   font-size: 12px;
 }
@@ -138,14 +138,14 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
   flex-wrap: wrap;
   margin: 10px 0;
   border-radius: 10px;
-  background: #fff7ea;
-  border: 1px solid #f5d9ae;
+  background: var(--lq-color-gold-soft, #fff7ea);
+  border: 1px solid var(--lq-color-gold-soft, #f5d9ae);
   padding: 10px 14px;
 }
 
 .brief-hint {
   margin: 0;
-  color: #8a6a32;
+  color: var(--lq-color-gold, #8a6a32);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -153,8 +153,8 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
 .brief-btn {
   border: none;
   border-radius: 999px;
-  background: var(--teal, #0f766e);
-  color: #fff;
+  background: var(--lq-color-primary, #be123c);
+  color: var(--lq-color-surface, #fff);
   padding: 7px 16px;
   font-size: 13px;
   font-weight: 600;
@@ -168,13 +168,13 @@ function goToBrief(item: VisibilityRunReport['responses'][number]) {
 }
 
 details {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--lq-color-border, #e4e9f2);
   padding-top: 10px;
 }
 
 summary {
   cursor: pointer;
-  color: var(--teal);
+  color: var(--lq-color-primary, #be123c);
   font-size: 13px;
   font-weight: 700;
 }
@@ -184,7 +184,7 @@ pre {
   word-break: break-word;
   line-height: 1.8;
   font-family: inherit;
-  background: #f7f8f4;
+  background: var(--lq-color-surface-soft, #f7f8f4);
   border-radius: 12px;
   padding: 14px;
   max-height: 360px;

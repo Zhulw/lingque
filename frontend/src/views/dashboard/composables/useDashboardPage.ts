@@ -1,7 +1,6 @@
 import { computed, ref } from 'vue'
 import { getDashboardOverview, getDefaultDashboardOverview, type DashboardOverview } from '@/api/dashboard'
 import { getGrowthCommandCenter, type GrowthCommandCenter } from '@/api/growth'
-import { getCurrentMonthDay } from '../utils'
 
 function formatPercent(value: number | null | undefined) {
   if (value === null || value === undefined) return '--'
@@ -13,7 +12,6 @@ export function useDashboardPage() {
   const loadError = ref(false)
   const overview = ref<DashboardOverview>(getDefaultDashboardOverview())
   const growth = ref<GrowthCommandCenter | null>(null)
-  const currentDate = computed(getCurrentMonthDay)
 
   const metricCards = computed(() => {
     const metrics = overview.value.metrics
@@ -99,7 +97,6 @@ export function useDashboardPage() {
   return {
     loading,
     loadError,
-    currentDate,
     metricCards,
     nextActions,
     latestPublications: computed(() => overview.value.latestPublications),

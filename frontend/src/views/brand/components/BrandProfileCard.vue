@@ -131,7 +131,7 @@ p {
   cursor: pointer;
   font-weight: 800;
   padding: 12px 18px;
-  background: #4f5bff;
+  background: #be123c;
   color: #ffffff;
   box-shadow: 0 8px 18px rgba(79, 91, 255, 0.17);
 }

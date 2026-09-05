@@ -70,7 +70,7 @@ onMounted(async () => {
 .public-page {
   min-height: 100vh;
   background: #f6f7fb;
-  color: #111827;
+  color: #2a1a12;
   padding: 40px 20px;
   box-sizing: border-box;
 }

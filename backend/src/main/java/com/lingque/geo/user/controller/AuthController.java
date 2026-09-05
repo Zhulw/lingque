@@ -79,6 +79,11 @@ public class AuthController {
       response = userService.login(request);
     } catch (BizException ex) {
       loginRateLimiter.recordFailure(ip, request.username());
+      // 保留已通过密码校验后的账号状态提示（例如未绑定租户），
+      // 其余认证失败继续使用统一文案，避免泄露账号是否存在。
+      if (ex.getCode() != 400) {
+        throw ex;
+      }
       throw new BizException("账号或密码错误");
     }
     loginRateLimiter.recordSuccess(ip, request.username());

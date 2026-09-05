@@ -13,8 +13,8 @@ export interface EeatDimension {
 }
 
 export const dimensions: EeatDimension[] = [
-  { key: 'experienceScore', detailKey: 'experience', label: '经验', icon: 'E', color: '#29a78f', bg: '#e6f8f1' },
-  { key: 'expertiseScore', detailKey: 'expertise', label: '专业', icon: 'E', color: '#2563eb', bg: '#e6f0fe' },
+  { key: 'experienceScore', detailKey: 'experience', label: '经验', icon: 'E', color: '#be123c', bg: '#e9f7ee' },
+  { key: 'expertiseScore', detailKey: 'expertise', label: '专业', icon: 'E', color: '#be123c', bg: '#e6f0fe' },
   { key: 'authorityScore', detailKey: 'authority', label: '权威', icon: 'A', color: '#b7791f', bg: '#fef9e6' },
   { key: 'trustScore', detailKey: 'trust', label: '可信', icon: 'T', color: '#7c3aed', bg: '#f5f3ff' }
 ]

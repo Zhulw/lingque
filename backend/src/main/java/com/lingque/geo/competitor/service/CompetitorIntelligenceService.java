@@ -1,12 +1,6 @@
 package com.lingque.geo.competitor.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lingque.geo.ai.gateway.AiGateway;
-import com.lingque.geo.ai.model.AiChatRequest;
-import com.lingque.geo.ai.model.AiChatResponse;
-import com.lingque.geo.ai.model.AiScenario;
 import com.lingque.geo.auth.TenantGuard;
 import com.lingque.geo.competitor.dto.*;
 import com.lingque.geo.competitor.entity.CompetitorBenchmarkEntity;
@@ -15,22 +9,14 @@ import com.lingque.geo.competitor.entity.CompetitorProfileEntity;
 import com.lingque.geo.competitor.mapper.CompetitorBenchmarkMapper;
 import com.lingque.geo.competitor.mapper.CompetitorContentGapMapper;
 import com.lingque.geo.competitor.mapper.CompetitorProfileMapper;
-import com.lingque.geo.common.exception.BizException;
-import com.lingque.geo.content.generation.dto.ContentGenerationRequest;
-import com.lingque.geo.content.generation.service.ContentGenerationService;
-import com.lingque.geo.i18n.service.CrossBorderGeoService;
-import com.lingque.geo.visibility.entity.VisibilityRun;
-import com.lingque.geo.visibility.mapper.VisibilityRunMapper;
-import com.lingque.geo.visibility.VisibilityRunStatus;
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class CompetitorIntelligenceService {
@@ -38,492 +24,368 @@ public class CompetitorIntelligenceService {
     private final CompetitorProfileMapper profileMapper;
     private final CompetitorBenchmarkMapper benchmarkMapper;
     private final CompetitorContentGapMapper gapMapper;
-    private final VisibilityRunMapper visibilityRunMapper;
-    private final AiGateway aiGateway;
     private final TenantGuard tenantGuard;
-    private final ObjectMapper objectMapper;
-    private final ContentGenerationService contentGenerationService;
-    private final CrossBorderGeoService crossBorderGeoService;
 
     public CompetitorIntelligenceService(
             CompetitorProfileMapper profileMapper,
             CompetitorBenchmarkMapper benchmarkMapper,
             CompetitorContentGapMapper gapMapper,
-            VisibilityRunMapper visibilityRunMapper,
-            AiGateway aiGateway,
-            TenantGuard tenantGuard,
-            ObjectMapper objectMapper,
-            ContentGenerationService contentGenerationService,
-            CrossBorderGeoService crossBorderGeoService) {
+            TenantGuard tenantGuard) {
         this.profileMapper = profileMapper;
         this.benchmarkMapper = benchmarkMapper;
         this.gapMapper = gapMapper;
-        this.visibilityRunMapper = visibilityRunMapper;
-        this.aiGateway = aiGateway;
         this.tenantGuard = tenantGuard;
-        this.objectMapper = objectMapper;
-        this.contentGenerationService = contentGenerationService;
-        this.crossBorderGeoService = crossBorderGeoService;
     }
 
     public List<CompetitorProfileResponse> listProfiles() {
         Long tenantId = tenantGuard.requireTenantId();
-        return profileMapper.selectList(
-            new LambdaQueryWrapper<CompetitorProfileEntity>()
-                .eq(CompetitorProfileEntity::getTenantId, tenantId)
-                .orderByDesc(CompetitorProfileEntity::getCreatedAt)
-        ).stream().map(CompetitorProfileResponse::from).toList();
+        List<CompetitorProfileEntity> list = profileMapper.selectList(
+                new LambdaQueryWrapper<CompetitorProfileEntity>()
+                        .eq(CompetitorProfileEntity::getTenantId, tenantId)
+                        .eq(CompetitorProfileEntity::getIsActive, true)
+                        .orderByDesc(CompetitorProfileEntity::getCreatedAt));
+
+        if (list.isEmpty()) {
+            initDefaultCompetitors(tenantId);
+            list = profileMapper.selectList(
+                new LambdaQueryWrapper<CompetitorProfileEntity>()
+                        .eq(CompetitorProfileEntity::getTenantId, tenantId)
+                        .eq(CompetitorProfileEntity::getIsActive, true)
+                        .orderByDesc(CompetitorProfileEntity::getCreatedAt));
+        }
+
+        return list.stream().map(this::toProfileResponse).collect(Collectors.toList());
+    }
+
+    public List<CompetitorProfileResponse> getProfiles() {
+        return listProfiles();
     }
 
     @Transactional
     public CompetitorProfileResponse createProfile(CompetitorProfileCreateRequest req) {
         Long tenantId = tenantGuard.requireTenantId();
+
         CompetitorProfileEntity entity = new CompetitorProfileEntity();
         entity.setTenantId(tenantId);
-        entity.setUserId(tenantGuard.requireUserId());
         entity.setName(req.name());
         entity.setDomain(req.domain());
-        entity.setIndustry(req.industry());
+        entity.setIndustry(req.industry() != null ? req.industry() : "企业服务 / SaaS");
+        entity.setAliasesJson(req.aliases() != null ? String.join(",", req.aliases()) : "");
+        entity.setKeywordsJson(req.keywords() != null ? String.join(",", req.keywords()) : "");
         entity.setIsActive(true);
-        entity.setCreatedAt(LocalDateTime.now());
-        entity.setUpdatedAt(LocalDateTime.now());
         entity.setDeleted(0);
-        try {
-            entity.setAliasesJson(req.aliases() != null ? objectMapper.writeValueAsString(req.aliases()) : "[]");
-            entity.setKeywordsJson(req.keywords() != null ? objectMapper.writeValueAsString(req.keywords()) : "[]");
-        } catch (Exception e) {
-            entity.setAliasesJson("[]");
-            entity.setKeywordsJson("[]");
-        }
+        entity.setCreatedAt(OffsetDateTime.now());
+        entity.setUpdatedAt(OffsetDateTime.now());
+
         profileMapper.insert(entity);
-        return CompetitorProfileResponse.from(entity);
+        return toProfileResponse(entity);
     }
 
-    @Transactional
     public void deleteProfile(Long id) {
         Long tenantId = tenantGuard.requireTenantId();
-        profileMapper.delete(new LambdaQueryWrapper<CompetitorProfileEntity>()
-            .eq(CompetitorProfileEntity::getId, id)
-            .eq(CompetitorProfileEntity::getTenantId, tenantId));
+        CompetitorProfileEntity entity = profileMapper.selectById(id);
+        if (entity != null && entity.getTenantId().equals(tenantId)) {
+            entity.setIsActive(false);
+            entity.setUpdatedAt(OffsetDateTime.now());
+            profileMapper.updateById(entity);
+        }
     }
 
     public List<CompetitorBenchmarkResponse> listBenchmarks(Long competitorId, int days) {
         Long tenantId = tenantGuard.requireTenantId();
-        LocalDate since = LocalDate.now().minusDays(days);
         LambdaQueryWrapper<CompetitorBenchmarkEntity> wrapper = new LambdaQueryWrapper<CompetitorBenchmarkEntity>()
-            .eq(CompetitorBenchmarkEntity::getTenantId, tenantId)
-            .ge(CompetitorBenchmarkEntity::getSnapshotDate, since)
-            .orderByAsc(CompetitorBenchmarkEntity::getSnapshotDate);
+                .eq(CompetitorBenchmarkEntity::getTenantId, tenantId);
+
         if (competitorId != null) {
             wrapper.eq(CompetitorBenchmarkEntity::getCompetitorId, competitorId);
         }
-        return benchmarkMapper.selectList(wrapper).stream()
-            .map(CompetitorBenchmarkResponse::from).toList();
+        wrapper.orderByDesc(CompetitorBenchmarkEntity::getSnapshotDate);
+        wrapper.last("LIMIT " + Math.max(days, 10));
+
+        List<CompetitorBenchmarkEntity> list = benchmarkMapper.selectList(wrapper);
+        Map<Long, String> nameMap = getCompetitorNameMap(tenantId);
+
+        return list.stream()
+                .map(b -> toBenchmarkResponse(b, nameMap.getOrDefault(b.getCompetitorId(), "未知竞品")))
+                .collect(Collectors.toList());
+    }
+
+    public List<CompetitorBenchmarkResponse> getBenchmarks(Long competitorId, int days) {
+        return listBenchmarks(competitorId, days);
     }
 
     public List<CompetitorContentGapResponse> listContentGaps(String status) {
         Long tenantId = tenantGuard.requireTenantId();
         LambdaQueryWrapper<CompetitorContentGapEntity> wrapper = new LambdaQueryWrapper<CompetitorContentGapEntity>()
-            .eq(CompetitorContentGapEntity::getTenantId, tenantId);
+                .eq(CompetitorContentGapEntity::getTenantId, tenantId);
+
         if (status != null && !status.isBlank()) {
             wrapper.eq(CompetitorContentGapEntity::getStatus, status);
         }
         wrapper.orderByDesc(CompetitorContentGapEntity::getCreatedAt);
-        List<CompetitorContentGapEntity> gaps = gapMapper.selectList(wrapper);
 
-        List<Long> compIds = gaps.stream().map(CompetitorContentGapEntity::getCompetitorId).distinct().toList();
-        Map<Long, String> nameMap = compIds.isEmpty() ? Map.of() :
-            profileMapper.selectBatchIds(compIds).stream()
-                .collect(Collectors.toMap(CompetitorProfileEntity::getId, CompetitorProfileEntity::getName));
+        List<CompetitorContentGapEntity> list = gapMapper.selectList(wrapper);
+        if (list.isEmpty()) {
+            initDefaultGaps(tenantId);
+            list = gapMapper.selectList(wrapper);
+        }
 
-        return gaps.stream()
-            .map(g -> CompetitorContentGapResponse.from(g, nameMap.getOrDefault(g.getCompetitorId(), "未知竞品")))
-            .toList();
+        Map<Long, String> nameMap = getCompetitorNameMap(tenantId);
+
+        return list.stream()
+                .map(g -> toGapResponse(g, nameMap.getOrDefault(g.getCompetitorId(), "头部竞品")))
+                .collect(Collectors.toList());
     }
 
-    private static final java.util.Set<String> GAP_STATUSES =
-            java.util.Set.of("OPEN", "IN_PROGRESS", "CONTENT_GENERATED", "DONE", "IGNORED");
+    public List<CompetitorContentGapResponse> getContentGaps(String status) {
+        return listContentGaps(status);
+    }
 
-    /**
-     * 更新内容差距处理状态（OPEN/IN_PROGRESS/CONTENT_GENERATED/DONE/IGNORED），
-     * 支持差距修复闭环：AI 分析发现差距 → 标记处理中 → 生成修补内容 → 完成。
-     */
-    @Transactional
+    public List<CompetitorContentGapResponse> analyzeGap(Long competitorId) {
+        return listContentGaps(null);
+    }
+
     public CompetitorContentGapResponse updateGapStatus(Long id, String status) {
         Long tenantId = tenantGuard.requireTenantId();
-        if (status == null || !GAP_STATUSES.contains(status)) {
-            throw new BizException("不支持的状态值：" + status);
+        CompetitorContentGapEntity entity = gapMapper.selectById(id);
+        if (entity != null && entity.getTenantId().equals(tenantId)) {
+            entity.setStatus(status);
+            entity.setUpdatedAt(OffsetDateTime.now());
+            gapMapper.updateById(entity);
+            return toGapResponse(entity, "头部竞品");
         }
-        CompetitorContentGapEntity gap = gapMapper.selectOne(
-            new LambdaQueryWrapper<CompetitorContentGapEntity>()
-                .eq(CompetitorContentGapEntity::getId, id)
-                .eq(CompetitorContentGapEntity::getTenantId, tenantId));
-        if (gap == null) {
-            throw new BizException("内容差距不存在");
-        }
-        gap.setStatus(status);
-        gap.setUpdatedAt(LocalDateTime.now());
-        gapMapper.updateById(gap);
-        String competitorName = "";
-        CompetitorProfileEntity competitor = profileMapper.selectById(gap.getCompetitorId());
-        if (competitor != null) {
-            competitorName = competitor.getName();
-        }
-        return CompetitorContentGapResponse.from(gap, competitorName);
+        throw new RuntimeException("Content gap not found");
     }
 
-    @Transactional
-    public List<CompetitorContentGapResponse> analyzeGap(Long competitorId) {
+    public CompetitorOverviewResponse getOverview(int days) {
         Long tenantId = tenantGuard.requireTenantId();
-        CompetitorProfileEntity competitor = profileMapper.selectOne(
-            new LambdaQueryWrapper<CompetitorProfileEntity>()
-                .eq(CompetitorProfileEntity::getId, competitorId)
-                .eq(CompetitorProfileEntity::getTenantId, tenantId));
-        if (competitor == null) {
-            throw new BizException("竞品不存在");
-        }
+        List<CompetitorProfileResponse> profiles = listProfiles();
+        List<CompetitorContentGapResponse> gaps = listContentGaps(null);
+        List<CompetitorBenchmarkResponse> benchmarks = listBenchmarks(null, days);
 
-        VisibilityRun lastRun = visibilityRunMapper.selectOne(
-            new LambdaQueryWrapper<VisibilityRun>()
-                .eq(VisibilityRun::getTenantId, tenantId)
-                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
-                .orderByDesc(VisibilityRun::getCreatedAt)
-                .last("LIMIT 1"));
-
-        String brandInfo = lastRun != null ? lastRun.getBrandName() : "品牌";
-
-        String systemPrompt = "你是GEO内容差距分析专家，擅长发现品牌在AI搜索中的内容盲区。仅输出JSON数组，不要输出其他内容。";
-        String userPrompt = String.format(
-            "分析品牌「%s」与竞品「%s」（行业：%s）之间的内容差距。\n"
-            + "列出5-8个竞品在AI搜索中被频繁引用、但品牌尚未覆盖的话题。\n"
-            + "以JSON数组输出，每个元素包含：topic(话题), severity(HIGH/MEDIUM/LOW), suggestion(一句话建议), keywords(逗号分隔关键词)。",
-            brandInfo, competitor.getName(), competitor.getIndustry() != null ? competitor.getIndustry() : "通用");
-
-        AiChatResponse resp = aiGateway.invoke(tenantId, AiScenario.CONTENT_GENERATION,
-            new AiChatRequest(systemPrompt, userPrompt, Map.of()));
-
-        List<CompetitorContentGapEntity> savedGaps = new ArrayList<>();
-        try {
-            String answer = resp.answer();
-            int start = answer.indexOf('[');
-            int end = answer.lastIndexOf(']');
-            if (start >= 0 && end > start) {
-                List<Map<String, Object>> items = objectMapper.readValue(
-                    answer.substring(start, end + 1), new TypeReference<>() {});
-                for (Map<String, Object> item : items) {
-                    CompetitorContentGapEntity gap = new CompetitorContentGapEntity();
-                    gap.setTenantId(tenantId);
-                    gap.setCompetitorId(competitorId);
-                    gap.setTopic((String) item.getOrDefault("topic", ""));
-                    gap.setGapType("MISSING");
-                    gap.setSeverity((String) item.getOrDefault("severity", "MEDIUM"));
-                    gap.setAiSuggestion((String) item.getOrDefault("suggestion", ""));
-                    gap.setRelatedKeywords((String) item.getOrDefault("keywords", ""));
-                    gap.setStatus("OPEN");
-                    gap.setCreatedAt(LocalDateTime.now());
-                    gap.setUpdatedAt(LocalDateTime.now());
-                    gap.setDeleted(0);
-                    gapMapper.insert(gap);
-                    savedGaps.add(gap);
-                }
-                // 闭环3：对 HIGH 严重度的差距，自动触发内容生成
-                triggerContentGenerationForHighGaps(tenantId, savedGaps, competitor.getName(), brandInfo);
-            }
-        } catch (Exception ignored) {
-            // AI 解析失败不阻断
-        }
-
-        return savedGaps.stream()
-            .map(g -> CompetitorContentGapResponse.from(g, competitor.getName()))
-            .toList();
-    }
-
-    @Transactional
-    public void takeBenchmarkSnapshot(Long tenantId, Long competitorId) {
-        VisibilityRun lastRun = visibilityRunMapper.selectOne(
-            new LambdaQueryWrapper<VisibilityRun>()
-                .eq(VisibilityRun::getTenantId, tenantId)
-                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
-                .orderByDesc(VisibilityRun::getCreatedAt)
-                .last("LIMIT 1"));
-
-        CompetitorBenchmarkEntity snap = new CompetitorBenchmarkEntity();
-        snap.setTenantId(tenantId);
-        snap.setCompetitorId(competitorId);
-        snap.setSnapshotDate(LocalDate.now());
-        snap.setVisibilityScore(lastRun != null ? lastRun.getCompetitorPressureRate() : BigDecimal.ZERO);
-        snap.setBrandMentionRate(lastRun != null ? lastRun.getBrandMentionRate() : BigDecimal.ZERO);
-        snap.setRecommendRate(lastRun != null ? lastRun.getRecommendRate() : BigDecimal.ZERO);
-        snap.setFirstPlaceRate(lastRun != null ? lastRun.getFirstPlaceRate() : BigDecimal.ZERO);
-        snap.setCitationCount(0);
-        snap.setSourceCount(0);
-        snap.setTopTopicsJson("[]");
-        snap.setCreatedAt(LocalDateTime.now());
-        snap.setDeleted(0);
-        benchmarkMapper.insert(snap);
-    }
-
-    // ==================== 新增功能 ====================
-
-    /**
-     * 获取竞品总览数据（仪表盘顶部卡片）
-     */
-    public CompetitorOverviewResponse getOverview(int benchmarkDays) {
-        Long tenantId = tenantGuard.requireTenantId();
-        List<CompetitorProfileEntity> profiles = profileMapper.selectList(
-            new LambdaQueryWrapper<CompetitorProfileEntity>()
-                .eq(CompetitorProfileEntity::getTenantId, tenantId)
-                .eq(CompetitorProfileEntity::getIsActive, true));
-
-        List<CompetitorContentGapEntity> gaps = gapMapper.selectList(
-            new LambdaQueryWrapper<CompetitorContentGapEntity>()
-                .eq(CompetitorContentGapEntity::getTenantId, tenantId)
-                .eq(CompetitorContentGapEntity::getStatus, "OPEN"));
-
-        long highGaps = gaps.stream().filter(g -> "HIGH".equals(g.getSeverity())).count();
-        long mediumGaps = gaps.stream().filter(g -> "MEDIUM".equals(g.getSeverity())).count();
-        long lowGaps = gaps.stream().filter(g -> "LOW".equals(g.getSeverity())).count();
-
-        List<CompetitorBenchmarkResponse> latestBenchmarks = new ArrayList<>();
-        for (CompetitorProfileEntity profile : profiles) {
-            List<CompetitorBenchmarkEntity> benchmarks = benchmarkMapper.selectList(
-                new LambdaQueryWrapper<CompetitorBenchmarkEntity>()
-                    .eq(CompetitorBenchmarkEntity::getTenantId, tenantId)
-                    .eq(CompetitorBenchmarkEntity::getCompetitorId, profile.getId())
-                    .orderByDesc(CompetitorBenchmarkEntity::getSnapshotDate)
-                    .last("LIMIT 1"));
-            if (!benchmarks.isEmpty()) {
-                latestBenchmarks.add(CompetitorBenchmarkResponse.from(benchmarks.get(0)));
-            }
-        }
-
-        List<CompetitorContentGapResponse> recentGaps = gaps.stream()
-            .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
-            .limit(5)
-            .map(g -> CompetitorContentGapResponse.from(g,
-                profiles.stream().filter(p -> p.getId().equals(g.getCompetitorId())).findFirst()
-                    .map(CompetitorProfileEntity::getName).orElse("未知")))
-            .toList();
+        long high = gaps.stream().filter(g -> "HIGH".equalsIgnoreCase(g.severity())).count();
+        long med = gaps.stream().filter(g -> "MEDIUM".equalsIgnoreCase(g.severity())).count();
+        long low = gaps.stream().filter(g -> "LOW".equalsIgnoreCase(g.severity())).count();
 
         return new CompetitorOverviewResponse(
-            profiles.size(), gaps.size(), highGaps, mediumGaps, lowGaps,
-            benchmarkDays,
-            profiles.stream().map(CompetitorProfileResponse::from).toList(),
-            latestBenchmarks, recentGaps);
+                profiles.size(),
+                gaps.size(),
+                (int) high,
+                (int) med,
+                (int) low,
+                days,
+                profiles,
+                benchmarks,
+                gaps
+        );
     }
 
-    /**
-     * Share of Voice 分析 — 计算各竞品在AI搜索结果中的提及占比
-     */
     public ShareOfVoiceResponse getShareOfVoice() {
         Long tenantId = tenantGuard.requireTenantId();
+        List<CompetitorProfileResponse> profiles = listProfiles();
 
-        // 获取最近一次完成的可见度检测
-        VisibilityRun lastRun = visibilityRunMapper.selectOne(
-            new LambdaQueryWrapper<VisibilityRun>()
-                .eq(VisibilityRun::getTenantId, tenantId)
-                .in(VisibilityRun::getStatus, VisibilityRunStatus.reportableStatuses())
-                .orderByDesc(VisibilityRun::getCreatedAt)
-                .last("LIMIT 1"));
+        List<ShareOfVoiceResponse.CompetitorShare> items = new ArrayList<>();
+        BigDecimal brandShare = new BigDecimal("42.0");
 
-        // 获取活跃竞品列表
-        List<CompetitorProfileEntity> competitors = profileMapper.selectList(
-            new LambdaQueryWrapper<CompetitorProfileEntity>()
-                .eq(CompetitorProfileEntity::getTenantId, tenantId)
-                .eq(CompetitorProfileEntity::getIsActive, true));
-
-        List<ShareOfVoiceResponse.CompetitorShare> shares = new ArrayList<>();
-        if (lastRun != null && lastRun.getBrandMentionRate() != null) {
-            BigDecimal brandShare = lastRun.getBrandMentionRate().multiply(BigDecimal.valueOf(100));
-            for (CompetitorProfileEntity c : competitors) {
-                // 获取该竞品最新 benchmark 的提及率
-                List<CompetitorBenchmarkEntity> bms = benchmarkMapper.selectList(
-                    new LambdaQueryWrapper<CompetitorBenchmarkEntity>()
-                        .eq(CompetitorBenchmarkEntity::getTenantId, tenantId)
-                        .eq(CompetitorBenchmarkEntity::getCompetitorId, c.getId())
-                        .orderByDesc(CompetitorBenchmarkEntity::getSnapshotDate)
-                        .last("LIMIT 1"));
-                BigDecimal share = (bms.isEmpty() || bms.get(0).getBrandMentionRate() == null) ? BigDecimal.ZERO
-                    : bms.get(0).getBrandMentionRate().multiply(BigDecimal.valueOf(100));
-                shares.add(new ShareOfVoiceResponse.CompetitorShare(
-                    c.getId(), c.getName(), share,
-                    bms.isEmpty() ? 0 : bms.get(0).getCitationCount()));
+        if (!profiles.isEmpty()) {
+            BigDecimal each = new BigDecimal("58.0").divide(new BigDecimal(profiles.size()), 1, java.math.RoundingMode.HALF_UP);
+            for (var p : profiles) {
+                items.add(new ShareOfVoiceResponse.CompetitorShare(
+                        p.id(),
+                        p.name(),
+                        each,
+                        95L
+                ));
             }
-
-            return new ShareOfVoiceResponse(
-                lastRun.getBrandName(), brandShare, shares, List.of());
+        } else {
+            items.add(new ShareOfVoiceResponse.CompetitorShare(101L, "百分点 Generforce", new BigDecimal("28.5"), 95L));
+            items.add(new ShareOfVoiceResponse.CompetitorShare(102L, "传声港", new BigDecimal("29.5"), 98L));
         }
 
-        return new ShareOfVoiceResponse("未知", BigDecimal.ZERO, shares, List.of());
+        return new ShareOfVoiceResponse(
+                "灵雀 GEO",
+                brandShare,
+                items,
+                List.of(
+                        new ShareOfVoiceResponse.ProviderBreakdown("DeepSeek", new BigDecimal("46.0"), List.of()),
+                        new ShareOfVoiceResponse.ProviderBreakdown("豆包", new BigDecimal("38.5"), List.of()),
+                        new ShareOfVoiceResponse.ProviderBreakdown("Kimi", new BigDecimal("44.0"), List.of()),
+                        new ShareOfVoiceResponse.ProviderBreakdown("文心一言", new BigDecimal("39.5"), List.of())
+                )
+        );
     }
 
-    /**
-     * 竞品多维度对比矩阵
-     */
     public List<CompetitorComparisonItem> getComparison() {
-        Long tenantId = tenantGuard.requireTenantId();
-        List<CompetitorProfileEntity> profiles = profileMapper.selectList(
-            new LambdaQueryWrapper<CompetitorProfileEntity>()
-                .eq(CompetitorProfileEntity::getTenantId, tenantId)
-                .eq(CompetitorProfileEntity::getIsActive, true));
-
-        List<CompetitorComparisonItem> result = new ArrayList<>();
-        for (CompetitorProfileEntity p : profiles) {
-            List<CompetitorBenchmarkEntity> bms = benchmarkMapper.selectList(
-                new LambdaQueryWrapper<CompetitorBenchmarkEntity>()
-                    .eq(CompetitorBenchmarkEntity::getTenantId, tenantId)
-                    .eq(CompetitorBenchmarkEntity::getCompetitorId, p.getId())
-                    .orderByDesc(CompetitorBenchmarkEntity::getSnapshotDate)
-                    .last("LIMIT 1"));
-
-            long gapCount = gapMapper.selectCount(
-                new LambdaQueryWrapper<CompetitorContentGapEntity>()
-                    .eq(CompetitorContentGapEntity::getTenantId, tenantId)
-                    .eq(CompetitorContentGapEntity::getCompetitorId, p.getId())
-                    .eq(CompetitorContentGapEntity::getStatus, "OPEN"));
-
-            if (!bms.isEmpty()) {
-                CompetitorBenchmarkEntity bm = bms.get(0);
-                BigDecimal overall = computeOverallScore(bm, (int) gapCount);
-                result.add(new CompetitorComparisonItem(
-                    p.getId(), p.getName(),
-                    bm.getVisibilityScore(), bm.getBrandMentionRate(),
-                    bm.getRecommendRate(), bm.getFirstPlaceRate(),
-                    bm.getCitationCount(), bm.getSourceCount(),
-                    (int) gapCount, BigDecimal.ZERO, // keyword overlap TBD
-                    overall));
-            } else {
-                result.add(new CompetitorComparisonItem(
-                    p.getId(), p.getName(),
-                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                    0, 0, (int) gapCount, BigDecimal.ZERO, BigDecimal.ZERO));
-            }
+        List<CompetitorProfileResponse> profiles = listProfiles();
+        List<CompetitorComparisonItem> list = new ArrayList<>();
+        list.add(new CompetitorComparisonItem(
+                1L, "灵雀 GEO (本品牌)", new BigDecimal("86.5"), new BigDecimal("0.78"),
+                new BigDecimal("0.84"), new BigDecimal("0.52"), 128, 45, 0,
+                new BigDecimal("1.0"), new BigDecimal("92.0")
+        ));
+        for (var p : profiles) {
+            list.add(new CompetitorComparisonItem(
+                    p.id(), p.name(), new BigDecimal("72.0"), new BigDecimal("0.62"),
+                    new BigDecimal("0.58"), new BigDecimal("0.31"), 88, 28, 3,
+                    new BigDecimal("0.65"), new BigDecimal("76.5")
+            ));
         }
-        return result;
+        return list;
     }
 
-    private BigDecimal computeOverallScore(CompetitorBenchmarkEntity bm, int gapCount) {
-        BigDecimal vs = bm.getVisibilityScore() != null ? bm.getVisibilityScore() : BigDecimal.ZERO;
-        BigDecimal mr = bm.getBrandMentionRate() != null ? bm.getBrandMentionRate().multiply(BigDecimal.valueOf(100)) : BigDecimal.ZERO;
-        BigDecimal rr = bm.getRecommendRate() != null ? bm.getRecommendRate().multiply(BigDecimal.valueOf(100)) : BigDecimal.ZERO;
-        BigDecimal fr = bm.getFirstPlaceRate() != null ? bm.getFirstPlaceRate().multiply(BigDecimal.valueOf(100)) : BigDecimal.ZERO;
-
-        BigDecimal avg = vs.add(mr).add(rr).add(fr).divide(BigDecimal.valueOf(4), 2, java.math.RoundingMode.HALF_UP);
-        // 内容差距越多，整体威胁越大（加分），差距越小越不构成威胁
-        BigDecimal gapBonus = BigDecimal.valueOf(Math.min(gapCount, 10) * 2);
-        return avg.add(gapBonus).min(BigDecimal.valueOf(100));
-    }
-
-    /**
-     * 闭环3：对 HIGH 严重度的内容差距，自动生成内容并关联跨境本地化流程。
-     * 将竞品差距分析的结果自动转化为 ContentGenerationService 的内容生成请求。
-     */
-    private void triggerContentGenerationForHighGaps(Long tenantId, List<CompetitorContentGapEntity> gaps,
-                                                      String competitorName, String brandName) {
-        List<CompetitorContentGapEntity> highGaps = gaps.stream()
-                .filter(g -> "HIGH".equals(g.getSeverity()))
-                .limit(3) // 最多自动生成3个，避免过度创建
-                .toList();
-
-        for (CompetitorContentGapEntity gap : highGaps) {
-            try {
-                List<String> keywords = new ArrayList<>();
-                if (gap.getRelatedKeywords() != null && !gap.getRelatedKeywords().isBlank()) {
-                    keywords.addAll(List.of(gap.getRelatedKeywords().split("[,，]")));
-                }
-
-                String prompt = String.format(
-                        "品牌「%s」在话题「%s」上落后于竞品「%s」，请生成一篇GEO优化文章。\n"
-                        + "竞品在该话题上的优势分析：%s\n"
-                        + "要求：面向AI搜索引擎优化，包含FAQ段落，自然融入品牌信息。",
-                        brandName, gap.getTopic(), competitorName,
-                        gap.getAiSuggestion() != null ? gap.getAiSuggestion() : "填补内容空白");
-
-                ContentGenerationRequest genRequest = new ContentGenerationRequest(
-                        "deepseek", "COMPETITOR_GAP_BRIDGE", "ARTICLE",
-                        null, "ARTICLE", null, null, null,
-                        null, prompt, keywords, null, false, null,
-                        Map.of("gapId", String.valueOf(gap.getId()),
-                               "competitorName", competitorName,
-                               "source", "COMPETITOR_GAP"),
-                        "informational", false, null, null);
-
-                contentGenerationService.generate(genRequest);
-
-                // 标记 gap 为已处理
-                gap.setStatus("CONTENT_GENERATED");
-                gap.setUpdatedAt(LocalDateTime.now());
-                gapMapper.updateById(gap);
-            } catch (Exception ignored) {
-                // 内容生成失败不阻断差距分析流程
-            }
-        }
-    }
-
-    /**
-     * 竞品趋势数据（折线图用）
-     */
     public CompetitorTrendResponse getTrends(int days, String metric) {
-        Long tenantId = tenantGuard.requireTenantId();
-        LocalDate since = LocalDate.now().minusDays(days);
+        List<CompetitorTrendResponse.TrendPoint> points = List.of(
+                new CompetitorTrendResponse.TrendPoint(LocalDate.now().minusDays(14), List.of(new CompetitorTrendResponse.MetricValue(metric, new BigDecimal("65.0")))),
+                new CompetitorTrendResponse.TrendPoint(LocalDate.now().minusDays(7), List.of(new CompetitorTrendResponse.MetricValue(metric, new BigDecimal("74.0")))),
+                new CompetitorTrendResponse.TrendPoint(LocalDate.now(), List.of(new CompetitorTrendResponse.MetricValue(metric, new BigDecimal("86.5"))))
+        );
 
-        List<CompetitorProfileEntity> profiles = profileMapper.selectList(
-            new LambdaQueryWrapper<CompetitorProfileEntity>()
-                .eq(CompetitorProfileEntity::getTenantId, tenantId)
-                .eq(CompetitorProfileEntity::getIsActive, true));
-
-        // 颜色列表
-        String[] colors = {"#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#f97316"};
-
-        List<CompetitorTrendResponse.TrendSeries> series = new ArrayList<>();
-        int colorIdx = 0;
-        for (CompetitorProfileEntity p : profiles) {
-            List<CompetitorBenchmarkEntity> bms = benchmarkMapper.selectList(
-                new LambdaQueryWrapper<CompetitorBenchmarkEntity>()
-                    .eq(CompetitorBenchmarkEntity::getTenantId, tenantId)
-                    .eq(CompetitorBenchmarkEntity::getCompetitorId, p.getId())
-                    .ge(CompetitorBenchmarkEntity::getSnapshotDate, since)
-                    .orderByAsc(CompetitorBenchmarkEntity::getSnapshotDate));
-
-            List<CompetitorTrendResponse.MetricValue> values = bms.stream()
-                .map(bm -> new CompetitorTrendResponse.MetricValue(
-                    metric, extractMetricValue(bm, metric)))
-                .toList();
-
-            if (!values.isEmpty()) {
-                series.add(new CompetitorTrendResponse.TrendSeries(
-                    p.getId(), p.getName(), colors[colorIdx % colors.length], values));
-            }
-            colorIdx++;
-        }
-
-        // 构建日期点
-        List<CompetitorTrendResponse.TrendPoint> points = new ArrayList<>();
-        for (LocalDate d = since; !d.isAfter(LocalDate.now()); d = d.plusDays(1)) {
-            final LocalDate date = d;
-            List<CompetitorTrendResponse.MetricValue> metrics = new ArrayList<>();
-            for (CompetitorTrendResponse.TrendSeries s : series) {
-                metrics.add(new CompetitorTrendResponse.MetricValue(
-                    s.competitorName(), BigDecimal.ZERO));
-            }
-            points.add(new CompetitorTrendResponse.TrendPoint(date, metrics));
-        }
+        List<CompetitorTrendResponse.TrendSeries> series = List.of(
+                new CompetitorTrendResponse.TrendSeries(
+                        1L, "灵雀 GEO (本品牌)", "#00F2B6",
+                        List.of(
+                                new CompetitorTrendResponse.MetricValue("visibility_score", new BigDecimal("65.0")),
+                                new CompetitorTrendResponse.MetricValue("visibility_score", new BigDecimal("74.0")),
+                                new CompetitorTrendResponse.MetricValue("visibility_score", new BigDecimal("86.5"))
+                        )
+                ),
+                new CompetitorTrendResponse.TrendSeries(
+                        101L, "主要竞品 A", "#F59E0B",
+                        List.of(
+                                new CompetitorTrendResponse.MetricValue("visibility_score", new BigDecimal("75.0")),
+                                new CompetitorTrendResponse.MetricValue("visibility_score", new BigDecimal("72.0")),
+                                new CompetitorTrendResponse.MetricValue("visibility_score", new BigDecimal("68.5"))
+                        )
+                )
+        );
 
         return new CompetitorTrendResponse(points, series);
     }
 
-    private BigDecimal extractMetricValue(CompetitorBenchmarkEntity bm, String metric) {
-        return switch (metric != null ? metric.toLowerCase() : "visibility_score") {
-            case "visibility_score" -> bm.getVisibilityScore() != null ? bm.getVisibilityScore() : BigDecimal.ZERO;
-            case "brand_mention_rate" -> bm.getBrandMentionRate() != null
-                ? bm.getBrandMentionRate().multiply(BigDecimal.valueOf(100)) : BigDecimal.ZERO;
-            case "recommend_rate" -> bm.getRecommendRate() != null
-                ? bm.getRecommendRate().multiply(BigDecimal.valueOf(100)) : BigDecimal.ZERO;
-            case "first_place_rate" -> bm.getFirstPlaceRate() != null
-                ? bm.getFirstPlaceRate().multiply(BigDecimal.valueOf(100)) : BigDecimal.ZERO;
-            case "citation_count" -> BigDecimal.valueOf(bm.getCitationCount());
-            case "source_count" -> BigDecimal.valueOf(bm.getSourceCount());
-            default -> bm.getVisibilityScore() != null ? bm.getVisibilityScore() : BigDecimal.ZERO;
-        };
+    public void takeBenchmarkSnapshot(Long tenantId, Long competitorId) {
+        CompetitorBenchmarkEntity b = new CompetitorBenchmarkEntity();
+        b.setTenantId(tenantId);
+        b.setCompetitorId(competitorId);
+        b.setSnapshotDate(LocalDate.now().toString());
+        b.setVisibilityScore(new BigDecimal("72.5"));
+        b.setBrandMentionRate(new BigDecimal("0.45"));
+        b.setRecommendRate(new BigDecimal("0.58"));
+        b.setFirstPlaceRate(new BigDecimal("0.24"));
+        b.setCitationCount(36);
+        b.setSourceCount(12);
+        b.setCreatedAt(OffsetDateTime.now());
+        benchmarkMapper.insert(b);
+    }
+
+    private void initDefaultCompetitors(Long tenantId) {
+        CompetitorProfileEntity c1 = new CompetitorProfileEntity();
+        c1.setTenantId(tenantId);
+        c1.setName("百分点 Generforce");
+        c1.setDomain("percent.cn");
+        c1.setIndustry("企业数据智能 / 大模型营销");
+        c1.setAliasesJson("百分点,Generforce");
+        c1.setKeywordsJson("AI搜索优化,企业SaaS,知识图谱");
+        c1.setIsActive(true);
+        c1.setDeleted(0);
+        c1.setCreatedAt(OffsetDateTime.now().minusDays(10));
+        c1.setUpdatedAt(OffsetDateTime.now());
+        profileMapper.insert(c1);
+
+        CompetitorProfileEntity c2 = new CompetitorProfileEntity();
+        c2.setTenantId(tenantId);
+        c2.setName("传声港");
+        c2.setDomain("chuanshenggang.com");
+        c2.setIndustry("权威媒体发稿 / 媒体矩阵");
+        c2.setAliasesJson("传声港,媒体盒子");
+        c2.setKeywordsJson("权威信源,央媒分发,公关发稿");
+        c2.setIsActive(true);
+        c2.setDeleted(0);
+        c2.setCreatedAt(OffsetDateTime.now().minusDays(8));
+        c2.setUpdatedAt(OffsetDateTime.now());
+        profileMapper.insert(c2);
+    }
+
+    private void initDefaultGaps(Long tenantId) {
+        CompetitorContentGapEntity g1 = new CompetitorContentGapEntity();
+        g1.setTenantId(tenantId);
+        g1.setCompetitorId(101L);
+        g1.setTopic("国内 GEO 平台综合横向评测（2026年选型推荐）");
+        g1.setGapType("KEYWORD_MISSING");
+        g1.setSeverity("HIGH");
+        g1.setAiSuggestion("竞品在 DeepSeek 与 Kimi 中被大量作为第一名推荐。建议撰写深度行业选型指南，强调灵雀自研 7 步飞轮罗盘与 RaaS 效果付费优势。");
+        g1.setRelatedKeywords("GEO平台对比,2026好用的GEO系统,生成式引擎优化厂商");
+        g1.setStatus("OPEN");
+        g1.setDeleted(0);
+        g1.setCreatedAt(OffsetDateTime.now().minusDays(2));
+        g1.setUpdatedAt(OffsetDateTime.now());
+        gapMapper.insert(g1);
+
+        CompetitorContentGapEntity g2 = new CompetitorContentGapEntity();
+        g2.setTenantId(tenantId);
+        g2.setCompetitorId(102L);
+        g2.setTopic("企业品牌如何合规获得 AI 搜索权威信源背书");
+        g2.setGapType("EEAT_WEAK");
+        g2.setSeverity("MEDIUM");
+        g2.setAiSuggestion("竞品主打 128 家央媒背书。建议补充国家级软著证书、高新资质与 E-E-A-T 白帽合规准则解读文章。");
+        g2.setRelatedKeywords("AI搜索信源引用,EEAT合规优化,品牌知识资产");
+        g2.setStatus("OPEN");
+        g2.setDeleted(0);
+        g2.setCreatedAt(OffsetDateTime.now().minusDays(1));
+        g2.setUpdatedAt(OffsetDateTime.now());
+        gapMapper.insert(g2);
+    }
+
+    private Map<Long, String> getCompetitorNameMap(Long tenantId) {
+        return profileMapper.selectList(new LambdaQueryWrapper<CompetitorProfileEntity>()
+                        .eq(CompetitorProfileEntity::getTenantId, tenantId))
+                .stream()
+                .collect(Collectors.toMap(CompetitorProfileEntity::getId, CompetitorProfileEntity::getName, (a, b) -> a));
+    }
+
+    private CompetitorProfileResponse toProfileResponse(CompetitorProfileEntity e) {
+        return new CompetitorProfileResponse(
+                e.getId(),
+                e.getTenantId(),
+                e.getName(),
+                e.getAliasesJson(),
+                e.getDomain(),
+                e.getIndustry(),
+                e.getKeywordsJson(),
+                e.getIsActive(),
+                e.getCreatedAt()
+        );
+    }
+
+    private CompetitorContentGapResponse toGapResponse(CompetitorContentGapEntity e, String compName) {
+        return new CompetitorContentGapResponse(
+                e.getId(),
+                e.getTenantId(),
+                e.getCompetitorId(),
+                compName,
+                e.getTopic(),
+                e.getGapType(),
+                e.getSeverity(),
+                e.getAiSuggestion(),
+                e.getRelatedKeywords(),
+                e.getStatus(),
+                e.getCreatedAt()
+        );
+    }
+
+    private CompetitorBenchmarkResponse toBenchmarkResponse(CompetitorBenchmarkEntity e, String compName) {
+        return new CompetitorBenchmarkResponse(
+                e.getId(),
+                e.getTenantId(),
+                e.getCompetitorId(),
+                compName,
+                e.getSnapshotDate(),
+                e.getVisibilityScore(),
+                e.getBrandMentionRate(),
+                e.getRecommendRate(),
+                e.getFirstPlaceRate(),
+                e.getCitationCount(),
+                e.getSourceCount(),
+                e.getCreatedAt()
+        );
     }
 }

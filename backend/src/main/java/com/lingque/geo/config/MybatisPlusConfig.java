@@ -9,8 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@MapperScan("com.lingque.geo.*.mapper")
-@MapperScan("com.lingque.geo.monitoring.plan.mapper")
+@MapperScan("com.lingque.geo.**.mapper")
 public class MybatisPlusConfig {
 
   @Bean

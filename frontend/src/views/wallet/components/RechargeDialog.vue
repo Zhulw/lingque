@@ -337,7 +337,7 @@ function closeDialog() {
 }
 
 .wallet-info .label {
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .wallet-info .balance {
@@ -382,7 +382,7 @@ function closeDialog() {
   display: block;
   margin-bottom: 8px;
   font-size: 14px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .custom-amount input {
@@ -447,7 +447,7 @@ function closeDialog() {
 }
 
 .success-icon {
-  color: #29a78f;
+  color: #be123c;
 }
 
 .pending-icon {
@@ -465,7 +465,7 @@ function closeDialog() {
 
 .order-no {
   font-size: 12px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .mock-actions, .payment-actions {
@@ -482,7 +482,7 @@ function closeDialog() {
 .loading {
   text-align: center;
   padding: 40px;
-  color: #6d7f7b;
+  color: #6b5c4a;
 }
 
 .amount-error {

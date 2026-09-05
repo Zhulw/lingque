@@ -5,6 +5,7 @@ import com.lingque.geo.ai.exception.AiException;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.slf4j.Logger;
@@ -15,14 +16,6 @@ import java.util.function.Supplier;
 
 /**
  * AI Provider 熔断器装饰器。
- *
- * <p>在调用真正的 {@link com.lingque.geo.ai.provider.AiProvider#chat(AiChatRequest)} 之前，
- * 检查对应 Provider 的熔断器状态：
- * <ul>
- *   <li>CLOSED → 正常执行，失败率超标自动 OPEN</li>
- *   <li>OPEN → 抛出 {@link AiException}(retryable=true) 立即切换备用引擎</li>
- *   <li>HALF_OPEN → 允许最多 3 个试探请求，成功则 CLOSED，失败则再次 OPEN</li>
- * </ul>
  */
 @Component
 public class AiCircuitBreakerWrapper {
@@ -35,14 +28,6 @@ public class AiCircuitBreakerWrapper {
         this.registry = circuitBreakerRegistry;
     }
 
-    /**
-     * 用熔断器包装 Provider 调用。
-     *
-     * @param providerCode AI Provider 代码
-     * @param scenario    调用场景
-     * @param supplier    实际 Provider 的 chat 调用
-     * @return AI 响应
-     */
     public AiChatResponse execute(String providerCode,
                                   AiScenario scenario,
                                   AiChatRequest request,
@@ -50,24 +35,13 @@ public class AiCircuitBreakerWrapper {
         String cbName = AiCircuitBreakerConfig.toCbName(providerCode);
         CircuitBreaker cb = registry.circuitBreaker(cbName);
 
-        if (cb.getState() == CircuitBreaker.State.OPEN) {
-            log.warn("AI 熔断器 OPEN，立即降级 | provider={} | scenario={}", providerCode, scenario);
-            throw new AiException(
-                    "AI Provider " + providerCode + " 熔断中，请稍后重试",
-                    providerCode,
-                    scenario,
-                    503,
-                    true,
-                    0L
-            );
-        }
-
         try {
+            // 直接委托给 resilience4j 执行，以便在 OPEN 超时后自动转入 HALF_OPEN 试探恢复
             return cb.executeSupplier(supplier);
-        } catch (io.github.resilience4j.circuitbreaker.CallNotPermittedException e) {
-            log.warn("AI 熔断器拒绝调用 | provider={} | scenario={}", providerCode, scenario);
+        } catch (CallNotPermittedException e) {
+            log.warn("AI 熔断器拒绝调用（熔断保护中，将自动探测恢复） | provider={} | scenario={}", providerCode, scenario);
             throw new AiException(
-                    "AI Provider " + providerCode + " 熔断拒绝，请稍后重试",
+                    "AI Provider " + providerCode + " 熔断保护中，请稍后重试（系统将自动探测恢复）",
                     providerCode,
                     scenario,
                     503,
@@ -80,5 +54,16 @@ public class AiCircuitBreakerWrapper {
     public CircuitBreaker.State getState(String providerCode) {
         String cbName = AiCircuitBreakerConfig.toCbName(providerCode);
         return registry.circuitBreaker(cbName).getState();
+    }
+
+    public void reset(String providerCode) {
+        String cbName = AiCircuitBreakerConfig.toCbName(providerCode);
+        registry.circuitBreaker(cbName).reset();
+        log.info("AI 熔断器已重置 | provider={}", providerCode);
+    }
+
+    public void resetAll() {
+        registry.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
+        log.info("所有 AI 熔断器已重置为 CLOSED");
     }
 }

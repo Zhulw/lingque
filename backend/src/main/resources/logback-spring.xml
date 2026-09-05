@@ -3,36 +3,18 @@
   <springProperty scope="context" name="ROOT_LEVEL" source="logging.level.root" defaultValue="WARN"/>
   <springProperty scope="context" name="APP_LEVEL" source="logging.level.com.lingque.geo" defaultValue="INFO"/>
 
-  <appender name="DEV_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
       <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-system}] %logger{36} - %msg%n</pattern>
       <charset>UTF-8</charset>
     </encoder>
   </appender>
 
-  <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder"/>
-  </appender>
 
-  <appender name="ASYNC_JSON" class="ch.qos.logback.classic.AsyncAppender">
-    <appender-ref ref="JSON_CONSOLE"/>
-    <queueSize>1024</queueSize>
-    <discardingThreshold>0</discardingThreshold>
-    <includeCallerData>false</includeCallerData>
-    <neverBlock>true</neverBlock>
-  </appender>
 
-  <springProfile name="prod">
+
     <root level="${ROOT_LEVEL}">
-      <appender-ref ref="ASYNC_JSON"/>
+      <appender-ref ref="CONSOLE"/>
     </root>
     <logger name="com.lingque.geo" level="${APP_LEVEL}"/>
-  </springProfile>
-
-  <springProfile name="!prod">
-    <root level="${ROOT_LEVEL}">
-      <appender-ref ref="DEV_CONSOLE"/>
-    </root>
-    <logger name="com.lingque.geo" level="${APP_LEVEL}"/>
-  </springProfile>
 </configuration>

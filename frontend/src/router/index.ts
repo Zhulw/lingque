@@ -32,10 +32,16 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: false, title: '文章详情' }
   },
   {
+    path: '/mobile/auth/douyin',
+    name: 'MobileDouyinAuth',
+    component: () => import('@/views/publish/MobileDouyinAuth.vue'),
+    meta: { requiresAuth: false, title: '抖音创作者扫码授权' }
+  },
+  {
     path: '/workspace/recheck/:runId',
     name: 'RecheckReport',
     component: () => import('@/views/recheck-report/RecheckReport.vue'),
-    meta: { requiresAuth: true, title: '内容回测报告', workspaceSection: 'visibility' }
+    meta: { requiresAuth: true, title: '内容回测报告', workspaceSection: 'attribution' }
   },
   {
     path: '/workspace',
@@ -50,143 +56,144 @@ const routes: RouteRecordRaw[] = [
         redirect: '/workspace/dashboard'
       },
       {
+        path: 'flywheel',
+        alias: '/flywheel',
+        name: 'FlywheelDashboard',
+        component: () => import('@/views/flywheel/FlywheelDashboard.vue'),
+        meta: { title: '7 步飞轮引擎', workspaceSection: 'flywheel' }
+      },
+      {
         path: 'dashboard',
         alias: '/dashboard',
         name: 'Dashboard',
         component: Dashboard,
-        meta: { title: '灵雀 GEO 工作台', workspaceSection: 'overview' }
+        meta: { title: 'AI 可见度驾驶舱', workspaceSection: 'visibility' }
       },
       {
         path: 'monitoring',
         alias: '/monitoring',
         name: 'MonitoringDashboard',
         component: () => import('@/views/monitoring/MonitoringDashboard.vue'),
-        meta: { title: '多引擎诊断', workspaceSection: 'visibility' }
+        meta: { title: '多引擎全景诊断', workspaceSection: 'visibility' }
       },
       {
         path: 'monitoring/runs',
         alias: '/monitoring/runs',
         name: 'MonitoringRuns',
         component: () => import('@/views/monitoring/MonitoringRuns.vue'),
-        meta: { title: '检测任务', workspaceSection: 'overview' }
+        meta: { title: '诊断记录', workspaceSection: 'visibility' }
       },
       {
         path: 'monitoring/runs/:id',
         alias: '/monitoring/runs/:id',
         name: 'MonitoringRunDetail',
         component: () => import('@/views/monitoring/MonitoringRunDetail.vue'),
-        meta: { title: '检测报告', workspaceSection: 'visibility' }
+        meta: { title: '诊断详情', workspaceSection: 'visibility' }
       },
       {
         path: 'crawler',
         alias: '/crawler',
         name: 'Crawler',
         component: () => import('@/views/monitoring/Crawler.vue'),
-        meta: { title: 'AI 收录检测', workspaceSection: 'visibility' }
+        meta: { title: 'AI 收录与信源溯源', workspaceSection: 'visibility' }
       },
       {
-        path: 'crawler/report/:taskId',
-        name: 'CrawlerReport',
+        path: 'crawler/report/:taskId?',
+        alias: ['/crawler/report/:taskId?', '/workspace/crawler/report', '/crawler/report'],
+        name: 'CrawlerReportDetail',
         component: () => import('@/views/monitoring/components/crawler/CrawlerReportDetail.vue'),
-        meta: { title: 'AI 收录检测报告', workspaceSection: 'visibility' }
-      },
-      {
-        path: 'records',
-        alias: '/records',
-        name: 'Records',
-        component: () => import('@/views/monitoring/Records.vue'),
-        meta: { title: '内容回测', workspaceSection: 'visibility' }
-      },
-      {
-        path: 'referral-analytics',
-        alias: '/referral-analytics',
-        name: 'ReferralAnalytics',
-        component: () => import('@/views/monitoring/components/ReferralAnalytics.vue'),
-        meta: { title: 'AI 引用归因', workspaceSection: 'visibility' }
-      },
-      {
-        path: 'cross-border',
-        alias: '/cross-border',
-        name: 'CrossBorder',
-        component: () => import('@/views/cross-border/CrossBorder.vue'),
-        meta: { title: '跨境 GEO', workspaceSection: 'visibility' }
+        meta: { title: 'AI 收录详情报告', workspaceSection: 'visibility' }
       },
       {
         path: 'alert',
         alias: '/alert',
         name: 'Alert',
         component: () => import('@/views/alert/Alert.vue'),
-        meta: { title: '实时预警', workspaceSection: 'overview' }
-      },
-      {
-        path: 'optimizer',
-        alias: '/optimizer',
-        name: 'Optimizer',
-        component: () => import('@/views/optimizer/Optimizer.vue'),
-        meta: { title: '优化建议', workspaceSection: 'content' }
-      },
-      {
-        path: 'competitor',
-        alias: '/competitor',
-        name: 'Competitor',
-        component: () => import('@/views/competitor/Competitor.vue'),
-        meta: { title: '竞品差距', workspaceSection: 'content' }
+        meta: { title: '实时预警', workspaceSection: 'visibility' }
       },
       {
         path: 'keywords',
         alias: '/keywords',
         name: 'Keywords',
         component: () => import('@/views/keywords/Keywords.vue'),
-        meta: { title: '关键词与 Prompt 库', workspaceSection: 'content' }
+        meta: { title: '关键词与 Prompt 库', workspaceSection: 'insights' }
+      },
+      {
+        path: 'competitor',
+        alias: '/competitor',
+        name: 'Competitor',
+        component: () => import('@/views/competitor/Competitor.vue'),
+        meta: { title: '竞品差距与夺词', workspaceSection: 'insights' }
+      },
+      {
+        path: 'optimizer',
+        alias: '/optimizer',
+        name: 'Optimizer',
+        component: () => import('@/views/optimizer/Optimizer.vue'),
+        meta: { title: '智能优化建议', workspaceSection: 'studio' }
       },
       {
         path: 'articles',
         alias: '/articles',
         name: 'Articles',
         component: () => import('@/views/articles/Articles.vue'),
-        meta: { title: '内容创作', workspaceSection: 'content' }
-      },
-      {
-        path: 'media',
-        alias: '/media',
-        name: 'Media',
-        component: () => import('@/views/media/Media.vue'),
-        meta: { title: '渠道管理', workspaceSection: 'content' }
+        meta: { title: 'GEO 结构化创作', workspaceSection: 'studio' }
       },
       {
         path: 'publish',
         alias: '/publish',
         name: 'Publish',
         component: () => import('@/views/publish/Publish.vue'),
-        meta: { title: '发布中心', workspaceSection: 'content' }
+        meta: { title: '全渠道发布中心', workspaceSection: 'studio' }
+      },
+      {
+        path: 'publish/platforms',
+        alias: '/publish/platforms',
+        name: 'OmnichannelPlatforms',
+        component: () => import('@/views/publish/OmnichannelPlatforms.vue'),
+        meta: { title: '图文发布平台', workspaceSection: 'studio' }
       },
       {
         path: 'automations',
         alias: '/automations',
         name: 'Automations',
         component: () => import('@/views/automations/Automations.vue'),
-        meta: { title: '自动发布', workspaceSection: 'content' }
+        meta: { title: '自动发布流水线', workspaceSection: 'studio' }
+      },
+      {
+        path: 'records',
+        alias: ['/records', '/workspace/recheck', '/recheck'],
+        name: 'Records',
+        component: () => import('@/views/monitoring/Records.vue'),
+        meta: { title: '文章发布与效果回测', workspaceSection: 'attribution' }
+      },
+      {
+        path: 'outcome-report',
+        alias: ['/outcome-report', '/workspace/referral-analytics', '/referral-analytics', '/workspace/customer-success', '/customer-success', '/results'],
+        name: 'OutcomeReport',
+        component: () => import('@/views/outcome-report/OutcomeReport.vue'),
+        meta: { title: 'AI 引用成果归因', workspaceSection: 'attribution' }
       },
       {
         path: 'brand',
         alias: '/brand',
         name: 'Brand',
         component: () => import('@/views/brand/Brand.vue'),
-        meta: { title: '品牌事实库', workspaceSection: 'content' }
+        meta: { title: '品牌事实库', workspaceSection: 'assets' }
       },
       {
         path: 'eeat',
         alias: '/eeat',
         name: 'Eeat',
         component: () => import('@/views/eeat/Eeat.vue'),
-        meta: { title: 'E-E-A-T 证据库', workspaceSection: 'content' }
+        meta: { title: 'E-E-A-T 证据库', workspaceSection: 'assets' }
       },
       {
-        path: 'outcome-report',
-        alias: ['/outcome-report', '/workspace/customer-success', '/customer-success', '/results'],
-        name: 'OutcomeReport',
-        component: () => import('@/views/outcome-report/OutcomeReport.vue'),
-        meta: { title: '成果报告', workspaceSection: 'overview' }
+        path: 'media',
+        alias: '/media',
+        name: 'Media',
+        component: () => import('@/views/media/Media.vue'),
+        meta: { title: '媒体与素材库', workspaceSection: 'assets' }
       },
       {
         path: 'identity',
@@ -258,6 +265,7 @@ const routes: RouteRecordRaw[] = [
         path: '',
         redirect: '/platform/dashboard'
       },
+
       {
         path: 'dashboard',
         name: 'PlatformDashboard',
@@ -313,12 +321,12 @@ const routes: RouteRecordRaw[] = [
         }
       },
       {
-        path: 'acquisition-platforms',
-        name: 'PlatformAcquisitionSettings',
-        component: () => import('@/views/platform/PlatformAcquisitionSettings.vue'),
+        path: 'omnichannel',
+        name: 'PlatformOmnichannel',
+        component: () => import('@/views/platform/PlatformOmnichannel.vue'),
         meta: {
-          title: '获客平台设置',
-          platformSection: 'acquisition-platforms'
+          title: '多平台发布设置',
+          platformSection: 'omnichannel'
         }
       },
       {
@@ -326,7 +334,7 @@ const routes: RouteRecordRaw[] = [
         name: 'PlatformCustomerSupport',
         component: () => import('@/views/platform/PlatformCustomerSupport.vue'),
         meta: {
-          title: '客户服务工作台',
+          title: '客户服务',
           platformSection: 'customer-support'
         }
       }

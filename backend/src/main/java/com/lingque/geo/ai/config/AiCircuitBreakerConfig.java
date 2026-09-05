@@ -13,10 +13,10 @@ import java.time.Duration;
 /**
  * AI Provider 熔断器配置。
  *
- * <p>每个 AI Provider 独立熔断器，故障时快速失败（100ms），避免线程阻塞。
+ * <p>每个 AI Provider 独立熔断器，故障时快速失败，避免线程阻塞。
  * <ul>
- *   <li>失败率 &gt; 50%（10 次调用中 5 次失败）→ OPEN</li>
- *   <li>OPEN 持续 30s → 半开（HALF_OPEN），放行 3 个试探请求</li>
+ *   <li>失败率 &gt; 50% → OPEN</li>
+ *   <li>OPEN 持续 15s → 半开（HALF_OPEN），放行 3 个试探请求</li>
  *   <li>试探成功率 &gt; 50% → CLOSED；失败 → 再次 OPEN</li>
  * </ul>
  */
@@ -42,8 +42,8 @@ public class AiCircuitBreakerConfig {
                 .failureRateThreshold(50)
                 .slowCallRateThreshold(80)
                 .slowCallDurationThreshold(Duration.ofSeconds(30))
-                .minimumNumberOfCalls(10)
-                .waitDurationInOpenState(Duration.ofSeconds(30))
+                .minimumNumberOfCalls(5)
+                .waitDurationInOpenState(Duration.ofSeconds(15))
                 .permittedNumberOfCallsInHalfOpenState(3)
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
                 .slidingWindowSize(10)

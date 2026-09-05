@@ -324,14 +324,8 @@ onBeforeUnmount(() => {
 
 .nav-links a.active {
   color: #fff;
-  background: linear-gradient(
-    135deg,
-    var(--landing-primary, #0f766e),
-    var(--landing-primary-dark, #0b4f4a)
-  );
-  box-shadow:
-    0 12px 26px rgba(15, 118, 110, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: #4338CA;
+  box-shadow: 0 4px 14px rgba(67, 56, 202, 0.28);
 }
 
 .nav-actions {

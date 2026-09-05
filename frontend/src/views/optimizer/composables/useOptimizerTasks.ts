@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import {
-  convertSuggestionToTask,
+  acceptSuggestion,
   createOptimizerTask,
   getOptimizerTasks,
   updateSuggestionStatus,
@@ -97,9 +97,9 @@ export function useOptimizerTasks() {
     }
   }
 
-  /** 优化建议一键转为协作任务 */
-  async function convertToTask(suggestion: OptimizerSuggestion): Promise<{ taskId: number }> {
-    return await convertSuggestionToTask(suggestion.id)
+  /** 采纳优化建议（协作任务模块已下线） */
+  async function convertToTask(suggestion: OptimizerSuggestion): Promise<void> {
+    await acceptSuggestion(suggestion.id)
   }
 
   function viewTask(task: OptimizerTask) {

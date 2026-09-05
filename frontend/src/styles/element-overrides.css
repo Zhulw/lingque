@@ -1,71 +1,186 @@
-.workspace-shell {
+/*
+ * 华夏古风 · Element Plus 组件主题覆盖
+ * 统一 workspace 与 platform 两套 shell，遵循「朱砂红 + 帝王金 + 水墨宣纸」正统中式调色。
+ */
+
+.workspace-shell,
+.platform-shell {
   --el-color-primary: var(--lq-color-primary);
-  --el-color-primary-light-3: #7b84ff;
-  --el-color-primary-light-5: #a0a7ff;
-  --el-color-primary-light-7: #c7cbff;
-  --el-color-primary-light-8: #dcdeff;
-  --el-color-primary-light-9: #eff0ff;
-  --el-color-primary-dark-2: #3f49df;
+  --el-color-primary-dark-2: var(--lq-color-primary-hover);
+  /* 朱砂红渐浅色阶（用于 hover/disabled/浅底） */
+  --el-color-primary-light-3: #d25977;
+  --el-color-primary-light-5: #df899e;
+  --el-color-primary-light-7: #ecb8c5;
+  --el-color-primary-light-8: #f2d0d8;
+  --el-color-primary-light-9: #f9e7ec;
+
+  --el-color-success: var(--lq-color-success);
+  --el-color-warning: var(--lq-color-warning);
+  --el-color-danger: var(--lq-color-danger);
+  --el-color-info: var(--lq-color-info);
+
   --el-border-color: var(--lq-color-border);
-  --el-border-color-light: #e9edf4;
-  --el-border-color-lighter: #f0f2f7;
-  --el-fill-color-light: #f7f8fb;
-  --el-fill-color-lighter: #fafbfc;
+  --el-border-color-light: var(--lq-color-border-subtle);
+  --el-border-color-lighter: #f0eadd;
+  --el-border-color-extra-light: #f5f0e6;
+
+  --el-fill-color-light: var(--lq-color-surface-parchment);
+  --el-fill-color-lighter: var(--lq-color-surface-soft);
+  --el-fill-color-blank: var(--lq-color-surface);
+
   --el-bg-color-page: var(--lq-color-page);
+  --el-bg-color: var(--lq-color-surface);
+
   --el-text-color-primary: var(--lq-color-text);
   --el-text-color-regular: var(--lq-color-text-secondary);
   --el-text-color-secondary: var(--lq-color-text-muted);
+  --el-text-color-placeholder: var(--lq-color-text-light);
+
   --el-border-radius-base: var(--lq-radius-sm);
   --el-border-radius-small: var(--lq-radius-xs);
+  --el-border-radius-round: var(--lq-radius-full);
+
   --el-box-shadow-light: var(--lq-shadow-sm);
+  --el-box-shadow: var(--lq-shadow-md);
+  --el-box-shadow-dark: var(--lq-shadow-lg);
 }
 
-.workspace-shell .el-button {
-  font-weight: 600;
+/* ===== 按钮：朱砂红渐变主按钮 ===== */
+.workspace-shell .el-button,
+.platform-shell .el-button {
+  min-height: 38px;
+  border-radius: 10px;
+  font-weight: 650;
   box-shadow: none;
+  transition:
+    transform var(--lq-transition-fast),
+    box-shadow var(--lq-transition-fast),
+    border-color var(--lq-transition-fast),
+    background var(--lq-transition-fast);
 }
 
-.workspace-shell .el-button--primary {
-  border-color: var(--lq-color-primary);
-  background: linear-gradient(135deg, var(--lq-color-primary), #6554f5);
+.workspace-shell .el-button:hover,
+.platform-shell .el-button:hover {
+  transform: translateY(-1px);
 }
 
+.workspace-shell .el-button--primary,
+.platform-shell .el-button--primary {
+  border-color: transparent;
+  background: var(--lq-gradient-primary);
+  box-shadow: 0 10px 22px -15px rgba(190, 18, 60, 0.8);
+}
+
+.workspace-shell .el-button--primary:hover,
+.platform-shell .el-button--primary:hover {
+  background: linear-gradient(135deg, #cf1a46 0%, #a3123c 100%);
+}
+
+/* ===== 输入控件：宣纸暖色边框 ===== */
 .workspace-shell .el-input__wrapper,
 .workspace-shell .el-select__wrapper,
-.workspace-shell .el-textarea__inner {
+.workspace-shell .el-textarea__inner,
+.platform-shell .el-input__wrapper,
+.platform-shell .el-select__wrapper,
+.platform-shell .el-textarea__inner {
+  border-radius: 10px;
+  background: var(--lq-color-surface-soft);
   box-shadow: 0 0 0 1px var(--lq-color-border) inset;
 }
 
 .workspace-shell .el-input__wrapper:hover,
 .workspace-shell .el-select__wrapper:hover,
-.workspace-shell .el-textarea__inner:hover {
+.workspace-shell .el-textarea__inner:hover,
+.platform-shell .el-input__wrapper:hover,
+.platform-shell .el-select__wrapper:hover,
+.platform-shell .el-textarea__inner:hover {
   box-shadow: 0 0 0 1px var(--lq-color-border-strong) inset;
 }
 
 .workspace-shell .el-input__wrapper.is-focus,
 .workspace-shell .el-select__wrapper.is-focused,
-.workspace-shell .el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--lq-color-primary) inset;
+.workspace-shell .el-textarea__inner:focus,
+.platform-shell .el-input__wrapper.is-focus,
+.platform-shell .el-select__wrapper.is-focused,
+.platform-shell .el-textarea__inner:focus {
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--lq-color-primary) inset, 0 0 0 4px rgba(190, 18, 60, 0.08);
 }
 
+/* ===== 卡片 / 弹窗 / 抽屉 ===== */
 .workspace-shell .el-card,
 .workspace-shell .el-dialog,
-.workspace-shell .el-drawer {
+.workspace-shell .el-drawer,
+.platform-shell .el-card,
+.platform-shell .el-dialog,
+.platform-shell .el-drawer {
   border-color: var(--lq-color-border);
+  box-shadow: var(--lq-shadow-md);
 }
 
-.workspace-shell .el-table {
-  --el-table-border-color: #e9edf4;
-  --el-table-header-bg-color: #f8f9fc;
-  --el-table-row-hover-bg-color: #f8f8ff;
+.workspace-shell .el-dialog,
+.platform-shell .el-dialog {
+  border-radius: 18px;
+}
+
+.workspace-shell .el-dialog__header,
+.platform-shell .el-dialog__header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--lq-color-border-subtle);
+}
+
+.workspace-shell .el-dialog__footer,
+.platform-shell .el-dialog__footer {
+  padding-top: 16px;
+  border-top: 1px solid var(--lq-color-border-subtle);
+}
+
+/* ===== 表格：宣纸表头 + 朱砂高亮 ===== */
+.workspace-shell .el-table,
+.platform-shell .el-table {
+  overflow: hidden;
+  border-radius: 12px;
+  --el-table-border-color: var(--lq-color-border-subtle);
+  --el-table-header-bg-color: var(--lq-color-surface-parchment);
+  --el-table-row-hover-bg-color: #fdf3f3;
   --el-table-text-color: var(--lq-color-text-secondary);
-  --el-table-header-text-color: #697388;
+  --el-table-header-text-color: var(--lq-color-text-muted);
 }
 
-.workspace-shell .el-table th.el-table__cell {
-  font-weight: 650;
+.workspace-shell .el-table th.el-table__cell,
+.platform-shell .el-table th.el-table__cell {
+  height: 46px;
+  color: var(--lq-color-text-muted);
+  font-size: 12px;
+  font-weight: 720;
+  letter-spacing: 0.02em;
 }
 
-.workspace-shell .el-pagination.is-background .el-pager li.is-active {
+.workspace-shell .el-table td.el-table__cell,
+.platform-shell .el-table td.el-table__cell {
+  padding-block: 12px;
+}
+
+/* ===== 分页 ===== */
+.workspace-shell .el-pagination.is-background .el-pager li.is-active,
+.platform-shell .el-pagination.is-background .el-pager li.is-active {
   background: var(--lq-color-primary);
+}
+
+/* ===== 标签页 ===== */
+.workspace-shell .el-tabs__item.is-active,
+.platform-shell .el-tabs__item.is-active {
+  color: var(--lq-color-primary);
+  font-weight: 680;
+}
+
+.workspace-shell .el-tabs__active-bar,
+.platform-shell .el-tabs__active-bar {
+  background: linear-gradient(90deg, var(--lq-color-primary), var(--lq-color-gold));
+}
+
+/* ===== 空状态 ===== */
+.workspace-shell .el-empty,
+.platform-shell .el-empty {
+  padding-block: 46px;
 }

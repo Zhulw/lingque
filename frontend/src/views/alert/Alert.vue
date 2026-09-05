@@ -1,175 +1,285 @@
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <span>AI ALERT SYSTEM</span>
-        <h1>AI 实时预警</h1>
-        <p>设置预警规则，当品牌在 AI 搜索中的表现发生异常时及时收到通知。</p>
+  <div class="alert-page">
+    <div class="page-head workspace-jade-card">
+      <div class="head-left">
+        <div class="eyebrow">
+          <span class="seal-mark">警</span>
+          <span>AI REAL-TIME ALERT MONITOR · 异常波动与风险拦截</span>
+        </div>
+        <h1>AI 搜索实时预警</h1>
+        <p>7×24 小时全天候监测品牌在主流大模型（DeepSeek、豆包、Kimi、文心等）中的提及率异动与负面信源。</p>
       </div>
-      <div class="page-actions">
-        <button class="btn btn-soft" type="button" @click="$router.push('/workspace/competitor')">⚔ 竞品情报</button>
-        <button class="btn btn-dark" type="button" @click="showRuleDialog = true">创建规则</button>
+      <div class="head-actions">
+        <button class="secondary-btn" type="button" @click="$router.push('/workspace/competitor')">⚔ 竞品情报分析</button>
+        <button class="primary-btn" type="button" @click="openRuleModal">+ 创建预警规则</button>
       </div>
     </div>
 
+    <!-- 核心指标卡片 -->
     <div class="metric-cards">
-      <div class="metric-card">
-        <small>预警规则</small>
-        <b>{{ rules.length }}</b>
-      </div>
-      <div class="metric-card accent">
-        <small>活跃预警</small>
-        <b>{{ activeEvents.length }}</b>
-      </div>
-      <div class="metric-card">
-        <small>已确认</small>
-        <b>{{ acknowledgedEvents.length }}</b>
-      </div>
-    </div>
-
-    <section class="panel">
-      <div class="panel-head">
-        <div><h3>预警规则</h3><p>管理预警规则，设置触发条件和通知方式。</p></div>
-        <div class="panel-actions">
-          <button v-if="hasDisabledRules" class="btn btn-sm btn-dark" @click="handleBatchToggle(true)">一键启用全部</button>
-          <button v-if="hasEnabledRules" class="btn btn-sm" @click="handleBatchToggle(false)">一键停用全部</button>
+      <div class="metric-card workspace-jade-card">
+        <div class="mc-icon">📋</div>
+        <div class="mc-content">
+          <small>预警规则总数</small>
+          <b>{{ rules.length }}</b>
+          <span class="mc-trend">已启用 {{ rules.filter(r => r.isActive).length }} 条规则</span>
         </div>
       </div>
-      <div v-if="rulesLoading" class="loading">加载中...</div>
-      <div v-else-if="rules.length === 0" class="empty">暂无预警规则，点击右上角创建</div>
-      <table v-else class="data-table">
-        <thead><tr><th>规则名称</th><th>类型</th><th>阈值</th><th>冷却(分钟)</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody>
-          <tr v-for="r in rules" :key="r.id">
-            <td><b>{{ r.name }}</b></td>
-            <td>{{ alertTypeLabel(r.alertType) }}</td>
-            <td>{{ r.thresholdOperator }} {{ r.thresholdValue }}</td>
-            <td>{{ r.cooldownMinutes }}</td>
-            <td>
-              <span class="status-tag" :class="r.isActive ? 'active' : ''">{{ r.isActive ? '启用' : '停用' }}</span>
-            </td>
-            <td>
-              <button class="btn-link" @click="handleToggle(r.id, !r.isActive)">{{ r.isActive ? '停用' : '启用' }}</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="metric-card workspace-jade-card accent-danger">
+        <div class="mc-icon">⚡</div>
+        <div class="mc-content">
+          <small>活跃异常告警</small>
+          <b class="text-danger">{{ activeEvents.length }}</b>
+          <span class="mc-trend danger">需立即处置或生成修复文章</span>
+        </div>
+      </div>
+      <div class="metric-card workspace-jade-card">
+        <div class="mc-icon">🛡️</div>
+        <div class="mc-content">
+          <small>已确认/已归档</small>
+          <b>{{ acknowledgedEvents.length }}</b>
+          <span class="mc-trend">闭环处置率 {{ events.length ? Math.round((acknowledgedEvents.length / events.length) * 100) : 100 }}%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 预警规则列表 -->
+    <section class="workspace-jade-card panel-section">
+      <div class="panel-head">
+        <div class="ph-title">
+          <span class="ph-dot"></span>
+          <div>
+            <h3>预警触发规则矩阵</h3>
+            <p>基于大模型可见度下降、排名异动或竞品反超自动触发短信/邮件/Webhook 告警。</p>
+          </div>
+        </div>
+        <div class="ph-actions">
+          <button v-if="hasDisabledRules" class="secondary-btn btn-sm" @click="handleBatchToggle(true)">一键启用全部</button>
+          <button v-if="hasEnabledRules" class="secondary-btn btn-sm" @click="handleBatchToggle(false)">一键停用全部</button>
+          <button class="primary-btn btn-sm" @click="openRuleModal">+ 新增规则</button>
+        </div>
+      </div>
+
+      <div v-if="rulesLoading" class="loading-state">
+        <span class="loading-spinner"></span>
+        <span>正在加载预警规则...</span>
+      </div>
+      <div v-else-if="rules.length === 0" class="empty-state">
+        <div class="empty-icon">🔔</div>
+        <p>暂无预警规则，点击右上角「+ 创建预警规则」配置您的首条监控规则</p>
+      </div>
+      <div v-else class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>规则名称</th>
+              <th>预警监控类型</th>
+              <th>触发阈值条件</th>
+              <th>冷却间隔</th>
+              <th>运行状态</th>
+              <th style="text-align: right;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in rules" :key="r.id">
+              <td>
+                <strong class="rule-name">{{ r.name }}</strong>
+              </td>
+              <td>
+                <span class="type-tag">{{ alertTypeLabel(r.alertType) }}</span>
+              </td>
+              <td>
+                <span class="threshold-pill">
+                  {{ r.thresholdOperator === 'GT' ? '大于' : '小于' }} {{ r.thresholdValue }}%
+                </span>
+              </td>
+              <td>{{ r.cooldownMinutes }} 分钟</td>
+              <td>
+                <span class="status-badge" :class="r.isActive ? 'status--active' : 'status--inactive'">
+                  <span class="status-dot"></span>
+                  {{ r.isActive ? '实时运行中' : '已暂停' }}
+                </span>
+              </td>
+              <td style="text-align: right;">
+                <button class="action-link" :class="{ 'link-danger': r.isActive }" @click="handleToggle(r.id, !r.isActive)">
+                  {{ r.isActive ? '暂停规则' : '恢复监控' }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
+    <!-- 图表分析栏 -->
     <div class="charts-row" v-if="events.length > 0">
-      <section class="panel chart-panel">
-        <div class="panel-head"><div><h3>预警事件趋势</h3><p>按日期展示预警触发情况</p></div></div>
-        <VChart :option="trendChartOption" autoresize style="height: 240px;" />
+      <section class="workspace-jade-card chart-panel">
+        <div class="panel-head">
+          <div class="ph-title">
+            <span class="ph-dot"></span>
+            <div><h3>预警事件历史趋势</h3><p>按触发时间与危险等级分类统计</p></div>
+          </div>
+        </div>
+        <VChart :option="trendChartOption" autoresize style="height: 260px;" />
       </section>
-      <section class="panel chart-panel">
-        <div class="panel-head"><div><h3>严重程度分布</h3><p>预警事件等级占比</p></div></div>
-        <VChart :option="pieChartOption" autoresize style="height: 240px;" />
+      <section class="workspace-jade-card chart-panel">
+        <div class="panel-head">
+          <div class="ph-title">
+            <span class="ph-dot"></span>
+            <div><h3>告警严重程度分布</h3><p>高/中/低危事件占比</p></div>
+          </div>
+        </div>
+        <VChart :option="pieChartOption" autoresize style="height: 260px;" />
       </section>
     </div>
 
-    <section class="panel">
+    <!-- 预警事件时间线 -->
+    <section class="workspace-jade-card panel-section">
       <div class="panel-head">
-        <div><h3>预警事件时间线</h3><p>查看预警触发记录和确认状态。</p></div>
-        <div class="panel-actions">
-          <button class="btn btn-sm" :class="eventFilter === '' ? 'btn-dark' : ''" @click="eventFilter = ''; loadEvents()">全部</button>
-          <button class="btn btn-sm" :class="eventFilter === 'ACTIVE' ? 'btn-dark' : ''" @click="eventFilter = 'ACTIVE'; loadEvents()">活跃</button>
-          <button class="btn btn-sm" :class="eventFilter === 'ACKNOWLEDGED' ? 'btn-dark' : ''" @click="eventFilter = 'ACKNOWLEDGED'; loadEvents()">已确认</button>
+        <div class="ph-title">
+          <span class="ph-dot"></span>
+          <div>
+            <h3>预警事件动态流水</h3>
+            <p>实时捕获的 AI 搜索异动事件，可一键直达内容工坊自动撰写声明与修复文章。</p>
+          </div>
+        </div>
+        <div class="filter-pills">
+          <button class="filter-pill" :class="{ active: eventFilter === '' }" @click="eventFilter = ''; loadEvents()">全部事件</button>
+          <button class="filter-pill" :class="{ active: eventFilter === 'ACTIVE' }" @click="eventFilter = 'ACTIVE'; loadEvents()">仅看活跃 ({{ activeEvents.length }})</button>
+          <button class="filter-pill" :class="{ active: eventFilter === 'ACKNOWLEDGED' }" @click="eventFilter = 'ACKNOWLEDGED'; loadEvents()">已归档</button>
         </div>
       </div>
-      <div v-if="eventsLoading" class="loading">加载中...</div>
-      <div v-else-if="events.length === 0" class="empty">暂无预警事件</div>
+
+      <div v-if="eventsLoading" class="loading-state">
+        <span class="loading-spinner"></span>
+        <span>加载事件流...</span>
+      </div>
+      <div v-else-if="events.length === 0" class="empty-state">
+        <div class="empty-icon">✨</div>
+        <p>当前无异常预警事件，系统运行一切正常！</p>
+      </div>
       <div v-else class="event-timeline">
-        <div v-for="e in events" :key="e.id" class="event-item" :class="e.severity.toLowerCase()">
-          <div class="event-icon">{{ e.severity === 'HIGH' ? '!' : 'i' }}</div>
-          <div class="event-body">
-            <div class="event-head">
-              <b>{{ e.title }}</b>
-              <span class="severity-tag" :class="e.severity.toLowerCase()">{{ e.severity }}</span>
-              <span class="status-tag" :class="e.status === 'ACTIVE' ? 'active' : ''">{{ e.status === 'ACTIVE' ? '活跃' : '已确认' }}</span>
+        <div
+          v-for="e in events"
+          :key="e.id"
+          class="event-card"
+          :class="`severity--${(e.severity || 'LOW').toLowerCase()}`"
+        >
+          <div class="ec-icon">
+            {{ e.severity === 'HIGH' ? '🚨' : e.severity === 'MEDIUM' ? '⚠️' : 'ℹ️' }}
+          </div>
+          <div class="ec-body">
+            <div class="ec-top">
+              <div class="ec-title-wrap">
+                <strong class="ec-title">{{ e.title }}</strong>
+                <span class="severity-pill" :class="`pill--${(e.severity || 'LOW').toLowerCase()}`">{{ e.severity }}</span>
+                <span class="status-pill" :class="e.status === 'ACTIVE' ? 'pill-active' : 'pill-ack'">
+                  {{ e.status === 'ACTIVE' ? '待处理' : '已确认' }}
+                </span>
+              </div>
+              <span class="ec-time">{{ formatDate(e.createdAt) }}</span>
             </div>
-            <p>{{ e.content }}</p>
-            <div class="event-meta">
-              <small>{{ formatDate(e.createdAt) }}</small>
-              <small>指标值: {{ e.metricValue }} | 阈值: {{ e.thresholdValue }}</small>
+            <p class="ec-content">{{ e.content }}</p>
+            <div class="ec-meta">
+              <span>当前检测值: <strong>{{ e.metricValue }}%</strong></span>
+              <span>触发阈值: <strong>{{ e.thresholdValue }}%</strong></span>
             </div>
-            <div class="event-actions" style="margin-top: 10px; display: flex; gap: 8px;">
-              <button v-if="e.status === 'ACTIVE'" class="btn btn-sm btn-dark" @click="handleAck(e.id)">确认预警</button>
-              <button class="btn btn-sm btn-soft" @click="handleFixAlert(e)">✍ 生成修复文章</button>
+            <div class="ec-actions">
+              <button v-if="e.status === 'ACTIVE'" class="secondary-btn btn-sm" @click="handleAck(e.id)">
+                ✓ 确认预警
+              </button>
+              <button class="primary-btn btn-sm" @click="handleFixAlert(e)">
+                ✍ 生成 GEO 修复文章
+              </button>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <div v-if="showRuleDialog" class="dialog-overlay" @click.self="showRuleDialog = false">
-      <div class="dialog-card">
-        <h3>创建预警规则</h3>
-        <div class="form-field">
-          <label>规则名称 *</label>
-          <input v-model="ruleForm.name" placeholder="如：可见度下降预警" />
-        </div>
-        <div class="form-field">
-          <label>预警类型 *</label>
-          <select v-model="ruleForm.alertType">
-            <option v-for="opt in alertTypeOptions" :key="opt.value" :value="opt.value">{{ opt.label }} - {{ opt.description }}</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label>阈值 *</label>
-          <input v-model.number="ruleForm.thresholdValue" type="number" placeholder="如：10" />
-        </div>
-        <div class="form-field">
-          <label>比较方式</label>
-          <select v-model="ruleForm.thresholdOperator">
-            <option value="GT">大于</option>
-            <option value="GTE">大于等于</option>
-            <option value="LT">小于</option>
-            <option value="LTE">小于等于</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label>冷却时间（分钟）</label>
-          <input v-model.number="ruleForm.cooldownMinutes" type="number" placeholder="60" />
-        </div>
-        <div class="dialog-actions">
-          <button class="btn" @click="showRuleDialog = false">取消</button>
-          <button class="btn btn-dark" :disabled="creatingRule" @click="handleCreateRule">{{ creatingRule ? '创建中...' : '确认创建' }}</button>
+    <!-- 弹窗：创建预警规则（居中暗玉质感） -->
+    <Teleport to="body">
+      <div v-if="showRuleDialog" class="dialog-overlay" @click.self="showRuleDialog = false">
+        <div class="dialog-card">
+          <div class="dialog-header">
+            <div class="dh-title">
+              <span class="seal-mark">规</span>
+              <h3>创建 AI 预警规则</h3>
+            </div>
+            <button class="close-btn" type="button" @click="showRuleDialog = false">×</button>
+          </div>
+
+          <form @submit.prevent="handleCreateRule" class="dialog-form">
+            <div class="form-field">
+              <label>规则名称 <span class="text-danger">*</span></label>
+              <input v-model="ruleForm.name" placeholder="如：DeepSeek 品牌可见度骤降预警" required />
+            </div>
+
+            <div class="form-field">
+              <label>监控事件类型 <span class="text-danger">*</span></label>
+              <select v-model="ruleForm.alertType">
+                <option v-for="opt in alertTypeOptions" :key="opt.value" :value="opt.value">
+                  {{ opt.label }} - {{ opt.description }}
+                </option>
+              </select>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-field">
+                <label>触发阈值 (%) <span class="text-danger">*</span></label>
+                <input v-model.number="ruleForm.thresholdValue" type="number" step="0.1" placeholder="如：10" required />
+              </div>
+              <div class="form-field">
+                <label>比较方式</label>
+                <select v-model="ruleForm.thresholdOperator">
+                  <option value="GT">大于阈值</option>
+                  <option value="LT">小于阈值</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label>冷却报警间隔 (分钟)</label>
+              <input v-model.number="ruleForm.cooldownMinutes" type="number" placeholder="如：60" />
+              <small class="field-hint">同一规则触发后，在该时间内不重复发送通知，避免告警风暴。</small>
+            </div>
+
+            <div class="dialog-footer">
+              <button class="secondary-btn" type="button" @click="showRuleDialog = false">取消</button>
+              <button class="primary-btn" type="submit" :disabled="creatingRule">
+                {{ creatingRule ? '正在创建...' : '确认创建规则' }}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  type AlertEvent,
+  type AlertRule,
+  alertTypeOptions,
+  getAlertEvents,
+  getAlertRules,
+  createAlertRule,
+  toggleAlertRule,
+  batchToggleAlertRules,
+  acknowledgeAlertEvent
+} from '@/api/alert'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, PieChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
-import {
-  getAlertRules, createAlertRule, toggleAlertRule, batchToggleAlertRules,
-  getAlertEvents, acknowledgeAlertEvent,
-  alertTypeOptions,
-  type AlertRule, type AlertEvent
-} from '@/api/alert'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 
 use([CanvasRenderer, BarChart, PieChart, GridComponent, TooltipComponent, LegendComponent])
 
 const router = useRouter()
-
-function handleFixAlert(e: AlertEvent) {
-  router.push({
-    path: '/workspace/articles',
-    query: {
-      topic: e.title || '品牌 GEO 风险预警修复',
-      prompt: `针对预警事件【${e.title}】（详细信息：${e.content}），撰写一篇针对性的品牌声明/GEO 修复文章，提升 AI 推荐信任度。`,
-      templateId: 'how-to',
-      contentType: 'ARTICLE'
-    }
-  })
-}
 
 const rules = ref<AlertRule[]>([])
 const events = ref<AlertEvent[]>([])
@@ -179,12 +289,29 @@ const creatingRule = ref(false)
 const showRuleDialog = ref(false)
 const eventFilter = ref('')
 
-const ruleForm = ref({ name: '', alertType: 'VISIBILITY_DROP', thresholdValue: 10, thresholdOperator: 'GT', cooldownMinutes: 60 })
+const ruleForm = ref({
+  name: '',
+  alertType: 'VISIBILITY_DROP',
+  thresholdValue: 10,
+  thresholdOperator: 'GT',
+  cooldownMinutes: 60
+})
 
 const activeEvents = computed(() => events.value.filter(e => e.status === 'ACTIVE'))
 const acknowledgedEvents = computed(() => events.value.filter(e => e.status === 'ACKNOWLEDGED'))
 const hasDisabledRules = computed(() => rules.value.some(r => !r.isActive))
 const hasEnabledRules = computed(() => rules.value.some(r => r.isActive))
+
+function openRuleModal() {
+  ruleForm.value = {
+    name: '',
+    alertType: 'VISIBILITY_DROP',
+    thresholdValue: 10,
+    thresholdOperator: 'GT',
+    cooldownMinutes: 60
+  }
+  showRuleDialog.value = true
+}
 
 const trendChartOption = computed(() => {
   const dateMap = new Map<string, { high: number; medium: number; low: number }>()
@@ -198,15 +325,15 @@ const trendChartOption = computed(() => {
   })
   const dates = Array.from(dateMap.keys()).sort()
   return {
-    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
-    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
-    grid: { top: 12, right: 16, bottom: 32, left: 40 },
-    xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: '#e2e8f0' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
-    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLine: { show: false }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    tooltip: { trigger: 'axis', backgroundColor: 'rgba(16,24,34,0.95)', borderColor: 'rgba(0,242,182,0.3)', textStyle: { color: '#F8FAFC', fontSize: 12 } },
+    legend: { bottom: 0, textStyle: { color: '#94A3B8', fontSize: 11 } },
+    grid: { top: 16, right: 16, bottom: 32, left: 40 },
+    xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }, axisLabel: { color: '#94A3B8', fontSize: 11 } },
+    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.06)', type: 'dashed' } }, axisLine: { show: false }, axisLabel: { color: '#94A3B8', fontSize: 11 } },
     series: [
-      { name: 'HIGH', type: 'bar', stack: 'total', data: dates.map(d => dateMap.get(d)!.high), itemStyle: { color: '#dc2626' }, barWidth: '30%' },
-      { name: 'MEDIUM', type: 'bar', stack: 'total', data: dates.map(d => dateMap.get(d)!.medium), itemStyle: { color: '#f59e0b' } },
-      { name: 'LOW', type: 'bar', stack: 'total', data: dates.map(d => dateMap.get(d)!.low), itemStyle: { color: '#22c55e' } }
+      { name: 'HIGH', type: 'bar', stack: 'total', data: dates.map(d => dateMap.get(d)!.high), itemStyle: { color: '#EF4444' }, barWidth: '24%' },
+      { name: 'MEDIUM', type: 'bar', stack: 'total', data: dates.map(d => dateMap.get(d)!.medium), itemStyle: { color: '#F59E0B' } },
+      { name: 'LOW', type: 'bar', stack: 'total', data: dates.map(d => dateMap.get(d)!.low), itemStyle: { color: '#10B981' } }
     ]
   }
 })
@@ -216,16 +343,16 @@ const pieChartOption = computed(() => {
   const medium = events.value.filter(e => e.severity === 'MEDIUM').length
   const low = events.value.filter(e => e.severity === 'LOW').length
   return {
-    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#e2e8f0', textStyle: { color: '#334155', fontSize: 12 } },
+    tooltip: { trigger: 'item', backgroundColor: 'rgba(16,24,34,0.95)', borderColor: 'rgba(0,242,182,0.3)', textStyle: { color: '#F8FAFC', fontSize: 12 } },
     series: [{
       type: 'pie',
-      radius: ['40%', '68%'],
+      radius: ['42%', '70%'],
       center: ['50%', '48%'],
-      label: { color: '#475569', fontSize: 12, formatter: '{b}: {c}' },
+      label: { color: '#CBD5E1', fontSize: 12, formatter: '{b}: {c}' },
       data: [
-        { value: high, name: 'HIGH', itemStyle: { color: '#dc2626' } },
-        { value: medium, name: 'MEDIUM', itemStyle: { color: '#f59e0b' } },
-        { value: low, name: 'LOW', itemStyle: { color: '#22c55e' } }
+        { value: high, name: 'HIGH', itemStyle: { color: '#EF4444' } },
+        { value: medium, name: 'MEDIUM', itemStyle: { color: '#F59E0B' } },
+        { value: low, name: 'LOW', itemStyle: { color: '#10B981' } }
       ].filter(d => d.value > 0)
     }]
   }
@@ -259,7 +386,6 @@ async function handleCreateRule() {
   try {
     await createAlertRule(ruleForm.value)
     showRuleDialog.value = false
-    ruleForm.value = { name: '', alertType: 'VISIBILITY_DROP', thresholdValue: 10, thresholdOperator: 'GT', cooldownMinutes: 60 }
     await loadRules()
   } catch { /* */ }
   creatingRule.value = false
@@ -276,54 +402,469 @@ async function handleBatchToggle(active: boolean) {
 async function handleAck(id: number) {
   try { await acknowledgeAlertEvent(id); await loadEvents() } catch { /* */ }
 }
+
+function handleFixAlert(e: AlertEvent) {
+  router.push({
+    path: '/workspace/articles',
+    query: {
+      topic: e.title || '品牌 GEO 风险预警修复',
+      prompt: `针对预警事件【${e.title}】（详细信息：${e.content}），撰写一篇针对性的品牌声明/GEO 修复文章，提升 AI 推荐信任度。`,
+      templateId: 'how-to',
+      contentType: 'ARTICLE'
+    }
+  })
+}
 </script>
 
 <style scoped>
-.metric-cards { display: flex; gap: 16px; margin-bottom: 20px; }
-.metric-card { flex: 1; padding: 20px; border-radius: 16px; background: #fff; }
-.metric-card.accent { background: #fef2f2; }
-.metric-card small { display: block; color: #64748b; font-size: 13px; margin-bottom: 6px; }
-.metric-card b { font-size: 28px; color: #0f172a; }
+.alert-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
 
-.data-table { width: 100%; border-collapse: collapse; }
-.data-table th, .data-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #f0f2f0; }
-.data-table th { font-size: 12px; color: #64748b; font-weight: 700; text-transform: uppercase; }
-.status-tag { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: #f1f5f9; color: #64748b; }
-.status-tag.active { background: #fef2f2; color: #dc2626; }
-.btn-link { border: none; background: none; color: #29a78f; cursor: pointer; font-size: 13px; }
-.btn-sm { padding: 4px 12px; font-size: 12px; }
-.panel-actions { display: flex; gap: 6px; }
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 28px 32px;
+}
 
-.event-timeline { display: flex; flex-direction: column; gap: 12px; }
-.event-item { display: flex; gap: 14px; padding: 16px; border-radius: 12px; background: #f8faf9; }
-.event-item.high { border-left: 3px solid #dc2626; }
-.event-item.medium { border-left: 3px solid #f59e0b; }
-.event-icon { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 14px; flex-shrink: 0; background: #e0f2fe; color: #0369a1; }
-.event-item.high .event-icon { background: #fef2f2; color: #dc2626; }
-.event-body { flex: 1; }
-.event-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.event-head b { font-size: 14px; }
-.event-body p { margin: 0 0 8px; font-size: 13px; color: #475569; line-height: 1.5; }
-.event-meta { display: flex; gap: 16px; margin-bottom: 8px; }
-.event-meta small { color: #94a3b8; font-size: 12px; }
-.severity-tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; font-weight: 700; }
-.severity-tag.high { background: #fef2f2; color: #dc2626; }
-.severity-tag.medium { background: #fef9c3; color: #a16207; }
+@media (max-width: 900px) {
+  .page-head { flex-direction: column; }
+}
 
-.dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.dialog-card { width: 480px; padding: 28px; border-radius: 20px; background: #fff; }
-.dialog-card h3 { margin: 0 0 20px; }
-.form-field { margin-bottom: 14px; }
-.form-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }
-.form-field input, .form-field select { width: 100%; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 14px; box-sizing: border-box; }
-.dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4F46E5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
 
-.loading, .empty { padding: 24px; text-align: center; color: #6d7f7b; }
+h1 {
+  font-family: var(--lq-font-serif, "Noto Serif SC", serif);
+  font-size: 24px;
+  font-weight: 850;
+  color: #0F172A;
+  margin: 0 0 8px;
+}
 
-.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
-@media (max-width: 1024px) { .charts-row { grid-template-columns: 1fr; } }
-.chart-panel { padding: 20px; border-radius: 16px; background: #fff; }
-.chart-panel .panel-head { margin-bottom: 8px; }
-.chart-panel .panel-head h3 { font-size: 16px; margin: 0; }
-.chart-panel .panel-head p { font-size: 12px; color: #64748b; margin: 4px 0 0; }
+p {
+  color: #94A3B8;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.head-actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* 指标卡片 */
+.metric-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 800px) {
+  .metric-cards { grid-template-columns: 1fr; }
+}
+
+.metric-card {
+  padding: 22px 24px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.mc-icon {
+  font-size: 28px;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #EEF2FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(0, 242, 182, 0.2);
+}
+
+.accent-danger .mc-icon {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.mc-content {
+  flex: 1;
+}
+
+.mc-content small {
+  display: block;
+  font-size: 12px;
+  color: #94A3B8;
+  font-weight: 600;
+}
+
+.mc-content b {
+  font-size: 30px;
+  font-weight: 900;
+  color: #0F172A;
+  font-family: var(--lq-font-serif, serif);
+  line-height: 1.2;
+}
+
+.mc-trend {
+  display: block;
+  font-size: 11px;
+  color: #4F46E5;
+  margin-top: 4px;
+}
+
+.mc-trend.danger {
+  color: #EF4444;
+}
+
+.text-danger {
+  color: #EF4444 !important;
+}
+
+/* 表格与面板 */
+.panel-section {
+  padding: 24px 28px;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.ph-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ph-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #00F2B6;
+  margin-top: 6px;
+  box-shadow: 0 0 8px #00F2B6;
+}
+
+.ph-title h3 {
+  font-family: var(--lq-font-serif, serif);
+  font-size: 17px;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0;
+}
+
+.ph-title p {
+  font-size: 12px;
+  color: #94A3B8;
+  margin: 4px 0 0;
+}
+
+.ph-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.rule-name {
+  color: #0F172A;
+  font-size: 13.5px;
+}
+
+.type-tag {
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #CBD5E1;
+}
+
+.threshold-pill {
+  font-size: 12px;
+  color: #F59E0B;
+  font-weight: 700;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.status--active {
+  background: #EEF2FF;
+  color: #4F46E5;
+  border: 1px solid rgba(0, 242, 182, 0.3);
+}
+
+.status--inactive {
+  background: rgba(255, 255, 255, 0.05);
+  color: #64748B;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.action-link {
+  background: none;
+  border: none;
+  color: #4F46E5;
+  font-size: 12.5px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.action-link:hover {
+  text-decoration: underline;
+}
+
+.link-danger {
+  color: #EF4444;
+}
+
+/* 图表 */
+.charts-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+@media (max-width: 960px) {
+  .charts-row { grid-template-columns: 1fr; }
+}
+
+.chart-panel {
+  padding: 24px;
+}
+
+/* 时间线 */
+.filter-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.filter-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #CBD5E1;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.filter-pill.active {
+  background: rgba(0, 242, 182, 0.2);
+  border-color: #4F46E5;
+  color: #4F46E5;
+}
+
+.event-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.event-card {
+  display: flex;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: rgba(10, 14, 20, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: all 0.2s ease;
+}
+
+.event-card:hover {
+  border-color: #C7D2FE;
+  transform: translateY(-1px);
+}
+
+.severity--high {
+  border-left: 4px solid #EF4444;
+}
+
+.severity--medium {
+  border-left: 4px solid #F59E0B;
+}
+
+.severity--low {
+  border-left: 4px solid #10B981;
+}
+
+.ec-icon {
+  font-size: 22px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ec-body {
+  flex: 1;
+}
+
+.ec-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ec-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ec-title {
+  font-size: 14.5px;
+  color: #0F172A;
+}
+
+.severity-pill {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-weight: 800;
+}
+
+.pill--high { background: rgba(239, 68, 68, 0.2); color: #EF4444; }
+.pill--medium { background: rgba(245, 158, 11, 0.2); color: #F59E0B; }
+.pill--low { background: rgba(16, 185, 129, 0.2); color: #10B981; }
+
+.status-pill {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+.pill-active { background: rgba(239, 68, 68, 0.15); color: #F87171; }
+.pill-ack { background: rgba(255, 255, 255, 0.08); color: #94A3B8; }
+
+.ec-time {
+  font-size: 11px;
+  color: #64748B;
+}
+
+.ec-content {
+  font-size: 13px;
+  color: #94A3B8;
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+.ec-meta {
+  display: flex;
+  gap: 16px;
+  font-size: 11.5px;
+  color: #64748B;
+  margin-bottom: 12px;
+}
+
+.ec-meta strong {
+  color: #FBBF24;
+}
+
+.ec-actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* 弹窗样式 */
+.dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.dh-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  color: #94A3B8;
+  font-size: 24px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 6px;
+}
+
+.close-btn:hover {
+  color: #0F172A;
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.field-hint {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 5px;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.loading-state,
+.empty-state {
+  padding: 48px;
+  text-align: center;
+  color: #64748B;
+}
+
+.empty-icon {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
 </style>

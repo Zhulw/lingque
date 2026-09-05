@@ -26,7 +26,7 @@
   background:
     linear-gradient(135deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.1)),
     radial-gradient(circle at 12% 22%, rgba(94, 234, 212, 0.16), transparent 34%),
-    radial-gradient(circle at 82% 26%, rgba(79, 70, 229, 0.12), transparent 32%);
+    radial-gradient(circle at 82% 26%, rgba(190, 18, 60, 0.12), transparent 32%);
   border: 1px solid rgba(16, 32, 29, 0.06);
 }
 
@@ -49,7 +49,7 @@
   height: 300px;
   right: 7%;
   top: 10%;
-  background: rgba(79, 70, 229, 0.1);
+  background: rgba(190, 18, 60, 0.1);
 }
 
 .product-grid {
@@ -81,7 +81,7 @@
   right: 14%;
   top: 62%;
   background: var(--landing-purple);
-  box-shadow: 0 0 0 8px rgba(79, 70, 229, 0.1);
+  box-shadow: 0 0 0 8px rgba(190, 18, 60, 0.1);
 }
 
 .product-node--three {

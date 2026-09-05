@@ -1,18 +1,21 @@
 <template>
-  <section class="hero-card">
+  <section class="hero-card workspace-jade-card">
     <div class="hero-copy">
-      <div class="eyebrow">ENTERPRISE KNOWLEDGE BASE</div>
-      <h1>企业知识库</h1>
-      <p>统一沉淀品牌档案、企业事实、资料文件与网页内容，为 AI 可见度诊断、内容生成和品牌知识站提供可信依据。</p>
+      <div class="eyebrow">
+        <span class="seal-mark">实</span>
+        <span>ENTERPRISE KNOWLEDGE HUB · 品牌事实库与知识信源</span>
+      </div>
+      <h1>企业品牌事实库</h1>
+      <p>统一沉淀企业权威资质、核心产品参数、客群案例与官方白皮书，为 AI 可见度诊断、GEO 内容工坊与全网大模型提供无可辩驳的事实依据。</p>
       <div class="hero-tags">
-        <span>AI 诊断依据</span>
-        <span>内容生成上下文</span>
-        <span>企业知识信源</span>
+        <span class="hero-tag">🎯 AI 搜索诊断事实源</span>
+        <span class="hero-tag">✍ 内容工坊上下文注入</span>
+        <span class="hero-tag">🛡️ 防竞品篡改事实锚点</span>
       </div>
     </div>
     <div class="hero-actions">
-      <button class="secondary-btn" type="button" @click="$emit('crawl')">网页采集</button>
-      <button class="primary-btn" type="button" @click="$emit('create')">新增知识项</button>
+      <button class="secondary-btn" type="button" @click="$emit('crawl')">🌐 网页自动采集</button>
+      <button class="primary-btn" type="button" @click="$emit('create')">+ 新增事实项</button>
     </div>
   </section>
 </template>
@@ -26,115 +29,69 @@ defineEmits<{
 
 <style scoped>
 .hero-card {
-  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  padding: 30px 32px;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 85% 20%, rgba(111, 93, 246, 0.13), transparent 27%),
-    linear-gradient(135deg, #ffffff 0%, #f8f9ff 100%);
-  border: 1px solid #e2e6f2;
-  border-radius: 20px;
-  box-shadow: 0 14px 38px rgba(34, 45, 84, 0.055);
+  padding: 28px 32px;
+  margin-bottom: 20px;
 }
 
-.hero-card::after {
-  content: "";
-  position: absolute;
-  right: 12%;
-  bottom: -88px;
-  width: 210px;
-  height: 210px;
-  border: 1px solid rgba(79, 91, 255, 0.09);
-  border-radius: 50%;
+@media (max-width: 960px) {
+  .hero-card { flex-direction: column; align-items: flex-start; }
 }
 
 .hero-copy {
-  position: relative;
-  z-index: 1;
-  max-width: 760px;
+  max-width: 780px;
 }
 
 .eyebrow {
-  margin-bottom: 8px;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: #6f5df6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4F46E5;
+  font-size: 11px;
   font-weight: 800;
-}
-
-h1,
-p {
-  margin: 0;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
 }
 
 h1 {
-  color: #172033;
-  font-size: 30px;
-  line-height: 1.2;
-  letter-spacing: -0.025em;
+  font-family: var(--lq-font-serif, "Noto Serif SC", serif);
+  font-size: 24px;
+  font-weight: 850;
+  color: #0F172A !important;
+  margin: 0 0 8px;
 }
 
 p {
-  max-width: 720px;
-  margin-top: 10px;
-  color: #69748a;
-  line-height: 1.7;
+  color: #64748B !important;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
 }
 
 .hero-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 17px;
+  margin-top: 14px;
 }
 
-.hero-tags span {
-  padding: 6px 10px;
-  border: 1px solid #e4e7f3;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
-  color: #5d687d;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.hero-actions {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.primary-btn,
-.secondary-btn {
-  min-height: 42px;
-  padding: 0 17px;
-  border-radius: 11px;
-  cursor: pointer;
+.hero-tag {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #EEF2FF;
+  border: 1px solid rgba(0, 242, 182, 0.2);
+  color: #4F46E5;
+  font-size: 11.5px;
   font-weight: 700;
 }
 
-.primary-btn {
-  border: 1px solid #4f5bff;
-  background: #4f5bff;
-  color: #ffffff;
-  box-shadow: 0 9px 20px rgba(79, 91, 255, 0.19);
-}
-
-.secondary-btn {
-  border: 1px solid #dfe3ef;
-  background: rgba(255, 255, 255, 0.88);
-  color: #4f5a70;
-}
-
-@media (max-width: 1100px) {
-  .hero-card {
-    flex-direction: column;
-  }
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
 }
 </style>

@@ -238,7 +238,7 @@ defineExpose({ reset })
   justify-content: space-between;
   min-height: 22px;
   margin-bottom: 8px;
-  color: #526b66;
+  color: #5c4d3c;
   font-size: 12px;
   font-weight: 700;
 }
@@ -257,8 +257,8 @@ defineExpose({ reset })
 }
 
 .refresh-btn:hover:not(:disabled) {
-  background: #f2f8f5;
-  color: #18a895;
+  background: #f6f4ec;
+  color: #c28e20;
 }
 
 .refresh-btn:disabled {
@@ -289,8 +289,8 @@ defineExpose({ reset })
 }
 
 .captcha-loading {
-  background: #f2f8f5;
-  color: #526b66;
+  background: #f6f4ec;
+  color: #5c4d3c;
 }
 
 .captcha-error {
