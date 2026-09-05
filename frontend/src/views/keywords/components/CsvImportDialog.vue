@@ -11,7 +11,7 @@
       </div>
 
       <div class="csv-template">
-        <p>CSV 字段：text, itemType, keywordType, intent, clusterName, scenario, priority</p>
+        <p>CSV 字段：text, itemType, keywordType, questionType, intent, clusterName, scenario, priority</p>
         <button class="link-btn" type="button" @click="$emit('download-template')">下载模板</button>
       </div>
 

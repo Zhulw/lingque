@@ -2421,6 +2421,7 @@ public class ContentGenerationService {
                     WHERE tenant_id = ?
                       AND deleted = 0
                       AND status = 'active'
+                      AND use_for_generation = TRUE
                     ORDER BY priority ASC, updated_at DESC
                     LIMIT 40
                     """, (rs, rowNum) -> {

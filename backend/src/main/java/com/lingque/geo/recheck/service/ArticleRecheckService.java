@@ -450,6 +450,7 @@ public class ArticleRecheckService {
                 WHERE tenant_id = ?
                   AND deleted = 0
                   AND status = 'active'
+                  AND use_for_recheck = TRUE
                   AND item_type = 'question'
                   AND priority <= ?
                 """);
@@ -541,6 +542,7 @@ public class ArticleRecheckService {
                 WHERE tenant_id = ?
                   AND deleted = 0
                   AND status = 'active'
+                  AND use_for_recheck = TRUE
                   AND item_type = 'keyword'
                 ORDER BY priority ASC, updated_at DESC
                 LIMIT 20
@@ -565,6 +567,7 @@ public class ArticleRecheckService {
                 WHERE tenant_id = ?
                   AND deleted = 0
                   AND status = 'active'
+                  AND use_for_recheck = TRUE
                   AND cluster_name IS NOT NULL
                   AND cluster_name <> ''
                 GROUP BY cluster_name

@@ -1,181 +1,122 @@
 <template>
   <section class="library-card">
-    <div class="card-head">
+    <div class="panel-head">
       <div>
-        <h2>关键词与问题资产</h2>
-        <p>建议优先补充“用户真实问题”和“GEO 内容创作场景”相关条目。</p>
+        <h2>正式词条库</h2>
+        <p>内容生成、AI 可见度监测和回测统一使用这里的关键词与用户问题。</p>
       </div>
-      <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
+      <button class="button button-primary" type="button" @click="$emit('create')">新增词条</button>
     </div>
 
-    <KeywordTemplateGuide
-      v-if="showTemplatePanel"
-      :has-items="items.length > 0"
-      :onboarding-saving="onboardingSaving"
-      :template-error="templateError"
-      :template-notice="templateNotice"
-      :selected-industry-code="selectedIndustryCode"
-      :selected-sub-industry-code="selectedSubIndustryCode"
-      :selected-target-audience="selectedTargetAudience"
-      :selected-template-ids="selectedTemplateIds"
-      :industry-options="industryOptions"
-      :sub-industry-options="subIndustryOptions"
-      :audience-options="audienceOptions"
-      :template-loading="templateLoading"
-      :templates="templates"
-      :grouped-templates="groupedTemplates"
-      :importing-templates="importingTemplates"
-      @close="$emit('close-template')"
-      @dismiss="$emit('dismiss-template')"
-      @select-industry="$emit('select-industry', $event)"
-      @select-sub-industry="$emit('select-sub-industry', $event)"
-      @select-audience="$emit('select-audience', $event)"
-      @select-all="$emit('select-all-templates')"
-      @clear-selection="$emit('clear-template-selection')"
-      @toggle-template="$emit('toggle-template', $event)"
-      @import="$emit('import-templates')"
-    />
+    <div class="filters">
+      <input
+        :value="modelValue.keyword"
+        placeholder="搜索词条或主题"
+        @input="updateFilter('keyword', ($event.target as HTMLInputElement).value)"
+        @keyup.enter="$emit('search')"
+      />
+      <select
+        :value="modelValue.itemType"
+        aria-label="资产类型"
+        @change="updateAndSearch('itemType', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">全部资产</option>
+        <option value="keyword">关键词</option>
+        <option value="question">用户问题</option>
+      </select>
+      <select
+        :value="modelValue.keywordType"
+        aria-label="词类"
+        @change="updateAndSearch('keywordType', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">全部词类</option>
+        <option v-for="option in keywordTypeOptions" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+      <select
+        :value="modelValue.status"
+        aria-label="状态"
+        @change="updateAndSearch('status', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">全部状态</option>
+        <option value="active">启用</option>
+        <option value="inactive">停用</option>
+      </select>
+      <button class="button button-secondary" type="button" @click="$emit('search')">查询</button>
+    </div>
 
-    <template v-else>
-      <div class="filters">
-        <input
-          :value="modelValue.keyword"
-          placeholder="搜索关键词、问题或主题簇"
-          @input="updateFilter('keyword', ($event.target as HTMLInputElement).value)"
-          @keyup.enter="$emit('search')"
-        />
+    <div v-if="loading" class="state">加载中…</div>
+    <div v-else-if="items.length === 0" class="state state-empty">
+      <strong>还没有正式词条</strong>
+      <span>可以手动新增、CSV 导入，或用 AI 扩展后批量加入。</span>
+      <button class="button button-secondary" type="button" @click="$emit('create')">新增第一条</button>
+    </div>
 
-        <select
-          :value="modelValue.itemType"
-          @change="updateAndSearch('itemType', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">全部类型</option>
-          <option value="keyword">关键词</option>
-          <option value="question">用户问题</option>
-        </select>
-
-        <select
-          :value="modelValue.keywordType"
-          @change="updateAndSearch('keywordType', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">全部词类</option>
-          <option v-for="option in keywordTypeOptions" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
-
-        <select
-          :value="modelValue.status"
-          @change="updateAndSearch('status', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">全部状态</option>
-          <option value="active">启用</option>
-          <option value="inactive">停用</option>
-        </select>
-
-        <button class="secondary-btn" type="button" @click="$emit('search')">查询</button>
-      </div>
-
-      <div v-if="loading" class="empty">加载中...</div>
-
-      <div v-else-if="items.length === 0" class="empty empty-guide">
-        <h3>还没有关键词与问题资产</h3>
-        <p>从行业模板库快速构建第一批 GEO 问题资产，也可以手动新增。</p>
-        <div>
-          <button class="primary-btn" type="button" @click="$emit('open-template')">从行业模板开始</button>
-          <button class="secondary-btn" type="button" @click="$emit('create')">手动新增</button>
-        </div>
-      </div>
-
-      <div v-else class="item-grid">
-        <article v-for="item in items" :key="item.id" class="question-item">
-          <div class="item-top">
-            <span class="pill">{{ itemTypeLabel(item.itemType) }}</span>
-            <span class="pill soft">{{ keywordTypeLabel(item.keywordType) }}</span>
-            <span class="priority">P{{ item.priority }}</span>
-          </div>
-
-          <h3>{{ item.text }}</h3>
-
-          <div class="item-info">
-            <span>意图：{{ item.intent || '-' }}</span>
-            <span>主题簇：{{ item.clusterName || '-' }}</span>
-            <span>场景：{{ item.scenario || '-' }}</span>
-          </div>
-
-          <div class="metrics">
-            <span>搜索量 {{ item.searchVolume || 0 }}</span>
-            <span>竞争度 {{ formatNumber(item.competition) }}</span>
-            <span>趋势 {{ formatTrend(item.trend) }}</span>
-          </div>
-
-          <div class="item-actions">
-            <button class="link-btn" type="button" @click="$emit('edit', item)">编辑</button>
-            <button class="link-btn danger" type="button" @click="$emit('delete', item)">删除</button>
-          </div>
-        </article>
-      </div>
-    </template>
+    <div v-else class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>词条</th>
+            <th>类型</th>
+            <th>意图 / 场景</th>
+            <th>用途</th>
+            <th>状态</th>
+            <th class="actions-col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in items" :key="item.id">
+            <td class="text-cell">
+              <strong>{{ item.text }}</strong>
+              <small v-if="item.clusterName">{{ item.clusterName }}</small>
+            </td>
+            <td>
+              <span class="tag">{{ itemTypeLabel(item.itemType) }}</span>
+              <span class="tag tag-soft">{{ item.itemType === 'question' ? questionTypeLabel(item.questionType) : keywordTypeLabel(item.keywordType) }}</span>
+            </td>
+            <td class="muted-cell">
+              <span>{{ item.intent || '未标记意图' }}</span>
+              <small>{{ item.scenario || '未设置场景' }}</small>
+            </td>
+            <td class="usage-cell">
+              <span v-if="item.useForGeneration">生成</span>
+              <span v-if="item.useForDiagnosis">监测</span>
+              <span v-if="item.useForRecheck">回测</span>
+            </td>
+            <td><span class="status" :class="`status-${item.status}`">{{ item.status === 'active' ? '启用' : '停用' }}</span></td>
+            <td class="actions-col">
+              <button class="link-button" type="button" @click="$emit('edit', item)">编辑</button>
+              <button class="link-button danger" type="button" @click="$emit('delete', item)">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import type { KeywordQuestionItem, KeywordQuestionTemplate } from '@/api/keyword'
-import KeywordTemplateGuide from './KeywordTemplateGuide.vue'
-import {
-  formatNumber,
-  formatTrend,
-  itemTypeLabel,
-  keywordTypeLabel,
-  keywordTypeOptions,
-  type KeywordFilters
-} from '../utils'
+import type { KeywordQuestionItem } from '@/api/keyword'
+import { itemTypeLabel, keywordTypeLabel, keywordTypeOptions, questionTypeLabel, type KeywordFilters } from '../utils'
 
 const props = defineProps<{
   modelValue: KeywordFilters
   items: KeywordQuestionItem[]
   loading: boolean
-  showTemplatePanel: boolean
-  onboardingSaving: boolean
-  templateError: string
-  templateNotice: string
-  selectedIndustryCode: string
-  selectedSubIndustryCode: string
-  selectedTargetAudience: string
-  selectedTemplateIds: string[]
-  industryOptions: Array<{ industryCode: string; industryName: string; subCount: number; templateCount: number }>
-  subIndustryOptions: Array<{ subIndustryCode: string; subIndustryName: string; templateCount: number }>
-  audienceOptions: string[]
-  templateLoading: boolean
-  templates: KeywordQuestionTemplate[]
-  groupedTemplates: Array<{ key: string; title: string; items: KeywordQuestionTemplate[] }>
-  importingTemplates: boolean
 }>()
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: KeywordFilters): void
   (event: 'search'): void
-  (event: 'refresh'): void
-  (event: 'open-template'): void
-  (event: 'close-template'): void
-  (event: 'dismiss-template'): void
-  (event: 'select-industry', code: string): void
-  (event: 'select-sub-industry', code: string): void
-  (event: 'select-audience', audience: string): void
-  (event: 'select-all-templates'): void
-  (event: 'clear-template-selection'): void
-  (event: 'toggle-template', id: string): void
-  (event: 'import-templates'): void
   (event: 'create'): void
   (event: 'edit', item: KeywordQuestionItem): void
   (event: 'delete', item: KeywordQuestionItem): void
 }>()
 
 function updateFilter(key: keyof KeywordFilters, value: string) {
-  emit('update:modelValue', {
-    ...props.modelValue,
-    [key]: value
-  })
+  const next = { ...props.modelValue, [key]: value }
+  emit('update:modelValue', next)
 }
 
 function updateAndSearch(key: keyof KeywordFilters, value: string) {
@@ -185,179 +126,38 @@ function updateAndSearch(key: keyof KeywordFilters, value: string) {
 </script>
 
 <style scoped>
-.library-card {
-  padding: 24px;
-  margin-top: 18px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 22px;
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
-}
-
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 18px;
-}
-
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-.card-head p {
-  margin-top: 10px;
-  color: #64748b;
-  line-height: 1.7;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.4fr) 150px 170px 150px auto;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-input,
-select {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid #d1d5db;
-  border-radius: 12px;
-  padding: 12px 14px;
-  font: inherit;
-  background: #ffffff;
-  color: #2a1a12;
-}
-
-.empty {
-  padding: 28px;
-  text-align: center;
-  color: #64748b;
-}
-
-.empty-guide h3 {
-  margin-bottom: 8px;
-  font-size: 18px;
-}
-
-.empty-guide p {
-  margin-bottom: 16px;
-  color: #64748b;
-}
-
-.empty-guide div {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-}
-
-.item-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(280px, 1fr));
-  gap: 16px;
-}
-
-.question-item {
-  padding: 18px;
-  border: 1px solid #e5e7eb;
-  border-radius: 18px;
-  background: #f9fafb;
-}
-
-.item-top,
-.item-info,
-.metrics,
-.item-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.pill,
-.priority {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: #dcfce7;
-  color: #166534;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.pill.soft {
-  background: #fde9ec;
-  color: #3730a3;
-}
-
-.priority {
-  background: #fff7ed;
-  color: #c2410c;
-}
-
-.question-item h3 {
-  margin-top: 14px;
-  font-size: 18px;
-  line-height: 1.5;
-}
-
-.item-info,
-.metrics {
-  margin-top: 14px;
-  color: #64748b;
-  font-size: 13px;
-}
-
-.item-actions {
-  margin-top: 14px;
-}
-
-.primary-btn,
-.secondary-btn,
-.ghost-btn,
-.link-btn {
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  font-weight: 800;
-}
-
-.primary-btn {
-  padding: 12px 18px;
-  background: #2a1a12;
-  color: #ffffff;
-}
-
-.secondary-btn {
-  padding: 12px 18px;
-  background: #fde9ec;
-  color: #1f2937;
-}
-
-.ghost-btn {
-  padding: 10px 14px;
-  background: #f3f4f6;
-  color: #3b342b;
-}
-
-.link-btn {
-  background: transparent;
-  color: #be123c;
-}
-
-.link-btn.danger {
-  color: #dc2626;
-}
-
-@media (max-width: 1100px) {
-  .card-head {
-    flex-direction: column;
-  }
-
-  .filters,
-  .item-grid {
-    grid-template-columns: 1fr;
-  }
-}
+.library-card { padding: 22px 24px 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; box-shadow: 0 8px 26px rgba(15, 23, 42, .04); }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+h2 { margin: 0; color: #172033; font-size: 18px; }
+.panel-head p { margin: 6px 0 0; color: #7b8798; font-size: 12px; line-height: 1.5; }
+.filters { display: grid; grid-template-columns: minmax(240px, 1.4fr) 140px 150px 130px auto; gap: 10px; margin-bottom: 18px; }
+input, select { width: 100%; box-sizing: border-box; border: 1px solid #d8dee8; border-radius: 8px; padding: 10px 11px; background: #fff; color: #172033; font: inherit; font-size: 13px; outline: none; }
+input:focus, select:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, .1); }
+.button { border: 0; border-radius: 8px; padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.button-primary { background: #4f46e5; color: #fff; }
+.button-secondary { border: 1px solid #c7d2fe; background: #fff; color: #4f46e5; }
+.button-secondary:hover { background: #eef2ff; }
+.state { padding: 44px 20px; text-align: center; color: #94a3b8; font-size: 13px; }
+.state-empty { display: flex; flex-direction: column; align-items: center; gap: 9px; border: 1px dashed #d8dee8; border-radius: 10px; }
+.state-empty strong { color: #334155; font-size: 15px; }
+.state-empty .button { margin-top: 5px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 780px; }
+th { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #8490a2; font-size: 11px; font-weight: 700; text-align: left; }
+td { padding: 13px 12px; border-bottom: 1px solid #edf0f4; color: #334155; font-size: 12px; vertical-align: middle; }
+tbody tr:hover { background: #fafbff; }
+.text-cell { max-width: 270px; }
+.text-cell strong { display: block; overflow: hidden; color: #172033; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+small { display: block; margin-top: 4px; color: #94a3b8; font-size: 11px; }
+.tag, .status, .usage-cell span { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 7px; margin: 2px 3px 2px 0; background: #eef2ff; color: #4338ca; font-size: 11px; white-space: nowrap; }
+.tag-soft { background: #f1f5f9; color: #64748b; }
+.muted-cell span { display: block; color: #475569; }
+.usage-cell span { background: #f0fdf4; color: #15803d; }
+.status-active { background: #ecfdf5; color: #047857; }
+.status-inactive { background: #f1f5f9; color: #64748b; }
+.actions-col { width: 100px; white-space: nowrap; }
+.link-button { border: 0; padding: 3px 5px; background: transparent; color: #4f46e5; font: inherit; font-size: 12px; cursor: pointer; }
+.link-button.danger { color: #dc2626; }
+.link-button:hover { text-decoration: underline; }
+@media (max-width: 900px) { .filters { grid-template-columns: 1fr 1fr; } .filters input { grid-column: 1 / -1; } }
 </style>

@@ -1,37 +1,56 @@
-import { computed, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import {
+  createKeywordGroup,
   createKeywordQuestionItem,
+  deleteKeywordGroup,
   deleteKeywordQuestionItem,
-  dismissKeywordOnboarding,
   expandKeywords,
-  getKeywordOnboarding,
+  getKeywordGroup,
+  getKeywordGroups,
   getKeywordQuestionItems,
   getKeywordQuestionSummary,
-  getKeywordTemplateIndustries,
-  getKeywordTemplates,
   importKeywordQuestionsCsv,
-  importKeywordTemplates,
+  previewKeywordGroup,
+  updateKeywordGroup,
   updateKeywordQuestionItem,
   type KeywordExpandCandidate,
-  type KeywordOnboardingState,
+  type KeywordGroupDetail,
+  type KeywordGroupPreview,
+  type KeywordGroupRequest,
+  type KeywordGroupSummary,
   type KeywordQuestionItem,
-  type KeywordQuestionItemRequest,
-  type KeywordQuestionTemplate,
-  type KeywordTemplateIndustry
+  type KeywordQuestionItemRequest
 } from '@/api/keyword'
 import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 import {
+  cloneTerms,
   createKeywordEditForm,
   createKeywordForm,
+  createKeywordGroupForm,
   defaultExpandForm,
   emptySummary,
   parseSeedKeywords,
-  templateGroupTitle,
   type KeywordExpandForm,
   type KeywordFilters
 } from '../utils'
 
+export type KeywordPanel = 'groups' | 'items'
+
 export function useKeywordsPage() {
+  const activePanel = ref<KeywordPanel>('groups')
+
+  const groups = ref<KeywordGroupSummary[]>([])
+  const groupLoading = ref(false)
+  const groupSaving = ref(false)
+  const groupDialogVisible = ref(false)
+  const editingGroup = ref<KeywordGroupSummary | null>(null)
+  const groupInitialForm = ref<KeywordGroupRequest>(createKeywordGroupForm())
+  const groupResetKey = ref(0)
+  const groupError = ref('')
+  const groupPreview = ref<KeywordGroupPreview | null>(null)
+  const groupPreviewing = ref(false)
+  const groupFilters = reactive({ keyword: '', status: '' })
+
   const summary = ref({ ...emptySummary })
   const items = ref<KeywordQuestionItem[]>([])
   const loading = ref(false)
@@ -41,20 +60,12 @@ export function useKeywordsPage() {
   const errorText = ref('')
   const keywordInitialForm = ref<KeywordQuestionItemRequest>(createKeywordForm())
   const keywordResetKey = ref(0)
-
-  const onboardingState = ref<KeywordOnboardingState | null>(null)
-  const industries = ref<KeywordTemplateIndustry[]>([])
-  const templates = ref<KeywordQuestionTemplate[]>([])
-  const templatePanelOpen = ref(false)
-  const templateLoading = ref(false)
-  const importingTemplates = ref(false)
-  const onboardingSaving = ref(false)
-  const templateError = ref('')
-  const templateNotice = ref('')
-  const selectedIndustryCode = ref('')
-  const selectedSubIndustryCode = ref('')
-  const selectedTargetAudience = ref('')
-  const selectedTemplateIds = ref<string[]>([])
+  const filters = reactive<KeywordFilters>({
+    keyword: '',
+    itemType: '',
+    keywordType: '',
+    status: ''
+  })
 
   const csvDialogVisible = ref(false)
   const csvUploading = ref(false)
@@ -70,90 +81,23 @@ export function useKeywordsPage() {
   const expandInitialForm = ref<KeywordExpandForm>({ ...defaultExpandForm })
   const expandResetKey = ref(0)
 
-  const filters = reactive<KeywordFilters>({
-    keyword: '',
-    itemType: '',
-    keywordType: '',
-    status: ''
-  })
-
-  const showTemplatePanel = computed(() => {
-    if (templatePanelOpen.value) return true
-    return Boolean(onboardingState.value?.shouldShowGuide) && items.value.length === 0 && !loading.value
-  })
-
-  const industryOptions = computed(() => {
-    const map = new Map<string, { industryCode: string; industryName: string; subCount: number; templateCount: number }>()
-    for (const row of industries.value) {
-      const current = map.get(row.industryCode)
-      const count = Number(row.templateCount || 0)
-      if (current) {
-        current.subCount += 1
-        current.templateCount += count
-      } else {
-        map.set(row.industryCode, {
-          industryCode: row.industryCode,
-          industryName: row.industryName,
-          subCount: 1,
-          templateCount: count
-        })
-      }
-    }
-    return Array.from(map.values())
-  })
-
-  const subIndustryOptions = computed(() => {
-    const map = new Map<string, { subIndustryCode: string; subIndustryName: string; templateCount: number }>()
-    for (const row of industries.value.filter((item) => item.industryCode === selectedIndustryCode.value)) {
-      const current = map.get(row.subIndustryCode)
-      const count = Number(row.templateCount || 0)
-      if (current) {
-        current.templateCount += count
-      } else {
-        map.set(row.subIndustryCode, {
-          subIndustryCode: row.subIndustryCode,
-          subIndustryName: row.subIndustryName,
-          templateCount: count
-        })
-      }
-    }
-    return Array.from(map.values())
-  })
-
-  const audienceOptions = computed(() => {
-    const set = new Set<string>()
-    for (const row of industries.value) {
-      if (
-        row.industryCode === selectedIndustryCode.value &&
-        row.subIndustryCode === selectedSubIndustryCode.value &&
-        row.targetAudience
-      ) {
-        set.add(row.targetAudience)
-      }
-    }
-    return Array.from(set)
-  })
-
-  const groupedTemplates = computed(() => {
-    const groups: Record<string, { key: string; title: string; items: KeywordQuestionTemplate[] }> = {}
-
-    for (const tpl of templates.value) {
-      const key = tpl.itemType === 'keyword' ? `keyword:${tpl.keywordType || 'other'}` : `question:${tpl.questionType || 'other'}`
-      if (!groups[key]) {
-        groups[key] = {
-          key,
-          title: templateGroupTitle(tpl),
-          items: []
-        }
-      }
-      groups[key].items.push(tpl)
-    }
-
-    return Object.values(groups)
-  })
-
   async function loadAll() {
-    await Promise.all([loadSummary(), loadItems(), loadOnboarding(), loadTemplateIndustries()])
+    await Promise.all([loadGroups(), loadSummary(), loadItems()])
+  }
+
+  async function loadGroups() {
+    groupLoading.value = true
+    try {
+      groups.value = await getKeywordGroups({
+        keyword: groupFilters.keyword || undefined,
+        status: groupFilters.status || undefined
+      })
+    } catch (error) {
+      groups.value = []
+      notifyError(error, '关键词组加载失败')
+    } finally {
+      groupLoading.value = false
+    }
   }
 
   async function loadSummary() {
@@ -173,165 +117,116 @@ export function useKeywordsPage() {
         keywordType: filters.keywordType || undefined,
         status: filters.status || undefined
       })
-    } catch (error: unknown) {
+    } catch (error) {
       items.value = []
-      notifyError(error, '关键词问题列表加载失败')
+      notifyError(error, '正式词条库加载失败')
     } finally {
       loading.value = false
     }
   }
 
-  async function loadOnboarding() {
-    try {
-      onboardingState.value = await getKeywordOnboarding()
-    } catch {
-      onboardingState.value = null
-    }
-  }
-
-  async function loadTemplateIndustries() {
-    try {
-      industries.value = await getKeywordTemplateIndustries()
-    } catch {
-      industries.value = []
-    }
+  function setPanel(panel: KeywordPanel) {
+    activePanel.value = panel
   }
 
   function updateFilters(nextFilters: KeywordFilters) {
     Object.assign(filters, nextFilters)
   }
 
-  function filterByCluster(cluster: string) {
-    filters.keyword = filters.keyword === cluster ? '' : cluster
-    void loadItems()
+  function updateGroupFilters(nextFilters: { keyword: string; status: string }) {
+    Object.assign(groupFilters, nextFilters)
   }
 
-  function openTemplateGuide() {
-    templatePanelOpen.value = true
-    templateNotice.value = ''
-    templateError.value = ''
-    if (industries.value.length === 0) {
-      void loadTemplateIndustries()
-    }
+  function openCreateGroup() {
+    editingGroup.value = null
+    groupError.value = ''
+    groupPreview.value = null
+    groupInitialForm.value = createKeywordGroupForm()
+    groupResetKey.value += 1
+    groupDialogVisible.value = true
   }
 
-  function closeTemplateGuide() {
-    templatePanelOpen.value = false
-    templateNotice.value = ''
-    templateError.value = ''
-  }
-
-  async function handleDismissGuide() {
-    onboardingSaving.value = true
-    templateError.value = ''
+  async function openEditGroup(group: KeywordGroupSummary) {
+    editingGroup.value = group
+    groupError.value = ''
+    groupPreview.value = null
+    groupDialogVisible.value = true
     try {
-      onboardingState.value = await dismissKeywordOnboarding()
-      templatePanelOpen.value = false
+      const detail = await getKeywordGroup(group.id)
+      groupInitialForm.value = toGroupRequest(detail)
+      groupResetKey.value += 1
     } catch (error) {
-      templateError.value = error instanceof Error ? error.message : '暂时无法关闭引导'
-    } finally {
-      onboardingSaving.value = false
+      groupDialogVisible.value = false
+      notifyError(error, '关键词组详情加载失败')
     }
   }
 
-  function selectIndustry(code: string) {
-    selectedIndustryCode.value = code
-    selectedSubIndustryCode.value = ''
-    selectedTargetAudience.value = ''
-    templates.value = []
-    selectedTemplateIds.value = []
-    templateNotice.value = ''
-    templateError.value = ''
+  function closeGroupDialog() {
+    groupDialogVisible.value = false
+    groupError.value = ''
+    groupPreview.value = null
   }
 
-  function selectSubIndustry(code: string) {
-    selectedSubIndustryCode.value = code
-    selectedTargetAudience.value = ''
-    templates.value = []
-    selectedTemplateIds.value = []
-    templateNotice.value = ''
-    templateError.value = ''
+  async function handleGroupPreview(payload: KeywordGroupRequest) {
+    groupPreviewing.value = true
+    groupError.value = ''
+    try {
+      groupPreview.value = await previewKeywordGroup({
+        terms: payload.terms,
+        combinationRules: payload.combinationRules,
+        limit: 60
+      })
+    } catch (error) {
+      groupPreview.value = null
+      groupError.value = error instanceof Error ? error.message : '组合预览失败'
+    } finally {
+      groupPreviewing.value = false
+    }
   }
 
-  async function selectAudience(audience: string) {
-    selectedTargetAudience.value = audience
-    selectedTemplateIds.value = []
-    templateNotice.value = ''
-    await loadTemplates()
-  }
-
-  async function loadTemplates() {
-    if (!selectedIndustryCode.value || !selectedSubIndustryCode.value || !selectedTargetAudience.value) {
-      templates.value = []
+  async function handleGroupSave(payload: KeywordGroupRequest) {
+    if (!payload.name.trim()) {
+      groupError.value = '请输入关键词组名称'
+      return
+    }
+    if (!payload.terms.core?.length) {
+      groupError.value = '至少填写一个核心词'
       return
     }
 
-    templateLoading.value = true
-    templateError.value = ''
+    groupSaving.value = true
+    groupError.value = ''
+    try {
+      if (editingGroup.value) {
+        await updateKeywordGroup(editingGroup.value.id, payload)
+        notifySuccess('关键词组已更新')
+      } else {
+        await createKeywordGroup(payload)
+        notifySuccess('关键词组已创建')
+      }
+      closeGroupDialog()
+      await loadGroups()
+    } catch (error) {
+      groupError.value = error instanceof Error ? error.message : '关键词组保存失败'
+    } finally {
+      groupSaving.value = false
+    }
+  }
+
+  async function handleGroupDelete(group: KeywordGroupSummary) {
+    const confirmed = await confirmAction(`确定要删除关键词组「${group.name}」吗？`, {
+      title: '删除关键词组',
+      confirmButtonText: '删除',
+      tone: 'error'
+    })
+    if (!confirmed) return
 
     try {
-      templates.value = await getKeywordTemplates({
-        industryCode: selectedIndustryCode.value,
-        subIndustryCode: selectedSubIndustryCode.value,
-        targetAudience: selectedTargetAudience.value
-      })
-      selectedTemplateIds.value = templates.value
-        .filter((item) => item.priority === 1 || item.useForDiagnosis)
-        .map((item) => item.id)
+      await deleteKeywordGroup(group.id)
+      await loadGroups()
+      notifySuccess('关键词组已删除')
     } catch (error) {
-      templates.value = []
-      templateError.value = error instanceof Error ? error.message : '加载行业模板失败'
-    } finally {
-      templateLoading.value = false
-    }
-  }
-
-  function toggleTemplate(id: string) {
-    if (selectedTemplateIds.value.includes(id)) {
-      selectedTemplateIds.value = selectedTemplateIds.value.filter((item) => item !== id)
-    } else {
-      selectedTemplateIds.value = [...selectedTemplateIds.value, id]
-    }
-  }
-
-  function selectAllTemplates() {
-    selectedTemplateIds.value = templates.value.map((item) => item.id)
-  }
-
-  function clearTemplateSelection() {
-    selectedTemplateIds.value = []
-  }
-
-  async function handleImportTemplates() {
-    if (selectedTemplateIds.value.length === 0) {
-      templateError.value = '请至少选择一条关键词或问题'
-      return
-    }
-
-    importingTemplates.value = true
-    templateError.value = ''
-    templateNotice.value = ''
-
-    try {
-      const result = await importKeywordTemplates({
-        industryCode: selectedIndustryCode.value,
-        subIndustryCode: selectedSubIndustryCode.value,
-        targetAudience: selectedTargetAudience.value,
-        templateIds: selectedTemplateIds.value,
-        useForGeneration: true,
-        useForDiagnosis: true,
-        useForRecheck: true
-      })
-
-      templateNotice.value = `已导入 ${result.importedCount} 条，自动跳过 ${result.skippedDuplicateCount} 条重复资产。`
-      templatePanelOpen.value = false
-      selectedTemplateIds.value = []
-      templates.value = []
-      await loadAll()
-    } catch (error) {
-      templateError.value = error instanceof Error ? error.message : '导入失败'
-    } finally {
-      importingTemplates.value = false
+      notifyError(error, '删除关键词组失败')
     }
   }
 
@@ -351,11 +246,10 @@ export function useKeywordsPage() {
     csvUploading.value = true
     csvError.value = ''
     csvNotice.value = ''
-
     try {
       const result = await importKeywordQuestionsCsv(file)
       csvNotice.value = `导入完成：成功 ${result.importedCount} 条，跳过重复 ${result.skippedDuplicateCount} 条，共 ${result.totalRows} 行`
-      await loadAll()
+      await Promise.all([loadSummary(), loadItems()])
       return true
     } catch (error) {
       csvError.value = error instanceof Error ? error.message : 'CSV 导入失败，请检查文件格式或稍后重试'
@@ -366,8 +260,8 @@ export function useKeywordsPage() {
   }
 
   function downloadCsvTemplate() {
-    const header = 'text,itemType,keywordType,intent,clusterName,scenario,priority\n'
-    const sample = '"GEO优化是什么","question","question","概念了解","GEO基础","GEO内容创作",1\n'
+    const header = 'text,itemType,keywordType,questionType,intent,clusterName,scenario,priority\n'
+    const sample = '"GEO优化是什么","question","question","faq","概念了解","GEO基础","GEO内容创作",1\n'
     const blob = new Blob([header + sample], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -406,13 +300,8 @@ export function useKeywordsPage() {
     expandError.value = ''
     expandCandidates.value = []
     selectedCandidateIds.value = []
-
     try {
-      const result = await expandKeywords({
-        seedKeywords: seeds,
-        count: payload.count,
-        tone: payload.tone
-      })
+      const result = await expandKeywords({ seedKeywords: seeds, count: payload.count, tone: payload.tone })
       expandCandidates.value = result || []
     } catch (error) {
       expandError.value = error instanceof Error ? error.message : '扩词失败，请稍后重试'
@@ -422,11 +311,9 @@ export function useKeywordsPage() {
   }
 
   function toggleCandidate(text: string) {
-    if (selectedCandidateIds.value.includes(text)) {
-      selectedCandidateIds.value = selectedCandidateIds.value.filter((item) => item !== text)
-    } else {
-      selectedCandidateIds.value = [...selectedCandidateIds.value, text]
-    }
+    selectedCandidateIds.value = selectedCandidateIds.value.includes(text)
+      ? selectedCandidateIds.value.filter((item) => item !== text)
+      : [...selectedCandidateIds.value, text]
   }
 
   function selectAllCandidates() {
@@ -439,16 +326,15 @@ export function useKeywordsPage() {
 
   async function handleImportCandidates() {
     if (selectedCandidateIds.value.length === 0) return
-
     importingCandidates.value = true
     expandError.value = ''
-
     try {
       const selected = expandCandidates.value.filter((item) => selectedCandidateIds.value.includes(item.text))
       for (const candidate of selected) {
         await createKeywordQuestionItem({
           itemType: candidate.itemType || 'keyword',
           keywordType: candidate.keywordType || 'long_tail',
+          questionType: candidate.itemType === 'question' ? 'faq' : undefined,
           text: candidate.text,
           intent: candidate.intent,
           clusterName: candidate.clusterName,
@@ -458,10 +344,9 @@ export function useKeywordsPage() {
           sourceType: 'ai_expand'
         })
       }
-      selectedCandidateIds.value = []
-      expandCandidates.value = []
-      expandDialogVisible.value = false
-      await loadAll()
+      closeExpandDialog()
+      await Promise.all([loadSummary(), loadItems()])
+      notifySuccess(`已导入 ${selected.length} 条 AI 候选词`)
     } catch (error) {
       expandError.value = error instanceof Error ? error.message : '导入候选词失败'
     } finally {
@@ -498,7 +383,6 @@ export function useKeywordsPage() {
 
     saving.value = true
     errorText.value = ''
-
     try {
       const isEditing = !!editingItem.value
       if (editingItem.value) {
@@ -506,9 +390,9 @@ export function useKeywordsPage() {
       } else {
         await createKeywordQuestionItem(payload)
       }
-      showDialog.value = false
-      await loadAll()
-      notifySuccess(isEditing ? '关键词或问题已更新' : '关键词或问题已创建')
+      closeDialog()
+      await Promise.all([loadSummary(), loadItems()])
+      notifySuccess(isEditing ? '正式词条已更新' : '正式词条已创建')
     } catch (error) {
       errorText.value = error instanceof Error ? error.message : '保存失败'
     } finally {
@@ -517,22 +401,56 @@ export function useKeywordsPage() {
   }
 
   async function handleDelete(item: KeywordQuestionItem) {
-    const confirmed = await confirmAction(
-      `确定要删除「${item.text}」吗？删除后无法恢复。`,
-      { title: '删除关键词或问题', confirmButtonText: '删除', tone: 'error' }
-    )
+    const confirmed = await confirmAction(`确定要删除「${item.text}」吗？删除后无法恢复。`, {
+      title: '删除正式词条',
+      confirmButtonText: '删除',
+      tone: 'error'
+    })
     if (!confirmed) return
 
     try {
       await deleteKeywordQuestionItem(item.id)
-      await loadAll()
-      notifySuccess('关键词或问题已删除')
+      await Promise.all([loadSummary(), loadItems()])
+      notifySuccess('正式词条已删除')
     } catch (error) {
-      notifyError(error, '删除关键词或问题失败')
+      notifyError(error, '删除正式词条失败')
+    }
+  }
+
+  function toGroupRequest(detail: KeywordGroupDetail): KeywordGroupRequest {
+    return {
+      name: detail.name || '',
+      businessType: detail.businessType || '',
+      coreBusiness: detail.coreBusiness || '',
+      description: detail.description || '',
+      status: detail.status || 'draft',
+      terms: cloneTerms(detail.terms),
+      combinationRules: [...(detail.combinationRules || [])]
     }
   }
 
   return {
+    activePanel,
+    setPanel,
+    groups,
+    groupLoading,
+    groupSaving,
+    groupDialogVisible,
+    editingGroup,
+    groupInitialForm,
+    groupResetKey,
+    groupError,
+    groupPreview,
+    groupPreviewing,
+    groupFilters,
+    loadGroups,
+    updateGroupFilters,
+    openCreateGroup,
+    openEditGroup,
+    closeGroupDialog,
+    handleGroupPreview,
+    handleGroupSave,
+    handleGroupDelete,
     summary,
     items,
     loading,
@@ -542,20 +460,18 @@ export function useKeywordsPage() {
     errorText,
     keywordInitialForm,
     keywordResetKey,
-    templates,
-    templateLoading,
-    importingTemplates,
-    onboardingSaving,
-    templateError,
-    templateNotice,
-    selectedIndustryCode,
-    selectedSubIndustryCode,
-    selectedTargetAudience,
-    selectedTemplateIds,
+    filters,
+    loadAll,
+    loadItems,
+    updateFilters,
     csvDialogVisible,
     csvUploading,
     csvError,
     csvNotice,
+    openCsvImport,
+    closeCsvImport,
+    handleCsvUpload,
+    downloadCsvTemplate,
     expandDialogVisible,
     expanding,
     expandError,
@@ -564,30 +480,6 @@ export function useKeywordsPage() {
     importingCandidates,
     expandInitialForm,
     expandResetKey,
-    filters,
-    showTemplatePanel,
-    industryOptions,
-    subIndustryOptions,
-    audienceOptions,
-    groupedTemplates,
-    loadAll,
-    loadItems,
-    updateFilters,
-    filterByCluster,
-    openTemplateGuide,
-    closeTemplateGuide,
-    handleDismissGuide,
-    selectIndustry,
-    selectSubIndustry,
-    selectAudience,
-    toggleTemplate,
-    selectAllTemplates,
-    clearTemplateSelection,
-    handleImportTemplates,
-    openCsvImport,
-    closeCsvImport,
-    handleCsvUpload,
-    downloadCsvTemplate,
     openExpandDialog,
     closeExpandDialog,
     handleExpand,

@@ -26,6 +26,18 @@
             </option>
           </select>
         </label>
+        <label v-if="form.itemType === 'question'">
+          <span>问题类型</span>
+          <select v-model="form.questionType">
+            <option value="faq">常见问题</option>
+            <option value="brand_awareness">品牌认知</option>
+            <option value="recommendation">行业推荐</option>
+            <option value="solution">需求解决</option>
+            <option value="pain_point">痛点问题</option>
+            <option value="comparison">对比问题</option>
+            <option value="decision">采购决策</option>
+          </select>
+        </label>
       </div>
 
       <label class="full-field">
@@ -87,6 +99,19 @@
           </select>
         </label>
       </div>
+
+      <div class="usage-options">
+        <span>使用范围</span>
+        <label><input v-model="form.useForGeneration" type="checkbox" /> 内容生成</label>
+        <label><input v-model="form.useForDiagnosis" type="checkbox" /> 可见度监测</label>
+        <label><input v-model="form.useForRecheck" type="checkbox" /> 效果回测</label>
+        <label v-if="form.itemType === 'question'"><input v-model="form.expectBrandMention" type="checkbox" /> 期望答案提及品牌</label>
+      </div>
+
+      <label class="full-field">
+        <span>备注</span>
+        <input v-model="form.remark" maxlength="500" placeholder="可选，记录来源或维护说明" />
+      </label>
 
       <div class="dialog-actions">
         <button class="secondary-btn" type="button" @click="closeDialog">取消</button>
@@ -219,6 +244,37 @@ textarea {
   margin-top: 20px;
   padding-top: 18px;
   border-top: 1px solid #e5e7eb;
+}
+
+.usage-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13px;
+}
+
+.usage-options > span {
+  margin: 0 4px 0 0;
+  color: #334155;
+  font-weight: 800;
+}
+
+.usage-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.usage-options input {
+  width: auto;
 }
 
 .primary-btn,

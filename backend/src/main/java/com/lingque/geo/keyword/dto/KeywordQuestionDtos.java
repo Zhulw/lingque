@@ -7,9 +7,8 @@ import java.util.Map;
 /**
  * DTOs for the keyword/question library backed by keyword_question_item.
  *
- * <p>This model is intentionally separate from the legacy keyword table model.
- * The two stores serve different workflows and can now be consolidated without
- * coupling them to the enterprise knowledge-base API.</p>
+ * <p>The DTO belongs to the keyword domain and is shared by content generation,
+ * monitoring and the keyword workspace.</p>
  */
 public final class KeywordQuestionDtos {
 
@@ -67,80 +66,6 @@ public final class KeywordQuestionDtos {
             Boolean expectBrandMention,
             String sourceTemplateId,
             String remark
-    ) {
-    }
-
-    public record KeywordTemplateIndustryResponse(
-            String industryCode,
-            String industryName,
-            String subIndustryCode,
-            String subIndustryName,
-            String targetAudience,
-            long templateCount
-    ) {
-    }
-
-    public record KeywordQuestionTemplateResponse(
-            String id,
-            String industryCode,
-            String industryName,
-            String subIndustryCode,
-            String subIndustryName,
-            String targetAudience,
-            String itemType,
-            String text,
-            String keywordType,
-            String questionType,
-            String intent,
-            String scenario,
-            String clusterName,
-            Integer priority,
-            Boolean useForGeneration,
-            Boolean useForDiagnosis,
-            Boolean useForRecheck,
-            Boolean expectBrandMention,
-            String status,
-            Integer sortOrder,
-            String remark
-    ) {
-    }
-
-    public record KeywordOnboardingStateResponse(
-            String id,
-            String tenantId,
-            String brandProfileId,
-            String status,
-            String selectedIndustryCode,
-            String selectedSubIndustryCode,
-            String selectedAudience,
-            Integer importedCount,
-            Boolean shouldShowGuide,
-            Long activeItemCount,
-            String dismissedAt,
-            String completedAt,
-            String createdAt,
-            String updatedAt
-    ) {
-    }
-
-    public record KeywordTemplateImportRequest(
-            String brandProfileId,
-            List<String> templateIds,
-            String industryCode,
-            String subIndustryCode,
-            String targetAudience,
-            Boolean useForGeneration,
-            Boolean useForDiagnosis,
-            Boolean useForRecheck,
-            Boolean expectBrandMention
-    ) {
-    }
-
-    public record KeywordTemplateImportResponse(
-            int totalSelected,
-            int importedCount,
-            int skippedDuplicateCount,
-            String onboardingStatus
     ) {
     }
 
