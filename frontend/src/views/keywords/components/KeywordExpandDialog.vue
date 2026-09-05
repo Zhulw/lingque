@@ -80,7 +80,7 @@
 
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
-import type { KeywordExpandCandidate } from '@/api/knowledge'
+import type { KeywordExpandCandidate } from '@/api/keyword'
 import {
   defaultExpandForm,
   itemTypeLabel,

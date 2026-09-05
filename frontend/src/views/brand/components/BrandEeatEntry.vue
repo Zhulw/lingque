@@ -2,15 +2,11 @@
   <section class="brand-eeat-entry" aria-label="E-E-A-T 证据库入口">
     <div class="brand-eeat-entry__head">
       <div>
-        <span class="brand-eeat-entry__eyebrow">E-E-A-T 证据</span>
-        <h2>补全经验、专业、权威与可信证据</h2>
-        <p>
-          E-E-A-T 是 AI 引擎判断品牌是否值得引用的重要依据。把资质、奖项、媒体报道与团队履历沉淀下来，
-          让品牌内容在 AI 答案中更可信、更值得被推荐。
-        </p>
+        <h2>权威证据</h2>
+        <p>管理企业资质、奖项、媒体报道与团队履历。</p>
       </div>
       <button class="brand-eeat-entry__cta" type="button" @click="$emit('open')">
-        打开 E-E-A-T 证据库
+        管理权威证据
       </button>
     </div>
 
@@ -74,19 +70,8 @@ defineEmits<{ (event: 'open'): void }>()
   gap: 18px;
 }
 
-.brand-eeat-entry__eyebrow {
-  display: inline-block;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(31, 175, 151, 0.12);
-  color: #a3123c;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-
 .brand-eeat-entry__head h2 {
-  margin: 10px 0 6px;
+  margin: 0 0 6px;
   font-size: 18px;
   letter-spacing: -0.01em;
 }
@@ -102,9 +87,9 @@ defineEmits<{ (event: 'open'): void }>()
 .brand-eeat-entry__cta {
   flex-shrink: 0;
   padding: 10px 16px;
-  border: 1px solid #a3123c;
+  border: 1px solid #0f766e;
   border-radius: 10px;
-  background: #a3123c;
+  background: #0f766e;
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -114,7 +99,7 @@ defineEmits<{ (event: 'open'): void }>()
 
 .brand-eeat-entry__cta:hover {
   transform: translateY(-2px);
-  background: #0a5a4d;
+  background: #115e59;
 }
 
 .brand-eeat-entry__stats {

@@ -1,14 +1,8 @@
 <template>
   <section class="knowledge-card">
     <div class="card-head">
-      <div>
-        <h2>知识条目</h2>
-        <p>维护可直接被 AI 检索与引用的企业事实，建议优先完善企业、产品、优势、案例、资质和 FAQ。</p>
-      </div>
-      <div style="display: flex; gap: 8px; align-items: center;">
-        <button class="ghost-btn" type="button" @click="$emit('crawl')">网页采集</button>
-        <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
-      </div>
+      <h2>知识条目</h2>
+      <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
     </div>
 
     <div class="filters">
@@ -39,7 +33,7 @@
     <div v-if="loading" class="empty">加载中...</div>
 
     <div v-else-if="items.length === 0" class="empty">
-      暂无品牌知识项。点击“新增知识项”，先补充企业介绍、产品服务和 FAQ。
+      暂无知识条目，请先新增企业介绍、产品服务或常见问题。
     </div>
 
     <div v-else class="item-grid">
@@ -139,7 +133,6 @@ const emit = defineEmits<{
   (event: 'update:modelValue', value: BrandKnowledgeFilters): void
   (event: 'search'): void
   (event: 'refresh'): void
-  (event: 'crawl'): void
   (event: 'toggle-relations', item: BrandKnowledgeItem): void
   (event: 'open-relation', relation: BrandKnowledgeAssetRelation): void
   (event: 'remove-relation', itemId: string, relationId: string): void
@@ -205,12 +198,6 @@ h2,
 h3,
 p {
   margin: 0;
-}
-
-.card-head p {
-  margin-top: 10px;
-  color: #64748b;
-  line-height: 1.7;
 }
 
 .filters {

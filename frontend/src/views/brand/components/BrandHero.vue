@@ -1,26 +1,38 @@
 <template>
-  <section class="hero-card workspace-jade-card">
-    <div class="hero-copy">
-      <div class="eyebrow">
-        <span class="seal-mark">实</span>
-        <span>ENTERPRISE KNOWLEDGE HUB · 品牌事实库与知识信源</span>
+  <section class="knowledge-header">
+    <div class="knowledge-header__title">
+      <h1>企业知识库</h1>
+      <p>统一管理企业事实、原始资料和权威证据。</p>
+    </div>
+
+    <div class="knowledge-header__health" aria-label="知识库概览">
+      <div>
+        <span>知识条目</span>
+        <strong>{{ summary.total }}</strong>
       </div>
-      <h1>企业品牌事实库</h1>
-      <p>统一沉淀企业权威资质、核心产品参数、客群案例与官方白皮书，为 AI 可见度诊断、GEO 内容工坊与全网大模型提供无可辩驳的事实依据。</p>
-      <div class="hero-tags">
-        <span class="hero-tag">🎯 AI 搜索诊断事实源</span>
-        <span class="hero-tag">✍ 内容工坊上下文注入</span>
-        <span class="hero-tag">🛡️ 防竞品篡改事实锚点</span>
+      <div>
+        <span>完整度</span>
+        <strong>{{ summary.completeness }}%</strong>
+      </div>
+      <div class="knowledge-header__progress" aria-hidden="true">
+        <i :style="{ width: `${summary.completeness}%` }"></i>
       </div>
     </div>
-    <div class="hero-actions">
-      <button class="secondary-btn" type="button" @click="$emit('crawl')">🌐 网页自动采集</button>
-      <button class="primary-btn" type="button" @click="$emit('create')">+ 新增事实项</button>
+
+    <div class="knowledge-header__actions">
+      <button class="secondary-btn" type="button" @click="$emit('crawl')">网页采集</button>
+      <button class="primary-btn" type="button" @click="$emit('create')">新增知识</button>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
+import type { BrandKnowledgeSummary } from '@/api/knowledge'
+
+defineProps<{
+  summary: BrandKnowledgeSummary
+}>()
+
 defineEmits<{
   (event: 'create'): void
   (event: 'crawl'): void
@@ -28,70 +40,110 @@ defineEmits<{
 </script>
 
 <style scoped>
-.hero-card {
-  display: flex;
-  justify-content: space-between;
+.knowledge-header {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto auto;
   align-items: center;
-  gap: 24px;
-  padding: 28px 32px;
-  margin-bottom: 20px;
+  gap: 28px;
+  padding: 24px 26px;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.045);
 }
 
-@media (max-width: 960px) {
-  .hero-card { flex-direction: column; align-items: flex-start; }
-}
-
-.hero-copy {
-  max-width: 780px;
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: #4F46E5;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  margin-bottom: 8px;
-}
-
-h1 {
-  font-family: var(--lq-font-serif, "Noto Serif SC", serif);
-  font-size: 24px;
-  font-weight: 850;
-  color: #0F172A !important;
-  margin: 0 0 8px;
-}
-
-p {
-  color: #64748B !important;
-  font-size: 13px;
-  line-height: 1.6;
+.knowledge-header__title h1,
+.knowledge-header__title p {
   margin: 0;
 }
 
-.hero-tags {
+.knowledge-header__title h1 {
+  color: #0f172a;
+  font-size: 25px;
+  font-weight: 760;
+  letter-spacing: -0.025em;
+}
+
+.knowledge-header__title p {
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.knowledge-header__health {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  align-items: center;
+  column-gap: 28px;
+  min-width: 250px;
+}
+
+.knowledge-header__health > div:not(.knowledge-header__progress) {
   display: flex;
-  flex-wrap: wrap;
+  align-items: baseline;
   gap: 8px;
-  margin-top: 14px;
+  white-space: nowrap;
 }
 
-.hero-tag {
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: #EEF2FF;
-  border: 1px solid rgba(0, 242, 182, 0.2);
-  color: #4F46E5;
-  font-size: 11.5px;
-  font-weight: 700;
+.knowledge-header__health span {
+  color: #64748b;
+  font-size: 12px;
 }
 
-.hero-actions {
+.knowledge-header__health strong {
+  color: #0f172a;
+  font-size: 19px;
+}
+
+.knowledge-header__progress {
+  grid-column: 1 / -1;
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8eef0;
+}
+
+.knowledge-header__progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #0f766e;
+}
+
+.knowledge-header__actions {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
+  gap: 10px;
+}
+
+@media (max-width: 1080px) {
+  .knowledge-header {
+    grid-template-columns: 1fr auto;
+  }
+
+  .knowledge-header__health {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+  }
+}
+
+@media (max-width: 680px) {
+  .knowledge-header {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 20px;
+  }
+
+  .knowledge-header__health,
+  .knowledge-header__actions {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .knowledge-header__actions > button {
+    flex: 1;
+  }
 }
 </style>

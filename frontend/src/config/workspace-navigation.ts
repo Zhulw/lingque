@@ -129,13 +129,13 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
   },
   {
     id: 'insights',
-    label: 'Prompt 词库与竞品',
-    description: '客户真实提问挖掘、意图聚类与竞品差距分析',
+    label: '关键词与目标',
+    description: '管理搜索关键词、用户问题与转化目标',
     path: '/workspace/keywords',
     icon: 'keywords',
     children: [
       {
-        label: '关键词与 Prompt 库',
+        label: '关键词与目标',
         path: '/workspace/keywords',
         icon: 'keywords',
         description: '管理客户在 AI 搜索中真实提问，标记优势词与机会词'
@@ -241,13 +241,13 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
   },
   {
     id: 'assets',
-    label: '品牌知识与权威资产',
-    description: '品牌事实库与 E-E-A-T 权威资质背书',
+    label: '企业知识库',
+    description: '企业事实、原始资料与权威证据',
     path: '/workspace/brand',
     icon: 'knowledge',
     children: [
       {
-        label: '品牌事实库',
+        label: '企业知识库',
         path: '/workspace/brand',
         icon: 'knowledge',
         description: '企业介绍、产品参数、标杆案例与标准 FAQ'

@@ -116,7 +116,7 @@ const routes: RouteRecordRaw[] = [
         alias: '/keywords',
         name: 'Keywords',
         component: () => import('@/views/keywords/Keywords.vue'),
-        meta: { title: '关键词与 Prompt 库', workspaceSection: 'insights' }
+        meta: { title: '关键词与目标', workspaceSection: 'insights' }
       },
       {
         path: 'competitor',
@@ -179,7 +179,7 @@ const routes: RouteRecordRaw[] = [
         alias: '/brand',
         name: 'Brand',
         component: () => import('@/views/brand/Brand.vue'),
-        meta: { title: '品牌事实库', workspaceSection: 'assets' }
+        meta: { title: '企业知识库', workspaceSection: 'assets' }
       },
       {
         path: 'eeat',

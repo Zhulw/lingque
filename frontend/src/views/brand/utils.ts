@@ -72,12 +72,6 @@ export const defaultKnowledgeForm: BrandKnowledgeItemRequest = {
   sortOrder: 0
 }
 
-export function getCompletenessText(completeness: number) {
-  if (completeness >= 80) return '知识库较完整，可支撑 AI 创文和诊断。'
-  if (completeness >= 50) return '知识库已具备基础能力，建议补充 FAQ、案例和资质。'
-  return '知识库仍偏薄弱，建议先补充企业、产品和优势信息。'
-}
-
 export function categoryLabel(value: string) {
   return categoryOptions.find((item) => item.value === value)?.label || value
 }

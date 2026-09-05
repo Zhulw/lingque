@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import type { KeywordQuestionSummary } from '@/api/knowledge'
+import type { KeywordQuestionSummary } from '@/api/keyword'
 
 defineProps<{
   summary: KeywordQuestionSummary

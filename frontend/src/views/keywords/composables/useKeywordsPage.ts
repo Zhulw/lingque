@@ -18,7 +18,7 @@ import {
   type KeywordQuestionItemRequest,
   type KeywordQuestionTemplate,
   type KeywordTemplateIndustry
-} from '@/api/knowledge'
+} from '@/api/keyword'
 import { confirmAction, notifyError, notifySuccess } from '@/utils/feedback'
 import {
   createKeywordEditForm,

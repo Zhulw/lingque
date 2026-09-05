@@ -24,8 +24,6 @@ import {
   createKnowledgeForm,
   defaultProfileForm,
   emptySummary,
-  getCompletenessText,
-  categoryOptions,
   type BrandKnowledgeFilters,
   type BrandProfileForm
 } from '../utils'
@@ -67,17 +65,6 @@ export function useBrandPage() {
     const name = currentProfile.value?.brandName || currentProfile.value?.companyName || '品牌'
     return name.slice(0, 2)
   })
-
-  const categoryCards = computed(() => [
-    { ...categoryOptions[0], count: summary.value.companyCount },
-    { ...categoryOptions[1], count: summary.value.productCount },
-    { ...categoryOptions[2], count: summary.value.caseCount },
-    { ...categoryOptions[3], count: summary.value.proofCount },
-    { ...categoryOptions[4], count: summary.value.faqCount },
-    { ...categoryOptions[5], count: summary.value.termCount }
-  ])
-
-  const completenessText = computed(() => getCompletenessText(summary.value.completeness))
 
   async function loadAll() {
     await Promise.all([loadProfile(), loadSummary(), loadItems()])
@@ -196,11 +183,6 @@ export function useBrandPage() {
     } catch (error) {
       notifyError(error, '解除资料关联失败')
     }
-  }
-
-  function toggleCategory(category: string) {
-    filters.category = filters.category === category ? '' : category
-    void loadItems()
   }
 
   function updateFilters(nextFilters: BrandKnowledgeFilters) {
@@ -416,8 +398,6 @@ export function useBrandPage() {
     showCrawlDialog,
     filters,
     profileAvatar,
-    categoryCards,
-    completenessText,
     loadAll,
     loadItems,
     itemRelations,
@@ -425,7 +405,6 @@ export function useBrandPage() {
     toggleItemRelations,
     openRelationFile,
     removeItemRelation,
-    toggleCategory,
     updateFilters,
     openProfileDialog,
     closeProfileDialog,

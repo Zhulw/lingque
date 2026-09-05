@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.auth.UserContext;
 import com.lingque.geo.common.exception.BizException;
 import com.lingque.geo.knowledge.dto.KnowledgeDtos.*;
+import com.lingque.geo.keyword.dto.KeywordQuestionDtos.*;
 import com.lingque.geo.ai.gateway.AiGateway;
 import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;

@@ -3,7 +3,7 @@ import type {
   KeywordQuestionItemRequest,
   KeywordQuestionSummary,
   KeywordQuestionTemplate
-} from '@/api/knowledge'
+} from '@/api/keyword'
 
 export interface KeywordFilters {
   keyword: string

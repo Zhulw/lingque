@@ -2,9 +2,7 @@
   <section class="asset-library">
     <div class="library-head">
       <div>
-        <div class="eyebrow">SOURCE FILES</div>
-        <h2>企业资料库</h2>
-        <p>统一管理品牌手册、产品文档、案例图片和资质证明，并将资料关联到知识条目，形成可追溯的企业知识依据。</p>
+        <h2>原始资料</h2>
       </div>
 
       <div class="head-actions">

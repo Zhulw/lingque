@@ -1,60 +1,60 @@
 <template>
-  <div class="brand-page">
-    <template v-if="currentSection === 'knowledge'">
-      <BrandHero
-        @create="openCreateDialog"
-        @crawl="showCrawlDialog = true"
-      />
+  <div class="knowledge-page">
+    <BrandHero
+      :summary="summary"
+      @create="openCreateDialog"
+      @crawl="showCrawlDialog = true"
+    />
 
-      <BrandProfileCard
-        :profile="currentProfile"
-        :avatar="profileAvatar"
-        :logo-preview-url="profileLogoPreviewUrl"
-        @edit="openProfileDialog"
-      />
+    <BrandProfileCard
+      :profile="currentProfile"
+      :avatar="profileAvatar"
+      :logo-preview-url="profileLogoPreviewUrl"
+      @edit="openProfileDialog"
+    />
 
-      <BrandOverviewGrid
-        :summary="summary"
-        :completeness-text="completenessText"
-        :category-cards="categoryCards"
-        :active-category="filters.category"
-        @toggle-category="toggleCategory"
-      />
+    <nav class="knowledge-tabs" aria-label="企业知识库功能">
+      <button
+        v-for="tab in tabs"
+        :key="tab.value"
+        type="button"
+        :class="{ active: activeTab === tab.value }"
+        @click="selectTab(tab.value)"
+      >
+        <span>{{ tab.label }}</span>
+        <small v-if="tab.value === 'knowledge'">{{ summary.total }}</small>
+      </button>
+    </nav>
 
-      <BrandKnowledgeSection
-        :model-value="filters"
-        :items="items"
-        :loading="loading"
-        :expanded-relation-item-id="expandedRelationItemId"
-        :relation-loading-item-id="relationLoadingItemId"
-        :relations="itemRelations"
-        :relation-count="itemRelationCount"
-        @update:model-value="updateFilters"
-        @search="loadItems"
-        @refresh="loadAll"
-        @crawl="showCrawlDialog = true"
-        @toggle-relations="toggleItemRelations"
-        @open-relation="openRelationFile"
-        @remove-relation="removeItemRelation"
-        @edit="openEditDialog"
-        @delete="handleDelete"
-      />
+    <BrandKnowledgeSection
+      v-if="activeTab === 'knowledge'"
+      :model-value="filters"
+      :items="items"
+      :loading="loading"
+      :expanded-relation-item-id="expandedRelationItemId"
+      :relation-loading-item-id="relationLoadingItemId"
+      :relations="itemRelations"
+      :relation-count="itemRelationCount"
+      @update:model-value="updateFilters"
+      @search="loadItems"
+      @refresh="loadAll"
+      @toggle-relations="toggleItemRelations"
+      @open-relation="openRelationFile"
+      @remove-relation="removeItemRelation"
+      @edit="openEditDialog"
+      @delete="handleDelete"
+    />
 
-      <BrandAssetLibrary :brand-profile-id="currentProfile?.id" />
+    <BrandAssetLibrary
+      v-else-if="activeTab === 'files'"
+      :brand-profile-id="currentProfile?.id"
+    />
 
-      <BrandEeatEntry
-        :eeat-summary="eeatSummary"
-        :loading="eeatLoading"
-        @open="openEeat"
-      />
-    </template>
-
-    <AssetComingSoon
+    <BrandEeatEntry
       v-else
-      :title="comingSoonContent.title"
-      :description="comingSoonContent.description"
-      :scope="comingSoonContent.scope"
-      :icon-paths="workspaceIconPaths[comingSoonContent.icon]"
+      :eeat-summary="eeatSummary"
+      :loading="eeatLoading"
+      @open="openEeat"
     />
 
     <WebCrawlDialog
@@ -90,14 +90,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { workspaceIconPaths, type WorkspaceIconKey } from '@/config/workspace-navigation'
 import { getEeatAssessments } from '@/api/eeat'
-import AssetComingSoon from './components/AssetComingSoon.vue'
 import BrandHero from './components/BrandHero.vue'
 import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
-import BrandOverviewGrid from './components/BrandOverviewGrid.vue'
 import BrandProfileCard from './components/BrandProfileCard.vue'
 import BrandEeatEntry, { type BrandEeatSummary } from './components/BrandEeatEntry.vue'
 import { useBrandPage } from './composables/useBrandPage'
@@ -106,6 +103,14 @@ const BrandAssetLibrary = defineAsyncComponent(() => import('@/components/brand/
 const BrandKnowledgeDialog = defineAsyncComponent(() => import('./components/BrandKnowledgeDialog.vue'))
 const BrandProfileDialog = defineAsyncComponent(() => import('./components/BrandProfileDialog.vue'))
 const WebCrawlDialog = defineAsyncComponent(() => import('./components/WebCrawlDialog.vue'))
+
+const tabs = [
+  { value: 'knowledge', label: '知识条目' },
+  { value: 'files', label: '原始资料' },
+  { value: 'evidence', label: '权威证据' }
+] as const
+
+type KnowledgeTab = typeof tabs[number]['value']
 
 const {
   summary,
@@ -130,8 +135,6 @@ const {
   showCrawlDialog,
   filters,
   profileAvatar,
-  categoryCards,
-  completenessText,
   loadAll,
   loadItems,
   itemRelations,
@@ -139,7 +142,6 @@ const {
   toggleItemRelations,
   openRelationFile,
   removeItemRelation,
-  toggleCategory,
   updateFilters,
   openProfileDialog,
   handleProfileLogoChange,
@@ -153,7 +155,11 @@ const {
 
 const route = useRoute()
 const router = useRouter()
-const hasLoadedKnowledge = ref(false)
+
+const activeTab = computed<KnowledgeTab>(() => {
+  const requested = String(route.query.tab || 'knowledge') as KnowledgeTab
+  return tabs.some((tab) => tab.value === requested) ? requested : 'knowledge'
+})
 
 const eeatLoading = ref(false)
 const eeatSummary = ref<BrandEeatSummary>({
@@ -163,16 +169,24 @@ const eeatSummary = ref<BrandEeatSummary>({
   topDimension: null
 })
 
+function selectTab(tab: KnowledgeTab) {
+  const query = { ...route.query }
+  if (tab === 'knowledge') {
+    delete query.tab
+  } else {
+    query.tab = tab
+  }
+  void router.replace({ path: route.path, query })
+}
+
 async function loadEeatSummary() {
   eeatLoading.value = true
   try {
     const page = await getEeatAssessments(1, 50)
-    const items = page?.records || []
-    if (!items.length) return
-    const total = items.length
-    const scores = items.map(item => Number(item.overallScore) || 0)
-    const avgScore = scores.reduce((sum, score) => sum + score, 0) / scores.length
-    const suggestions = items.reduce((sum, item) => sum + (item.suggestionCount || 0), 0)
+    const assessments = page?.records || []
+    if (!assessments.length) return
+
+    const scores = assessments.map((item) => Number(item.overallScore) || 0)
     const dimensions = ['experience', 'expertise', 'authority', 'trust'] as const
     const dimensionLabels: Record<typeof dimensions[number], string> = {
       experience: '经验',
@@ -180,17 +194,18 @@ async function loadEeatSummary() {
       authority: '权威',
       trust: '可信'
     }
-    const dimensionMax = dimensions
-      .map(dim => ({
-        dim,
-        value: Math.max(...items.map(item => Number(item[`${dim}Score` as const]) || 0))
+    const strongestDimension = dimensions
+      .map((dimension) => ({
+        dimension,
+        value: Math.max(...assessments.map((item) => Number(item[`${dimension}Score` as const]) || 0))
       }))
       .sort((a, b) => b.value - a.value)[0]
+
     eeatSummary.value = {
-      total,
-      avgScore,
-      suggestions,
-      topDimension: dimensionMax?.value ? dimensionLabels[dimensionMax.dim] : null
+      total: assessments.length,
+      avgScore: scores.reduce((sum, score) => sum + score, 0) / scores.length,
+      suggestions: assessments.reduce((sum, item) => sum + (item.suggestionCount || 0), 0),
+      topDimension: strongestDimension?.value ? dimensionLabels[strongestDimension.dimension] : null
     }
   } catch (error) {
     console.warn('加载 E-E-A-T 概览失败：', error)
@@ -200,111 +215,37 @@ async function loadEeatSummary() {
 }
 
 function openEeat() {
-  router.push('/workspace/eeat')
+  void router.push('/workspace/eeat')
 }
 
-const assetSections = [
-  'knowledge',
-  'creative-assets',
-  'positioning',
-  'conversion',
-  'image-assets',
-  'video-script',
-  'video-assets'
-] as const
-type AssetSection = typeof assetSections[number]
+function handleCreateKnowledgeAction() {
+  if (route.query.action !== 'create_knowledge') return
 
-interface ComingSoonContent {
-  title: string
-  description: string
-  scope: string[]
-  icon: WorkspaceIconKey
+  if (route.query.title) {
+    knowledgeInitialForm.value.title = String(route.query.title)
+  }
+  if (route.query.prompt) {
+    knowledgeInitialForm.value.content = String(route.query.prompt)
+  }
+  showDialog.value = true
+
+  const query = { ...route.query }
+  delete query.section
+  delete query.action
+  delete query.title
+  delete query.prompt
+  delete query.tab
+  void router.replace({ path: route.path, query })
 }
 
-const comingSoonContents: Record<Exclude<AssetSection, 'knowledge'>, ComingSoonContent> = {
-  'creative-assets': {
-    title: '素材能力规划',
-    description: '图片、视频与脚本能力将统一围绕企业知识库建设，未来用于内容生产、模板管理和对外发布。',
-    scope: ['图片素材中心', '视频脚本创作', '视频模板与素材', '授权与使用规范'],
-    icon: 'imageAssets'
-  },
-  positioning: {
-    title: '关键词营销定位',
-    description: '围绕品牌、产品、场景和用户问题建立统一的关键词策略，为后续 AI 可见度诊断与内容生成提供清晰方向。',
-    scope: ['核心关键词', '用户搜索意图', '竞品词边界', '营销主题规划'],
-    icon: 'positioning'
-  },
-  conversion: {
-    title: '转化目标',
-    description: '统一管理咨询、留资、预约与成交等业务目标，让内容生产、发布和效果回测围绕真实经营结果展开。',
-    scope: ['目标类型', '转化路径', '页面触点', '效果回测'],
-    icon: 'conversion'
-  },
-  'image-assets': {
-    title: '图片素材中心',
-    description: '集中管理可用于内容生产和对外发布的品牌图片，并逐步支持素材规范、标签检索与使用记录。',
-    scope: ['品牌图片', '产品素材', '场景图库', '授权与规范'],
-    icon: 'imageAssets'
-  },
-  'video-script': {
-    title: '视频脚本创作',
-    description: '基于企业知识库与营销主题生成结构清晰、口径一致的视频脚本，服务短视频与品牌内容生产。',
-    scope: ['选题策划', '脚本结构', '品牌口径', '多平台适配'],
-    icon: 'videoScript'
-  },
-  'video-assets': {
-    title: '视频模板与素材',
-    description: '沉淀企业视频模板、片头片尾和可复用素材，让视频内容生产保持统一品牌表达。',
-    scope: ['视频模板', '镜头素材', '品牌包装', '复用管理'],
-    icon: 'videoAssets'
-  }
-}
+onMounted(async () => {
+  await Promise.all([loadAll(), loadEeatSummary()])
+  handleCreateKnowledgeAction()
 
-const currentSection = computed<AssetSection>(() => {
-  const section = String(route.query.section || 'knowledge') as AssetSection
-  return assetSections.includes(section) ? section : 'knowledge'
-})
-
-const comingSoonContent = computed(() => {
-  if (currentSection.value === 'knowledge') return comingSoonContents.positioning
-  return comingSoonContents[currentSection.value]
-})
-
-async function ensureKnowledgeLoaded() {
-  if (hasLoadedKnowledge.value) return
-  hasLoadedKnowledge.value = true
-  await loadAll()
-}
-
-onMounted(() => {
-  const requestedSection = String(route.query.section || '')
-  if (!assetSections.includes(requestedSection as AssetSection)) {
-    void router.replace({
-      path: route.path,
-      query: { ...route.query, section: 'knowledge' }
-    })
-  }
-
-  if (currentSection.value === 'knowledge') {
-    void ensureKnowledgeLoaded()
-    void loadEeatSummary()
-  }
-
-  if (currentSection.value === 'knowledge' && route.query.action === 'create_knowledge') {
-    showDialog.value = true
-    if (route.query.title) {
-      knowledgeInitialForm.value.title = route.query.title as string
-    }
-    if (route.query.prompt) {
-      knowledgeInitialForm.value.content = route.query.prompt as string
-    }
-    router.replace({ path: route.path, query: { section: 'knowledge' } })
-  }
-})
-
-watch(currentSection, (section) => {
-  if (section === 'knowledge') {
-    void ensureKnowledgeLoaded()
+  if (route.query.section) {
+    const query = { ...route.query }
+    delete query.section
+    void router.replace({ path: route.path, query })
   }
 })
 
@@ -312,21 +253,73 @@ onUnmounted(cleanup)
 </script>
 
 <style scoped>
-.brand-page {
+.knowledge-page {
   min-height: 100%;
   padding: 24px 30px 44px;
-  background: #f7f8fc;
+  background: #f6f8f9;
   color: #0f172a;
-  box-sizing: border-box;
 }
 
-.brand-page > * + * {
-  margin-top: 18px;
+.knowledge-page > * + * {
+  margin-top: 14px;
+}
+
+.knowledge-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.knowledge-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.knowledge-tabs button:hover {
+  color: #0f172a;
+}
+
+.knowledge-tabs button.active {
+  background: #eaf4f2;
+  color: #0f766e;
+}
+
+.knowledge-tabs small {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.1);
+  color: inherit;
+  font-size: 10px;
 }
 
 @media (max-width: 720px) {
-  .brand-page {
+  .knowledge-page {
     padding: 18px 16px 32px;
+  }
+
+  .knowledge-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+
+  .knowledge-tabs button {
+    justify-content: center;
   }
 }
 </style>

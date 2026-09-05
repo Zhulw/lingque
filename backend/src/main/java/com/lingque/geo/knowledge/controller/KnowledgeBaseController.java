@@ -7,7 +7,6 @@ import com.lingque.geo.knowledge.service.KnowledgeBaseService;
 import com.lingque.geo.knowledge.service.KnowledgeCitationService;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/knowledge")
@@ -109,98 +108,4 @@ public class KnowledgeBaseController {
         return ApiResponse.ok();
     }
 
-    @GetMapping("/keywords/summary")
-    public ApiResponse<KeywordQuestionSummaryResponse> keywordSummary() {
-        return ApiResponse.ok(knowledgeBaseService.keywordSummary());
-    }
-
-    @GetMapping("/keywords/items")
-    public ApiResponse<List<KeywordQuestionItemResponse>> listKeywordItems(
-            @RequestParam(required = false) String itemType,
-            @RequestParam(required = false) String keywordType,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String status
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.listKeywordItems(itemType, keywordType, keyword, status));
-    }
-
-    @PostMapping("/keywords/items")
-    public ApiResponse<KeywordQuestionItemResponse> createKeywordItem(@RequestBody KeywordQuestionItemRequest request) {
-        return ApiResponse.ok(knowledgeBaseService.createKeywordItem(request));
-    }
-
-    @PutMapping("/keywords/items/{id}")
-    public ApiResponse<KeywordQuestionItemResponse> updateKeywordItem(
-            @PathVariable String id,
-            @RequestBody KeywordQuestionItemRequest request
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.updateKeywordItem(id, request));
-    }
-
-    @DeleteMapping("/keywords/items/{id}")
-    public ApiResponse<Void> deleteKeywordItem(@PathVariable String id) {
-        knowledgeBaseService.deleteKeywordItem(id);
-        return ApiResponse.ok();
-    }
-
-    @GetMapping("/keyword-templates/industries")
-    public ApiResponse<List<KeywordTemplateIndustryResponse>> listKeywordTemplateIndustries() {
-        return ApiResponse.ok(knowledgeBaseService.listKeywordTemplateIndustries());
-    }
-
-    @GetMapping("/keyword-templates")
-    public ApiResponse<List<KeywordQuestionTemplateResponse>> listKeywordTemplates(
-            @RequestParam(required = false) String industryCode,
-            @RequestParam(required = false) String subIndustryCode,
-            @RequestParam(required = false) String targetAudience,
-            @RequestParam(required = false) String itemType,
-            @RequestParam(required = false) String keywordType,
-            @RequestParam(required = false) String questionType,
-            @RequestParam(required = false) String keyword
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.listKeywordTemplates(
-                industryCode,
-                subIndustryCode,
-                targetAudience,
-                itemType,
-                keywordType,
-                questionType,
-                keyword
-        ));
-    }
-
-    @GetMapping("/keywords/onboarding")
-    public ApiResponse<KeywordOnboardingStateResponse> keywordOnboarding(
-            @RequestParam(required = false) String brandProfileId
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.keywordOnboarding(brandProfileId));
-    }
-
-    @PostMapping("/keywords/onboarding/dismiss")
-    public ApiResponse<KeywordOnboardingStateResponse> dismissKeywordOnboarding(
-            @RequestParam(required = false) String brandProfileId
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.dismissKeywordOnboarding(brandProfileId));
-    }
-
-    @PostMapping("/keywords/import-from-templates")
-    public ApiResponse<KeywordTemplateImportResponse> importKeywordTemplates(
-            @RequestBody KeywordTemplateImportRequest request
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.importKeywordTemplates(request));
-    }
-
-    @PostMapping("/keyword-questions/import-csv")
-    public ApiResponse<KeywordQuestionCsvImportResponse> importKeywordQuestionsCsv(
-            @RequestParam("file") MultipartFile file
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.importKeywordQuestionsCsv(file));
-    }
-
-    @PostMapping("/keyword-questions/expand")
-    public ApiResponse<List<KeywordExpandCandidate>> expandKeywords(
-            @RequestBody KeywordExpandRequest request
-    ) {
-        return ApiResponse.ok(knowledgeBaseService.expandKeywords(request));
-    }
 }

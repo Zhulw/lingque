@@ -157,7 +157,7 @@
 </template>
 
 <script setup lang="ts">
-import type { KeywordQuestionTemplate } from '@/api/knowledge'
+import type { KeywordQuestionTemplate } from '@/api/keyword'
 import { itemTypeLabel, keywordTypeLabel, questionTypeLabel } from '../utils'
 
 defineProps<{

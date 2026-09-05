@@ -120,7 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import type { KeywordQuestionItem, KeywordQuestionTemplate } from '@/api/knowledge'
+import type { KeywordQuestionItem, KeywordQuestionTemplate } from '@/api/keyword'
 import KeywordTemplateGuide from './KeywordTemplateGuide.vue'
 import {
   formatNumber,

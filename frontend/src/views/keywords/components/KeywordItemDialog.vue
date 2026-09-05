@@ -101,7 +101,7 @@
 
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
-import type { KeywordQuestionItemRequest } from '@/api/knowledge'
+import type { KeywordQuestionItemRequest } from '@/api/keyword'
 import { defaultKeywordForm, keywordTypeOptions } from '../utils'
 
 const props = defineProps<{
