@@ -18,7 +18,6 @@ public class SubscriptionPlanEntity {
     public Long aiVisibilityCheckQuota;
     public Long articleGenerateQuota;
     public Long crawlerTaskQuota;
-    public Long eeatAssessmentQuota;
     public Long contentOptimizerQuota;
     public Long brandKnowledgeAssetQuota;
     public Long mediaStorageQuotaMb;
@@ -53,8 +52,6 @@ public class SubscriptionPlanEntity {
     public void setArticleGenerateQuota(Long articleGenerateQuota) { this.articleGenerateQuota = articleGenerateQuota; }
     public Long getCrawlerTaskQuota() { return crawlerTaskQuota; }
     public void setCrawlerTaskQuota(Long crawlerTaskQuota) { this.crawlerTaskQuota = crawlerTaskQuota; }
-    public Long getEeatAssessmentQuota() { return eeatAssessmentQuota; }
-    public void setEeatAssessmentQuota(Long eeatAssessmentQuota) { this.eeatAssessmentQuota = eeatAssessmentQuota; }
     public Long getContentOptimizerQuota() { return contentOptimizerQuota; }
     public void setContentOptimizerQuota(Long contentOptimizerQuota) { this.contentOptimizerQuota = contentOptimizerQuota; }
     public Long getBrandKnowledgeAssetQuota() { return brandKnowledgeAssetQuota; }

@@ -1,116 +1,109 @@
 <template>
-  <section class="knowledge-card">
-    <div class="card-head">
-      <h2>知识条目</h2>
-      <button class="ghost-btn" type="button" @click="$emit('refresh')">刷新</button>
-    </div>
+  <section class="knowledge-table-card">
+    <div class="table-toolbar">
+      <label class="search-field">
+        <span aria-hidden="true">⌕</span>
+        <input
+          :value="modelValue.keyword"
+          placeholder="搜索知识标题"
+          @input="updateFilter('keyword', ($event.target as HTMLInputElement).value)"
+          @keyup.enter="$emit('search')"
+        />
+      </label>
 
-    <div class="filters">
-      <input
-        :value="modelValue.keyword"
-        placeholder="搜索标题或内容"
-        @input="updateFilter('keyword', ($event.target as HTMLInputElement).value)"
-        @keyup.enter="$emit('search')"
-      />
       <select
         :value="modelValue.category"
+        aria-label="知识分类"
         @change="updateAndSearch('category', ($event.target as HTMLSelectElement).value)"
       >
         <option value="">全部分类</option>
-        <option v-for="item in categoryOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+        <option v-for="option in categoryOptions" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </option>
       </select>
+
       <select
         :value="modelValue.status"
+        aria-label="知识状态"
         @change="updateAndSearch('status', ($event.target as HTMLSelectElement).value)"
       >
         <option value="">全部状态</option>
         <option value="active">启用</option>
         <option value="inactive">停用</option>
       </select>
-      <button class="secondary-btn" type="button" @click="$emit('search')">查询</button>
+
+      <button class="filter-btn" type="button" @click="$emit('search')">筛选</button>
+      <button class="refresh-btn" type="button" aria-label="刷新知识条目" @click="$emit('refresh')">↻</button>
     </div>
 
-    <div v-if="loading" class="empty">加载中...</div>
+    <div class="table-shell">
+      <table>
+        <thead>
+          <tr>
+            <th>知识标题</th>
+            <th>分类</th>
+            <th>来源与证据</th>
+            <th>状态</th>
+            <th>使用情况</th>
+            <th>更新时间</th>
+            <th class="actions-column">操作</th>
+          </tr>
+        </thead>
+        <tbody v-if="!loading && pagedItems.length">
+          <tr v-for="item in pagedItems" :key="item.id">
+            <td class="title-cell">
+              <button type="button" :title="item.title" @click="$emit('view', item)">
+                {{ item.title }}
+              </button>
+            </td>
+            <td><span class="category-chip">{{ categoryLabel(item.category) }}</span></td>
+            <td>
+              <span class="evidence-count" :title="item.sourceName || sourceLabel(item.sourceType)">
+                {{ item.evidenceCount ?? 0 }} 份证据
+              </span>
+            </td>
+            <td>
+              <span class="status-chip" :class="item.status === 'active' ? 'active' : 'inactive'">
+                {{ statusLabel(item.status) }}
+              </span>
+            </td>
+            <td>{{ item.citationCount ?? 0 }} 次引用</td>
+            <td class="date-cell">{{ formatDate(item.updatedAt) }}</td>
+            <td class="actions-cell">
+              <button class="action-btn primary" type="button" @click="$emit('view', item)">查看</button>
+              <button class="action-btn" type="button" @click="$emit('edit', item)">编辑</button>
+              <button class="action-btn" type="button" @click="$emit('toggle-status', item)">
+                {{ item.status === 'active' ? '停用' : '启用' }}
+              </button>
+              <details class="row-more">
+                <summary aria-label="更多操作">•••</summary>
+                <div class="row-menu">
+                  <button type="button" @click="$emit('delete', item)">删除</button>
+                </div>
+              </details>
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-    <div v-else-if="items.length === 0" class="empty">
-      暂无知识条目，请先新增企业介绍、产品服务或常见问题。
+      <div v-if="loading" class="table-state">知识条目加载中...</div>
+      <div v-else-if="items.length === 0" class="table-state">暂无知识条目</div>
     </div>
 
-    <div v-else class="item-grid">
-      <article v-for="item in items" :key="item.id" class="knowledge-item">
-        <div class="item-top">
-          <span class="pill">{{ categoryLabel(item.category) }}</span>
-          <span class="pill soft">{{ statusLabel(item.status) }}</span>
-        </div>
-        <h3>{{ item.title }}</h3>
-        <p>{{ item.content }}</p>
-        <div class="item-meta">
-          <span>{{ item.sourceName || sourceLabel(item.sourceType) }}</span>
-          <span>可信度 {{ item.confidenceScore ?? 80 }}</span>
-          <button
-            class="link-btn citation-link"
-            type="button"
-            @click="toggleCitations(item)"
-          >
-            被引用 {{ item.citationCount ?? 0 }} 次
-          </button>
-        </div>
-
-        <div v-if="expandedCitationItemId === item.id" class="item-citations">
-          <div v-if="citationLoadingItemId === item.id" class="citation-empty">引用文章加载中...</div>
-          <div v-else-if="(citations[item.id] || []).length === 0" class="citation-empty">暂无文章引用该知识项</div>
-          <div v-else class="citation-list">
-            <div
-              v-for="article in citations[item.id]"
-              :key="article.id"
-              class="citation-row"
-            >
-              <strong>{{ article.title || '未命名文章' }}</strong>
-              <span>{{ article.status }} · {{ article.sourceType }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="item-evidence">
-          <button class="evidence-toggle" type="button" @click="$emit('toggle-relations', item)">
-            支撑资料 {{ relationCount(item.id) }} 个
-            <span>{{ expandedRelationItemId === item.id ? '收起' : '查看' }}</span>
-          </button>
-
-          <div v-if="expandedRelationItemId === item.id" class="evidence-panel">
-            <div v-if="relationLoadingItemId === item.id" class="evidence-empty">支撑资料加载中...</div>
-
-            <div v-else-if="relations(item.id).length === 0" class="evidence-empty">
-              暂无支撑资料，可在下方企业资料库中选择资料并关联到该知识项。
-            </div>
-
-            <article v-else v-for="relation in relations(item.id)" :key="relation.id" class="evidence-row">
-              <div class="evidence-file-icon">{{ (relation.fileType || relation.assetType || 'FILE').toUpperCase().slice(0, 4) }}</div>
-              <div class="evidence-main">
-                <strong>{{ relation.assetTitle || relation.originalName || relation.fileName }}</strong>
-                <span>{{ relation.assetType || '资料' }} · 证据强度 {{ relation.evidenceStrength }}/5</span>
-                <p v-if="relation.remark">{{ relation.remark }}</p>
-              </div>
-              <div class="evidence-actions">
-                <button class="link-btn" type="button" @click="$emit('open-relation', relation)">打开</button>
-                <button class="link-btn danger" type="button" @click="$emit('remove-relation', item.id, relation.id)">解除</button>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        <div class="item-actions">
-          <button class="link-btn" type="button" @click="$emit('edit', item)">编辑</button>
-          <button class="link-btn danger" type="button" @click="$emit('delete', item)">删除</button>
-        </div>
-      </article>
-    </div>
+    <footer v-if="items.length" class="table-footer">
+      <span>共 {{ items.length }} 条</span>
+      <div class="pager">
+        <button type="button" :disabled="currentPage === 1" @click="currentPage -= 1">上一页</button>
+        <span>{{ currentPage }} / {{ totalPages }}</span>
+        <button type="button" :disabled="currentPage === totalPages" @click="currentPage += 1">下一页</button>
+      </div>
+    </footer>
   </section>
 </template>
 
 <script setup lang="ts">
-import { getKnowledgeItemCitations, type BrandKnowledgeAssetRelation, type BrandKnowledgeItem, type KnowledgeItemCitation } from '@/api/knowledge'
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { BrandKnowledgeItem } from '@/api/knowledge'
 import {
   categoryLabel,
   categoryOptions,
@@ -123,364 +116,372 @@ const props = defineProps<{
   modelValue: BrandKnowledgeFilters
   items: BrandKnowledgeItem[]
   loading: boolean
-  expandedRelationItemId: string
-  relationLoadingItemId: string
-  relations: (itemId: string) => BrandKnowledgeAssetRelation[]
-  relationCount: (itemId: string) => number
 }>()
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: BrandKnowledgeFilters): void
   (event: 'search'): void
   (event: 'refresh'): void
-  (event: 'toggle-relations', item: BrandKnowledgeItem): void
-  (event: 'open-relation', relation: BrandKnowledgeAssetRelation): void
-  (event: 'remove-relation', itemId: string, relationId: string): void
+  (event: 'view', item: BrandKnowledgeItem): void
   (event: 'edit', item: BrandKnowledgeItem): void
+  (event: 'toggle-status', item: BrandKnowledgeItem): void
   (event: 'delete', item: BrandKnowledgeItem): void
 }>()
 
-const expandedCitationItemId = ref<string>('')
-const citationLoadingItemId = ref<string>('')
-const citations = ref<Record<string, KnowledgeItemCitation[]>>({})
+const pageSize = 10
+const currentPage = ref(1)
+const totalPages = computed(() => Math.max(1, Math.ceil(props.items.length / pageSize)))
+const pagedItems = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return props.items.slice(start, start + pageSize)
+})
 
-async function toggleCitations(item: BrandKnowledgeItem) {
-  const itemId = item.id
-  if (expandedCitationItemId.value === itemId) {
-    expandedCitationItemId.value = ''
-    return
+watch(
+  () => [props.items.length, props.modelValue.keyword, props.modelValue.category, props.modelValue.status],
+  () => {
+    if (currentPage.value > totalPages.value) currentPage.value = totalPages.value
+    if (props.modelValue.keyword || props.modelValue.category || props.modelValue.status) currentPage.value = 1
   }
-  expandedCitationItemId.value = itemId
-  if (citations.value[itemId]) {
-    return
-  }
-  citationLoadingItemId.value = itemId
-  try {
-    citations.value[itemId] = await getKnowledgeItemCitations(itemId)
-  } catch (error: any) {
-    console.warn('加载知识项引用失败', error)
-    citations.value[itemId] = []
-  } finally {
-    citationLoadingItemId.value = ''
-  }
-}
+)
 
 function updateFilter(key: keyof BrandKnowledgeFilters, value: string) {
-  emit('update:modelValue', {
-    ...props.modelValue,
-    [key]: value
-  })
+  emit('update:modelValue', { ...props.modelValue, [key]: value })
 }
 
 function updateAndSearch(key: keyof BrandKnowledgeFilters, value: string) {
   updateFilter(key, value)
   emit('search')
 }
+
+function formatDate(value?: string) {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value.slice(0, 16).replace('T', ' ')
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(date)
+}
 </script>
 
 <style scoped>
-.knowledge-card {
-  padding: 24px;
-  background: #ffffff;
-  border: 1px solid #e2e6f2;
-  border-radius: 18px;
-  box-shadow: 0 12px 32px rgba(34, 45, 84, 0.045);
-}
-
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 18px;
-}
-
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: minmax(260px, 1.4fr) 180px 160px auto;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-input,
-select {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid #d1d5db;
-  border-radius: 12px;
-  padding: 12px 14px;
-  font: inherit;
-  background: #ffffff;
-  color: #172033;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
-}
-
-input:focus,
-select:focus {
-  border-color: #9ca5ff;
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(79, 91, 255, 0.09);
-}
-
-.secondary-btn,
-.ghost-btn,
-.link-btn {
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  font-weight: 800;
-}
-
-.secondary-btn {
-  padding: 12px 18px;
-  background: #eef0ff;
-  color: #4652e8;
-}
-
-.ghost-btn {
-  padding: 10px 14px;
-  border: 1px solid #e0e4ef;
-  background: #ffffff;
-  color: #58647a;
-}
-
-.link-btn {
-  background: transparent;
-  color: #be123c;
-}
-
-.link-btn.danger {
-  color: #dc2626;
-}
-
-.empty {
-  padding: 36px;
-  text-align: center;
-  color: #64748b;
-}
-
-.item-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(260px, 1fr));
-  gap: 16px;
-}
-
-.knowledge-item {
-  padding: 18px;
-  border: 1px solid #e3e7f1;
-  border-radius: 16px;
-  background: #fafbfe;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
-}
-
-.knowledge-item:hover {
-  border-color: #d1d6f5;
-  box-shadow: 0 10px 24px rgba(50, 61, 105, 0.055);
-  transform: translateY(-1px);
-}
-
-.item-top,
-.item-meta,
-.item-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.pill {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: #eef0ff;
-  color: #4f5bdf;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.pill.soft {
-  background: #fde9ec;
-  color: #3730a3;
-}
-
-.knowledge-item h3 {
-  margin-top: 14px;
-  font-size: 18px;
-}
-
-.knowledge-item p {
-  margin-top: 10px;
-  color: #334155;
-  line-height: 1.75;
-  white-space: pre-wrap;
-}
-
-.item-meta {
-  margin-top: 14px;
-  color: #64748b;
-  font-size: 12px;
-}
-
-.item-actions {
-  margin-top: 14px;
-}
-
-.item-evidence {
-  margin-top: 12px;
-  border-top: 1px solid #f0e9dd;
-  padding-top: 12px;
-}
-
-.citation-link {
-  padding: 0;
-  font-size: 12px;
-}
-
-.item-citations {
-  margin-top: 12px;
-  border-top: 1px solid #f0e9dd;
-  padding-top: 12px;
-}
-
-.citation-empty {
-  padding: 12px;
-  background: #f8fafc;
-  border-radius: 12px;
-  color: #64748b;
-  font-size: 13px;
-}
-
-.citation-list {
-  display: grid;
-  gap: 8px;
-}
-
-.citation-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-}
-
-.citation-row strong {
-  font-size: 13px;
-  color: #2a1a12;
-}
-
-.citation-row span {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.evidence-toggle {
-  width: 100%;
-  border: 1px solid #dbe3ea;
-  background: #f8fafc;
-  color: #4f5bdf;
-  border-radius: 12px;
-  padding: 9px 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.evidence-toggle span {
-  color: #64748b;
-  font-size: 12px;
-}
-
-.evidence-panel {
-  margin-top: 10px;
-  display: grid;
-  gap: 10px;
-}
-
-.evidence-empty {
-  padding: 12px;
-  background: #f8fafc;
-  border-radius: 12px;
-  color: #64748b;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.evidence-row {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 10px;
-  border: 1px solid #e5e7eb;
+.knowledge-table-card {
+  overflow: visible;
+  border: 1px solid #e3e8ef;
   border-radius: 14px;
   background: #ffffff;
 }
 
-.evidence-file-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: #eef0ff;
-  color: #4f5bdf;
+.table-toolbar {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 168px 136px auto 42px;
+  gap: 10px;
+  padding: 16px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.search-field {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.evidence-main {
+  gap: 9px;
   min-width: 0;
-  display: grid;
-  gap: 4px;
+  padding: 0 12px;
+  border: 1px solid #dbe1e8;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #7b8798;
 }
 
-.evidence-main strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #0f172a;
+.search-field:focus-within,
+select:focus {
+  border-color: #8ea8a2;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.08);
+}
+
+.search-field input {
+  min-width: 0;
+  width: 100%;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #172033;
+  font: inherit;
+}
+
+select {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #dbe1e8;
+  border-radius: 9px;
+  outline: 0;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+}
+
+.filter-btn,
+.refresh-btn {
+  height: 40px;
+  border: 1px solid #d7dfe7;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #334155;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.filter-btn {
+  padding: 0 17px;
+}
+
+.refresh-btn {
+  font-size: 18px;
+}
+
+.filter-btn:hover,
+.refresh-btn:hover {
+  border-color: #9aaba8;
+  color: #0f766e;
+}
+
+.table-shell {
+  position: relative;
+  min-height: 194px;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 1040px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+th,
+td {
+  padding: 13px 16px;
+  border-bottom: 1px solid #edf0f4;
+  text-align: left;
+  vertical-align: middle;
   font-size: 13px;
 }
 
-.evidence-main span {
-  color: #64748b;
+th {
+  background: #f8fafb;
+  color: #667085;
   font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
 }
 
-.evidence-main p {
-  margin: 2px 0 0;
+th:nth-child(1) { width: 25%; }
+th:nth-child(2) { width: 12%; }
+th:nth-child(3) { width: 13%; }
+th:nth-child(4) { width: 9%; }
+th:nth-child(5) { width: 11%; }
+th:nth-child(6) { width: 15%; }
+th:nth-child(7) { width: 230px; }
+
+tbody tr:hover {
+  background: #fbfcfc;
+}
+
+.title-cell button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #172033;
+  font-weight: 650;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.title-cell button:hover,
+.action-btn.primary {
+  color: #0f766e;
+}
+
+.category-chip,
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.category-chip {
+  background: #f1f4f6;
+  color: #475569;
+}
+
+.status-chip.active {
+  background: #e9f7f3;
+  color: #087463;
+}
+
+.status-chip.inactive {
+  background: #f1f3f5;
+  color: #697386;
+}
+
+.evidence-count {
+  color: #475569;
+  white-space: nowrap;
+}
+
+.date-cell {
+  color: #667085;
+  white-space: nowrap;
+}
+
+.actions-column {
+  text-align: right;
+}
+
+.actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.action-btn {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
   color: #475569;
   font-size: 12px;
-  line-height: 1.5;
+  font-weight: 650;
+  cursor: pointer;
 }
 
-.evidence-actions {
+.action-btn:hover {
+  color: #0f766e;
+}
+
+.row-more {
+  position: relative;
+}
+
+.row-more summary {
+  width: 28px;
+  color: #667085;
+  cursor: pointer;
+  list-style: none;
+  text-align: center;
+}
+
+.row-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.row-menu {
+  position: absolute;
+  z-index: 8;
+  top: 26px;
+  right: 0;
+  min-width: 88px;
+  padding: 5px;
+  border: 1px solid #e2e7ec;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+}
+
+tbody tr:last-child .row-menu {
+  top: auto;
+  bottom: 26px;
+}
+
+.row-menu button {
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #c2414b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-menu button:hover {
+  background: #fff1f2;
+}
+
+.table-state {
+  display: grid;
+  min-height: 194px;
+  place-items: center;
+  color: #7b8798;
+  font-size: 13px;
+}
+
+.table-footer {
   display: flex;
-  gap: 6px;
   align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 16px;
+  color: #667085;
+  font-size: 12px;
 }
 
-@media (max-width: 1100px) {
-  .item-grid,
-  .filters {
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pager button {
+  padding: 6px 10px;
+  border: 1px solid #dfe4ea;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.pager button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+@media (max-width: 900px) {
+  .table-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .search-field {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .table-toolbar {
     grid-template-columns: 1fr;
   }
 
-  .card-head {
-    flex-direction: column;
+  .search-field {
+    grid-column: auto;
+  }
+
+  .refresh-btn {
+    display: none;
   }
 }
 </style>

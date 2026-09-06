@@ -68,7 +68,7 @@ const steps: WorkflowStep[] = [
     title: '填充权威属性',
     desc: '补全实体的 E-E-A-T 属性：官网、成立时间、资质认证、专家署名、代表作等，让属性表足够「厚」。',
     why: '属性越完整，引擎抽取实体时的置信度越高，越不易被竞品覆盖。',
-    to: '/workspace/eeat',
+    to: '/workspace/brand',
     cta: '完善 E-E-A-T 凭证',
   },
   {

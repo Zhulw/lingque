@@ -24,6 +24,7 @@ public final class KnowledgeDtos {
             Integer sortOrder,
             Integer version,
             Long citationCount,
+            Long evidenceCount,
             String createdAt,
             String updatedAt
     ) {
@@ -57,83 +58,5 @@ public final class KnowledgeDtos {
     ) {
     }
 
-
-    public record BrandKnowledgeAssetResponse(
-            String id,
-            String tenantId,
-            String brandProfileId,
-            String knowledgeItemId,
-            String fileId,
-            String assetType,
-            String assetRole,
-            String title,
-            String description,
-            Integer sortOrder,
-            String fileName,
-            String originalName,
-            String fileUrl,
-            Long fileSize,
-            String fileType,
-            String mimeType,
-            String storageType,
-            String thumbnailUrl,
-            String thumbnailStatus,
-            Integer thumbnailWidth,
-            Integer thumbnailHeight,
-            Long thumbnailSize,
-            String createdAt,
-            String updatedAt
-    ) {
-    }
-
-    public record BrandKnowledgeAssetRequest(
-            String brandProfileId,
-            String knowledgeItemId,
-            String fileId,
-            String assetType,
-            String assetRole,
-            String title,
-            String description,
-            Integer sortOrder
-    ) {
-    }
-
-
-    public record BrandKnowledgeAssetRelationRequest(
-            String brandProfileId,
-            String assetId,
-            String knowledgeItemId,
-            String relationType,
-            Integer evidenceStrength,
-            String quoteText,
-            Integer pageNo,
-            String remark
-    ) {
-    }
-
-    public record BrandKnowledgeAssetRelationResponse(
-            String id,
-            String tenantId,
-            String brandProfileId,
-            String assetId,
-            String knowledgeItemId,
-            String relationType,
-            Integer evidenceStrength,
-            String quoteText,
-            Integer pageNo,
-            String remark,
-            String assetTitle,
-            String assetType,
-            String fileName,
-            String originalName,
-            String fileUrl,
-            Long fileSize,
-            String fileType,
-            String knowledgeTitle,
-            String knowledgeCategory,
-            String createdAt,
-            String updatedAt
-    ) {
-    }
 
 }

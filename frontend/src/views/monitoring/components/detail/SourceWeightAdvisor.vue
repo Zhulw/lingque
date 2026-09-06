@@ -59,7 +59,7 @@
 
     <!-- CTA -->
     <div class="advisor-cta">
-      <router-link class="btn btn-soft" to="/workspace/media">管理权威信源矩阵</router-link>
+      <router-link class="btn btn-soft" to="/workspace/publish">管理权威信源矩阵</router-link>
       <router-link class="btn btn-dark" to="/workspace/publish">一键分发占位内容</router-link>
     </div>
 

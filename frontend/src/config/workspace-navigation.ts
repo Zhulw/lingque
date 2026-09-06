@@ -67,7 +67,7 @@ export interface WorkspaceNavigationSection {
  * 2. Prompt 词库与竞品：客户真实提问词库、意图聚类、竞品差距与夺词分析
  * 3. GEO 内容工坊：智能优化建议、结构化 GEO 创作、全渠道一键分发、自动流水线
  * 4. 效果回测与归因：发布前后排名跃升时序曲线、AI 引用成果与转化 ROI
- * 5. 品牌知识与权威资产：品牌事实库、E-E-A-T 证据库、多媒体资产
+ * 5. 品牌知识与权威资产：企业事实、权威资料与内容素材
  */
 export const workspaceNavigation: WorkspaceNavigationSection[] = [
   {
@@ -254,23 +254,17 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
         description: '企业介绍、产品参数、标杆案例与标准 FAQ'
       },
       {
-        label: 'E-E-A-T 证据库',
-        path: '/workspace/eeat',
-        icon: 'evidence',
-        description: '企业资质认证、行业奖项、专利与权威媒体报道'
-      },
-      {
-        label: '媒体与素材库',
-        path: '/workspace/media',
+        label: '素材库',
+        path: '/workspace/assets',
         icon: 'imageAssets',
-        description: '图文素材、图表、白皮书与多媒体资产管理'
+        description: '企业资料、产品图片、案例与内容配图'
       }
     ],
     exactPaths: [
       '/workspace/brand',
       '/brand',
-      '/workspace/eeat',
-      '/eeat',
+      '/workspace/assets',
+      '/assets',
       '/workspace/media',
       '/media'
     ]

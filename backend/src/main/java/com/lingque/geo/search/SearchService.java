@@ -154,7 +154,7 @@ public class SearchService {
                         media.id,
                         media.name,
                         media.description != null ? media.description : "发布渠道",
-                        workspaceUrl("/workspace/media", keyword),
+                        workspaceUrl("/workspace/publish", keyword),
                         media
                 ))
                 .toList();

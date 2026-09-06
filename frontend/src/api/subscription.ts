@@ -11,7 +11,6 @@ export interface SubscriptionPlan {
   aiVisibilityCheckQuota: number
   articleGenerateQuota: number
   crawlerTaskQuota: number
-  eeatAssessmentQuota: number
   contentOptimizerQuota: number
   brandKnowledgeAssetQuota: number
   mediaStorageQuotaMb: number

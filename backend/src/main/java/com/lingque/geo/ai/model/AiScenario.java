@@ -9,7 +9,6 @@ public enum AiScenario {
     VISIBILITY,
     CONTENT_GENERATION,
     KEYWORD_EXPAND,
-    EEAT,
     RECHECK,
     ASSISTANT,
     CRAWLER,

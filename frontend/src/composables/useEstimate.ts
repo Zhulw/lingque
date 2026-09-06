@@ -21,7 +21,6 @@ const DEFAULTS: Record<string, { per: number; overhead: number; hint: string }> 
   monitoring: { per: 12, overhead: 25, hint: '需要等待 AI 引擎返回答案' },
   crawler: { per: 8, overhead: 15, hint: '需要触发并抓取多家 AI 引擎结果' },
   keyword: { per: 4, overhead: 10, hint: '需要逐条在 AI 中检索问题' },
-  eeat: { per: 15, overhead: 30, hint: '需要 AI 评估四维度证据' },
   optimizer: { per: 20, overhead: 30, hint: '需要 AI 分析并给出改进建议' },
   publish: { per: 6, overhead: 8, hint: '需要推送至目标渠道' }
 }

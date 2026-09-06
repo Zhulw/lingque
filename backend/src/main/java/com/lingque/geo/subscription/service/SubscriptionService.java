@@ -77,7 +77,6 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         plan.aiVisibilityCheckQuota = request.aiVisibilityCheckQuota() != null ? request.aiVisibilityCheckQuota() : 0L;
         plan.articleGenerateQuota = request.articleGenerateQuota() != null ? request.articleGenerateQuota() : 0L;
         plan.crawlerTaskQuota = request.crawlerTaskQuota() != null ? request.crawlerTaskQuota() : 0L;
-        plan.eeatAssessmentQuota = request.eeatAssessmentQuota() != null ? request.eeatAssessmentQuota() : 0L;
         plan.contentOptimizerQuota = request.contentOptimizerQuota() != null ? request.contentOptimizerQuota() : 0L;
         plan.brandKnowledgeAssetQuota = request.brandKnowledgeAssetQuota() != null ? request.brandKnowledgeAssetQuota() : 0L;
         plan.mediaStorageQuotaMb = request.mediaStorageQuotaMb() != null ? request.mediaStorageQuotaMb() : 0L;
@@ -110,7 +109,6 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
         if (request.aiVisibilityCheckQuota() != null) plan.aiVisibilityCheckQuota = request.aiVisibilityCheckQuota();
         if (request.articleGenerateQuota() != null) plan.articleGenerateQuota = request.articleGenerateQuota();
         if (request.crawlerTaskQuota() != null) plan.crawlerTaskQuota = request.crawlerTaskQuota();
-        if (request.eeatAssessmentQuota() != null) plan.eeatAssessmentQuota = request.eeatAssessmentQuota();
         if (request.contentOptimizerQuota() != null) plan.contentOptimizerQuota = request.contentOptimizerQuota();
         if (request.brandKnowledgeAssetQuota() != null) plan.brandKnowledgeAssetQuota = request.brandKnowledgeAssetQuota();
         if (request.mediaStorageQuotaMb() != null) plan.mediaStorageQuotaMb = request.mediaStorageQuotaMb();
@@ -506,7 +504,6 @@ public class SubscriptionService extends ServiceImpl<SubscriptionPlanMapper, Sub
             quotas.put(QuotaResourceType.AI_VISIBILITY_CHECK, plan.aiVisibilityCheckQuota);
             quotas.put(QuotaResourceType.ARTICLE_GENERATE, plan.articleGenerateQuota);
             quotas.put(QuotaResourceType.CRAWLER_TASK, plan.crawlerTaskQuota);
-            quotas.put(QuotaResourceType.EEAT_ASSESSMENT, plan.eeatAssessmentQuota);
             quotas.put(QuotaResourceType.CONTENT_OPTIMIZER, plan.contentOptimizerQuota);
             quotas.put(QuotaResourceType.BRAND_KNOWLEDGE_ASSET, plan.brandKnowledgeAssetQuota);
             quotas.put(QuotaResourceType.MEDIA_STORAGE, plan.mediaStorageQuotaMb);

@@ -281,7 +281,6 @@ const quotaMeta = [
   { code: 'AI_VISIBILITY_CHECK', label: 'AI可见度检测' },
   { code: 'ARTICLE_GENERATE', label: '文章生成' },
   { code: 'CRAWLER_TASK', label: '爬虫抓取' },
-  { code: 'EEAT_ASSESSMENT', label: 'E-E-A-T评分' },
   { code: 'CONTENT_OPTIMIZER', label: '内容优化' },
   { code: 'BRAND_KNOWLEDGE_ASSET', label: '品牌知识资产' },
   { code: 'MEDIA_STORAGE', label: '媒体存储空间' },

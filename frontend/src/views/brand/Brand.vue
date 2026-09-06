@@ -1,17 +1,13 @@
 <template>
   <div class="knowledge-page">
-    <BrandHero
-      :summary="summary"
-      @create="openCreateDialog"
-      @crawl="showCrawlDialog = true"
-    />
-
-    <BrandProfileCard
-      :profile="currentProfile"
-      :avatar="profileAvatar"
-      :logo-preview-url="profileLogoPreviewUrl"
-      @edit="openProfileDialog"
-    />
+    <header class="page-header">
+      <h1>企业知识库</h1>
+      <div class="page-actions">
+        <button class="text-btn" type="button" @click="showCrawlDialog = true">采集官网</button>
+        <button class="secondary-btn" type="button" @click="openAssets">导入资料</button>
+        <button class="primary-btn" type="button" @click="openCreateDialog">新增知识</button>
+      </div>
+    </header>
 
     <nav class="knowledge-tabs" aria-label="企业知识库功能">
       <button
@@ -26,35 +22,26 @@
       </button>
     </nav>
 
+    <BrandProfileCard
+      v-if="activeTab === 'profile'"
+      :profile="currentProfile"
+      :avatar="profileAvatar"
+      :logo-preview-url="profileLogoPreviewUrl"
+      @edit="openProfileDialog"
+    />
+
     <BrandKnowledgeSection
-      v-if="activeTab === 'knowledge'"
+      v-else
       :model-value="filters"
       :items="items"
       :loading="loading"
-      :expanded-relation-item-id="expandedRelationItemId"
-      :relation-loading-item-id="relationLoadingItemId"
-      :relations="itemRelations"
-      :relation-count="itemRelationCount"
       @update:model-value="updateFilters"
       @search="loadItems"
       @refresh="loadAll"
-      @toggle-relations="toggleItemRelations"
-      @open-relation="openRelationFile"
-      @remove-relation="removeItemRelation"
+      @view="openKnowledgeDetail"
       @edit="openEditDialog"
+      @toggle-status="toggleItemStatus"
       @delete="handleDelete"
-    />
-
-    <BrandAssetLibrary
-      v-else-if="activeTab === 'files'"
-      :brand-profile-id="currentProfile?.id"
-    />
-
-    <BrandEeatEntry
-      v-else
-      :eeat-summary="eeatSummary"
-      :loading="eeatLoading"
-      @open="openEeat"
     />
 
     <WebCrawlDialog
@@ -90,24 +77,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getEeatAssessments } from '@/api/eeat'
-import BrandHero from './components/BrandHero.vue'
+import type { BrandKnowledgeItem } from '@/api/knowledge'
 import BrandKnowledgeSection from './components/BrandKnowledgeSection.vue'
 import BrandProfileCard from './components/BrandProfileCard.vue'
-import BrandEeatEntry, { type BrandEeatSummary } from './components/BrandEeatEntry.vue'
 import { useBrandPage } from './composables/useBrandPage'
 
-const BrandAssetLibrary = defineAsyncComponent(() => import('@/components/brand/BrandAssetLibrary.vue'))
 const BrandKnowledgeDialog = defineAsyncComponent(() => import('./components/BrandKnowledgeDialog.vue'))
 const BrandProfileDialog = defineAsyncComponent(() => import('./components/BrandProfileDialog.vue'))
 const WebCrawlDialog = defineAsyncComponent(() => import('./components/WebCrawlDialog.vue'))
 
 const tabs = [
-  { value: 'knowledge', label: '知识条目' },
-  { value: 'files', label: '原始资料' },
-  { value: 'evidence', label: '权威证据' }
+  { value: 'profile', label: '企业档案' },
+  { value: 'knowledge', label: '知识条目' }
 ] as const
 
 type KnowledgeTab = typeof tabs[number]['value']
@@ -116,8 +99,6 @@ const {
   summary,
   items,
   loading,
-  expandedRelationItemId,
-  relationLoadingItemId,
   saving,
   showDialog,
   editingItem,
@@ -137,11 +118,6 @@ const {
   profileAvatar,
   loadAll,
   loadItems,
-  itemRelations,
-  itemRelationCount,
-  toggleItemRelations,
-  openRelationFile,
-  removeItemRelation,
   updateFilters,
   openProfileDialog,
   handleProfileLogoChange,
@@ -150,6 +126,7 @@ const {
   openEditDialog,
   handleSave,
   handleDelete,
+  toggleItemStatus,
   cleanup
 } = useBrandPage()
 
@@ -161,73 +138,27 @@ const activeTab = computed<KnowledgeTab>(() => {
   return tabs.some((tab) => tab.value === requested) ? requested : 'knowledge'
 })
 
-const eeatLoading = ref(false)
-const eeatSummary = ref<BrandEeatSummary>({
-  total: 0,
-  avgScore: null,
-  suggestions: 0,
-  topDimension: null
-})
-
 function selectTab(tab: KnowledgeTab) {
   const query = { ...route.query }
-  if (tab === 'knowledge') {
-    delete query.tab
-  } else {
-    query.tab = tab
-  }
+  if (tab === 'knowledge') delete query.tab
+  else query.tab = tab
   void router.replace({ path: route.path, query })
 }
 
-async function loadEeatSummary() {
-  eeatLoading.value = true
-  try {
-    const page = await getEeatAssessments(1, 50)
-    const assessments = page?.records || []
-    if (!assessments.length) return
-
-    const scores = assessments.map((item) => Number(item.overallScore) || 0)
-    const dimensions = ['experience', 'expertise', 'authority', 'trust'] as const
-    const dimensionLabels: Record<typeof dimensions[number], string> = {
-      experience: '经验',
-      expertise: '专业',
-      authority: '权威',
-      trust: '可信'
-    }
-    const strongestDimension = dimensions
-      .map((dimension) => ({
-        dimension,
-        value: Math.max(...assessments.map((item) => Number(item[`${dimension}Score` as const]) || 0))
-      }))
-      .sort((a, b) => b.value - a.value)[0]
-
-    eeatSummary.value = {
-      total: assessments.length,
-      avgScore: scores.reduce((sum, score) => sum + score, 0) / scores.length,
-      suggestions: assessments.reduce((sum, item) => sum + (item.suggestionCount || 0), 0),
-      topDimension: strongestDimension?.value ? dimensionLabels[strongestDimension.dimension] : null
-    }
-  } catch (error) {
-    console.warn('加载 E-E-A-T 概览失败：', error)
-  } finally {
-    eeatLoading.value = false
-  }
+function openKnowledgeDetail(item: BrandKnowledgeItem) {
+  void router.push({ name: 'BrandKnowledgeDetail', params: { id: item.id } })
 }
 
-function openEeat() {
-  void router.push('/workspace/eeat')
+function openAssets() {
+  void router.push({ name: 'Assets' })
 }
 
 function handleCreateKnowledgeAction() {
   if (route.query.action !== 'create_knowledge') return
 
-  if (route.query.title) {
-    knowledgeInitialForm.value.title = String(route.query.title)
-  }
-  if (route.query.prompt) {
-    knowledgeInitialForm.value.content = String(route.query.prompt)
-  }
-  showDialog.value = true
+  openCreateDialog()
+  if (route.query.title) knowledgeInitialForm.value.title = String(route.query.title)
+  if (route.query.prompt) knowledgeInitialForm.value.content = String(route.query.prompt)
 
   const query = { ...route.query }
   delete query.section
@@ -239,7 +170,7 @@ function handleCreateKnowledgeAction() {
 }
 
 onMounted(async () => {
-  await Promise.all([loadAll(), loadEeatSummary()])
+  await loadAll()
   handleCreateKnowledgeAction()
 
   if (route.query.section) {
@@ -255,71 +186,148 @@ onUnmounted(cleanup)
 <style scoped>
 .knowledge-page {
   min-height: 100%;
-  padding: 24px 30px 44px;
+  padding: 28px 32px 44px;
   background: #f6f8f9;
-  color: #0f172a;
+  color: #172033;
 }
 
 .knowledge-page > * + * {
-  margin-top: 14px;
+  margin-top: 16px;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 44px;
+}
+
+h1 {
+  margin: 0;
+  color: #111827;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.page-actions button {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 9px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.text-btn {
+  border: 0;
+  background: transparent;
+  color: #526071;
+}
+
+.secondary-btn {
+  border: 1px solid #d5dde5;
+  background: #ffffff;
+  color: #334155;
+}
+
+.primary-btn {
+  border: 1px solid #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+  box-shadow: 0 7px 16px rgba(15, 118, 110, 0.14);
+}
+
+.text-btn:hover,
+.secondary-btn:hover {
+  color: #0f766e;
 }
 
 .knowledge-tabs {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #ffffff;
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid #dfe5ea;
 }
 
 .knowledge-tabs button {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 2px;
   border: 0;
-  border-radius: 8px;
   background: transparent;
-  color: #64748b;
+  color: #667085;
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
 }
 
-.knowledge-tabs button:hover {
-  color: #0f172a;
+.knowledge-tabs button::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+  content: '';
 }
 
 .knowledge-tabs button.active {
-  background: #eaf4f2;
   color: #0f766e;
+}
+
+.knowledge-tabs button.active::after {
+  background: #0f766e;
 }
 
 .knowledge-tabs small {
   display: inline-grid;
   min-width: 20px;
   height: 20px;
+  padding: 0 4px;
+  box-sizing: border-box;
   place-items: center;
   border-radius: 999px;
-  background: rgba(15, 118, 110, 0.1);
-  color: inherit;
+  background: #eaf4f2;
+  color: #0f766e;
   font-size: 10px;
 }
 
 @media (max-width: 720px) {
   .knowledge-page {
-    padding: 18px 16px 32px;
+    padding: 20px 16px 32px;
   }
 
-  .knowledge-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .page-actions {
     width: 100%;
   }
 
+  .page-actions button {
+    flex: 1;
+    padding: 0 8px;
+  }
+
+  .knowledge-tabs {
+    gap: 16px;
+    overflow-x: auto;
+  }
+
   .knowledge-tabs button {
-    justify-content: center;
+    flex: 0 0 auto;
   }
 }
 </style>

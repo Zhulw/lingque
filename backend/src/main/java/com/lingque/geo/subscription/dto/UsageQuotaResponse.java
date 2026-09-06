@@ -53,7 +53,6 @@ public record UsageQuotaResponse(
             case "AI_VISIBILITY_CHECK" -> "AI可见度检测";
             case "ARTICLE_GENERATE" -> "文章生成";
             case "CRAWLER_TASK" -> "爬虫抓取";
-            case "EEAT_ASSESSMENT" -> "E-E-A-T评分";
             case "CONTENT_OPTIMIZER" -> "内容优化";
             case "BRAND_KNOWLEDGE_ASSET" -> "品牌知识资产";
             case "MEDIA_STORAGE" -> "媒体存储空间";

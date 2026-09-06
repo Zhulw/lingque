@@ -76,7 +76,7 @@ const steps: PlaybookStep[] = [
     title: '铺设抖音 / 头条企业号并完善 E-E-A-T',
     desc: '开通官方企业号，补全认证、专家署名声明、行业资质，建立经验 / 专业 / 权威 / 可信四维凭证。',
     why: '豆包 EEAT 权重约 30%，无权威凭证的内容会被显著降权。',
-    to: '/workspace/eeat',
+    to: '/workspace/brand',
     cta: '完善 E-E-A-T 凭证',
   },
   {
@@ -90,7 +90,7 @@ const steps: PlaybookStep[] = [
     title: '同步至 128+ 权威信源矩阵',
     desc: '将内容分发到权威媒体与自媒体矩阵，形成多节点信源，提升被豆包引用的整体概率。',
     why: '信源越权威、越分散，豆包引用时的置信度越高。',
-    to: '/workspace/media',
+    to: '/workspace/publish',
     cta: '管理信源矩阵',
   },
   {

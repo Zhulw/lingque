@@ -74,7 +74,6 @@ public class QuotaDefinitionService {
             result.put(QuotaResourceType.AI_VISIBILITY_CHECK, defaultLong(plan.aiVisibilityCheckQuota));
             result.put(QuotaResourceType.ARTICLE_GENERATE, defaultLong(plan.articleGenerateQuota));
             result.put(QuotaResourceType.CRAWLER_TASK, defaultLong(plan.crawlerTaskQuota));
-            result.put(QuotaResourceType.EEAT_ASSESSMENT, defaultLong(plan.eeatAssessmentQuota));
             result.put(QuotaResourceType.CONTENT_OPTIMIZER, defaultLong(plan.contentOptimizerQuota));
             result.put(QuotaResourceType.BRAND_KNOWLEDGE_ASSET, defaultLong(plan.brandKnowledgeAssetQuota));
             result.put(QuotaResourceType.MEDIA_STORAGE, defaultLong(plan.mediaStorageQuotaMb));

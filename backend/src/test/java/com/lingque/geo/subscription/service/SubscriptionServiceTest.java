@@ -81,7 +81,7 @@ class SubscriptionServiceTest {
         SubscriptionPlanCreateRequest request = new SubscriptionPlanCreateRequest(
             "Pro", "PRO", "Pro plan", new BigDecimal("99"),
             "MONTHLY", "ACTIVE",
-            100L, 200L, 50L, 30L, 30L, 100L, 1024L,
+            100L, 200L, 50L, 30L, 100L, 1024L,
             10, 10000L, 1, "features", null
         );
 

@@ -385,7 +385,6 @@ public class AssistantContextService {
             case "AI_VISIBILITY_CHECK" -> "AI 可见度检测";
             case "ARTICLE_GENERATE" -> "文章生成";
             case "CRAWLER_TASK" -> "收录抓取";
-            case "EEAT_ASSESSMENT" -> "E-E-A-T 评分";
             case "CONTENT_OPTIMIZER" -> "内容优化";
             case "BRAND_KNOWLEDGE_ASSET" -> "品牌知识资产";
             case "MEDIA_STORAGE" -> "媒体存储(MB)";

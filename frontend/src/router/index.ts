@@ -196,18 +196,23 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '企业知识库', workspaceSection: 'assets' }
       },
       {
-        path: 'eeat',
-        alias: '/eeat',
-        name: 'Eeat',
-        component: () => import('@/views/eeat/Eeat.vue'),
-        meta: { title: 'E-E-A-T 证据库', workspaceSection: 'assets' }
+        path: 'brand/knowledge/:id',
+        alias: '/brand/knowledge/:id',
+        name: 'BrandKnowledgeDetail',
+        component: () => import('@/views/brand/BrandKnowledgeDetail.vue'),
+        meta: { title: '知识详情', workspaceSection: 'assets' }
+      },
+      {
+        path: 'assets',
+        alias: '/assets',
+        name: 'Assets',
+        component: () => import('@/views/assets/Assets.vue'),
+        meta: { title: '素材库', workspaceSection: 'assets' }
       },
       {
         path: 'media',
         alias: '/media',
-        name: 'Media',
-        component: () => import('@/views/media/Media.vue'),
-        meta: { title: '媒体与素材库', workspaceSection: 'assets' }
+        redirect: { name: 'Assets' }
       },
       {
         path: 'identity',

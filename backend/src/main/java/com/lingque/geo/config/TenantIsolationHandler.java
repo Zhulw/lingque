@@ -32,7 +32,7 @@ public class TenantIsolationHandler implements TenantLineHandler {
       "collaboration_comment", "collaboration_task", "competitor_benchmark",
       "competitor_content_gap", "competitor_profile", "content_health_audit",
       "content_quality_check", "content_source_snapshot", "crawler_result", "crawler_task",
-      "cross_border_run", "customer_support_ticket", "eeat_assessment", "eeat_suggestion",
+      "cross_border_run", "customer_support_ticket",
       "enterprise_certification", "enterprise_prospect", "file_record", "geo_growth_experiment", "geo_health_score",
       "geo_locale", "geo_technical_audit", "integration_config", "keyword",
       "keyword_group", "keyword_question_item", "conversion_target", "market_setting", "media_outlet",

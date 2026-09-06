@@ -50,7 +50,6 @@ public class AiGateway {
         SCENARIO_QUOTA_MAP.put(AiScenario.VISIBILITY, QuotaResourceType.AI_VISIBILITY_CHECK);
         SCENARIO_QUOTA_MAP.put(AiScenario.CONTENT_GENERATION, QuotaResourceType.ARTICLE_GENERATE);
         SCENARIO_QUOTA_MAP.put(AiScenario.KEYWORD_EXPAND, QuotaResourceType.API_REQUEST);
-        SCENARIO_QUOTA_MAP.put(AiScenario.EEAT, QuotaResourceType.EEAT_ASSESSMENT);
         SCENARIO_QUOTA_MAP.put(AiScenario.RECHECK, QuotaResourceType.API_REQUEST);
         SCENARIO_QUOTA_MAP.put(AiScenario.ASSISTANT, QuotaResourceType.API_REQUEST);
         SCENARIO_QUOTA_MAP.put(AiScenario.CRAWLER, QuotaResourceType.CRAWLER_TASK);

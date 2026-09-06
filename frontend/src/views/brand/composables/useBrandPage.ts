@@ -8,13 +8,10 @@ import {
 import { getFileObjectUrl, uploadFile } from '@/api/file'
 import {
   createBrandKnowledgeItem,
-  deleteAssetRelation,
   deleteBrandKnowledgeItem,
   getBrandKnowledgeItems,
   getBrandKnowledgeSummary,
-  getItemRelations,
   updateBrandKnowledgeItem,
-  type BrandKnowledgeAssetRelation,
   type BrandKnowledgeItem,
   type BrandKnowledgeItemRequest,
   type BrandKnowledgeSummary
@@ -32,10 +29,6 @@ export function useBrandPage() {
   const summary = ref<BrandKnowledgeSummary>({ ...emptySummary })
   const items = ref<BrandKnowledgeItem[]>([])
   const loading = ref(false)
-  const itemRelationMap = ref<Record<string, BrandKnowledgeAssetRelation[]>>({})
-  const expandedRelationItemId = ref('')
-  const relationLoadingItemId = ref('')
-  const relationObjectUrls = ref<string[]>([])
 
   const saving = ref(false)
   const showDialog = ref(false)
@@ -97,91 +90,10 @@ export function useBrandPage() {
         category: filters.category || undefined,
         status: filters.status || undefined
       })
-      await loadItemRelationsForCurrentItems()
     } catch {
       items.value = []
-      itemRelationMap.value = {}
     } finally {
       loading.value = false
-    }
-  }
-
-  async function loadItemRelationsForCurrentItems() {
-    if (items.value.length === 0) {
-      itemRelationMap.value = {}
-      return
-    }
-
-    const pairs = await Promise.all(items.value.map(async (item) => {
-      try {
-        return [item.id, await getItemRelations(item.id)] as const
-      } catch {
-        return [item.id, []] as const
-      }
-    }))
-
-    itemRelationMap.value = Object.fromEntries(pairs)
-  }
-
-  async function loadItemRelations(itemId: string) {
-    relationLoadingItemId.value = itemId
-
-    try {
-      itemRelationMap.value = {
-        ...itemRelationMap.value,
-        [itemId]: await getItemRelations(itemId)
-      }
-    } finally {
-      relationLoadingItemId.value = ''
-    }
-  }
-
-  async function toggleItemRelations(item: BrandKnowledgeItem) {
-    if (expandedRelationItemId.value === item.id) {
-      expandedRelationItemId.value = ''
-      return
-    }
-
-    expandedRelationItemId.value = item.id
-    await loadItemRelations(item.id)
-  }
-
-  function itemRelations(itemId: string) {
-    return itemRelationMap.value[itemId] || []
-  }
-
-  function itemRelationCount(itemId: string) {
-    return itemRelations(itemId).length
-  }
-
-  async function openRelationFile(relation: BrandKnowledgeAssetRelation) {
-    if (!relation.fileUrl) {
-      errorText.value = '文件地址不存在'
-      return
-    }
-
-    try {
-      const url = await getFileObjectUrl(relation.fileUrl)
-      relationObjectUrls.value.push(url)
-      window.open(url, '_blank', 'noopener,noreferrer')
-    } catch (error) {
-      errorText.value = error instanceof Error ? error.message : '文件打开失败'
-    }
-  }
-
-  async function removeItemRelation(itemId: string, relationId: string) {
-    const confirmed = await confirmAction('确定解除该知识项和资料的关联吗？', {
-      title: '解除资料关联',
-      confirmButtonText: '解除关联'
-    })
-    if (!confirmed) return
-
-    try {
-      await deleteAssetRelation(relationId)
-      await loadItemRelations(itemId)
-      notifySuccess('资料关联已解除')
-    } catch (error) {
-      notifyError(error, '解除资料关联失败')
     }
   }
 
@@ -296,6 +208,8 @@ export function useBrandPage() {
       content: item.content,
       sourceType: item.sourceType || 'manual',
       sourceName: item.sourceName || '',
+      sourceUrl: item.sourceUrl || '',
+      tags: item.tags || '',
       confidenceScore: Number(item.confidenceScore ?? 80),
       status: item.status || 'active',
       sortOrder: item.sortOrder || 0
@@ -351,6 +265,29 @@ export function useBrandPage() {
     }
   }
 
+  async function toggleItemStatus(item: BrandKnowledgeItem) {
+    const nextStatus = item.status === 'active' ? 'inactive' : 'active'
+    try {
+      await updateBrandKnowledgeItem(item.id, {
+        brandProfileId: item.brandProfileId,
+        category: item.category,
+        title: item.title,
+        content: item.content,
+        sourceType: item.sourceType || 'manual',
+        sourceName: item.sourceName || '',
+        sourceUrl: item.sourceUrl || '',
+        tags: item.tags || '',
+        confidenceScore: Number(item.confidenceScore ?? 80),
+        status: nextStatus,
+        sortOrder: item.sortOrder || 0
+      })
+      await Promise.all([loadSummary(), loadItems()])
+      notifySuccess(nextStatus === 'active' ? '知识条目已启用' : '知识条目已停用')
+    } catch (error) {
+      notifyError(error, nextStatus === 'active' ? '启用知识条目失败' : '停用知识条目失败')
+    }
+  }
+
   function clearProfileLogoPreview() {
     if (profileLogoPreviewUrl.value && profileLogoPreviewUrl.value.startsWith('blob:')) {
       URL.revokeObjectURL(profileLogoPreviewUrl.value)
@@ -371,16 +308,12 @@ export function useBrandPage() {
 
   function cleanup() {
     clearProfileLogoPreview()
-    relationObjectUrls.value.forEach((url) => URL.revokeObjectURL(url))
-    relationObjectUrls.value = []
   }
 
   return {
     summary,
     items,
     loading,
-    expandedRelationItemId,
-    relationLoadingItemId,
     saving,
     showDialog,
     editingItem,
@@ -400,11 +333,6 @@ export function useBrandPage() {
     profileAvatar,
     loadAll,
     loadItems,
-    itemRelations,
-    itemRelationCount,
-    toggleItemRelations,
-    openRelationFile,
-    removeItemRelation,
     updateFilters,
     openProfileDialog,
     closeProfileDialog,
@@ -415,6 +343,7 @@ export function useBrandPage() {
     closeDialog,
     handleSave,
     handleDelete,
+    toggleItemStatus,
     cleanup
   }
 }

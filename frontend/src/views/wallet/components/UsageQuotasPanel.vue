@@ -69,7 +69,6 @@ function getIcon(resourceType: string): string {
     AI_VISIBILITY_CHECK: '🔍',
     ARTICLE_GENERATE: '📝',
     CRAWLER_TASK: '🕷️',
-    EEAT_ASSESSMENT: '📊',
     CONTENT_OPTIMIZER: '✨',
     BRAND_KNOWLEDGE_ASSET: '💡',
     MEDIA_STORAGE: '📁',

@@ -102,7 +102,7 @@ const steps: SopStep[] = [
     title: '分发占位',
     desc: '将反驳 / 补齐内容同步至 128+ 权威信源矩阵与字节系 / 微信生态，抢占正面信源位。',
     why: '正面信源越密，负面在答案中的露出空间越小。',
-    to: '/workspace/media',
+    to: '/workspace/publish',
     cta: '管理信源矩阵',
   },
   {

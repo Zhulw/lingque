@@ -13,7 +13,6 @@ public record SubscriptionPlanUpdateRequest(
     Long aiVisibilityCheckQuota,
     Long articleGenerateQuota,
     Long crawlerTaskQuota,
-    Long eeatAssessmentQuota,
     Long contentOptimizerQuota,
     Long brandKnowledgeAssetQuota,
     Long mediaStorageQuotaMb,

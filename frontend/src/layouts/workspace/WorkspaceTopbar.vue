@@ -366,7 +366,8 @@ function navigateToSearch(item: SearchResultItem) {
   const fallbackRoutes: Record<string, string> = {
     article: '/workspace/articles',
     keyword: '/workspace/keywords',
-    media: '/workspace/media'
+    asset: '/workspace/assets',
+    media: '/workspace/publish'
   }
 
   const fallback = fallbackRoutes[item.type.toLowerCase()]
