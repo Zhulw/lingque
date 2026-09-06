@@ -358,10 +358,49 @@ public class AiGateway {
 
     private String buildFailureMessage(List<Throwable> failures, List<AiProviderConfig> candidates) {
         if (failures.isEmpty()) {
-            return "所有 AI Provider 均不可用: " + candidates.stream().map(AiProviderConfig::provider).toList();
+            return "AI 服务暂不可用，请联系管理员检查 AI 引擎配置。";
         }
-        Throwable last = failures.get(failures.size() - 1);
-        return "AI 调用全部失败，最后一个异常: " + last.getMessage();
+        List<String> reasons = failures.stream()
+                .map(this::toUserFacingFailure)
+                .distinct()
+                .toList();
+        return "AI 服务暂不可用，请联系管理员检查引擎额度或配置。已尝试：" + String.join("；", reasons);
+    }
+
+    private String toUserFacingFailure(Throwable failure) {
+        if (!(failure instanceof AiException ai)) {
+            return "服务调用异常";
+        }
+        String provider = ai.providerCode() == null || ai.providerCode().isBlank()
+                ? "AI 引擎"
+                : ai.providerCode();
+        String message = ai.getMessage() == null ? "" : ai.getMessage().toLowerCase();
+        Integer status = ai.statusCode();
+        if (message.contains("free quota exhausted") || message.contains("freetieronly")) {
+            return provider + " 免费额度已用尽";
+        }
+        if ((status != null && status == 402) || message.contains("insufficient balance")) {
+            return provider + " 账户余额不足";
+        }
+        if (status != null && status == 401) {
+            return provider + " API Key 无效或已过期";
+        }
+        if (status != null && status == 403) {
+            return provider + " 无调用权限或额度受限";
+        }
+        if (status != null && status == 404) {
+            return provider + " 接口地址或模型配置错误";
+        }
+        if ((status != null && status == 429) || message.contains("rate limit")) {
+            return provider + " 请求过于频繁";
+        }
+        if (message.contains("超时") || message.contains("timeout")) {
+            return provider + " 连接超时";
+        }
+        if (message.contains("response") || message.contains("响应")) {
+            return provider + " 响应格式异常";
+        }
+        return provider + " 调用失败";
     }
 
     private boolean isAnyRetryable(List<Throwable> failures) {

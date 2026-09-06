@@ -6,6 +6,9 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.Cache;
+import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.cache.interceptor.SimpleCacheErrorHandler;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,6 +33,9 @@ import java.util.Map;
 @Configuration
 @EnableCaching
 public class RedisCacheConfig {
+
+    private static final org.slf4j.Logger logger =
+            org.slf4j.LoggerFactory.getLogger(RedisCacheConfig.class);
 
     public static final String CACHE_BRAND_PROFILE = "brand-profile";
     public static final String CACHE_TENANT_INFO   = "tenant-info";
@@ -75,5 +81,26 @@ public class RedisCacheConfig {
                 .cacheDefaults(defaultCfg)
                 .withInitialCacheConfigurations(configs)
                 .build();
+    }
+
+    /**
+     * 发布升级后，旧缓存可能与新 DTO/序列化格式不兼容。读取失败时删除单个
+     * 脏键并回源数据库，避免缓存迁移问题直接演变成业务接口 500。
+     */
+    @Bean
+    public CacheErrorHandler cacheErrorHandler() {
+        return new SimpleCacheErrorHandler() {
+            @Override
+            public void handleCacheGetError(RuntimeException exception, Cache cache, Object key) {
+                logger.warn("缓存读取失败，已回源并清理脏键 cache={}, key={}: {}",
+                        cache.getName(), key, exception.getMessage());
+                try {
+                    cache.evict(key);
+                } catch (RuntimeException evictException) {
+                    logger.warn("缓存脏键清理失败 cache={}, key={}: {}",
+                            cache.getName(), key, evictException.getMessage());
+                }
+            }
+        };
     }
 }

@@ -74,15 +74,29 @@ public abstract class OpenAiCompatibleProvider {
         long start = System.currentTimeMillis();
         try {
             // 部分兼容 OpenAI 协议的厂商（豆包、通义等）会把 JSON 响应的
-            // Content-Type 标为 application/octet-stream。不能让 RestClient
-            // 按响应头选择 Map 转换器，否则会在正常返回时直接抛出转换异常。
-            byte[] rawBody = client.post()
+            // Content-Type 标为 application/octet-stream。直接读取响应流，完全
+            // 绕过 HttpMessageConverter，避免正常响应被误判为无法转换。
+            RawProviderResponse rawResponse = client.post()
                     .uri("/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(body)
-                    .retrieve()
-                    .body(byte[].class);
+                    .exchange((httpRequest, httpResponse) -> new RawProviderResponse(
+                            httpResponse.getStatusCode().value(),
+                            httpResponse.getBody().readAllBytes()
+                    ));
+
+            byte[] rawBody = rawResponse == null ? null : rawResponse.body();
+            if (rawResponse != null && rawResponse.statusCode() >= 400) {
+                throw new AiException(
+                        config.provider() + " 请求失败: " + extractProviderError(rawBody),
+                        config.provider(),
+                        request.scenario(),
+                        rawResponse.statusCode(),
+                        isRetryableStatus(rawResponse.statusCode()),
+                        System.currentTimeMillis() - start
+                );
+            }
 
             if (rawBody == null || rawBody.length == 0) {
                 throw new AiException(
@@ -115,6 +129,8 @@ public abstract class OpenAiCompatibleProvider {
                     toJson(response),
                     false
             );
+        } catch (AiException e) {
+            throw e;
         } catch (RestClientResponseException e) {
             long durationMs = System.currentTimeMillis() - start;
             throw new AiException(
@@ -224,5 +240,30 @@ public abstract class OpenAiCompatibleProvider {
         } catch (JsonProcessingException e) {
             return null;
         }
+    }
+
+    private String extractProviderError(byte[] rawBody) {
+        if (rawBody == null || rawBody.length == 0) {
+            return "服务端未返回错误详情";
+        }
+        String raw = new String(rawBody, StandardCharsets.UTF_8).trim();
+        try {
+            var root = objectMapper.readTree(raw);
+            var errorMessage = root.path("error").path("message");
+            if (errorMessage.isTextual() && !errorMessage.asText().isBlank()) {
+                return errorMessage.asText();
+            }
+            var message = root.path("message");
+            if (message.isTextual() && !message.asText().isBlank()) {
+                return message.asText();
+            }
+        } catch (Exception ignored) {
+            // 非 JSON 错误页：使用截断后的纯文本，避免把整页 HTML 写入业务记录。
+        }
+        String compact = raw.replaceAll("\\s+", " ");
+        return compact.length() <= 300 ? compact : compact.substring(0, 300) + "...";
+    }
+
+    private record RawProviderResponse(int statusCode, byte[] body) {
     }
 }
