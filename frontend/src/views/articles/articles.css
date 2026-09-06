@@ -77,6 +77,21 @@ h2 {
   color: #ffffff;
 }
 
+.publish-article-btn {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  color: #ffffff;
+  font-weight: 800;
+  background: linear-gradient(135deg, #4f46e5, #0f9f92);
+  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.18);
+}
+
+.publish-article-btn:hover {
+  filter: brightness(1.04);
+}
+
 .primary-btn:disabled {
   cursor: not-allowed;
   opacity: 0.55;

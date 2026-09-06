@@ -1,6 +1,7 @@
 package com.lingque.geo.ai.provider.openai;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lingque.geo.ai.config.AiProviderConfig;
 import com.lingque.geo.ai.exception.AiException;
@@ -9,6 +10,7 @@ import com.lingque.geo.ai.model.AiChatRequest;
 import com.lingque.geo.ai.model.AiChatResponse;
 import com.lingque.geo.ai.model.AiScenario;
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -71,13 +73,35 @@ public abstract class OpenAiCompatibleProvider {
 
         long start = System.currentTimeMillis();
         try {
-            Map<String, Object> response = client.post()
+            // 部分兼容 OpenAI 协议的厂商（豆包、通义等）会把 JSON 响应的
+            // Content-Type 标为 application/octet-stream。不能让 RestClient
+            // 按响应头选择 Map 转换器，否则会在正常返回时直接抛出转换异常。
+            byte[] rawBody = client.post()
                     .uri("/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
-                    .body(new org.springframework.core.ParameterizedTypeReference<>() {
-                    });
+                    .body(byte[].class);
+
+            if (rawBody == null || rawBody.length == 0) {
+                throw new AiException(
+                        config.provider() + " 返回空响应",
+                        config.provider(),
+                        request.scenario(),
+                        null,
+                        true,
+                        System.currentTimeMillis() - start
+                );
+            }
+
+            String rawJson = new String(rawBody, StandardCharsets.UTF_8)
+                    .replaceFirst("^\\uFEFF", "")
+                    .trim();
+            Map<String, Object> response = objectMapper.readValue(
+                    rawJson,
+                    new TypeReference<Map<String, Object>>() {}
+            );
             
             long durationMs = System.currentTimeMillis() - start;
             return new AiChatResponse(

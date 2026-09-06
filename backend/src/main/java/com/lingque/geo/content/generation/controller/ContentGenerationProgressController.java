@@ -6,6 +6,9 @@ import com.lingque.geo.content.generation.service.ContentGenerationService;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.Map;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -41,17 +44,27 @@ public class ContentGenerationProgressController {
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Cache-Control", "no-cache");
         SseEmitter emitter = new SseEmitter(TIMEOUT_MS);
+        AtomicBoolean closed = new AtomicBoolean(false);
+        AtomicReference<ScheduledFuture<?>> scheduled = new AtomicReference<>();
 
-        emitter.onCompletion(() -> {
-        });
-        emitter.onTimeout(() -> {
-        });
-        emitter.onError((e) -> {
-        });
+        Runnable cleanup = () -> {
+            closed.set(true);
+            ScheduledFuture<?> future = scheduled.getAndSet(null);
+            if (future != null) {
+                future.cancel(false);
+            }
+        };
+
+        emitter.onCompletion(cleanup);
+        emitter.onTimeout(cleanup);
+        emitter.onError(e -> cleanup.run());
 
         Runnable task = new Runnable() {
             @Override
             public void run() {
+                if (closed.get()) {
+                    return;
+                }
                 try {
                     ProgressState state = progressService.get(id);
                     if (state == null) {
@@ -75,24 +88,29 @@ public class ContentGenerationProgressController {
                                         "message", state.message()
                                 )));
                         if ("success".equals(state.status()) || "failed".equals(state.status())) {
+                            closed.set(true);
                             emitter.complete();
                             return;
                         }
                     }
                     scheduleAgain(this);
-                } catch (IOException e) {
-                    emitter.completeWithError(e);
-                } catch (IllegalStateException e) {
+                } catch (IOException | IllegalStateException e) {
+                    // 浏览器刷新/关闭页面会让 Servlet 输出流断开。此时只需
+                    // 安静释放轮询任务，不能 completeWithError，否则全局异常
+                    // 处理器会尝试向已提交的 text/event-stream 写 JSON 错误体。
+                    cleanup.run();
                     emitter.complete();
                 }
             }
 
             private void scheduleAgain(Runnable task) {
-                scheduler.schedule(task, HEARTBEAT_MS, TimeUnit.MILLISECONDS);
+                if (!closed.get()) {
+                    scheduled.set(scheduler.schedule(task, HEARTBEAT_MS, TimeUnit.MILLISECONDS));
+                }
             }
         };
 
-        scheduler.schedule(task, 0, TimeUnit.MILLISECONDS);
+        scheduled.set(scheduler.schedule(task, 0, TimeUnit.MILLISECONDS));
         return emitter;
     }
 

@@ -481,10 +481,24 @@
         <button class="primary-btn" type="button" @click="handleSaveDraft" :disabled="saving || !!savedArticleId">
           {{ savedArticleId ? '已保存草稿' : saving ? '保存中...' : '保存为草稿' }}
         </button>
+        <button
+          v-if="savedArticleId && publishArticleTarget"
+          class="publish-article-btn"
+          type="button"
+          @click="showPublishPanel = true"
+        >
+          🚀 打开图文发布
+        </button>
         <span v-if="savedArticleId" class="success-text">文章 ID：{{ savedArticleId }}</span>
         <span v-if="saveError" class="error-text">{{ saveError }}</span>
       </div>
     </section>
+
+    <MultiChannelPublishPanel
+      v-if="showPublishPanel && publishArticleTarget"
+      :article="publishArticleTarget"
+      @close="showPublishPanel = false"
+    />
 
     <div v-if="articlesError" class="articles-error">
       <strong>文章资产加载失败</strong>
@@ -1100,6 +1114,7 @@ import AiCitationSimulator from './components/AiCitationSimulator.vue'
 import GeoEnhancementToolbar from './components/GeoEnhancementToolbar.vue'
 import GeoBrandAdvocacyPanel from './components/GeoBrandAdvocacyPanel.vue'
 import ArticleImageStudio from './components/ArticleImageStudio.vue'
+import MultiChannelPublishPanel from '../publish/components/MultiChannelPublishPanel.vue'
 import { normalizeArticles, type ArticleFilters } from './utils'
 import { getFileObjectUrl } from '@/api/file'
 import { renderMarkdown } from '../public-article/utils'
@@ -1197,6 +1212,8 @@ const generateError = ref('')
 const saveError = ref('')
 const generationStatusText = ref('')
 const generationResult = ref<ContentGenerationResponse | null>(null)
+const publishArticleTarget = ref<ArticleListItem | null>(null)
+const showPublishPanel = ref(false)
 const generationStartedAt = ref(0)
 const generationTimeoutHandling = ref(false)
 
@@ -1921,6 +1938,8 @@ async function handleGenerate() {
   saveError.value = ''
   generationStatusText.value = ''
   savedArticleId.value = ''
+  publishArticleTarget.value = null
+  showPublishPanel.value = false
   generationResult.value = null
   generating.value = true
 
@@ -1963,7 +1982,7 @@ async function handleSaveDraft() {
 
     savedArticleId.value = result.articleId
 
-    articles.value.unshift({
+    const savedArticle: ArticleListItem = {
       id: result.articleId,
       title: generationResult.value.title,
       status: result.status,
@@ -1976,7 +1995,10 @@ async function handleSaveDraft() {
       tags: generationResult.value.tags,
       keywords: generationResult.value.keywords,
       createdAt: new Date().toISOString()
-    })
+    }
+    articles.value.unshift(savedArticle)
+    publishArticleTarget.value = savedArticle
+    showPublishPanel.value = false
     notifySuccess('文章草稿已保存')
   } catch (error: any) {
     saveError.value = error?.message || '保存草稿失败，请稍后重试'
