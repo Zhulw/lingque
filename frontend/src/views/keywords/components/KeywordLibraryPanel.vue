@@ -1,13 +1,5 @@
 <template>
   <section class="library-card">
-    <div class="panel-head">
-      <div>
-        <h2>正式词条库</h2>
-        <p>内容生成、AI 可见度监测和回测统一使用这里的关键词与用户问题。</p>
-      </div>
-      <button class="button button-primary" type="button" @click="$emit('create')">新增词条</button>
-    </div>
-
     <div class="filters">
       <input
         :value="modelValue.keyword"
@@ -126,10 +118,7 @@ function updateAndSearch(key: keyof KeywordFilters, value: string) {
 </script>
 
 <style scoped>
-.library-card { padding: 22px 24px 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; box-shadow: 0 8px 26px rgba(15, 23, 42, .04); }
-.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-h2 { margin: 0; color: #172033; font-size: 18px; }
-.panel-head p { margin: 6px 0 0; color: #7b8798; font-size: 12px; line-height: 1.5; }
+.library-card { padding: 16px 18px 20px; border: 1px solid #e0e6ef; border-radius: 14px; background: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, .035); }
 .filters { display: grid; grid-template-columns: minmax(240px, 1.4fr) 140px 150px 130px auto; gap: 10px; margin-bottom: 18px; }
 input, select { width: 100%; box-sizing: border-box; border: 1px solid #d8dee8; border-radius: 8px; padding: 10px 11px; background: #fff; color: #172033; font: inherit; font-size: 13px; outline: none; }
 input:focus, select:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, .1); }

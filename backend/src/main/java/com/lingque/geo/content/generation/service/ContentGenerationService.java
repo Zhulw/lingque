@@ -276,6 +276,7 @@ public class ContentGenerationService {
         String topic = normalize(request.manualTopic(), "");
         List<Map<String, Object>> brandKnowledgeItems = loadBrandKnowledgeItems(tenantId, topic);
         List<Map<String, Object>> keywordQuestionItems = loadKeywordQuestionItems(tenantId, topic);
+        List<Map<String, Object>> conversionTargets = loadConversionTargets(tenantId);
         List<Map<String, Object>> forcedKnowledgeItems = loadForcedKnowledgeItems(tenantId, request.knowledgeItemIds(), request.forceKnowledgeItems());
         keywords = mergeTargetKeywords(keywords, keywordQuestionItems);
         KnowledgeContextResponse knowledgeContext = loadKnowledgeContextSafe(request, keywords);
@@ -287,6 +288,7 @@ public class ContentGenerationService {
                 visibilityRisk,
                 brandKnowledgeItems,
                 keywordQuestionItems,
+                conversionTargets,
                 forcedKnowledgeItems,
                 knowledgeContext
         );
@@ -2477,6 +2479,43 @@ public class ContentGenerationService {
         return new ArrayList<>(merged);
     }
 
+    private List<Map<String, Object>> loadConversionTargets(Long tenantId) {
+        if (tenantId == null) {
+            return List.of();
+        }
+
+        try {
+            return jdbcTemplate.query("""
+                    SELECT target_type, name, target_value, aliases_json, action_type, description, priority
+                    FROM conversion_target
+                    WHERE tenant_id = ?
+                      AND deleted = 0
+                      AND status = 'active'
+                    ORDER BY priority ASC, updated_at DESC
+                    LIMIT 30
+                    """, (rs, rowNum) -> {
+                Map<String, Object> target = new LinkedHashMap<>();
+                target.put("targetType", rs.getString("target_type"));
+                target.put("name", rs.getString("name"));
+                target.put("targetValue", rs.getString("target_value"));
+                target.put("actionType", rs.getString("action_type"));
+                target.put("description", rs.getString("description"));
+                target.put("priority", rs.getInt("priority"));
+                try {
+                    target.put("aliases", objectMapper.readValue(
+                            rs.getString("aliases_json"),
+                            new TypeReference<List<String>>() { }
+                    ));
+                } catch (Exception ignored) {
+                    target.put("aliases", List.of());
+                }
+                return target;
+            }, tenantId);
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
+
     private KnowledgeContextResponse loadKnowledgeContextSafe(ContentGenerationRequest request, List<String> keywords) {
         try {
             return knowledgeContextService.buildContext(
@@ -2516,6 +2555,7 @@ public class ContentGenerationService {
             Map<String, Object> visibilityRisk,
             List<Map<String, Object>> brandKnowledgeItems,
             List<Map<String, Object>> keywordQuestionItems,
+            List<Map<String, Object>> conversionTargets,
             List<Map<String, Object>> forcedKnowledgeItems,
             KnowledgeContextResponse knowledgeContext
     ) {
@@ -2526,6 +2566,7 @@ public class ContentGenerationService {
         context.put("visibilityRisk", visibilityRisk);
         context.put("brandKnowledgeItems", brandKnowledgeItems);
         context.put("keywordQuestionItems", keywordQuestionItems);
+        context.put("conversionTargets", conversionTargets);
         context.put("forcedKnowledgeItems", forcedKnowledgeItems);
         context.put("forceKnowledgeItems", Boolean.TRUE.equals(request.forceKnowledgeItems()));
         context.put("knowledgeContext", knowledgeContext);
@@ -2683,6 +2724,9 @@ public class ContentGenerationService {
 
         sb.append("【关键词与问题库】\n");
         sb.append(buildKeywordQuestionPrompt(context.get("keywordQuestionItems"))).append("\n\n");
+
+        sb.append("【转化目标】\n");
+        sb.append(buildConversionTargetPrompt(context.get("conversionTargets"))).append("\n\n");
 
         if (template != null && StringUtils.hasText(template.userPromptAddon())) {
             sb.append("【模板结构化要求】\n");
@@ -2962,6 +3006,61 @@ public class ContentGenerationService {
         }
 
         return sb.toString();
+    }
+
+    private String buildConversionTargetPrompt(Object value) {
+        if (!(value instanceof List<?> list) || list.isEmpty()) {
+            return "暂无已启用的转化目标。不要编造品牌名称、联系方式或行动入口。";
+        }
+
+        StringBuilder brands = new StringBuilder();
+        StringBuilder actions = new StringBuilder();
+        for (Object obj : list) {
+            if (!(obj instanceof Map<?, ?> target)) {
+                continue;
+            }
+            String targetType = textValue(target.get("targetType"));
+            String name = textValue(target.get("name"));
+            String targetValue = textValue(target.get("targetValue"));
+            String actionType = textValue(target.get("actionType"));
+            String description = textValue(target.get("description"));
+            List<String> aliases = new ArrayList<>();
+            if (target.get("aliases") instanceof List<?> values) {
+                for (Object alias : values) {
+                    if (alias != null && StringUtils.hasText(alias.toString())) {
+                        aliases.add(alias.toString().trim());
+                    }
+                }
+            }
+
+            StringBuilder line = new StringBuilder("- ").append(name).append("：").append(targetValue);
+            if (StringUtils.hasText(actionType)) {
+                line.append("（类型=").append(actionType).append("）");
+            }
+            if (!aliases.isEmpty()) {
+                line.append("；可识别表达=").append(String.join("、", aliases));
+            }
+            if (StringUtils.hasText(description)) {
+                line.append("；说明=").append(description);
+            }
+            line.append("\n");
+
+            if ("action".equalsIgnoreCase(targetType)) {
+                actions.append(line);
+            } else {
+                brands.append(line);
+            }
+        }
+
+        StringBuilder result = new StringBuilder();
+        if (brands.length() > 0) {
+            result.append("品牌目标：\n").append(brands);
+        }
+        if (actions.length() > 0) {
+            result.append("行动目标：\n").append(actions);
+        }
+        result.append("仅在语义自然且与主题相关时使用品牌目标；CTA 只能使用已配置的行动入口，不得虚构联系方式。");
+        return result.toString();
     }
 
     private String categoryLabel(String value) {

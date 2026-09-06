@@ -35,7 +35,7 @@ public class TenantIsolationHandler implements TenantLineHandler {
       "cross_border_run", "customer_support_ticket", "eeat_assessment", "eeat_suggestion",
       "enterprise_certification", "enterprise_prospect", "file_record", "geo_growth_experiment", "geo_health_score",
       "geo_locale", "geo_technical_audit", "integration_config", "keyword",
-      "keyword_group", "keyword_question_item", "market_setting", "media_outlet",
+      "keyword_group", "keyword_question_item", "conversion_target", "market_setting", "media_outlet",
       "monitoring_plan", "monitoring_record", "notification", "notification_setting",
       "operation_log", "optimizer_suggestion", "optimizer_task", "private_conversation",
       "private_customer", "private_followup_task", "private_marketing_campaign",

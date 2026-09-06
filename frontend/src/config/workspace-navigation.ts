@@ -135,24 +135,25 @@ export const workspaceNavigation: WorkspaceNavigationSection[] = [
     icon: 'keywords',
     children: [
       {
-        label: '关键词与目标',
+        label: '关键词',
         path: '/workspace/keywords',
         icon: 'keywords',
-        description: '管理客户在 AI 搜索中真实提问，标记优势词与机会词'
+        description: '配置五类组合词，维护内容生成与监测使用的正式词条'
       },
       {
-        label: '竞品差距与夺词',
-        path: '/workspace/competitor',
-        icon: 'competitor',
-        description: '竞品被推荐、我方未被推荐的盲区深度分析'
+        label: '转化目标',
+        path: '/workspace/conversion-targets',
+        icon: 'conversion',
+        description: '配置品牌展示目标与内容行动入口'
       }
     ],
     exactPaths: [
       '/workspace/keywords',
       '/keywords',
-      '/workspace/competitor',
-      '/competitor'
-    ]
+      '/workspace/conversion-targets',
+      '/conversion-targets'
+    ],
+    pathPrefixes: ['/workspace/keywords/groups/', '/keywords/groups/']
   },
   {
     id: 'studio',

@@ -116,7 +116,21 @@ const routes: RouteRecordRaw[] = [
         alias: '/keywords',
         name: 'Keywords',
         component: () => import('@/views/keywords/Keywords.vue'),
-        meta: { title: '关键词与目标', workspaceSection: 'insights' }
+        meta: { title: '关键词', workspaceSection: 'insights' }
+      },
+      {
+        path: 'keywords/groups/:id',
+        alias: '/keywords/groups/:id',
+        name: 'KeywordGroupDetail',
+        component: () => import('@/views/keywords/KeywordGroupDetail.vue'),
+        meta: { title: '关键词组配置', workspaceSection: 'insights' }
+      },
+      {
+        path: 'conversion-targets',
+        alias: '/conversion-targets',
+        name: 'ConversionTargets',
+        component: () => import('@/views/conversion-targets/ConversionTargets.vue'),
+        meta: { title: '转化目标', workspaceSection: 'insights' }
       },
       {
         path: 'competitor',
