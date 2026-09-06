@@ -1841,9 +1841,16 @@ async function stopGeneration() {
 
 function startPollingFallback(recordId: string) {
   generationStatusText.value = '实时进度推送不可用，已切换为轮询模式'
-  pollGeneration(recordId)
+  ensureGenerationStatusPolling(recordId)
+}
+
+// SSE 用于即时展示步骤，但浏览器、代理或网络切换都可能丢失最后一条
+// completed/failed 事件。始终保留轻量轮询作为终态兜底，避免界面长期停在 70%。
+function ensureGenerationStatusPolling(recordId: string) {
+  if (pollingTimer) return
+  void pollGeneration(recordId)
   pollingTimer = window.setInterval(() => {
-    pollGeneration(recordId)
+    void pollGeneration(recordId)
   }, 3000)
 }
 
@@ -1858,6 +1865,7 @@ function startPolling(recordId: string, startedAt = Date.now()) {
   generationStatusText.value = '生成任务已提交，正在等待模型返回结果'
 
   connectProgressSse(recordId)
+  ensureGenerationStatusPolling(recordId)
 }
 
 function contextKeyword() {
