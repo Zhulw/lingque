@@ -86,7 +86,15 @@ public class AiProviderConfigService {
         if (userId == null) {
             return null;
         }
-        Long effectiveTenantId = tenantId != null ? tenantId : 0L;
+        // Provider 实现会在网关执行线程中再次解析配置；当调用方没有显式传入
+        // tenantId 时，必须沿用当前请求/异步任务上下文的租户，不能退回平台级
+        // 配置，否则企业 Key 会被平台默认 Key 静默覆盖。
+        Long effectiveTenantId = tenantId != null
+                ? tenantId
+                : UserContext.getTenantId();
+        if (effectiveTenantId == null) {
+            effectiveTenantId = 0L;
+        }
         QueryWrapper<VisibilityProviderConfig> wrapper = new QueryWrapper<>();
         wrapper.eq("user_id", userId)
                 .eq("tenant_id", effectiveTenantId)
@@ -98,7 +106,9 @@ public class AiProviderConfigService {
     }
 
     private VisibilityProviderConfig findCompanyCredential(Long tenantId, String providerCode, AiScenario scenario) {
-        Long effectiveTenantId = tenantId != null ? tenantId : 0L;
+        Long effectiveTenantId = tenantId != null
+                ? tenantId
+                : UserContext.getTenantId();
         if (effectiveTenantId == null || effectiveTenantId == 0L) {
             return null;
         }
