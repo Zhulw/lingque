@@ -41,7 +41,8 @@ public final class OmnichannelPublishingDtos {
      * never receives a platform password or cookie from the server. */
     public record AssistantPairingRequest(
             @NotBlank String platform,
-            @NotBlank String accountName) {}
+            @NotBlank String accountName,
+            String accountId) {}
 
     public record AssistantPairingResponse(
             String pairingId, String pairingToken, String platform, String platformName,
@@ -58,6 +59,13 @@ public final class OmnichannelPublishingDtos {
             String accountName,
             String externalAccountId,
             Long expiresInSeconds,
+            String errorMessage,
+            String deviceName,
+            String agentVersion) {}
+
+    public record AssistantDeliveryStatusRequest(
+            @NotBlank String pairingToken,
+            @NotBlank String status,
             String errorMessage) {}
 
     public record OAuthStartResponse(String platform, String authorizeUrl, OffsetDateTime expiresAt) {}

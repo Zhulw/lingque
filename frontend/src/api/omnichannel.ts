@@ -115,9 +115,13 @@ export async function createAssistedAccount(data: { platform: string; accountNam
   return response.data.data
 }
 
-export async function createAssistantPairing(data: { platform: string; accountName: string }) {
+export async function createAssistantPairing(data: { platform: string; accountName: string; accountId?: string }) {
   const response = await request.post<ApiResponse<AssistantPairing>>('/publishing/omnichannel/assistant/pairings', data)
   return response.data.data
+}
+
+export async function deleteOmnichannelAccount(id: string) {
+  await request.delete<ApiResponse<void>>(`/publishing/omnichannel/accounts/${id}`)
 }
 
 export async function getAssistantPairing(pairingId: string) {

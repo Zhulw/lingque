@@ -35,6 +35,10 @@
                 {{ platform.capability === 'DIRECT' ? '官方直发' : '本机辅助发布' }}
               </em>
             </div>
+            <div class="quota-row">
+              <span>已连接 {{ platformAccountCount(platform.platform) }} / {{ platform.maxAccountsPerTenant }}</span>
+              <span v-if="platformAccountCount(platform.platform) >= platform.maxAccountsPerTenant" class="quota-full">已满</span>
+            </div>
             <p>
               {{ platform.capabilityNote || '使用官方创作者中心登录，发布前可预览并确认内容。' }}
             </p>
@@ -82,7 +86,11 @@
                 </span>
               </small>
             </span>
-            <button class="tiny-button" type="button" @click.stop="check(account)">连通性检查</button>
+            <span class="account-actions">
+              <button v-if="account.authorizationMode === 'LOCAL_ASSISTED'" class="tiny-button" type="button" @click.stop.prevent="reconnect(account)">重新连接</button>
+              <button class="tiny-button" type="button" @click.stop.prevent="check(account)">连通性检查</button>
+              <button class="tiny-button danger" type="button" @click.stop.prevent="removeAccount(account)">删除</button>
+            </span>
           </label>
           <p v-if="accounts.length === 0" class="empty-hint">还没有账号，请先点击上方“连接个人号”，在本机完成官方登录。</p>
         </div>
@@ -126,10 +134,10 @@
             >
               {{ delivery.platform === 'DOUYIN' ? '在抖音查看作品 ↗' : '打开发布页 ↗' }}
             </a>
-            <button v-if="delivery.status === 'ASSISTED_READY'" class="tiny-button" type="button" @click="confirm(delivery)">
+            <button v-if="['ASSISTED_READY', 'AWAITING_CONFIRMATION'].includes(delivery.status)" class="tiny-button" type="button" @click="confirm(delivery)">
               我已发布
             </button>
-            <button v-if="delivery.assistPayload && delivery.status === 'ASSISTED_READY'" class="tiny-button" type="button" @click="copyPayload(delivery)">
+            <button v-if="delivery.assistPayload && ['ASSISTED_READY', 'AWAITING_CONFIRMATION'].includes(delivery.status)" class="tiny-button" type="button" @click="copyPayload(delivery)">
               复制发布包
             </button>
             <span v-if="delivery.errorMessage" class="delivery-error">{{ delivery.errorMessage }}</span>
@@ -154,6 +162,7 @@
     <PersonalPlatformAuthModal
       v-if="showPersonalAuth"
       :platform="selectedPlatform!"
+      :account="selectedAccount"
       @close="showPersonalAuth = false"
       @success="onPersonalAuthSuccess"
     />
@@ -166,6 +175,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { ArticleListItem } from '@/api/content'
 import {
   checkOmnichannelAccount,
+  deleteOmnichannelAccount,
   confirmOmnichannelDelivery,
   createOmnichannelJob,
   getOmnichannelJob,
@@ -194,6 +204,7 @@ const riskConfirmed = ref(true)
 const job = ref<OmnichannelJob | null>(null)
 const showPersonalAuth = ref(false)
 const selectedPlatform = ref<OmnichannelPlatform | null>(null)
+const selectedAccount = ref<OmnichannelAccount | null>(null)
 
 const canSubmit = computed(() => !!props.article && selectedIds.value.length > 0 && riskConfirmed.value)
 const authorizingPlatform = ref('')
@@ -232,7 +243,35 @@ function onPersonalAuthSuccess(newAccount: OmnichannelAccount) {
 
 function openPersonalAuth(platform: OmnichannelPlatform) {
   selectedPlatform.value = platform
+  selectedAccount.value = null
   showPersonalAuth.value = true
+}
+
+function platformAccountCount(platform: string) {
+  return accounts.value.filter(account => account.platform === platform).length
+}
+
+function reconnect(account: OmnichannelAccount) {
+  const platform = platforms.value.find(item => item.platform === account.platform)
+  if (!platform) return
+  selectedPlatform.value = platform
+  selectedAccount.value = account
+  showPersonalAuth.value = true
+}
+
+async function removeAccount(account: OmnichannelAccount) {
+  try {
+    await ElMessageBox.confirm(`删除【${account.accountName}】后将释放一个账号名额，历史发布记录仍会保留。`, '删除发布账号', {
+      confirmButtonText: '确认删除', cancelButtonText: '取消', type: 'warning'
+    })
+    await deleteOmnichannelAccount(account.id)
+    selectedIds.value = selectedIds.value.filter(id => id !== account.id)
+    accounts.value = accounts.value.filter(item => item.id !== account.id)
+    ElMessage.success('账号已删除，名额已释放')
+  } catch (error: any) {
+    if (error === 'cancel' || error === 'close') return
+    ElMessage.error(error instanceof Error ? error.message : '账号删除失败')
+  }
 }
 
 function stopAuthWatch() {
@@ -380,7 +419,9 @@ function jobStatusLabel(status: string) {
 function deliveryStatusLabel(status: string) {
   return ({
     SUCCEEDED: '✓ 已发布',
-    ASSISTED_READY: '待确认',
+    ASSISTED_READY: '等待发布助手',
+    ASSISTANT_PREPARING: '助手正在准备草稿',
+    AWAITING_CONFIRMATION: '草稿已准备，等待确认发布',
     FAILED: '失败',
     AUTH_REQUIRED: '需重新授权',
     PENDING: '排队中',
@@ -694,6 +735,35 @@ onBeforeUnmount(() => {
 .account-copy small {
   color: #64748B;
   font-size: 11px;
+}
+
+.quota-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 9px 0 0;
+  color: #64748B;
+  font-size: 11px;
+}
+
+.quota-full {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #FFF1F2;
+  color: #BE123C;
+  font-weight: 800;
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tiny-button.danger {
+  border-color: #FECDD3;
+  background: #FFF1F2;
+  color: #BE123C;
 }
 
 .auth-tag {

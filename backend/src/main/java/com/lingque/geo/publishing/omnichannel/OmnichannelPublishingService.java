@@ -156,19 +156,41 @@ public class OmnichannelPublishingService {
         Long tenantId = tenantGuard.requireTenantId();
         Long userId = tenantGuard.requireUserId();
         String platform = normalizePlatform(request.platform());
+        String accountName = request.accountName().trim();
         rejectLegacyPlatform(platform);
         Map<String, Object> config = platformRow(platform);
         if (!Boolean.TRUE.equals(config.get("enabled"))) throw new BizException("该平台暂未启用");
+        List<AccountView> existing = listAccounts().stream()
+                .filter(a -> platform.equals(a.platform()) && accountName.equalsIgnoreCase(a.accountName())
+                        && "LOCAL_ASSISTED".equalsIgnoreCase(a.authorizationMode()))
+                .toList();
+        if (!existing.isEmpty()) return existing.get(0);
         int count = jdbc.queryForObject("SELECT COUNT(*) FROM omnichannel_account WHERE tenant_id=? AND platform=? AND deleted=0",
                 Integer.class, tenantId, platform);
         int max = ((Number) config.get("max_accounts_per_tenant")).intValue();
-        if (count >= max) throw new BizException("该平台账号已达到企业上限（" + max + " 个）");
+        if (count >= max) throw new BizException("该平台账号已达到企业上限（" + max + " 个）。请先删除未完成或失效账号，或联系超级管理员调整上限");
         Long id = IdWorker.getId();
         jdbc.update("""
                 INSERT INTO omnichannel_account(id,tenant_id,platform,account_name,authorization_mode,auth_status,created_by)
                 VALUES(?,?,?,?, 'LOCAL_ASSISTED', 'PENDING', ?)
-                """, id, tenantId, platform, request.accountName().trim(), userId);
+                """, id, tenantId, platform, accountName, userId);
         return listAccounts().stream().filter(a -> a.id().equals(String.valueOf(id))).findFirst().orElseThrow();
+    }
+
+    @Transactional
+    public void deleteAccount(String id) {
+        Long tenantId = tenantGuard.requireTenantId();
+        Map<String, Object> account = accountRow(id, tenantId);
+        int active = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM omnichannel_publish_delivery
+                WHERE tenant_id=? AND account_id=? AND status IN
+                  ('PENDING','RUNNING','ASSISTED_READY','ASSISTANT_PREPARING','AWAITING_CONFIRMATION')
+                """, Integer.class, tenantId, account.get("id"));
+        if (active > 0) throw new BizException("该账号仍有进行中的发布任务，请完成或等待任务结束后再删除");
+        jdbc.update("UPDATE omnichannel_assistant_pairing SET status='EXPIRED',updated_at=NOW() WHERE tenant_id=? AND account_id=? AND status IN ('WAITING','READY')",
+                tenantId, account.get("id"));
+        jdbc.update("UPDATE omnichannel_account SET deleted=1,auth_status='AUTH_REQUIRED',updated_at=NOW() WHERE tenant_id=? AND id=?",
+                tenantId, account.get("id"));
     }
 
     /** Create a short-lived pairing record for the local publishing assistant. */
@@ -179,7 +201,23 @@ public class OmnichannelPublishingService {
         rejectLegacyPlatform(platform);
         Map<String, Object> config = platformRow(platform);
         if (!Boolean.TRUE.equals(config.get("enabled"))) throw new BizException("该平台暂未启用");
-        AccountView account = createAssistedAccount(new AssistedAccountRequest(platform, request.accountName()));
+        String accountName = request.accountName().trim();
+        AccountView account;
+        if (StringUtils.hasText(request.accountId())) {
+            account = listAccountById(request.accountId(), tenantId);
+            if (account == null || !platform.equals(account.platform())) throw new BizException("账号不存在或与当前平台不匹配");
+            if (!"LOCAL_ASSISTED".equalsIgnoreCase(account.authorizationMode())) throw new BizException("该账号不支持本机助手重连");
+            jdbc.update("UPDATE omnichannel_account SET account_name=?,auth_status='PENDING',last_error=NULL,updated_at=NOW() WHERE id=? AND tenant_id=?",
+                    accountName, Long.valueOf(account.id()), tenantId);
+            account = listAccountById(account.id(), tenantId);
+        } else {
+            account = createAssistedAccount(new AssistedAccountRequest(platform, accountName));
+            jdbc.update("UPDATE omnichannel_account SET account_name=?,auth_status='PENDING',last_error=NULL,updated_at=NOW() WHERE id=? AND tenant_id=?",
+                    accountName, Long.valueOf(account.id()), tenantId);
+            account = listAccountById(account.id(), tenantId);
+        }
+        jdbc.update("UPDATE omnichannel_assistant_pairing SET status='EXPIRED',updated_at=NOW() WHERE tenant_id=? AND account_id=? AND status IN ('WAITING','READY')",
+                tenantId, Long.valueOf(account.id()));
         String pairingId = "pair_" + randomToken().substring(0, 24);
         String pairingToken = randomToken();
         OffsetDateTime expires = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(15);
@@ -207,6 +245,9 @@ public class OmnichannelPublishingService {
     /** Status callback used by a local assistant. The one-time token is hashed before lookup. */
     public AssistantPairingStatusResponse updateAssistantPairing(String pairingId, AssistantStatusUpdateRequest request) {
         Map<String, Object> pairing = assistantPairingByToken(pairingId, request.pairingToken());
+        if ("EXPIRED".equalsIgnoreCase(String.valueOf(pairing.get("status")))) {
+            throw new BizException("该配对已失效，请在网页端重新生成");
+        }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime expires = toOffsetDateTime(pairing.get("expires_at"));
         if (expires != null && expires.isBefore(now)) throw new BizException("配对码已过期，请在网页端重新生成");
@@ -240,9 +281,33 @@ public class OmnichannelPublishingService {
         return jdbc.query("""
                 SELECT d.*, a.account_name FROM omnichannel_publish_delivery d
                 JOIN omnichannel_account a ON a.id=d.account_id
-                WHERE d.account_id=? AND d.tenant_id=? AND d.status IN ('ASSISTED_READY','RUNNING')
+                WHERE d.account_id=? AND d.tenant_id=? AND d.status IN
+                  ('ASSISTED_READY','ASSISTANT_PREPARING','AWAITING_CONFIRMATION','RUNNING')
                 ORDER BY d.created_at DESC LIMIT 20
                 """, this::mapDelivery, accountId, tenantId);
+    }
+
+    public void updateAssistantDeliveryStatus(String pairingId, String deliveryId, AssistantDeliveryStatusRequest request) {
+        Map<String, Object> pairing = assistantPairingByToken(pairingId, request.pairingToken());
+        assertPairingActive(pairing);
+        Long accountId = ((Number) pairing.get("account_id")).longValue();
+        Long tenantId = ((Number) pairing.get("tenant_id")).longValue();
+        String status = request.status().trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("ASSISTANT_PREPARING", "AWAITING_CONFIRMATION", "FAILED").contains(status)) {
+            throw new BizException("无效的发布助手任务状态");
+        }
+        Long delivery = Long.valueOf(deliveryId.trim());
+        int updated = jdbc.update("""
+                UPDATE omnichannel_publish_delivery SET status=?,
+                    error_code=CASE WHEN ?='FAILED' THEN 'ASSISTANT_FAILED' ELSE NULL END,
+                    error_message=?,updated_at=NOW()
+                WHERE id=? AND account_id=? AND tenant_id=? AND status IN
+                  ('ASSISTED_READY','ASSISTANT_PREPARING','AWAITING_CONFIRMATION')
+                """, status, status, truncate(request.errorMessage(), 1000), delivery, accountId, tenantId);
+        if (updated == 0) throw new BizException("发布任务不存在或状态已变化");
+        Long jobId = jdbc.queryForObject("SELECT job_id FROM omnichannel_publish_delivery WHERE id=? AND account_id=? AND tenant_id=?",
+                Long.class, delivery, accountId, tenantId);
+        recalculate(jobId, tenantId);
     }
 
     public void assistantConfirmDelivery(String pairingId, String token, String deliveryId, String publishUrl) {
@@ -257,7 +322,7 @@ public class OmnichannelPublishingService {
         int updated = jdbc.update("""
                 UPDATE omnichannel_publish_delivery SET status='SUCCEEDED',publish_url=?,confirmed_at=NOW(),
                     error_code=NULL,error_message=NULL,updated_at=NOW()
-                WHERE id=? AND account_id=? AND tenant_id=? AND status='ASSISTED_READY'
+                WHERE id=? AND account_id=? AND tenant_id=? AND status IN ('ASSISTED_READY','AWAITING_CONFIRMATION')
                 """, publishUrl.trim(), delivery, accountId, tenantId);
         if (updated == 0) throw new BizException("发布任务不存在或已确认");
         Long jobId = jdbc.queryForObject("SELECT job_id FROM omnichannel_publish_delivery WHERE id=? AND account_id=? AND tenant_id=?", Long.class, delivery, accountId, tenantId);
@@ -523,7 +588,7 @@ public class OmnichannelPublishingService {
         Long tenantId = tenantGuard.requireTenantId();
         Long deliveryId = Long.valueOf(id.trim());
         if (!StringUtils.hasText(publishUrl) || !publishUrl.startsWith("https://")) throw new BizException("请填写已发布内容的 https 链接");
-        int updated = jdbc.update("UPDATE omnichannel_publish_delivery SET status='SUCCEEDED',publish_url=?,confirmed_at=NOW(),error_code=NULL,error_message=NULL,updated_at=NOW() WHERE id=? AND tenant_id=? AND status='ASSISTED_READY'", publishUrl.trim(), deliveryId, tenantId);
+        int updated = jdbc.update("UPDATE omnichannel_publish_delivery SET status='SUCCEEDED',publish_url=?,confirmed_at=NOW(),error_code=NULL,error_message=NULL,updated_at=NOW() WHERE id=? AND tenant_id=? AND status IN ('ASSISTED_READY','AWAITING_CONFIRMATION')", publishUrl.trim(), deliveryId, tenantId);
         if (updated == 0) throw new BizException("辅助发布记录不存在或已确认");
         Long jobId = jdbc.queryForObject("SELECT job_id FROM omnichannel_publish_delivery WHERE id=? AND tenant_id=?", Long.class, deliveryId, tenantId);
         recalculate(jobId, tenantId);
@@ -577,8 +642,7 @@ public class OmnichannelPublishingService {
         String platform = String.valueOf(delivery.get("platform"));
         try {
             String capability = String.valueOf(delivery.get("capability"));
-            String mode = String.valueOf(delivery.get("authorization_mode"));
-            boolean direct = "DIRECT".equalsIgnoreCase(capability) || "QR_SCAN".equalsIgnoreCase(mode);
+            boolean direct = "DIRECT".equalsIgnoreCase(capability);
             if (direct) {
                 if (!"DOUYIN".equals(platform)) {
                     throw new BizException("该平台尚未接入官方直发适配器，请在官方创作者中心确认发布");
@@ -700,7 +764,7 @@ public class OmnichannelPublishingService {
     }
 
     private void recalculate(Long jobId, Long tenantId) {
-        Map<String, Object> counts = jdbc.queryForMap("SELECT COUNT(*) FILTER(WHERE status='SUCCEEDED') success_count,COUNT(*) FILTER(WHERE status IN ('FAILED','AUTH_REQUIRED')) failed_count,COUNT(*) FILTER(WHERE status='ASSISTED_READY') assisted_count,COUNT(*) total FROM omnichannel_publish_delivery WHERE job_id=? AND tenant_id=?", jobId, tenantId);
+        Map<String, Object> counts = jdbc.queryForMap("SELECT COUNT(*) FILTER(WHERE status='SUCCEEDED') success_count,COUNT(*) FILTER(WHERE status IN ('FAILED','AUTH_REQUIRED')) failed_count,COUNT(*) FILTER(WHERE status IN ('ASSISTED_READY','ASSISTANT_PREPARING','AWAITING_CONFIRMATION')) assisted_count,COUNT(*) total FROM omnichannel_publish_delivery WHERE job_id=? AND tenant_id=?", jobId, tenantId);
         int success = ((Number) counts.get("success_count")).intValue(), failed = ((Number) counts.get("failed_count")).intValue(), assisted = ((Number) counts.get("assisted_count")).intValue(), total = ((Number) counts.get("total")).intValue();
         String status = success + assisted + failed < total ? "RUNNING" : failed > 0 ? (success + assisted > 0 ? "PARTIAL" : "FAILED") : assisted > 0 ? (success > 0 ? "PARTIAL" : "AWAITING_CONFIRMATION") : "SUCCEEDED";
         jdbc.update("UPDATE omnichannel_publish_job SET status=?,success_count=?,failed_count=?,assisted_count=?,finished_at=CASE WHEN ? IN ('RUNNING','SCHEDULED') THEN NULL ELSE NOW() END,updated_at=NOW() WHERE id=? AND tenant_id=?", status, success, failed, assisted, status, jobId, tenantId);
@@ -754,6 +818,9 @@ public class OmnichannelPublishingService {
     }
 
     private void assertPairingActive(Map<String, Object> pairing) {
+        if ("EXPIRED".equalsIgnoreCase(String.valueOf(pairing.get("status")))) {
+            throw new BizException("发布助手配对已失效，请重新生成");
+        }
         OffsetDateTime expires = toOffsetDateTime(pairing.get("expires_at"));
         if (expires != null && expires.isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
             throw new BizException("发布助手配对码已过期，请重新生成");

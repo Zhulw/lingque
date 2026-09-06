@@ -58,6 +58,7 @@ public class SecurityConfig {
                 "/publishing/omnichannel/assistant/pairings/*/status",
                 "/publishing/omnichannel/assistant/pairings/*/public",
                 "/publishing/omnichannel/assistant/pairings/*/deliveries",
+                "/publishing/omnichannel/assistant/pairings/*/deliveries/*/status",
                 "/publishing/omnichannel/assistant/pairings/*/deliveries/*/confirm",
                 "/publishing/omnichannel/douyin/qrcode/mobile-confirm",
                 "/publishing/omnichannel/douyin/qrcode/info").permitAll()

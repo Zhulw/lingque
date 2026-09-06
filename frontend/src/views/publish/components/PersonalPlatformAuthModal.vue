@@ -4,7 +4,7 @@
       <header class="auth-head">
         <div>
           <span class="eyebrow">PERSONAL ACCOUNT · 本机发布助手</span>
-          <h2>连接{{ platform.displayName }}个人号</h2>
+          <h2>{{ account ? '重新连接' : '连接' }}{{ platform.displayName }}个人号</h2>
           <p>登录动作在你的电脑本机完成，灵雀只同步任务状态，不保存平台密码、Cookie 或浏览器会话。</p>
         </div>
         <button class="close" type="button" aria-label="关闭" @click="emit('close')">×</button>
@@ -23,7 +23,7 @@
 
       <div v-if="!pairing" class="setup-card">
         <label>账号备注昵称<input v-model.trim="accountName" maxlength="60" :placeholder="`例如：我的${platform.displayName}号`" /></label>
-        <button class="primary" type="button" :disabled="loading || !accountName" @click="createPairing">生成配对码</button>
+        <button class="primary" type="button" :disabled="loading || !accountName" @click="createPairing">{{ loading ? '正在生成…' : (account ? '生成重连配对码' : '生成配对码') }}</button>
       </div>
 
       <div v-else class="pairing-card">
@@ -43,11 +43,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { createAssistantPairing, getAssistantPairing, type AssistantPairing, type AssistantPairingStatus, type OmnichannelPlatform } from '@/api/omnichannel'
+import { createAssistantPairing, getAssistantPairing, type AssistantPairing, type AssistantPairingStatus, type OmnichannelAccount, type OmnichannelPlatform } from '@/api/omnichannel'
 
-const props = defineProps<{ platform: OmnichannelPlatform }>()
+const props = defineProps<{ platform: OmnichannelPlatform; account?: OmnichannelAccount | null }>()
 const emit = defineEmits<{ (event: 'close'): void; (event: 'success', account: NonNullable<AssistantPairingStatus['account']>): void }>()
-const accountName = ref('')
+const accountName = ref(props.account?.accountName || '')
 const pairing = ref<AssistantPairing | AssistantPairingStatus | null>(null)
 const pairingToken = ref('')
 const loading = ref(false)
@@ -61,7 +61,7 @@ const statusLabel = computed(() => {
 async function createPairing() {
   loading.value = true
   try {
-    const created = await createAssistantPairing({ platform: props.platform.platform, accountName: accountName.value })
+    const created = await createAssistantPairing({ platform: props.platform.platform, accountName: accountName.value, accountId: props.account?.id })
     pairing.value = created
     pairingToken.value = created.pairingToken
     startPolling()
