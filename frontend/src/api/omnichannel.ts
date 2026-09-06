@@ -133,7 +133,9 @@ export async function checkOmnichannelAccount(id: string) {
   await request.post<ApiResponse<void>>(`/publishing/omnichannel/accounts/${id}/check`)
 }
 
-export async function createOmnichannelJob(data: { articleId: number; accountIds: string[]; scheduleAt?: string; riskConfirmed: boolean }) {
+// Article IDs are generated as 64-bit Snowflake/IdWorker values. Keep them as
+// strings in the browser so JavaScript never rounds them past MAX_SAFE_INTEGER.
+export async function createOmnichannelJob(data: { articleId: string; accountIds: string[]; scheduleAt?: string; riskConfirmed: boolean }) {
   const response = await request.post<ApiResponse<OmnichannelJob>>('/publishing/omnichannel/jobs', data)
   return response.data.data
 }

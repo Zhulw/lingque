@@ -343,8 +343,14 @@ async function submit() {
   if (!props.article || !canSubmit.value) return
   submitting.value = true
   try {
+    // Do not coerce 64-bit article IDs to Number: precision loss makes the
+    // backend tenant/article lookup fail with "文章不存在或无权发布".
+    const articleId = String(props.article.id || '').trim()
+    if (!articleId) {
+      throw new Error('当前文章缺少有效 ID，请先保存为草稿后再发布')
+    }
     job.value = await createOmnichannelJob({
-      articleId: Number(props.article.id),
+      articleId,
       accountIds: selectedIds.value,
       scheduleAt: scheduleAt.value ? new Date(scheduleAt.value).toISOString() : undefined,
       riskConfirmed: true
